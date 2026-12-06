@@ -815,7 +815,7 @@ rawdata.encryption.salt=<name of the secret with the salt>
 ## Client certificates
 
 Specifications that call services with client certificates (business certificates, Maskinporten) name a certificate
-bundle with `certificate` and the `bundle` of an identity (see [Specification language](language/api.md#identities)). The server loads bundles
+bundle with `certificate` and the `client certificate` of an `oauth` login (see [Specification language](language/auth.md#oauth-logins)). The server loads bundles
 in one of two ways, each time a task starts.
 
 ### From a directory

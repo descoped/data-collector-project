@@ -6,10 +6,10 @@ import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Query;
@@ -45,14 +45,14 @@ import java.util.Set;
  *   <li>a get or a delete has a body; a request that is not a get has a retry; the time between the tries of a retry
  *       is not a whole number, that an {@code int} holds, of one time unit;</li>
  *   <li>a range of an accept holds no status code dc knows; a part of a multipart body names a charset the JDK does
- *       not have;</li>
- *   <li>a claim of an identity is named as one of the identity's fields.</li>
+ *       not have.</li>
  * </ul>
  * Every function and every login is looked at, reached from the start function or not; a request of a login as a
- * request function is. The order of the findings: the identities first, then each login, its requests in order,
- * each with its accepts, its next lines, its expires, its body and its retry; then each function in the order of the
- * model; in a request its accepts, its next steps, its steps in order, its body and its retry. An address is in the model's terms, as {@link io.descoped.dc.api.plan.ModelChecks} gives
- * it; a finding about an identity has none. No message shows the text of a template, a call or a query.
+ * request function is. The order of the findings: each login by requests, its requests in order, each with its
+ * accepts, its next lines, its expires, its body and its retry; then each function in the order of the model; in a
+ * request its accepts, its next steps, its steps in order, its body and its retry. An address is in the model's terms,
+ * as {@link io.descoped.dc.api.plan.ModelChecks} gives it. No message shows the text of a template, a call or a
+ * query.
  * <p>
  * The limits rely on a checked model: every next step is directly in its function. They are a pure function of the
  * model and the query languages, and visit each record of the model once.
@@ -64,7 +64,6 @@ final class ModelLimits {
     private static final String SPLIT = "split";
     private static final String BODY = "body";
     private static final String VARIABLES = "variables";
-    private static final Set<String> FIELD_CLAIMS = Set.of("issuer", "audience", "scope", "timeToLiveInSeconds");
     // the units a duration is given in, the largest first; every duration is a whole number of the last
     private static final List<ChronoUnit> UNITS = List.of(ChronoUnit.HOURS, ChronoUnit.MINUTES, ChronoUnit.SECONDS,
             ChronoUnit.MILLIS, ChronoUnit.MICROS, ChronoUnit.NANOS);
@@ -90,7 +89,6 @@ final class ModelLimits {
      */
     static List<Diagnostic> check(Specification model, QueryLanguages languages, LanguageFeatures features) {
         ModelLimits limits = new ModelLimits(languages, model.uses().keySet(), features);
-        model.identities().forEach(limits::identity);
         model.logins().forEach(limits::login);
         for (Function function : model.functions().values()) {
             switch (function) {
@@ -103,13 +101,6 @@ final class ModelLimits {
 
     private void error(String code, StepAddress address, String field, String message) {
         diagnostics.add(Diagnostic.error(code, address, field, message));
-    }
-
-    // a claim may not have the name of a field of the identity
-    private void identity(JwtIdentity identity) {
-        identity.claims().keySet().stream().filter(FIELD_CLAIMS::contains).forEach(name ->
-                error(LimitCodes.RESERVED_NAME, null, "identities[" + identity.id() + "]:claims[" + name + "]",
-                        "The claim " + name + " of the identity " + identity.id() + " is one of its fields"));
     }
 
     private void request(Request request) {
@@ -135,10 +126,14 @@ final class ModelLimits {
         retry(feed.retry(), at);
     }
 
-    // each request of a login as a request function: its accepts, its next lines, its expires, what it sends
+    // each request of a login by requests as a request function: its accepts, its next lines, its expires, what it
+    // sends; an oauth login sends what dc makes, which goes past no limit
     private void login(Login login) {
-        for (int i = 0; i < login.requests().size(); i++) {
-            LoginRequest request = login.requests().get(i);
+        if (!(login instanceof RequestLogin requests)) {
+            return;
+        }
+        for (int i = 0; i < requests.requests().size(); i++) {
+            LoginRequest request = requests.requests().get(i);
             StepAddress at = StepAddress.login(login.id()).part("requests").index(i);
             accepts(request.accept(), at);
             for (int j = 0; j < request.next().size(); j++) {

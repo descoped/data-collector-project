@@ -1,0 +1,1 @@
+5:3 [76-80] spec.not-in-uses: 'auth' is a word of the feature auth, which the uses line does not name: a text names every feature it uses there, such as uses auth 1

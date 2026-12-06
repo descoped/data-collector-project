@@ -1,1 +1,1 @@
-24:7 [568-571] syntax.out-of-order: 'var' belongs before the steps of the items block
+24:7 [596-599] syntax.out-of-order: 'var' belongs before the steps of the items block

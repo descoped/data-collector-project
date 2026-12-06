@@ -5,7 +5,7 @@ import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
@@ -92,13 +92,13 @@ final class CheckModels {
         return specification(functions[0].id(), functions);
     }
 
-    static Specification specification(Map<String, List<Value>> headers, List<JwtIdentity> identities, String start,
+    static Specification specification(Map<String, List<Value>> headers, List<Login> logins, String start,
                                        Function... functions) {
         Map<String, Function> byId = new LinkedHashMap<>();
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers, null), identities, List.of(), byId, start);
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers, null), logins, byId, start);
     }
 
     static Specification specification(Map<String, Value> parameters, Source source, Function... functions) {
@@ -106,7 +106,7 @@ final class CheckModels {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("test", "test", Map.of(), new Template("topic"), parameters, source, List.of(), List.of(), byId,
+        return new Specification("test", "test", Map.of(), new Template("topic"), parameters, source, List.of(), byId,
                 functions[0].id());
     }
 

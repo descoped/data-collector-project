@@ -1,0 +1,19 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+
+  auth grant oauth {
+    issuer "https://example.org/"
+    client id "me"
+    client certificate "certs"
+    grant jwt bearer
+    scope "read"
+  }
+
+  get page "https://example.org/api/items" {
+    auth grant
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

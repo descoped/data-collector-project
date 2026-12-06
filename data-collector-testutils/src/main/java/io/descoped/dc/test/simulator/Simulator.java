@@ -118,7 +118,7 @@ public final class Simulator {
      * One pair of the host mapping setting: the source's origin, sent to the simulated source.
      *
      * @param testServer the test server
-     * @param origin     the origin, such as {@code https://ver2.maskinporten.no}
+     * @param origin     the origin, such as {@code https://api-test.toll.no}
      * @param source     the source's name
      * @return the pair, {@code origin=baseURL}; join several with {@code ;}
      */

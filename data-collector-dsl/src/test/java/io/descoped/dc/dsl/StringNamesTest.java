@@ -2,7 +2,7 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
+import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Request;
@@ -27,19 +27,18 @@ class StringNamesTest {
 
     private static final String TEXT = """
             specification S "s" {
-              uses api 1
+              uses api 1, auth 1
               topic "t"
               source "https://example.org" {
                 header "X-Api.Version" = "1"
               }
-              identity grant jwt {
+              auth grant oauth {
+                issuer "https://i.example/"
+                client id "c"
+                client certificate "b"
+                grant jwt bearer
                 claim "https://example.org/role" = "reader"
                 claim plain = "p"
-                bundle   "b"
-                issuer   "i"
-                audience "a"
-                scope    "s"
-                ttl      30
               }
 
               post f "u" {
@@ -60,10 +59,10 @@ class StringNamesTest {
         Specification specification = Texts.valid(TEXT).tree().specification();
         HeaderLine header = (HeaderLine) ((Source) specification.headers().get(1)).lines().getFirst();
         assertName("X-Api.Version", "\"X-Api.Version\"", header.name());
-        Identity identity = (Identity) specification.headers().get(2);
+        OAuth oauth = (OAuth) specification.headers().get(2);
         assertName("https://example.org/role", "\"https://example.org/role\"",
-                ((Claim) identity.lines().get(0)).name());
-        assertName("plain", "plain", ((Claim) identity.lines().get(1)).name());
+                ((Claim) oauth.lines().get(4)).name());
+        assertName("plain", "plain", ((Claim) oauth.lines().get(5)).name());
         Request request = (Request) specification.functions().getFirst();
         assertName("a b \"c\" \\ $", "\"a b \\\"c\\\" \\\\ \\$\"", ((HeaderLine) request.lines().get(0)).name());
         assertName("file[]", "\"file[]\"", ((Part) request.lines().get(1)).name());

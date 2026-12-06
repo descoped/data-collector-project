@@ -42,7 +42,6 @@ public final class SpecificationDump {
     private static final String HEADERS = "headers";
     private static final String VARIABLES = "variables";
     private static final String PARAMETERS = "parameters";
-    private static final String SIGN = "sign";
     private static final String SIGNER = "signer";
     private static final String FETCH = "fetch";
     private static final String METHOD = "method";
@@ -78,7 +77,6 @@ public final class SpecificationDump {
         node(1, "topic", specification.topic(), this::value);
         map(1, PARAMETERS, specification.parameters(), this::value);
         node(1, "source", specification.source(), this::source);
-        list(1, "identities", specification.identities(), this::identity);
         list(1, "logins", specification.logins(), this::login);
         list(1, "functions", specification.functions().values(), this::function);
         property(1, "start", specification.start());
@@ -146,24 +144,33 @@ public final class SpecificationDump {
         property(depth + 1, "per", rate.per());
     }
 
-    private void identity(JwtIdentity identity, int depth) {
-        line(depth, "JwtIdentity");
-        int field = depth + 1;
-        property(field, ID, identity.id());
-        property(field, "bundle", identity.bundle());
-        node(field, "issuer", identity.issuer(), this::value);
-        node(field, "audience", identity.audience(), this::value);
-        node(field, "scope", identity.scope(), this::value);
-        node(field, "timeToLive", identity.timeToLive(), this::value);
-        map(field, "claims", identity.claims(), this::value);
+    private void login(Login login, int depth) {
+        switch (login) {
+            case RequestLogin requests -> requestLogin(requests, depth);
+            case OAuthLogin oauth -> oauthLogin(oauth, depth);
+        }
     }
 
-    private void login(Login login, int depth) {
-        line(depth, "Login");
+    private void requestLogin(RequestLogin login, int depth) {
+        line(depth, "RequestLogin");
         int field = depth + 1;
         property(field, ID, login.id());
         list(field, "requests", login.requests(), this::loginRequest);
         valueLists(field, HEADERS, login.headers());
+        list(field, "origins", login.origins(), this::value);
+    }
+
+    private void oauthLogin(OAuthLogin login, int depth) {
+        line(depth, "OAuthLogin");
+        int field = depth + 1;
+        property(field, ID, login.id());
+        node(field, "issuer", login.issuer(), this::value);
+        node(field, "clientId", login.clientId(), this::value);
+        property(field, "clientCertificate", login.clientCertificate());
+        property(field, "grant", login.grant());
+        node(field, "scope", login.scope(), this::value);
+        list(field, "resources", login.resources(), this::value);
+        map(field, "claims", login.claims(), this::value);
         list(field, "origins", login.origins(), this::value);
     }
 
@@ -172,6 +179,7 @@ public final class SpecificationDump {
         int field = depth + 1;
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
+        property(field, "login", request.login());
         valueLists(field, HEADERS, request.headers());
         node(field, SIGNER, request.signer(), this::signer);
         node(field, BODY, request.body(), this::body);
@@ -272,27 +280,19 @@ public final class SpecificationDump {
 
     private void body(RequestBody body, int depth) {
         switch (body) {
-            case Text(Value value, Sign sign) -> {
+            case Text(Value value) -> {
                 line(depth, "Text");
                 node(depth + 1, VALUE, value, this::value);
-                node(depth + 1, SIGN, sign, this::sign);
             }
-            case Form(Value value, Sign sign) -> {
+            case Form(Value value) -> {
                 line(depth, "Form");
                 node(depth + 1, VALUE, value, this::value);
-                node(depth + 1, SIGN, sign, this::sign);
             }
             case Multipart(List<Part> parts) -> {
                 line(depth, "Multipart");
                 list(depth + 1, "parts", parts, this::part);
             }
         }
-    }
-
-    private void sign(Sign sign, int depth) {
-        line(depth, "Sign");
-        property(depth + 1, "identity", sign.identity());
-        property(depth + 1, "bind", sign.bind());
     }
 
     private void part(Part part, int depth) {

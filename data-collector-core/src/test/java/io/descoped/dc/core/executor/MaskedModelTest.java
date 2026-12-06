@@ -63,7 +63,7 @@ class MaskedModelTest {
     void theHeadersOfALoginAreMaskedWhateverTheirName() {
         ReadResult read = SpecificationReader.read("login.dc", """
                 specification login "a login" {
-                  uses api 1, jq 1
+                  uses api 1, auth 1, jq 1
                   topic "login"
 
                   auth api {

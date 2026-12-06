@@ -1,0 +1,537 @@
+{
+  "feature": "auth",
+  "version": "1",
+  "kind": "domain",
+  "title": "Logins",
+  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes or by a standard OAuth 2.0 grant dc makes, and the line of a request that uses one.",
+  "buildsOn": ["api"],
+  "blocks": [
+    {
+      "name": "auth",
+      "noun": "the login",
+      "meaning": "A login by requests: its requests, at least one, then the headers it gives, then the origins beside the source's that those headers may go to.",
+      "sections": ["the requests", "the headers", "the origins"],
+      "atLeastOne": "request",
+      "entry": []
+    },
+    {
+      "name": "auth-request",
+      "noun": "the request of the login",
+      "meaning": "The lines of a request of a login, the login it uses among them, then the values it reads and when its headers expire.",
+      "sections": ["the request lines", "the next and expires lines"],
+      "atLeastOne": null,
+      "entry": []
+    },
+    {
+      "name": "oauth",
+      "noun": "the oauth login",
+      "meaning": "A standard OAuth 2.0 login: the issuer and the client, the grant, what the grant asks for, then the origins beside the source's that its session may go to.",
+      "sections": ["the issuer and the client", "the grant", "what the grant asks for", "the origins"],
+      "atLeastOne": null,
+      "entry": []
+    }
+  ],
+  "slots": [],
+  "words": [
+    {
+      "word": "auth",
+      "in": "specification",
+      "group": "header",
+      "order": 1,
+      "follows": [
+        {"slot": "name", "role": "the name of the login"},
+        {
+          "choice": [
+            [
+              {"opens": "auth"}
+            ],
+            [
+              {"keyword": "oauth"},
+              {"opens": "oauth"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer. Its session goes only to the origin of the source's URL and to those the login lists.",
+      "codes": ["model.duplicate-auth"]
+    },
+    {
+      "word": "auth",
+      "in": "request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "auth",
+      "in": "feed",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "for",
+      "in": "auth",
+      "group": "login origin",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "codes": ["check.not-an-origin"]
+    },
+    {
+      "word": "auth",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of another login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host", "auth.cycle"]
+    },
+    {
+      "word": "expires",
+      "in": "auth-request",
+      "group": "login line",
+      "order": 1,
+      "follows": [
+        {"keyword": "after"},
+        {"slot": "query", "role": "how many seconds the headers hold"},
+        {"keyword": "seconds"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "How long the login's headers hold, read from the response; dc renews them a little before that, and the login runs again.",
+      "codes": []
+    },
+    {
+      "word": "issuer",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "the issuer identifier: https://, a host, an optional port and path, no query and no fragment"}
+      ],
+      "required": true,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The authorization server: dc reads its metadata (RFC 8414, else OpenID Connect discovery), requires the metadata's issuer to be this one exactly, and takes the token endpoint from it.",
+      "codes": ["auth.not-an-issuer"]
+    },
+    {
+      "word": "client",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 0,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "id"},
+              {"slot": "value", "role": "the client id; not secret"}
+            ],
+            [
+              {"keyword": "certificate"},
+              {"slot": "string", "role": "the name of a certificate bundle; plain text"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs the grant and whose certificates its header holds (x5c).",
+      "codes": ["auth.missing-line", "auth.client-proof"]
+    },
+    {
+      "word": "grant",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 1,
+      "follows": [
+        {"keyword": "jwt"},
+        {"keyword": "bearer"}
+      ],
+      "required": true,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines.",
+      "codes": []
+    },
+    {
+      "word": "scope",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "the scope, its values separated by spaces"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The scope the login asks for: in a JWT bearer grant, its scope claim.",
+      "codes": []
+    },
+    {
+      "word": "resource",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "a resource indicator, an absolute URL"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A resource the token is for (RFC 8707): in a JWT bearer grant, its resource claim.",
+      "codes": []
+    },
+    {
+      "word": "claim",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 2,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the claim"},
+        {"sign": "="},
+        {"slot": "value", "role": "its value"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A further claim of the grant, such as consumer_org; never one dc sets, nor scope or resource.",
+      "codes": ["auth.duplicate-claim", "auth.reserved-claim"]
+    },
+    {
+      "word": "for",
+      "in": "oauth",
+      "group": "login origin",
+      "order": 3,
+      "follows": [
+        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "codes": ["check.not-an-origin"]
+    }
+  ],
+  "takes": [
+    {
+      "owner": "api",
+      "word": "get",
+      "in": "auth",
+      "group": "request",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"opens": "auth-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "codes": []
+    },
+    {
+      "owner": "api",
+      "word": "post",
+      "in": "auth",
+      "group": "request",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"opens": "auth-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "codes": []
+    },
+    {
+      "owner": "api",
+      "word": "put",
+      "in": "auth",
+      "group": "request",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"opens": "auth-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "codes": []
+    },
+    {
+      "owner": "api",
+      "word": "delete",
+      "in": "auth",
+      "group": "request",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"opens": "auth-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "codes": []
+    },
+    {
+      "owner": "api",
+      "word": "header",
+      "in": "auth",
+      "group": "login header",
+      "order": 1,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the header"},
+        {"sign": "="},
+        {"slot": "value", "role": "its value, which reads the values of the login's requests"}
+      ],
+      "required": true,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A header the login gives every request that names it.",
+      "codes": ["check.header-name", "check.header-case"]
+    },
+    {
+      "owner": "api",
+      "word": "header",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the header"},
+        {"sign": "="},
+        {"slot": "value", "role": "its value"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A header of the request.",
+      "codes": ["check.header-name", "check.header-case"]
+    },
+    {
+      "owner": "api",
+      "word": "signed",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["model.duplicate-argument"]
+    },
+    {
+      "owner": "api",
+      "word": "body",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "form"}
+            ],
+            [
+              {"keyword": "text"}
+            ]
+          ]
+        },
+        {"slot": "value", "role": "the body"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": ["part"],
+      "default": null,
+      "meaning": "The body of a post or a put: a form or a text, filled in once.",
+      "codes": ["lower.body-not-sent"]
+    },
+    {
+      "owner": "api",
+      "word": "part",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the part"},
+        {
+          "option": [
+            {"keyword": "file"},
+            {"slot": "value", "role": "the name of the file"}
+          ]
+        },
+        {"sign": "="},
+        {"slot": "value", "role": "its value"},
+        {
+          "option": [
+            {"keyword": "charset"},
+            {"slot": "string", "role": "the name of a charset; plain text"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": ["body"],
+      "default": null,
+      "meaning": "A part of a multipart body; the parts of a request make one body.",
+      "codes": ["lower.unknown-charset", "lower.body-not-sent"]
+    },
+    {
+      "owner": "api",
+      "word": "retry",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "while"},
+        {"slot": "number", "role": "a status code from 100 to 599"},
+        {"keyword": "every"},
+        {"slot": "duration", "role": "the wait before the request is sent again"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
+      "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
+    },
+    {
+      "owner": "api",
+      "word": "accept",
+      "in": "auth-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {
+          "repeat": [
+            {"slot": "code", "role": "a status code, or a range of them"}
+          ],
+          "separator": ","
+        },
+        {
+          "option": [
+            {"keyword": "when"},
+            {"slot": "query", "role": "a value of the body"},
+            {"keyword": "is"},
+            {
+              "repeat": [
+                {"slot": "string", "role": "a value it may give; plain text"}
+              ],
+              "separator": ","
+            }
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": "200",
+      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
+      "codes": ["model.out-of-range", "model.reversed-range"]
+    },
+    {
+      "owner": "api",
+      "word": "next",
+      "in": "auth-request",
+      "group": "login line",
+      "order": 1,
+      "follows": [
+        {"slot": "name", "role": "the name of the value"},
+        {"sign": "="},
+        {"slot": "query", "role": "the value, read from the response"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A value of the login, read from the response of its request; the requests after it and the login's headers see it.",
+      "codes": ["model.duplicate-next"]
+    }
+  ],
+  "reserved": [],
+  "codes": [
+    {"code": "model.duplicate-auth", "meaning": "Two logins with the same name."},
+    {"code": "model.duplicate-next", "meaning": "Two next lines of one login with the same name."},
+    {"code": "check.unknown-auth", "meaning": "A request, or a request of a login, names a login the specification does not have."},
+    {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its login is not for."},
+    {"code": "check.not-an-origin", "meaning": "An origin a login lists with for that is not one."},
+    {"code": "auth.missing-line", "meaning": "An oauth login without its client id, or with two."},
+    {"code": "auth.client-proof", "meaning": "An oauth login with no client certificate, or with two."},
+    {"code": "auth.duplicate-claim", "meaning": "Two claim lines of one login with the same name."},
+    {"code": "auth.reserved-claim", "meaning": "A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have lines of their own."},
+    {"code": "auth.not-an-issuer", "meaning": "An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment."},
+    {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."}
+  ]
+}

@@ -2,7 +2,6 @@
 # Service configuration
 #
 spec.maskinporten.clientId=
-spec.maskinporten.jwtGrant.expiration=30
 spec.ssb.altinn.appId=
 
 #

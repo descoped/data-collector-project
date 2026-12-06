@@ -1,1 +1,1 @@
-3:9 [62-70] syntax.expected: expected the topic (a string) after 'topic', found 'mistakes'
+3:9 [70-78] syntax.expected: expected the topic (a string) after 'topic', found 'mistakes'

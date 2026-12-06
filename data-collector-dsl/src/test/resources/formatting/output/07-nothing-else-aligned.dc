@@ -1,0 +1,23 @@
+specification ALIGNED "Nothing else aligned" {
+  uses api 1, auth 1
+  topic "t"
+  auth grant oauth {
+    issuer "https://login.example.no/"
+    client id "${clientId}"
+    client certificate "b"
+    grant jwt bearer
+    scope "s"
+    resource "https://api.example.no"
+    claim consumer_org = "999999999"
+    for "https://files.example.no"
+  }
+
+  get page "u" {
+    auth grant
+    header Accept = "application/xml"
+    store entry with {
+      a = "1"
+      longer = "2"
+    }
+  }
+}

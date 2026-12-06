@@ -321,13 +321,13 @@ public final class ModelEngine {
         Secrets secrets = Secrets.of(setup.configuration(), setup.model());
         Settings settings = Settings.of(setup.configuration(), secrets.masking());
         QueryRunner queries = new QueryRunner(setup.queries());
-        Logins logins = new Logins(setup.model().logins(), queries, values, rehearsal != null);
+        Logins logins = new Logins(setup.model().logins(), queries, values,
+                new GrantSigner(setup.certificates(), values), rehearsal != null);
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
-        GrantSigner signer = new GrantSigner(setup.certificates(), values);
         String source = setup.model().source() == null ? null
                 : values.fill(setup.model().source().url(), setup.parameters(), "source.url");
-        RequestBodies bodies = new RequestBodies(setup.model().identities(), values, signer);
+        RequestBodies bodies = new RequestBodies(values);
         RequestSender.Shown shown = null;
         if (rehearsal != null) {
             String shownSource = source == null ? null : Values.masked(setup.model().source().url(),

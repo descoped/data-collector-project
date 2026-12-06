@@ -42,7 +42,7 @@ class LanguageDocumentsTest {
 
     // the features dc has, in the order LanguageFeatures gives them: data-collector-query-css is on the path of these
     // tests, as it is in the server
-    private static final List<String> FEATURES = List.of("core", "api", "css", "jq", "regex", "xpath");
+    private static final List<String> FEATURES = List.of("core", "api", "auth", "css", "jq", "regex", "xpath");
 
     private static List<Feature> features() {
         return LanguageFeatures.installed().features();
@@ -110,6 +110,9 @@ class LanguageDocumentsTest {
             sections.add("slots");
         }
         sections.add("words");
+        if (!feature.takes().isEmpty()) {
+            sections.add("takes");
+        }
         if (!feature.reserved().isEmpty()) {
             sections.add("reserved");
         }
@@ -169,8 +172,8 @@ class LanguageDocumentsTest {
     private static Feature test(Word word, Block block) {
         List<Word> words = word.word().equals("good") ? List.of(word)
                 : List.of(word("good", "test", "line", 0, List.of(), List.of(), List.of()), word);
-        return new Feature("test", Version.of(1), Feature.Kind.DOMAIN, "Test", "A test.", null, List.of(block),
-                List.of(), words, List.of(), List.of(), List.of(), List.of(), List.of());
+        return new Feature("test", Version.of(1), Feature.Kind.DOMAIN, "Test", "A test.", List.of(), null,
+                List.of(block), List.of(), words, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     /**
@@ -184,7 +187,10 @@ class LanguageDocumentsTest {
         features.forEach(feature -> feature.blocks().forEach(block -> blocks.put(block.name(), block)));
         Set<String> slots = features.stream().flatMap(feature -> feature.slots().stream()).map(SlotKind::kind)
                 .collect(Collectors.toSet());
-        List<Word> all = features.stream().flatMap(feature -> feature.words().stream()).toList();
+        List<Word> all = new ArrayList<>(features.stream().flatMap(feature -> feature.words().stream()).toList());
+        features.forEach(feature -> feature.takes().forEach(taken -> all.add(taken.word())));
+        Map<String, Set<String>> codesOf = new LinkedHashMap<>();
+        features.forEach(feature -> codesOf.put(feature.name(), codes(feature)));
         Set<String> coreCodes = codes(CoreFeature.FEATURE);
         List<String> found = new ArrayList<>();
         for (Feature feature : features) {
@@ -203,7 +209,17 @@ class LanguageDocumentsTest {
                         "the block " + block.name() + of + " has an entry slot " + slot + ", which no feature"
                                 + " defines"));
             }
-            for (Word word : feature.words()) {
+            // a word a feature takes from another gives the codes of the feature that owns it, or of the one that takes it
+            List<Map.Entry<Word, Set<String>>> checked = new ArrayList<>();
+            feature.words().forEach(word -> checked.add(Map.entry(word, codes)));
+            for (Feature.Taken taken : feature.takes()) {
+                Set<String> either = new HashSet<>(codes);
+                either.addAll(codesOf.getOrDefault(taken.owner(), Set.of()));
+                checked.add(Map.entry(taken.word(), either));
+            }
+            for (Map.Entry<Word, Set<String>> each : checked) {
+                Word word = each.getKey();
+                Set<String> given = each.getValue();
                 String the = "the word " + word.word() + of;
                 Block in = blocks.get(word.in());
                 if (in == null && !word.in().equals(CoreFeature.VALUE) && !word.in().equals(ApiFeature.QUERY)
@@ -224,7 +240,7 @@ class LanguageDocumentsTest {
                         found.add(the + " opens " + block + ", which no feature defines"));
                 slots(word.follows()).stream().filter(slot -> !slots.contains(slot)).forEach(slot ->
                         found.add(the + " has a slot " + slot + ", which no feature defines"));
-                word.codes().stream().filter(code -> !codes.contains(code) && !coreCodes.contains(code))
+                word.codes().stream().filter(code -> !given.contains(code) && !coreCodes.contains(code))
                         .forEach(code -> found.add(the + " gives " + code + ", which neither it nor the core"
                                 + " defines"));
             }

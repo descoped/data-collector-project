@@ -3,7 +3,6 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
@@ -14,6 +13,7 @@ import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
@@ -22,7 +22,6 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
@@ -96,14 +95,11 @@ class PrintDiagnosticsTest {
                         "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
                                 + " writes a multipart body as its part lines"),
                 new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", Map.of("api", FeatureVersion.of(1)), new Template("t"), Map.of(), null,
-                        List.of(), List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
+                        List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
                         + " function; the text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
                         "print.unknown-start - (start): the start 'g' is not a function of the specification; the"
                                 + " text starts at its first function"),
-                new Case(PrintCodes.DUPLICATE_IDENTITY, Models.specification(List.of(identity(), identity()),
-                        Models.get(F)), "print.duplicate-identity - (identities): the identity 'grant' is there"
-                        + " twice; the text names each identity once, by its id"),
                 new Case(PrintCodes.DUPLICATE_LIMIT, withSource(new Source(Models.URL, Map.of(), null,
                         new Limits(null, null, null, List.of(420, 420), List.of(), null),
                         List.of(new LimitsFor(new Template("https://files.example.org"), new Limits(null, null, null,
@@ -129,7 +125,11 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F)),
                         new java.util.TreeMap<>(Map.of("jq", FeatureVersion.of(1)))), "print.not-in-uses -"
                         + " (functions): the model uses the feature api, which its uses does not name: the text names"
-                        + " every feature it uses"));
+                        + " every feature it uses"),
+                new Case(PrintCodes.NOT_IN_USES, withUses(withLogins(List.of(login(NEXT))),
+                        new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1)))),
+                        "print.not-in-uses auth api (id): the model uses the feature auth, which its uses does not"
+                        + " name: the text names every feature it uses"));
     }
 
     @TestFactory
@@ -203,8 +203,8 @@ class PrintDiagnosticsTest {
 
     @Test
     void aNextValueGivenTwiceInALoginIsADuplicateNext() {
-        Login login = login(NEXT);
-        Login twice = new Login(login.id(), List.of(login.requests().getFirst(), login.requests().getFirst()),
+        RequestLogin login = login(NEXT);
+        Login twice = new RequestLogin(login.id(), List.of(login.requests().getFirst(), login.requests().getFirst()),
                 login.headers(), List.of());
         PrintResult result = SpecificationPrinter.print(withLogins(List.of(twice)));
         assertNull(result.text());
@@ -253,18 +253,17 @@ class PrintDiagnosticsTest {
     }
 
     // the login 'api' of one request, which gives the next value of the name
-    private static Login login(String next) {
-        return new Login("api", List.of(new LoginRequest(Method.POST, Models.URL, Map.of(), null, null, null, List.of(),
+    private static RequestLogin login(String next) {
+        return new RequestLogin("api", List.of(new LoginRequest(Method.POST, Models.URL, null, Map.of(), null, null, null, List.of(),
                 List.of(new Next(next, DOT)), null)), Map.of("Authorization", List.of(VALUE)), List.of());
     }
 
     private static Specification withLogins(List<Login> logins) {
         Specification model = Models.specification(Models.get(F));
-        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), model.source(), model.identities(), logins, model.functions(), model.start());
-    }
-
-    private static JwtIdentity identity() {
-        return new JwtIdentity("grant", "bundle", VALUE, VALUE, VALUE, VALUE, Map.<String, Value>of());
+        Map<String, FeatureVersion> uses = new java.util.TreeMap<>(model.uses());
+        uses.put("auth", FeatureVersion.of(1));
+        return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
+                logins, model.functions(), model.start());
     }
 
     // items and each blocks nested in one another, the innermost with a store
@@ -278,16 +277,16 @@ class PrintDiagnosticsTest {
 
     private static Specification withUses(Specification model, Map<String, FeatureVersion> uses) {
         return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
-                model.identities(), model.logins(), model.functions(), model.start());
+                model.logins(), model.functions(), model.start());
     }
 
     private static Specification withSource(Source source) {
         Specification model = Models.specification(Models.get(F));
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), source,
-                model.identities(), model.logins(), model.functions(), model.start());
+                model.logins(), model.functions(), model.start());
     }
 
     private static Specification withStart(Specification model, String start) {
-        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), model.source(), model.identities(), model.logins(), model.functions(), start);
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), model.source(), model.logins(), model.functions(), start);
     }
 }

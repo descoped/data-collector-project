@@ -8,16 +8,16 @@ import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
@@ -46,11 +46,12 @@ import java.util.Set;
  * compiled once, in the order a walk from the start function first reaches them; then the logins those functions
  * use, in the order of the model; then the specification's headers and parameters. What each part gives:
  * <ul>
- *   <li>a request: its URL, its headers and the value of a text or form body, and for a signed body every value of
- *       the identity; the when query of each accept; its signer, against the providers of signers; its fetcher,
+ *   <li>a request: its URL, its headers and the value of a text or form body; the when query of each accept; its signer, against the providers of signers; its fetcher,
  *       against the providers of fetchers, with its options and the credentials of the request;</li>
- *   <li>a login: each request as a request function's (its URL, its headers, its body, its accepts and its
- *       signer), the query of each <code>next</code> and of its <code>expires</code>; then its headers and the
+ *   <li>a login by requests: each request as a request function's (its URL, its headers, its body, its accepts
+ *       and its signer), the query of each <code>next</code> and of its <code>expires</code>; then its headers and
+ *       the origins it lists; a login a request of it uses is compiled as well;</li>
+ *   <li>an <code>oauth</code> login: its issuer, its client id, its scope, its resources and its claims; then the
  *       origins it lists;</li>
  *   <li>a feed: what it sends, as a request's; its start: a value, or a URL and its query; the query of its next and
  *       the queries of its stop;</li>
@@ -108,10 +109,15 @@ final class ModelTexts {
                              SignerProviders signers, FetcherProviders fetchers, LanguageFeatures features) {
         ModelTexts texts = new ModelTexts(model, languages, functions, signers, fetchers, features);
         texts.reach(model.start());
-        for (Login login : model.logins()) {
-            if (texts.logins.contains(login.id())) {
-                texts.login(login);
+        // a login of a login is reached through the login that uses it, which may come later in the model
+        Set<String> compiled = new LinkedHashSet<>();
+        while (compiled.size() < texts.logins.size()) {
+            for (Login login : model.logins()) {
+                if (texts.logins.contains(login.id()) && compiled.add(login.id())) {
+                    texts.login(login);
+                }
             }
+            texts.logins.retainAll(model.logins().stream().map(Login::id).toList());
         }
         texts.sourceHeaders();
         texts.table.value(null, "topic", model.topic());
@@ -176,8 +182,8 @@ final class ModelTexts {
         table.value(at, "url", url);
         headers(headers, at.part(HEADERS));
         switch (body) {
-            case Text(var value, var sign) -> body(value, sign, at.part(BODY));
-            case Form(var value, var sign) -> body(value, sign, at.part(BODY));
+            case Text(var value) -> table.value(at.part(BODY), "value", value);
+            case Form(var value) -> table.value(at.part(BODY), "value", value);
             case Multipart(var parts) -> {
                 for (int i = 0; i < parts.size(); i++) {
                     Part part = parts.get(i);
@@ -199,9 +205,30 @@ final class ModelTexts {
 
     private void login(Login login) {
         StepAddress at = StepAddress.login(login.id());
+        switch (login) {
+            case RequestLogin requests -> requests(requests, at);
+            case OAuthLogin oauth -> {
+                table.value(at, "issuer", oauth.issuer());
+                table.value(at, "clientId", oauth.clientId());
+                table.value(at, "scope", oauth.scope());
+                for (int i = 0; i < oauth.resources().size(); i++) {
+                    table.value(at.part("resources").index(i), null, oauth.resources().get(i));
+                }
+                oauth.claims().forEach((name, claim) -> table.value(at.part("claims").key(name), null, claim));
+            }
+        }
+        for (int i = 0; i < login.origins().size(); i++) {
+            table.value(at.part("origins").index(i), null, login.origins().get(i));
+        }
+    }
+
+    private void requests(RequestLogin login, StepAddress at) {
         for (int i = 0; i < login.requests().size(); i++) {
             LoginRequest request = login.requests().get(i);
             StepAddress requestAt = at.part("requests").index(i);
+            if (request.login() != null) {
+                logins.add(request.login());
+            }
             sending(request.url(), request.headers(), request.body(), request.accept(), requestAt);
             table.signer(requestAt, SIGNER, request.signer());
             for (int j = 0; j < request.next().size(); j++) {
@@ -212,9 +239,6 @@ final class ModelTexts {
             }
         }
         headers(login.headers(), at.part(HEADERS));
-        for (int i = 0; i < login.origins().size(); i++) {
-            table.value(at.part("origins").index(i), null, login.origins().get(i));
-        }
     }
 
     private void headers(Map<String, List<Value>> headers, StepAddress at) {
@@ -223,23 +247,6 @@ final class ModelTexts {
                 table.value(at.key(name).index(i), null, values.get(i));
             }
         });
-    }
-
-    // a signed body: every value of the identity, then the value
-    private void body(Value value, Sign sign, StepAddress at) {
-        if (sign != null) {
-            JwtIdentity identity = model.identities().stream().filter(each -> each.id().equals(sign.identity()))
-                    .findFirst().orElse(null);
-            if (identity != null) {
-                StepAddress signAt = at.part("sign");
-                table.value(signAt, "issuer", identity.issuer());
-                table.value(signAt, "audience", identity.audience());
-                table.value(signAt, "scope", identity.scope());
-                table.value(signAt, "timeToLive", identity.timeToLive());
-                identity.claims().forEach((name, claim) -> table.value(signAt, "claims[" + name + "]", claim));
-            }
-        }
-        table.value(at, "value", value);
     }
 
     // a feed: its start, what a page sends, its steps, its next and its stop

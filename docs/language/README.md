@@ -7,7 +7,8 @@ spec has a document for people, below, and a JSON document for tools, written fr
 | Spec | Version | What it is | For tools |
 |---|---|---|---|
 | [core](core.md) | 1 | What every text is: the characters and tokens, the file, statements and blocks, values, parameters, the topic, the `uses` line, conformance, mistakes and the layout | [`core-1.json`](core-1.json) |
-| [api](api.md) | 1 | Collecting from an API: the source, identities and logins, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
+| [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
+| [auth](auth.md) | 1 | Logins: by requests the text writes, or `oauth`, a standard OAuth 2.0 login (the JWT bearer grant); the `auth` line of a request. Builds on `api` | [`auth-1.json`](auth-1.json) |
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |
 | [regex](regex.md) | 1 | Regular expressions, on the text of the query before | [`regex-1.json`](regex-1.json) |
@@ -19,18 +20,26 @@ spec has a document for people, below, and a JSON document for tools, written fr
 ## How the specs are governed
 
 - **The core and the features.** The core knows no HTTP, no feed and no query language. Every other word belongs to
-  a feature: `api` is collecting from an API, each query language is a feature of its own, and so is each provider of
-  functions a deployment adds. Crawling the web will be a feature of its own, never folded into `api`.
-- **Every word has one owner.** No feature takes or redefines a word of the core or of another feature, and one thing
-  has one way to be said: no second word for it, no alias. A feature that says what an existing one says is refused.
+  a feature: `api` is collecting from an API, `auth` is logging in to it, each query language is a feature of its
+  own, and so is each provider of functions a deployment adds. Crawling the web will be a feature of its own, never
+  folded into `api`.
+- **Every word has one owner.** No feature redefines a word of the core or of another feature, and one thing has one
+  way to be said: no second word for it, no alias. A feature that says what an existing one says is refused.
+- **Words a feature takes.** A feature may build on another and let its own blocks take words of that one, as they
+  are; the words stay their owner's. A text that writes such a word names the owner on its `uses` line too:
+  `auth` builds on `api`, the block of a login by requests takes `api`'s request words (`get`, `post`, `header`,
+  `body`, `next` and the others), and a text with a login by requests names `api` (`uses api 1, auth 1`); a text
+  that does not is refused at the first such word (`spec.not-in-uses`). A taken word means in the block that takes
+  it what it means in its owner's, and a new version of the owner reaches it there too. The feature lists what it
+  takes, each word where it stands, in its document (`buildsOn` and `takes` in its JSON document).
 - **Versions.** A version is a major and a minor: `1` is `1.0`. A minor version only adds (new words, new lines, new
   codes), so a text written for `api 1.0` reads on a server with `api 1.3`. A major version may change or remove what
   the one before it had, and what it removes is gone, never kept as an alias. A server has one version of each
   feature, and reads a text written for the same major and the same or an earlier minor; it refuses any other
   ([conformance](core.md#the-uses-line-and-conformance)).
 - **Before the first release.** Until dc 4.0.0 is released, nothing is published that a text could be written
-  against, so the built-in features stay at their first version (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`,
-  `css 1`) and change in place, each change with its documents in the same pull request. From the release on, the
+  against, so the built-in features stay at their first version (`core 1`, `api 1`, `auth 1`, `jq 1`, `xpath 1`,
+  `regex 1`, `css 1`) and change in place, each change with its documents in the same pull request. From the release on, the
   rules above hold without exception.
 - **A change to a spec is a change of its version.** What a spec says changes only with a new version of it: a new
   minor when it only adds, a new major when it changes or removes.
@@ -39,7 +48,7 @@ spec has a document for people, below, and a JSON document for tools, written fr
 ## The documents
 
 Each spec's document says its version, its grammar, its rules of conformance, its codes and its examples. Its tables
-(the feature and its version, its blocks, slots and words, and its codes) stand between the lines
+(the feature and its version, its blocks, slots and words, the words it takes, and its codes) stand between the lines
 `<!-- generated NAME -->` and `<!-- end generated NAME -->`: they are written from the tables of the language, as the
 JSON documents are, and never by hand. `LanguageDocumentsTest` (data-collector-core) fails when a document here and
 the tables differ; `-Dgolden.update=true` writes them.
@@ -53,9 +62,11 @@ word means and check a text as it is typed. Its form is [`feature.schema.json`](
 | Member | What it holds |
 |---|---|
 | `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers`, `fetcher`), a title, and one or two sentences of what it is |
+| `buildsOn` | Only for a feature that builds on others: their names |
 | `blocks` | Each block it defines: `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of words it has one of at least, or `null`), `entry` (what a line is when its lines are entries) |
 | `slots` | Each kind of slot it defines, what an author writes in a part of a statement: `kind`, `meaning` |
 | `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes` |
+| `takes` | Only for a feature whose blocks take words of a feature it builds on: each such word as `words` has it, with its `owner` |
 | `reserved` | The words kept for a later version |
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |
 | `functions` | A provider of functions only: each function's `name`, `meaning`, `arguments` (`name`, `type`: `text`, `whole number`, `boolean` or `any`, `meaning`) and `gives` |

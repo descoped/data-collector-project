@@ -3,6 +3,7 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
+import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StreamFormat;
 import org.junit.jupiter.api.Test;
@@ -49,14 +50,13 @@ class RandomModelsTest {
             "Limits.rate", "Limits.startWith", "Limits.busyWhen", "Limits.blockedWhen", "Limits.blockedUnder",
             "Request.parameters",
             "Feed.parameters",
-            "Specification.identities", "Specification.logins", "FeatureVersion.minor",
-            "JwtIdentity.claims", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
-            "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Text.sign",
-            "Form.sign", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
+            "Specification.logins", "FeatureVersion.minor", "OAuthLogin.scope", "OAuthLogin.resources",
+            "OAuthLogin.claims", "OAuthLogin.origins", "LoginRequest.login", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
+            "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
             "Feed.accept", "Feed.steps", "Feed.stop", "Start.value", "Start.url", "Start.query",
             "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
-            "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "Login.origins",
+            "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options");
 
     @Test
@@ -107,6 +107,7 @@ class RandomModelsTest {
         Set<Object> constants = new HashSet<>(Arrays.asList(Method.values()));
         constants.addAll(Arrays.asList(StreamFormat.values()));
         constants.addAll(Arrays.asList(Comparison.values()));
+        constants.addAll(Arrays.asList(OAuthGrant.values()));
         // the time of a rate: a second or a minute
         constants.addAll(List.of(ChronoUnit.SECONDS, ChronoUnit.MINUTES));
         assertEquals(constants, coverage.constants);

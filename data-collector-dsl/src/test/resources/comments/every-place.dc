@@ -3,7 +3,7 @@
 
 // After a blank line, before the specification.
 specification COMMENTS "Comments" { // after the opening brace of the specification
-  uses api 1, jq 1, hmac 1, files 1
+  uses api 1, auth 1, jq 1, hmac 1, files 1
   // before the topic
   topic "comments" // at the end of the topic
   source "https://example.org/api" { // after the opening brace of the source
@@ -25,22 +25,24 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
   parameter url = "https://example.org/api" // a string with // inside is not a comment
   parameter first = "//no comment" // after a value
 
-  identity grant jwt { // after the opening brace of an identity
-    bundle "bundle" // after the bundle
-    issuer "${clientId}"
-    // before the audience
-    audience "https://example.org/"
+  auth grant oauth { // after the opening brace of an oauth login
+    issuer "https://example.org/" // after the issuer
+    client id "${clientId}"
+    // before the client certificate
+    client certificate "bundle"
+    grant jwt bearer
     scope "read"
-    ttl "30"
-    claim resource = "r" // after a claim
-    // before the closing brace of an identity
-  } // after the closing brace of an identity
+    resource "https://example.org/api"
+    claim tenant = "t" // after a claim
+    // before the closing brace of an oauth login
+  } // after the closing brace of an oauth login
 
   auth login { // after the opening brace of a login
     // before the request of a login
     post "${url}/token" { // after the opening brace of a request of a login
-      body form sign grant as JWT
-        "assertion=${JWT}"
+      auth grant // after the login of a request of a login
+      body form
+        "grant_type=client_credentials"
       next token = jq '.access_token' // after a next of a login
       expires after jq '.expires_in' // after the query of expires
         seconds // after seconds
@@ -52,7 +54,7 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
   }
 
   post token "${url}/token" {
-    body form sign grant as JWT // after the sign, before the value on the next line
+    body form // after the encoding, before the value on the next line
       "assertion=${JWT}"
     retry while 404 every 15s // after a retry
     fetch with files( // after the opening parenthesis of a fetcher

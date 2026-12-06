@@ -1,0 +1,149 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.plan.AuthCodes;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.Grant;
+import io.descoped.dc.dsl.syntax.Issuer;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Resource;
+import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.Span;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * One <code>oauth</code> login: its <code>issuer</code>, its <code>client id</code> once and its
+ * <code>client certificate</code> once (both required, which the parser cannot hold, since both lines start with
+ * <code>client</code>), its <code>grant</code>, its <code>scope</code>, its <code>resource</code> lines in order, its
+ * <code>claim</code> lines by a name of their own, and its <code>for</code> lines. A login is at
+ * {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
+ * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code clientCertificate},
+ * {@code grant} and {@code scope}, a resource at {@code .part("resources").index(i)}, a claim at
+ * {@code .part("claims").key(name)} and an origin at {@code .part("origins").index(i)}.
+ */
+final class OAuthReader {
+
+    // what a line the text left out takes, so that the reading goes on
+    private static final String STAND_IN = "-";
+
+    private final Reading reading;
+    private final OAuth oauth;
+    private final String id;
+    private final StepAddress at;
+    private final Map<String, Span> seen = new HashMap<>();
+    private final Map<String, Span> claimNames = new HashMap<>();
+    private final Map<String, Value> claims = new LinkedHashMap<>();
+    private final List<Value> resources = new ArrayList<>();
+    private final List<Value> origins = new ArrayList<>();
+    private Value issuer;
+    private Value clientId;
+    private String certificate;
+    private Value scope;
+
+    OAuthReader(Reading reading, OAuth oauth) {
+        this.reading = reading;
+        this.oauth = oauth;
+        this.id = oauth.name().text();
+        this.at = StepAddress.login(id);
+    }
+
+    OAuthLogin read() {
+        reading.put(at, oauth.span());
+        for (OAuthLine line : oauth.lines()) {
+            switch (line) {
+                case Issuer written -> {
+                    if (first("issuer", written.span())) {
+                        issuer = ValueReader.value(reading, written.value());
+                    }
+                }
+                case ClientId written -> clientId(written);
+                case ClientCertificate written -> certificate(written);
+                case Grant written -> first("grant", written.span());
+                case Scope written -> {
+                    if (first("scope", written.span())) {
+                        scope = ValueReader.value(reading, written.value());
+                    }
+                }
+                case Resource written -> {
+                    reading.put(at.part("resources").index(resources.size()), written.span());
+                    resources.add(ValueReader.value(reading, written.value()));
+                }
+                case Claim claim -> claim(claim);
+                case LoginOrigin origin -> {
+                    reading.put(at.part("origins").index(origins.size()), origin.span());
+                    origins.add(ValueReader.value(reading, origin.origin()));
+                }
+            }
+        }
+        String block = Reading.block("oauth login", oauth.name());
+        if (clientId == null) {
+            reading.report(AuthCodes.MISSING_LINE, oauth.name().span(), block + " has no client id line: the"
+                    + " grant names the client by its id");
+        }
+        if (certificate == null) {
+            reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no client certificate"
+                    + " line: the grant is signed with the key of its bundle");
+        }
+        // the parser refuses a login without its issuer or its grant; jwt bearer is the one grant
+        return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), certificate == null ? STAND_IN
+                : certificate, OAuthGrant.JWT_BEARER, scope, resources, claims, origins);
+    }
+
+    private void clientId(ClientId line) {
+        Span first = seen.putIfAbsent("client id", line.span());
+        if (first != null) {
+            reading.report(AuthCodes.MISSING_LINE, line.span(), "a second client id line; the first is at "
+                    + first.line() + ":" + first.column());
+            return;
+        }
+        reading.put(at.part("clientId"), line.span());
+        clientId = ValueReader.value(reading, line.value());
+    }
+
+    private void certificate(ClientCertificate line) {
+        Span first = seen.putIfAbsent("client certificate", line.span());
+        if (first != null) {
+            reading.report(AuthCodes.CLIENT_PROOF, line.span(), "a second client certificate line: the grant is"
+                    + " signed with one key; the first is at " + first.line() + ":" + first.column());
+            return;
+        }
+        reading.put(at.part("clientCertificate"), line.span());
+        certificate = ValueReader.name(reading, line.bundle(), "the client certificate of "
+                + Reading.block("oauth login", oauth.name()));
+    }
+
+    private void claim(Claim claim) {
+        String name = reading.stringOrName(claim.name(), "the name of the claim");
+        Value value = ValueReader.value(reading, claim.value());
+        if (reading.unique(claimNames, claim.name(), AuthCodes.DUPLICATE_CLAIM, "the claim")) {
+            reading.put(at.part("claims").key(name), claim.span());
+            claims.put(name, value);
+        }
+    }
+
+    // whether the line is the first of its kind; its place is under the model's field
+    private boolean first(String field, Span span) {
+        if (!reading.once(seen, field, span)) {
+            return false;
+        }
+        reading.put(at.part(field), span);
+        return true;
+    }
+
+    private static Value orStandIn(Value value) {
+        return value == null ? new Template(STAND_IN) : value;
+    }
+}

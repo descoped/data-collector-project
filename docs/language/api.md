@@ -10,18 +10,18 @@
 | JSON document | [`api-1.json`](api-1.json) |
 <!-- end generated about -->
 
-`api` is the feature of collecting from an API: the source and how to reach it, the identities and logins, the
+`api` is the feature of collecting from an API: the source and how to reach it, the
 requests and feeds, the steps that split a response into items and store them, and the queries that read a response.
 It stands on [the core](core.md), whose words, values and rules it uses; a query is written in a query language, each
-a feature of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md), [`css`](css.md)). Every text names it:
+a feature of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md), [`css`](css.md)), and a login is
+[`auth`](auth.md)'s, which adds the line `auth name` to a request and a feed. Every text names it:
 `uses api 1, ...`.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
 - [The rules of a text](#the-rules-of-a-text)
 - [How a specification runs](#how-a-specification-runs): [the source](#the-source), [requests](#requests),
-  [feeds](#feeds), [steps](#steps), [task settings](#task-settings), [queries](#queries),
-  [identities](#identities), [logins](#logins)
+  [feeds](#feeds), [steps](#steps), [task settings](#task-settings), [queries](#queries)
 - [Values of a run](#values-of-a-run)
 - [Where credentials go](#where-credentials-go)
 - [Signers](#signers)
@@ -72,7 +72,7 @@ In the notation of [the core's grammar](core.md#grammar), whose `header` `api` a
 defines:
 
 ```
-header     = source | identity | auth ;
+header     = source ;
 source     = "source" value [ "{" { source-line } "}" ] ;
 source-line
            = "header" data-name "=" value | signed | "certificate" string
@@ -86,14 +86,6 @@ signer-arg = name [ "=" call-argument ] ;
 fetch      = "fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")" ;
 fetch-option
            = name [ "=" call-argument ] ;
-identity   = "identity" name "jwt" "{" { jwt-line } "}" ;
-jwt-line   = "bundle" string | "issuer" value | "audience" value | "scope" value | "ttl" value
-           | "claim" data-name "=" value ;
-auth       = "auth" name "{" auth-request { auth-request } { "header" data-name "=" value }
-             { "for" value } "}" ;
-auth-request
-           = method value "{" { request-line } { auth-step } "}" ;
-auth-step  = next | "expires" "after" query "seconds" ;
 
 function   = request | feed ;
 request    = method name [ parameters ] value "{" { request-line } { step } "}" ;
@@ -101,10 +93,9 @@ parameters = "(" name { "," name } ")" ;
 method     = "get" | "post" | "put" | "delete" ;
 request-line
            = "header" data-name "=" value
-           | "auth" name
            | signed
            | fetch
-           | "body" ( "form" | "text" ) [ "sign" name "as" name ] value
+           | "body" ( "form" | "text" ) value
            | "part" data-name [ "file" value ] "=" value [ "charset" string ]
            | "retry" "while" integer "every" duration
            | "accept" codes [ "when" query "is" string { "," string } ] ;
@@ -134,39 +125,35 @@ A query language adds its own `term`: its name and a raw literal, and, when it t
 (`jq '.id' with { name }`). `body`, `json-items` and `xml-items` as a term are always those terms, never the name of a
 query language. A provider of signers adds the names after `signed by`: its name and the names of its signers
 ([Signers](#signers)); a fetcher adds the name after `fetch with` ([Fetchers](#fetchers)); `call-argument` is the
-core's.
+core's. [`auth`](auth.md#grammar) adds a login to `header` and the line `auth name` to `request-line`.
 
 ## The rules of a text
 
 The order of the grammar is a rule: headers before functions, a source's `header` lines before its `signed by`, that
 before its `certificate` and its `certificate` before its `limits` blocks, a
 request's lines before its steps, the `var` lines of an items block before its steps, in a feed its request lines,
-then `start`, its steps, `next` and last `stop`, the requests of a login before its headers and its headers before
-its `for` lines, and a login request's
-lines before its `next` and `expires` lines (`syntax.out-of-order`, read all the same). A request of a login has no
-`auth` line and no `fetch with` line: the parser takes the other request lines there.
+then `start`, its steps, `next` and last `stop` (`syntax.out-of-order`, read all the same). A login takes `api`'s
+request words in its own blocks ([`auth`](auth.md#the-rules-of-a-text)).
 
-**What a block must have, and what stands once.** An identity has each of `bundle`, `issuer`, `audience`, `scope` and
-`ttl` once. A login has at least one request and one `header`. A feed has its `start` and its `next`, and at most one
+**What a block must have, and what stands once.** A feed has its `start` and its `next`, and at most one
 `stop`. A source has at most one `certificate`, at most one `signed by`, and at most one `limits` block without `for`
 (`model.duplicate-limits`); a block of limits at most one line of each kind: one `at most n at once`, one
 `at most n per second` or `per minute`, one `start with` (`syntax.repeated`), one `blocked when body under`, and each
 status once in its `busy when` lines and once in its `blocked when` lines (`model.duplicate-limit`); a request at most one
-`auth`, `signed by`, `fetch with`, `body` and `retry`, and a `body` or
-`part` lines, never both; a request of a login at most one `expires`. Steps may repeat: two `items` in one request
+`signed by`, `fetch with`, `body` and `retry`, and a `body` or
+`part` lines, never both. Steps may repeat: two `items` in one request
 parse. The [table of words](#words) says it for each word.
 
 **Values and names in a statement.** In a `store`, `true` and `false` are values, not names: `store true` has the
 boolean `true` as its key, which is the key `true`. A name and a `.` start a call wherever a value is expected, so
-`sign.hmac(x)` after `body text` and `get.first()` after `start name =` are calls, not a signed body or a request.
+`sign.hmac(x)` after `body text` and `get.first()` after `start name =` are calls, not a request.
 The `+ n` or `- n` of a `next` is a sign, a space and a whole number of 0 or more: `- 1`, never `-1`, which is a number
 that would stand where the sign is expected.
 
-**The function words in a `with` block and in a login.** An entry of a `with` block starts its line with its name, and
+**The function words in a `with` block.** An entry of a `with` block starts its line with its name, and
 that name can be `get`, `post`, `put`, `delete` or `feed`. A function word first on its line starts a function,
 and closes the blocks before it that miss their `}`, only when `=` does not follow it: `get = "1"` in a `with` block is
-an entry. In an `auth` block, a method word that a value follows starts a request of the login, which has no name:
-`post "/token" {`; it also closes a request of the login before it that misses its `}`. In a feed, a `next`
+an entry. In a feed, a `next`
 or a `stop` first on its line closes the items or each block before it that misses its `}`. No other block has a line
 that starts with a name.
 
@@ -308,9 +295,7 @@ that fails ends the function there, and the steps after it do not run.
 - The URL and each header value are templates, filled once before the first attempt. A URL that is not a URI fails
   at once, without an attempt.
 - **`body text`** and **`body form`** are a template filled once, sent in the platform's charset; a form has the
-  `Content-Type` `application/x-www-form-urlencoded`, and its filled values are not URL-encoded. `body form sign
-  identity as name "..."` signs a JWT grant with the identity ([Identities](#identities)) and fills it into the
-  template under `name`. **`part`** lines make one multipart body (`multipart/form-data`, a random boundary): a value
+  `Content-Type` `application/x-www-form-urlencoded`, and its filled values are not URL-encoded. **`part`** lines make one multipart body (`multipart/form-data`, a random boundary): a value
   and a file name are filled in as every value is, a text part is sent in UTF-8 whatever charset it names, and a file
   part has no `Content-Type` of its own. A `put` sends its body as a `post` does; a `get` and a `delete` send none.
 - **`accept`** says which answers pass: without it a 200 only; with it, each status code of its ranges, any whole
@@ -502,90 +487,13 @@ download from is a parameter of the specification, and the query that finds its 
 call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
 ```
 
-### Identities
-
-An `identity name jwt { ... }` signs a JWT grant for a `body ... sign name as ...`, as Maskinporten takes it. The grant
-is signed with RS256 with the key of the certificate bundle of `bundle`; its header holds `alg` and `x5c`, the
-bundle's certificates, each checked for validity. `iss` is the `issuer` and `aud` the `audience`; then every `claim`
-and every line of the identity is sent under its own name, sorted by name; then `iat` (now), `exp` (now plus the
-`ttl`) and `jti` (a random id). Every line and every claim is a value, filled in with the names the signing request
-sees as every value is: a name in it that holds nothing fails the grant before it is sent.
-
-### Logins
-
-A login says how a source lets a run in, apart from the requests that collect: the requests that get a token, and
-the headers the token gives. A request that needs it names it with one line, `auth name`, and carries no token
-header or parameter of its own.
-
-```
-parameter username = setting 'moveIt.server.username'
-parameter password = setting 'moveIt.server.password'
-
-auth moveit {
-  post "/api/v1/token" {
-    body text "grant_type=password&username=${username}&password=${password}"
-    next token = jq '.access_token'
-    expires after jq '.expires_in' seconds
-  }
-  header Authorization = "Bearer ${token}"
-}
-
-feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
-  auth moveit
-  ...
-}
-```
-
-- **What it is.** `auth name { ... }` is a header line of the specification. It has one or more requests, each a
-  method and a URL without a name, with the lines a request function has (`header`, `signed by`, `body` or `part`,
-  `retry`, `accept`), then its `next` lines and at most one `expires`; then one or more `header` lines, which are
-  what the login gives; then any number of `for` lines, the origins besides the source's that those headers may go
-  to. A request names the login it uses with `auth name`, at most once; a function it calls uses a login only when
-  it names one itself.
-- **Where its headers go.** To the origin of the source's URL and to each origin its `for` lines name, no further
-  ([Where credentials go](#where-credentials-go)):
-
-  ```
-  auth moveit {
-    post "/api/v1/token" { ... }
-    header Authorization = "Bearer ${token}"
-    for "https://files.example.no"
-  }
-  ```
-- **When it runs.** Before the first request that uses it, once for the run; every request that uses it is sent with
-  the headers it gave. Several requests that need it at once wait for one login: a login runs one at a time, never
-  twice at once. Its requests run in order, each sent as a request function's is, with its attempts and its
-  `accept`, and each goes where its URL says, the token endpoint often another host: it carries its own lines alone
-  (its headers, its body, its own `signed by`), never the source's headers, the worker's or the source's signer. A run
-  that resumes runs its logins again.
-- **Renewal on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
-  `retry while` takes, runs the login again and is sent again once with the new headers; that is not one of its
-  attempts. The requests that got the `401` with the same headers wait for one new login. A second `401` is the
-  request's failure, at once, with no more attempts.
-- **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
-  headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
-  After that time the login runs again before the next request that uses it. Without `expires`, or with a time too
-  long to count in milliseconds, the headers hold for the run, or until a `401`.
-- **A login that fails fails the run**: its requests failed (after their attempts), a query or a header of it
-  failed, or a renewal failed. The run's failure is "The login 'name' failed" with the cause; the request that needed
-  it is not sent.
-- **What it sees.** The parameters of the specification only, never a name of the request that uses it. A request
-  of a login sees the `next` values of the requests before it, a `next` and an `expires` those of its own request
-  before it too, and the headers all of them. A `next` of a login is set only inside it: no function sees it. The
-  [variable check](#a-variable-that-is-not-set) checks a login's reads in that scope.
-- **Its values are secret.** The `next` values of a login and the headers it gives never reach a log, an exception
-  message, the health output, a manifest or a dry run's answer: every header a login gives, and every header its own
-  requests fill in (a string with a `${...}`, a setting or a call), is masked wherever a run masks a secret header,
-  whatever its name ([Masking](../administration.md#secrets-in-logs-messages-and-health)). A login writes nothing to
-  the stream.
-
 ## Values of a run
 
 Besides [the values of the core](core.md#values), `api` takes these where its grammar says, and nothing else reckons
 with a value:
 
 - **A query**: the arguments of a call, the key and the `var` lines of an item, a feed's `next` and `stop when`, a
-  login's `next` and `expires`, the `when` of an `accept`, and the split of `items` and `each` ([Queries](#queries)).
+  login's `next` and `expires` ([`auth`](auth.md)), the `when` of an `accept`, and the split of `items` and `each` ([Queries](#queries)).
   A name alone is a query that gives the value of the name, and a whole number, `true` or `false` alone one that gives
   itself (`stop when jq '.count' = 0`).
 - **A `next` adds a whole number.** `next name = query + n`, or `- n`, gives the query's whole number plus `n`
@@ -598,10 +506,9 @@ A request with a `null` in its URL, a header or its body is never sent, and a co
 `null` is never published: nothing is never written into a text.
 
 **When a value is filled in.** The parameters' defaults, the topic and the source's URL once, when the worker is
-built; the source's headers, a request's URL, headers and body (its `part` lines too), and the fields and claims of
-the identity that signs it, and the options of its fetcher, for each request, once before its attempts; the arguments
+built; the source's headers, a request's URL, headers and body (its `part` lines too), and the options of its fetcher, for each request, once before its attempts; the arguments
 of a signer before each attempt;
-the origins a login lists when a request first needs them; a feed's `start` when the feed starts from no
+the origins a login lists, and the lines of an `oauth` login, when a request first needs them; a feed's `start` when the feed starts from no
 page mark; its `next` and `stop when` on each page; the key and the state of a `store` at each `store`.
 
 **What a value sees.** The names of the step it is in: the parameters of the specification and of its function, a
@@ -630,10 +537,11 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 |---|---|
 | the source's `header` lines, or the worker's headers in their place | requests of functions to the origin of the source's URL; without a source, the worker's go with every request |
 | the source's `signed by` | requests of functions to the origin of the source's URL that have no signer of their own |
-| a login's `header` lines | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name |
+| a login's `header` lines, or the `Authorization: Bearer` of an `oauth` login | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name |
 | a request's own `signed by` | that request, which goes to the origin of the source's URL |
 | a request's own `header` lines | that request, wherever it goes |
-| a login's own requests | where their URLs say, with their own lines alone |
+| a login's own requests | where their URLs say, with their own lines alone and the session of the login they name, if any |
+| an `oauth` login's grant | the `https` token endpoint its issuer's own metadata names (RFC 8414), which may be at another origin; the grant's `aud` binds it to the issuer, and the login's session goes there only when the login lists it with `for`. The metadata is read from the issuer's host, with nothing |
 | the `User-Agent` | every request |
 
 So a next link to another host is sent with its own headers and the `User-Agent` only. A request that names a login
@@ -650,6 +558,9 @@ origin is checked on the way, so a run whose specification sends credentials (th
 a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, with a message that names
 the key, never a value); a run without credentials follows redirects as configured
 ([Configuration](../administration.md)).
+
+**Logins**, by requests or `oauth`, are [`auth`](auth.md)'s; [Where its session goes](auth.md#where-its-session-goes)
+says the same from the login's side.
 
 **Without a source.** A request that names a login goes only to an origin the login lists with `for`: a specification
 without a source lists each origin its logins' requests go to, or each such request is refused. The worker's headers,
@@ -770,7 +681,7 @@ code `variable.unset` for each place and name. Each function is checked once, on
 is given, whatever calls it. The check runs when the texts and queries compile. What it looks at:
 
 - every name of a value, in a string or as an argument of a call (a URL, a header, a body, the key and the state of a
-  `store`, every field and claim of an identity), a name alone in a query (`call f(id)`), the topic, the source's URL
+  `store`, every line of an `oauth` login), a name alone in a query (`call f(id)`), the topic, the source's URL
   and headers, and the default of a parameter of the specification;
 - every binding of a query;
 - the `start`, `next` and `stop when` of a feed, and whether its URL reads its paging value (`variable.paging-unread`);
@@ -791,7 +702,8 @@ What each part sees, as the engine does it:
 - a `process` step: anything. No read after a `process` step in its function is a finding, neither an error nor a
   warning: what a processor gives back cannot be known before the run;
 - a login: it sees the parameters of the specification only, and its requests the `next` values of the requests
-  before them (see [Logins](#logins)); its `for` lines see the parameters;
+  before them (see [`auth`](auth.md#what-a-login-sees-and-its-secrets)); its `for` lines and the lines of an `oauth`
+  login see the parameters;
 - a signer: the names of its arguments, those the request it signs sees; the source's signer the parameters
   ([Signers](#signers));
 - a fetcher: the names of its options, those the request it fetches sees ([Fetchers](#fetchers)).
@@ -878,8 +790,7 @@ it cannot do what it says, and a warning when it is legal and probably a mistake
 
 A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside `items` through a call)
 is reported once, at the first path that reaches it so; every other finding is found in every function, reached or
-not. A login is checked as a request function is: the names of its headers and of its requests' headers, the identity
-of a signed body, the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an
+not. A login is checked as a request function is: the names of its headers and of its requests' headers, the `when` queries of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an
 `expires`. A message names ids and names only, never the text of a string or a query. The checks never throw, and
 they are bounded: a cycle is not followed, and past their limits they stop with `check.too-large`. Where each finding
 is placed, and the Java API of the checks, are in the
@@ -922,8 +833,6 @@ What a dry run cannot do:
 - **A `process` step** in the function is refused: a processor is code dc does not see into, which could send or
   store. What a `process` step of another function gives reaches the function as an argument of its call: give it as
   an argument of the dry run.
-- **A signed body** (`body ... sign`) is refused, in the function or in a function it calls: a dry run loads no
-  certificate bundle, and the request a call would send is made with its body.
 - **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
   run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
 - **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
@@ -933,7 +842,8 @@ What a dry run cannot do:
   default reads a setting as a parameter of the dry run.
 - **No login runs.** A request that uses one is made with each header of its login as `****`, and the request names
   its login (`auth`), in the answer and for a call. A `401` in the saved response does not renew it: it is refused as
-  any answer `accept` does not take. A signed body of a login is not refused, since the login does not run.
+  any answer `accept` does not take. An `oauth` login is not refused either: it does not run, and its grant is
+  never signed.
 - **No fetcher is called.** A request through another fetcher than `http` is answered with the saved response, as
   every request of a dry run is ([Fetchers](#fetchers)).
 - **No signer is called.** A request a signer would sign is told with each header the signer's provider names as
@@ -1049,12 +959,12 @@ tests of data-collector-core.
 | [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) | A feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
 | [`enhetsregisteret-updates-spec.dc`](../../examples/specs/enhetsregisteret-updates-spec.dc) | A feed whose start is a request: the first update of a page of one |
 | [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | One large JSON array streamed with `json-items` |
-| [`altinn3-test-spec.dc`](../../examples/specs/altinn3-test-spec.dc) | A login of two requests: a Maskinporten JWT grant (`identity`, `body form sign`) exchanged for an Altinn token (`body`); `each`, the state of a `store` |
+| [`altinn3-test-spec.dc`](../../examples/specs/altinn3-test-spec.dc) | An `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
 | [`moveit-test-spec.dc`](../../examples/specs/moveit-test-spec.dc) | A login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) | An XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-spec.dc`](../../examples/specs/ske-sirius-person-spec.dc) | One text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
-| [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | A Maskinporten login and an XML feed |
+| [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | An `oauth` login to Maskinporten and an XML feed |
 | [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | An HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`limits` with `at most 2 at once`, `at most 10 per second`); a made-up source |
 
 [`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
@@ -1076,9 +986,6 @@ is the word and what follows it, in the notation of the [grammar](#grammar), wit
 |---|---|---|---|
 | `source` | The headers every request to the origin of its URL sends, the signer of those requests, the certificate bundle of its TLS, and the limits of the hosts a run reaches: what each allows and how it speaks. | the headers, then the signer, then the certificate, then the limits |  |
 | `limits` | What a host allows (its caps), where the limiter starts it, and how it says it is busy or has blocked dc; how the limiter learns and backs off is dc's. | the lines |  |
-| `identity` | The lines of a JWT grant: bundle, issuer, audience, scope and ttl, each once, and claims. | the lines |  |
-| `auth` | The requests of a login, at least one, then the headers it gives, then the origins beside the source's that those headers may go to. | the requests, then the headers, then the origins | a request |
-| `auth-request` | The lines of a request of a login, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
 | `request` | The lines of a request, then the steps that run on its response. | the request lines, then the steps |  |
 | `feed` | The lines of the feed's request, its start, the steps of each page, its next and its stop. | the request lines, then the start, then the steps, then the next line, then the stop line |  |
 | `items` | The variables of an item, then the steps that run for it. | the variables, then the steps |  |
@@ -1109,8 +1016,6 @@ Besides [the core's](core.md#slots):
 | Word | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|
 | `source` | `specification`, the headers | `"source" value [ "{" source-block "}" ]` | once | Where the requests go: a request's URL that starts with / is the source's URL followed by it; its headers and its signer go with every request to the origin of its URL, and what it allows holds for every request to its host. |
-| `identity` | `specification`, the headers | `"identity" name "jwt" "{" identity-block "}"` |  | An identity that signs a JWT grant, as Maskinporten takes it. |
-| `auth` | `specification`, the headers | `"auth" name "{" auth-block "}"` |  | A login: the requests that get a token, and the headers the token gives to the requests that name the login, which go only to the origin of the source's URL and to those the login lists. |
 | `get` | `specification`, the functions | `"get" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one GET request and runs its steps on the response; the first function of the text is where a run starts. |
 | `post` | `specification`, the functions | `"post" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one POST request and runs its steps on the response; the first function of the text is where a run starts. |
 | `put` | `specification`, the functions | `"put" name [ "(" name { "," name } ")" ] value "{" request-block "}"` |  | A function that sends one PUT request and runs its steps on the response; the first function of the text is where a run starts. |
@@ -1124,31 +1029,10 @@ Besides [the core's](core.md#slots):
 | `start` | `limits`, the lines | `"start" "with" number "at" "once"` | once | Where the limiter starts the host when it knows nothing of it yet, and learns from there; at most the cap at once. Without it, a host with a cap at once starts at the cap, and one without at the run's threads. |
 | `busy` | `limits`, the lines | `"busy" "when" "status" number` |  | A status the host answers to say slow down, besides 429 and 503, which dc reads as busy already: the limiter cuts the host, and pauses it until a Retry-After the answer gives. |
 | `blocked` | `limits`, the lines | `"blocked" "when" ( "status" number \| "body" "under" number "KB" )` |  | What tells that the host has blocked dc: an answer with the status, or a 2xx answer (but a 204 or a 205, which has no body) whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content; the size holds for every request of the run to the host but a login's. The request fails, and the host is stopped until its cool-down ends; the size once. |
-| `bundle` | `identity`, the lines | `"bundle" string` | required; once | The bundle whose key signs the grant and whose certificates its header holds. |
-| `issuer` | `identity`, the lines | `"issuer" value` | required; once | The issuer of the grant, its iss. |
-| `audience` | `identity`, the lines | `"audience" value` | required; once | The audience of the grant, its aud. |
-| `scope` | `identity`, the lines | `"scope" value` | required; once | The scope the grant asks for. |
-| `ttl` | `identity`, the lines | `"ttl" value` | required; once | How long the grant holds, in seconds, from when it is signed. |
-| `claim` | `identity`, the lines | `"claim" data-name "=" value` |  | A claim of the grant, sent under its own name. |
-| `get` | `auth`, the requests | `"get" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
-| `post` | `auth`, the requests | `"post" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
-| `put` | `auth`, the requests | `"put" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
-| `delete` | `auth`, the requests | `"delete" value "{" auth-request-block "}"` |  | A request of the login, sent in order with the others; it has no name. |
-| `header` | `auth`, the headers | `"header" data-name "=" value` | required | A header the login gives every request that names it. |
-| `for` | `auth`, the origins | `"for" value` |  | An origin beside the source's that the login's headers may go to; a request that names the login and goes to any other origin fails before it is sent. |
-| `header` | `auth-request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
-| `signed` | `auth-request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header. |
-| `body` | `auth-request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
-| `part` | `auth-request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
-| `retry` | `auth-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
-| `accept` | `auth-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
-| `next` | `auth-request`, the next and expires lines | `"next" name "=" query` |  | A value of the login, read from the response of its request; the requests after it and the login's headers see it. |
-| `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; then the login runs again. |
 | `header` | `request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
-| `auth` | `request`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
 | `fetch` | `request`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's. |
-| `body` | `request`, the request lines | `"body" ( "form" \| "text" ) [ "sign" name "as" name ] value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the identity signs is filled in under the name. |
+| `body` | `request`, the request lines | `"body" ( "form" \| "text" ) value` | once; not with `part` | The body of a post or a put: a form or a text, filled in once. |
 | `part` | `request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
 | `retry` | `request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
 | `accept` | `request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
@@ -1158,7 +1042,6 @@ Besides [the core's](core.md#slots):
 | `store` | `request`, the steps | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
 | `process` | `request`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
 | `header` | `feed`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
-| `auth` | `feed`, the request lines | `"auth" name` | once | The login whose headers the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `signed` | `feed`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
 | `fetch` | `feed`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's. |
 | `retry` | `feed`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
@@ -1199,13 +1082,9 @@ run (`lower.*`), and the paging value a feed's URL reads
 |---|---|
 | `syntax.too-deep` | Items and each blocks nested in one another deeper than 64. |
 | `model.duplicate-function` | Two functions with the same id. |
-| `model.duplicate-identity` | Two identities with the same id. |
-| `model.duplicate-auth` | Two logins with the same name. |
-| `model.duplicate-claim` | Two claims of an identity with the same name. |
 | `model.duplicate-argument` | Two arguments of a call or of a signer, or two options of a fetcher, with the same name. |
 | `model.duplicate-state` | Two entries of the with block of a store with the same name. |
 | `model.duplicate-item-variable` | Two var lines of an items block with the same name. |
-| `model.duplicate-next` | Two next lines of one login with the same name. |
 | `model.out-of-range` | A status code that is not from 100 to 599, a duration of zero, below zero or too long, or a number of a block of limits below 1 or too large. |
 | `model.reversed-range` | A range of status codes whose first is above its last. |
 | `model.misplaced-term` | A term that takes no input after a \|. |
@@ -1214,8 +1093,6 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `check.no-start-function` | The start of the specification is not one of its functions. |
 | `check.unknown-function` | A call names a function the specification does not have. |
 | `check.cycle` | Functions the start function reaches call each other in a cycle. |
-| `check.unknown-identity` | A signed body names an identity the specification does not have. |
-| `check.unknown-auth` | A request names a login the specification does not have. |
 | `check.more-than-one-items` | A request has more than one items step directly in it. |
 | `check.nested-items` | An items step inside another items or an each, in its function or through calls. |
 | `check.next-name` | The next of a feed names another value than its start. |
@@ -1228,8 +1105,7 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `check.reserved-name` | key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification. |
 | `check.name-taken` | A name of a value that the function already sees. |
 | `check.no-source` | A URL written with / first, or a request signed by a signer of its own, in a specification without a source. |
-| `check.not-for-host` | A request whose URL, as its text says, goes to an origin its login or its own signer is not for. |
-| `check.not-an-origin` | An origin a login lists with for that is not one. |
+| `check.not-for-host` | A request whose URL, as its text says, goes to an origin its own signer is not for. |
 | `check.unreachable-function` | A function no call path from the start function reaches; a warning. |
 | `check.header-case` | Two headers whose names differ only in case; a warning. |
 | `check.too-large` | A model larger than the checks follow. |
@@ -1248,6 +1124,5 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `lower.retry-not-taken` | A retry on a request that is not a get. |
 | `lower.unknown-charset` | A part that names a charset the JDK does not have. |
 | `lower.out-of-range` | A wait of a retry that does not fit a whole number of one unit. |
-| `lower.reserved-name` | A claim named as one of the fields of its identity. |
 | `variable.paging-unread` | The URL of a feed does not read its paging value. |
 <!-- end generated codes -->

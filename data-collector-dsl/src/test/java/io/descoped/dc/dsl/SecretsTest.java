@@ -61,7 +61,7 @@ class SecretsTest {
                   "s3cr3t" 's3cr3t' ${s3cr3t}
                   get f "u" {}
                 }""").diagnostics();
-        assertEquals("expected a header (parameter, source, identity, auth), a function (get, post, put,"
+        assertEquals("expected a header (parameter, source, auth), a function (get, post, put,"
                 + " delete, feed) or '}', found a string", diagnostics.getFirst().message());
     }
 }

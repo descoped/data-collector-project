@@ -9,18 +9,23 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The features whose words the parser reads, the core and {@code api}, looked up by where a word stands. Each word
- * has one owner: no feature takes a word of the core or of another feature, which the constructor checks.
+ * The features whose words the parser reads, the core, {@code api} and {@code auth}, looked up by where a word stands.
+ * Each word has one owner: no feature defines a word of the core or of another feature, which the constructor checks.
+ * A feature that builds on another ({@link Feature#buildsOn()}) may add lines to that feature's blocks, and its own
+ * blocks may take named words of it ({@link Feature#takes()}); such a word keeps its owner, and a text that uses it
+ * names that feature.
  */
 public final class Language {
 
     /**
-     * The features the parser reads: the core and {@code api}.
+     * The features the parser reads: the core, {@code api} and {@code auth}.
      */
-    public static final Language BUILT_IN = new Language(List.of(CoreFeature.FEATURE, ApiFeature.FEATURE));
+    public static final Language BUILT_IN = new Language(List.of(CoreFeature.FEATURE, ApiFeature.FEATURE,
+            AuthFeature.FEATURE));
 
     private final List<Feature> features;
     private final Map<String, Block> blocks = new LinkedHashMap<>();
+    private final Map<String, Feature> blockOwners = new LinkedHashMap<>();
     private final Map<String, Map<String, Word>> words = new LinkedHashMap<>();
     private final Map<Word, Feature> owners = new LinkedHashMap<>();
     private final Map<String, Feature> ownerOfWord = new LinkedHashMap<>();
@@ -30,8 +35,11 @@ public final class Language {
      * The features, with their words indexed.
      *
      * @param features the features
-     * @throws IllegalArgumentException if two features have one name, a feature takes a word of another, a word
-     *                                  stands twice in one block, or a word stands in a block no feature defines
+     * @throws IllegalArgumentException if two features have one name, a feature defines a word of another, a word
+     *                                  stands twice in one block, a word stands in a block no feature defines or in a
+     *                                  block of a feature its own does not build on, a feature builds on one that is
+     *                                  not there, or a block takes a word that is not a word of a feature its own
+     *                                  builds on
      */
     public Language(List<Feature> features) {
         this.features = List.copyOf(features);
@@ -44,8 +52,17 @@ public final class Language {
                 if (blocks.putIfAbsent(block.name(), block) != null) {
                     throw new IllegalArgumentException("two features define the block " + block.name());
                 }
+                blockOwners.put(block.name(), feature);
             });
             reserved.addAll(feature.reserved());
+        }
+        for (Feature feature : this.features) {
+            for (String base : feature.buildsOn()) {
+                if (!names.contains(base) || base.equals(feature.name())) {
+                    throw new IllegalArgumentException(feature.name() + " builds on " + base + ", which is not"
+                            + " another feature of the language");
+                }
+            }
         }
         for (Feature feature : this.features) {
             for (Word word : feature.words()) {
@@ -63,12 +80,40 @@ public final class Language {
                     throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
                             + ", which no feature defines");
                 }
-                if (words.computeIfAbsent(word.in(), in -> new LinkedHashMap<>()).put(word.word(), word) != null) {
-                    throw new IllegalArgumentException("the word " + word.word() + " stands twice in " + word.in());
+                Feature blockOwner = blockOwners.get(word.in());
+                if (blockOwner != null && blockOwner != feature && blockOwner.kind() != Feature.Kind.CORE
+                        && !feature.buildsOn().contains(blockOwner.name())) {
+                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
+                            + " stands in " + word.in() + ", a block of " + blockOwner.name() + ", which "
+                            + feature.name() + " does not build on");
                 }
-                owners.put(word, feature);
+                index(word, feature);
             }
         }
+        for (Feature feature : this.features) {
+            for (Feature.Taken taken : feature.takes()) {
+                Word word = taken.word();
+                Feature owner = ownerOfWord.get(word.word());
+                if (owner == null || !owner.name().equals(taken.owner()) || !feature.buildsOn().contains(owner.name())) {
+                    throw new IllegalArgumentException("the block " + word.in() + " of " + feature.name() + " takes "
+                            + word.word() + ", which is not a word of " + taken.owner() + " or of a feature "
+                            + feature.name() + " builds on");
+                }
+                if (blockOwners.get(word.in()) != feature) {
+                    throw new IllegalArgumentException(feature.name() + " takes " + word.word() + " into "
+                            + word.in() + ", which is not a block of its own");
+                }
+                index(word, owner);
+            }
+        }
+    }
+
+    // a word where it stands, and its owner
+    private void index(Word word, Feature owner) {
+        if (words.computeIfAbsent(word.in(), in -> new LinkedHashMap<>()).put(word.word(), word) != null) {
+            throw new IllegalArgumentException("the word " + word.word() + " stands twice in " + word.in());
+        }
+        owners.put(word, owner);
     }
 
     /**
@@ -123,7 +168,18 @@ public final class Language {
     }
 
     /**
-     * The feature that owns a word where it stands.
+     * The feature that defines a block.
+     *
+     * @param name the name of the block
+     * @return the feature, or {@code null} when no feature defines it
+     */
+    public Feature blockOwner(String name) {
+        return blockOwners.get(name);
+    }
+
+    /**
+     * The feature that owns a word where it stands: the feature that defines it, also where a block of another feature
+     * takes it.
      *
      * @param word the word
      * @return the feature

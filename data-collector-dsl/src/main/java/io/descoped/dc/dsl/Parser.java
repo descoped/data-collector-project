@@ -2,6 +2,7 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.Token.Kind;
 import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Feature;
@@ -247,6 +248,7 @@ final class Parser {
     private final Deque<Sink> sinks = new ArrayDeque<>();
     private final Map<String, Grammar> grammars = new LinkedHashMap<>();
     private final ApiGrammar api;
+    private final AuthGrammar auth;
     private Token current;
     private Token ahead;
     private Token previous;
@@ -266,8 +268,10 @@ final class Parser {
         this.current = lexer.next();
         this.sinks.push(new Sink());
         this.api = new ApiGrammar(this);
+        this.auth = new AuthGrammar(this, api);
         grammars.put(CoreFeature.NAME, this::coreStatement);
         grammars.put(ApiFeature.NAME, api::statement);
+        grammars.put(AuthFeature.NAME, auth::statement);
     }
 
     private static Set<String> allStarts() {
@@ -554,7 +558,8 @@ final class Parser {
     /**
      * At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. A
      * function starts with a function word first on its line that '=' does not follow: <code>get = ...</code> is an
-     * entry of a store's state. The grammar of api says where else a block ends ({@link ApiGrammar#closes}).
+     * entry of a store's state. The grammars of api and auth say where else a block ends ({@link ApiGrammar#closes},
+     * {@link AuthGrammar#startsLoginRequestIn}).
      */
     private boolean blockEnds(Token open, String what) {
         Token token = peek();
@@ -563,7 +568,7 @@ final class Parser {
         }
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && FUNCTIONS.contains(token.text())
                 && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS)
-                && !api.startsLoginRequestIn(token, what);
+                && !auth.startsLoginRequestIn(token, what);
         if (token.is(Kind.END) || function || api.closes(open, token)) {
             report(SyntaxCodes.UNCLOSED_BLOCK, token, "expected '}' to close " + what + " opened at " + open.line()
                     + ":" + open.column() + FOUND + describe(token));

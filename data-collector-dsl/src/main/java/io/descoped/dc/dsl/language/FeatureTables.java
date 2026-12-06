@@ -12,12 +12,13 @@ import java.util.StringJoiner;
 public final class FeatureTables {
 
     /**
-     * The tables a document may hold: {@code about} (the feature, its version and kind, its uses line and its JSON
-     * document), {@code blocks}, {@code slots}, {@code words}, {@code reserved}, {@code queries} (a query language
-     * only) and {@code codes}.
+     * The tables a document may hold: {@code about} (the feature, its version and kind, its uses line, the features it
+     * builds on and its JSON document), {@code blocks}, {@code slots}, {@code words}, {@code takes} (the words of
+     * features it builds on that its blocks take), {@code reserved}, {@code queries} (a query language only) and
+     * {@code codes}.
      */
-    public static final List<String> SECTIONS = List.of("about", "blocks", "slots", "words", "reserved", "queries",
-            "codes");
+    public static final List<String> SECTIONS = List.of("about", "blocks", "slots", "words", "takes", "reserved",
+            "queries", "codes");
 
     private FeatureTables() {
     }
@@ -58,6 +59,7 @@ public final class FeatureTables {
             case "blocks" -> blocks(feature);
             case "slots" -> slots(feature);
             case "words" -> words(feature);
+            case "takes" -> takes(feature);
             case "reserved" -> reserved(feature);
             case "queries" -> queries(feature);
             case "codes" -> codes(feature);
@@ -73,6 +75,11 @@ public final class FeatureTables {
         row(out, "Kind", feature.kind().written());
         row(out, "Uses line", feature.kind() == Feature.Kind.CORE ? "never named: every text is the core"
                 : code("uses " + feature.use()));
+        if (!feature.buildsOn().isEmpty()) {
+            StringJoiner bases = new StringJoiner(", ");
+            feature.buildsOn().forEach(base -> bases.add(code(base)));
+            row(out, "Builds on", bases.toString());
+        }
         row(out, "JSON document", "[`" + FeatureDocument.fileName(feature) + "`](" + FeatureDocument.fileName(feature)
                 + ")");
         return out.toString();
@@ -111,6 +118,23 @@ public final class FeatureTables {
             parts.add(Part.keyword(word.word()));
             parts.addAll(word.follows());
             row(out, code(word.word()), in(word), code(written(parts)), rules(word), cell(word.meaning()));
+        }
+        return out.toString();
+    }
+
+    private static String takes(Feature feature) {
+        notEmpty(feature.takes(), "words of other features", feature);
+        StringBuilder out = new StringBuilder("""
+                | Word | Of | Stands in | Written | Rules | Meaning |
+                |---|---|---|---|---|---|
+                """);
+        for (Feature.Taken taken : feature.takes()) {
+            Word word = taken.word();
+            List<Part> parts = new ArrayList<>();
+            parts.add(Part.keyword(word.word()));
+            parts.addAll(word.follows());
+            row(out, code(word.word()), code(taken.owner()), in(word), code(written(parts)), rules(word),
+                    cell(word.meaning()));
         }
         return out.toString();
     }

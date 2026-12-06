@@ -10,15 +10,18 @@ import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Multipart;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -215,12 +218,71 @@ class ReaderTest {
     }
 
     @Test
-    void aSignedBody() {
+    void aFormBody() {
         Request request = request("post", """
-                    body form sign grant as TOKEN
-                      "assertion=${TOKEN}"
+                    body form
+                      "grant_type=client_credentials"
                     store a""");
-        assertEquals(new Form(new Template("assertion=${TOKEN}"), new Sign("grant", "TOKEN")), request.body());
+        assertEquals(new Form(new Template("grant_type=client_credentials")), request.body());
+    }
+
+    // an oauth login has its lines as the fields of the model, and a login by requests may use it in a request
+    @Test
+    void anOAuthLoginAndALoginWhoseRequestUsesIt() {
+        String text = """
+                specification S "s" {
+                  uses api 1, auth 1, jq 1
+                  topic "t"
+                  source "https://api.example.org"
+
+                  auth maskinporten oauth {
+                    issuer "https://test.maskinporten.no/"
+                    client id setting 'client.id'
+                    client certificate "certs"
+                    grant jwt bearer
+                    scope "a:b"
+                    resource "https://api.example.org/"
+                    claim consumer_org = "999999999"
+                    for "https://files.example.org"
+                  }
+
+                  auth exchange {
+                    get "/exchange" {
+                      auth maskinporten
+                      next token = body
+                    }
+                    header Authorization = "Bearer ${token}"
+                  }
+
+                  get f "/f" {
+                    auth exchange
+                    store a
+                  }
+                }
+                """;
+        ReadResult result = Texts.valid(text);
+        Specification specification = result.specification();
+        assertEquals(new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
+                new Setting("client.id"), "certs", OAuthGrant.JWT_BEARER, new Template("a:b"),
+                List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")),
+                List.of(new Template("https://files.example.org"))), specification.logins().getFirst());
+        RequestLogin exchange = assertInstanceOf(RequestLogin.class, specification.logins().get(1));
+        LoginRequest request = exchange.requests().getFirst();
+        assertEquals("maskinporten", request.login());
+        assertEquals(List.of(new Next("token", new ResponseBody())), request.next());
+        SourceMap map = result.sourceMap();
+        StepAddress oauth = StepAddress.login("maskinporten");
+        assertEquals("issuer \"https://test.maskinporten.no/\"", at(text, map.find(oauth.part("issuer"))));
+        assertEquals("client id setting 'client.id'", at(text, map.find(oauth.part("clientId"))));
+        assertEquals("client certificate \"certs\"", at(text, map.find(oauth.part("clientCertificate"))));
+        assertEquals("grant jwt bearer", at(text, map.find(oauth.part("grant"))));
+        assertEquals("scope \"a:b\"", at(text, map.find(oauth.part("scope"))));
+        assertEquals("resource \"https://api.example.org/\"", at(text, map.find(oauth.part("resources").index(0))));
+        assertEquals("claim consumer_org = \"999999999\"", at(text, map.find(oauth.part("claims")
+                .key("consumer_org"))));
+        assertEquals("for \"https://files.example.org\"", at(text, map.find(oauth.part("origins").index(0))));
+        assertEquals("maskinporten", at(text, map.find(StepAddress.login("exchange").part("requests").index(0)
+                .part("login"))));
     }
 
     @Test
@@ -296,17 +358,16 @@ class ReaderTest {
     void aNameWrittenAsAStringIsItsTextInTheModelAndTheSourceMapFindsIt() {
         String text = """
                 specification S "s" {
-                  uses api 1
+                  uses api 1, auth 1
                   topic "t"
                   source "https://example.org" {
                     header "X-Api.Version" = "1"
                   }
-                  identity grant jwt {
-                    bundle   "b"
-                    issuer   "i"
-                    audience "a"
-                    scope    "s"
-                    ttl      "30"
+                  auth grant oauth {
+                    issuer "https://i.example/"
+                    client id "c"
+                    client certificate "b"
+                    grant jwt bearer
                     claim "https://example.org/role" = "reader"
                   }
 
@@ -324,7 +385,7 @@ class ReaderTest {
         Specification specification = result.specification();
         assertEquals(List.of("X-Api.Version"), List.copyOf(specification.sourceHeaders().keySet()));
         assertEquals(List.of("https://example.org/role"),
-                List.copyOf(specification.identities().getFirst().claims().keySet()));
+                List.copyOf(((OAuthLogin) specification.logins().getFirst()).claims().keySet()));
         Request request = (Request) specification.functions().get("f");
         assertEquals(List.of("a \"b\" \\ $"), List.copyOf(request.headers().keySet()));
         assertEquals("file[]", ((Multipart) request.body()).parts().getFirst().name());
@@ -332,7 +393,7 @@ class ReaderTest {
         SourceMap map = result.sourceMap();
         assertEquals("header \"X-Api.Version\" = \"1\"", at(text, map.header("X-Api.Version", 0)));
         assertEquals("claim \"https://example.org/role\" = \"reader\"", at(text,
-                map.claim("grant", "https://example.org/role")));
+                map.find(StepAddress.login("grant").part("claims").key("https://example.org/role"))));
         StepAddress function = StepAddress.of("f");
         assertEquals("\"v\"", at(text, map.find(function.part("headers").key("a \"b\" \\ $").index(0))));
         assertEquals("part \"file[]\" = \"x\"", at(text, map.find(function.part("body").part("parts").index(0))));

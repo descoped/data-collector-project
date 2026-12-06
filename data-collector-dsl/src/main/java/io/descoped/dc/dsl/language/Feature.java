@@ -7,8 +7,12 @@ import java.util.Objects;
  * A feature of the language, with its name and its version: the words it owns and where each stands, the blocks and
  * the kinds of slot it defines, the functions or the signers it gives or the options its fetcher takes, and the codes
  * of the diagnostics it can give. A text names the features it uses on its {@code uses} line, all but the core, which
- * every text is. The parser reads the words of the core and of {@code api}; the feature of a query language, of a
- * provider of functions, of a provider of signers or of a fetcher describes what it gives.
+ * every text is. The parser reads the words of the core, of {@code api} and of {@code auth}; the feature of a query
+ * language, of a provider of functions, of a provider of signers or of a fetcher describes what it gives.
+ * <p>
+ * A feature may build on another ({@code auth} builds on {@code api}): it may add lines to the blocks of the feature it
+ * builds on, and its own blocks may take named words of that feature ({@link #takes()}), which keep their owner. A
+ * text that uses such a word names the feature that owns it.
  * {@link FeatureDocument} writes a feature as the JSON document tools read.
  *
  * @param name      the name a text uses it by, such as {@code api} or {@code jq}
@@ -16,18 +20,23 @@ import java.util.Objects;
  * @param kind      what kind of feature it is
  * @param title     its title, for people
  * @param meaning   what it is, in one or two sentences
+ * @param buildsOn  the names of the features it builds on, whose blocks it may add lines to and whose words its blocks
+ *                  may take; empty for most
  * @param queries   for a query language, what its queries read and give; {@code null} for any other kind
  * @param blocks    the blocks it defines
  * @param slots     the kinds of slot it defines
  * @param words     its words, each where it stands
+ * @param takes     the words of the features it builds on that stand in its own blocks, each where it stands there,
+ *                  with the feature that owns it
  * @param reserved  the words kept for a later version, which no statement may start with yet
  * @param functions for a feature of functions, the functions it gives; empty for any other kind
  * @param signers   for a feature of signers, the signers it gives; empty for any other kind
  * @param options   for a fetcher, the options it takes; empty for any other kind
  * @param codes     the codes of the diagnostics it can give
  */
-public record Feature(String name, Version version, Kind kind, String title, String meaning, Queries queries,
-                      List<Block> blocks, List<SlotKind> slots, List<Word> words, List<String> reserved,
+public record Feature(String name, Version version, Kind kind, String title, String meaning, List<String> buildsOn,
+                      Queries queries, List<Block> blocks, List<SlotKind> slots, List<Word> words, List<Taken> takes,
+                      List<String> reserved,
                       List<FeatureFunction> functions, List<FeatureSigner> signers, List<FeatureOption> options,
                       List<DiagnosticCode> codes) {
 
@@ -79,6 +88,27 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     }
 
     /**
+     * A word of a feature this one builds on that stands in a block of this one: the feature that owns it, and the
+     * word where it stands here. Its meaning is its owner's.
+     *
+     * @param owner the name of the feature that owns the word
+     * @param word  the word where it stands
+     */
+    public record Taken(String owner, Word word) {
+
+        /**
+         * Creates the taken word.
+         *
+         * @param owner the owner
+         * @param word  the word
+         */
+        public Taken {
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(word, "word");
+        }
+    }
+
+    /**
      * What the queries of a query language read and give.
      *
      * @param gives         what a query gives, and with which type, as a split and as a value, in a sentence or two
@@ -111,10 +141,12 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      * @param kind      the kind
      * @param title     the title
      * @param meaning   what it is
+     * @param buildsOn  the features it builds on
      * @param queries   what its queries read and give, or {@code null}
      * @param blocks    its blocks
      * @param slots     its kinds of slot
      * @param words     its words
+     * @param takes     the words of other features its blocks take
      * @param reserved  its reserved words
      * @param functions its functions
      * @param signers   its signers
@@ -133,9 +165,11 @@ public record Feature(String name, Version version, Kind kind, String title, Str
             throw new IllegalArgumentException("a query language, and only a query language, says what its queries"
                     + " read and give: " + name);
         }
+        buildsOn = List.copyOf(buildsOn);
         blocks = List.copyOf(blocks);
         slots = List.copyOf(slots);
         words = List.copyOf(words);
+        takes = List.copyOf(takes);
         reserved = List.copyOf(reserved);
         functions = List.copyOf(functions);
         signers = List.copyOf(signers);
@@ -164,8 +198,8 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                 : List.of(Part.slot("raw", "the text of the " + title));
         Word word = new Word(name, "query", "query language", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
-        return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, queries, List.of(), List.of(),
-                List.of(word), List.of(), List.of(), List.of(), List.of(), codes);
+        return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, List.of(), queries, List.of(),
+                List.of(), List.of(word), List.of(), List.of(), List.of(), List.of(), List.of(), codes);
     }
 
     /**
@@ -185,8 +219,8 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                 Part.sign("("), Part.option(Part.repeat(Part.slot("call-argument", "an argument"))), Part.sign(")"));
         Word word = new Word(name, "value", "functions", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
-        return new Feature(name, version, Kind.FUNCTIONS, "The functions of " + name, meaning, null, List.of(),
-                List.of(), List.of(word), List.of(), functions, List.of(), List.of(), codes);
+        return new Feature(name, version, Kind.FUNCTIONS, "The functions of " + name, meaning, List.of(), null,
+                List.of(), List.of(), List.of(word), List.of(), List.of(), functions, List.of(), List.of(), codes);
     }
 
     /**
@@ -207,8 +241,8 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                 Part.sign(")"));
         Word word = new Word(name, ApiFeature.SIGNER, "signers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
-        return new Feature(name, version, Kind.SIGNERS, "The signers of " + name, meaning, null, List.of(),
-                List.of(), List.of(word), List.of(), List.of(), signers, List.of(), codes);
+        return new Feature(name, version, Kind.SIGNERS, "The signers of " + name, meaning, List.of(), null,
+                List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), signers, List.of(), codes);
     }
 
     /**
@@ -228,8 +262,8 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                 "an option by its name"))), Part.sign(")"));
         Word word = new Word(name, ApiFeature.FETCHER, "fetchers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
-        return new Feature(name, version, Kind.FETCHER, "The fetcher " + name, meaning, null, List.of(),
-                List.of(), List.of(word), List.of(), List.of(), List.of(), options, codes);
+        return new Feature(name, version, Kind.FETCHER, "The fetcher " + name, meaning, List.of(), null,
+                List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), List.of(), options, codes);
     }
 
     /**

@@ -1,1 +1,0 @@
-8:5 [168-173] syntax.expected: expected an identity line (issuer, audience, scope, ttl, claim) or '}', found 'isuer'

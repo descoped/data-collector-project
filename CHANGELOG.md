@@ -12,6 +12,27 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **Logins are a feature of their own, `auth 1`, with a standard OAuth 2.0 login.** `auth name oauth { ... }` names
+  the authorization server (`issuer`), the client (`client id`, `client certificate`), the grant (`grant jwt bearer`,
+  RFC 7523) and what it asks for (`scope`, `resource`, `claim`). dc reads the issuer's metadata (RFC 8414, else
+  OpenID Connect discovery when that is answered `404` or `410`), requires its `issuer` to be the text's exactly, and
+  posts `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<JWT>`, a form encoded strictly,
+  to the `https` `token_endpoint` the issuer's metadata names, which may be at another origin (`aud` binds the grant
+  to the issuer). dc's requests to the metadata and the token endpoint are tried at most 3 times, again only after a
+  `429`, a `5xx` other than `501` or a failure without an answer, with the back-off and within the host's retry
+  budget, each grant signed anew with a new `jti`; a refused grant fails the login at once. The grant holds
+  only `aud` (the issuer), `iss` (the client id), `iat`, `exp` (60 seconds later), `jti`, `scope`, `resource` and the
+  claim lines, signed RS256 with the bundle's key and its certificates in `x5c`; the session is
+  `Authorization: Bearer <access_token>`. A request of a login by requests may name another login with `auth` (the
+  Altinn exchange sends Maskinporten's token that way); logins that use each other in a ring are refused
+  (`auth.cycle`). New codes: `auth.missing-line`, `auth.client-proof`, `auth.duplicate-claim`, `auth.reserved-claim`,
+  `auth.not-an-issuer`, `auth.cycle`. `GET /language` lists `auth 1`, and `docs/language/auth.md` and `auth-1.json`
+  are its documents. See [auth 1](docs/language/auth.md).
+- **A feature may take words of a feature it builds on.** The block of a login by requests takes `api`'s request
+  words, which stay `api`'s: a text with such a login names `api` as well as `auth` (`spec.not-in-uses` otherwise). A
+  feature's JSON document says it with `buildsOn` and `takes` ([The specification language](docs/language/README.md)).
+- **A login is renewed before its session ends**, when less is left than a tenth of its time or 30 seconds,
+  whichever is less, as well as on a `401` (once, one login at a time).
 - **The text language of specifications can be read.** The new module `data-collector-dsl`
   (`io.descoped.dc.dsl`) has a hand-written lexer and parser: `SpecificationParser.parse(file, text)` gives the
   syntax tree of a text (`io.descoped.dc.dsl.syntax`) and its mistakes, as `SyntaxDiagnostic`s with codes that
@@ -406,6 +427,15 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **Logins moved from `api 1` to `auth 1`.** `auth name { ... }`, a login by requests, and the line `auth name` of a
+  request and a feed are `auth`'s words now: a text with a login says `uses api 1, auth 1, ...`. The examples that
+  log in to Maskinporten (`altinn3-test`, `toll-tvinn-test`, the two FREG BRSV specifications) use an `oauth` login
+  to `https://test.maskinporten.no/` or `https://maskinporten.no/`, Digdir's issuers, in place of an identity, a
+  signed body and the old `ver2.maskinporten.no` host and `/token/v1/token` path; their golden streams are unchanged.
+  The token request they send differs: the endpoint comes from the metadata, the form is `grant_type` and
+  `assertion` only, and the grant holds only the claims Digdir lists, for 60 seconds. The simulated Maskinporten of
+  the tests is strict as Digdir documents it: it serves its metadata, and refuses a claim it does not list, a grant
+  of more than 120 seconds, an `aud` that is not its issuer, and the old host and path.
 - **`FetchInfo` replaces `HttpRequestInfo`.** What a content store is given with each content
   (`ContentStore.bufferDocument`, `bufferPaginationEntryDocument`, `addPaginationDocument`) is
   `io.descoped.dc.api.fetch.FetchInfo`, a record of what the fetch gave: the fetcher's name, the URL and the URL it
@@ -741,6 +771,12 @@ may change. Every such change is listed here.
 
 ### Removed
 
+- **Identities and signed bodies.** `identity name jwt { bundle, issuer, audience, scope, ttl, claim }` and
+  `body form|text sign name as NAME "..."` are gone from `api 1`, with the model's `JwtIdentity` and `Sign`, the
+  codes `model.duplicate-identity`, `model.duplicate-claim`, `print.duplicate-identity`, `check.unknown-identity`
+  and `lower.reserved-name`, and the settings `*.jwtGrant.expiration` of the examples and profiles: an `oauth` login
+  says what they said. With them goes an odd behaviour the engine kept: every line of an identity was sent again as a
+  claim under its own name (`JwtGrantPinTest`, `SigningPinsTest`), which Maskinporten refuses.
 - **`var`, `require`, and the header lines of a specification.** `parameter` replaces a `var` of the specification
   (an item's `var` lines stay), a call gives what a function takes in place of `require`, and the `header` and
   `certificate` lines of the specification are lines of its `source`. `WorkerBuilder.variable` is gone with them:

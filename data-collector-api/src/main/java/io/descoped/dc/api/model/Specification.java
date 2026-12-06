@@ -6,8 +6,7 @@ import java.util.Objects;
 
 /**
  * A specification: the features of the language it uses, what it collects into which topic, the parameters a task
- * may give, the source its requests go to,
- * the identities that sign, the logins its requests use, and its functions, one of which it starts at.
+ * may give, the source its requests go to, the logins its requests use, and its functions, one of which it starts at.
  *
  * @param id          the specification's id
  * @param name        the specification's name, for people
@@ -19,14 +18,13 @@ import java.util.Objects;
  *                    earlier one
  * @param source      where the requests go and how they reach it, or {@code null} when every URL is absolute and no
  *                    request shares a header or a certificate
- * @param identities  the identities that sign a body, in the order written
  * @param logins      the logins whose headers a request sends, in the order written
  * @param functions   the functions by id, in the order written; the key of each is its function's id
  * @param start       the id of the function a run starts at
  */
 public record Specification(String id, String name, Map<String, FeatureVersion> uses, Template topic,
                             Map<String, Value> parameters, Source source,
-                            List<JwtIdentity> identities, List<Login> logins, Map<String, Function> functions,
+                            List<Login> logins, Map<String, Function> functions,
                             String start) {
 
     /**
@@ -38,7 +36,6 @@ public record Specification(String id, String name, Map<String, FeatureVersion> 
      * @param topic       the topic
      * @param parameters  the parameters, the default of each by name
      * @param source      the source, or {@code null}
-     * @param identities  the identities
      * @param logins      the logins
      * @param functions   the functions by id
      * @param start       the id of the function a run starts at
@@ -56,7 +53,6 @@ public record Specification(String id, String name, Map<String, FeatureVersion> 
             throw new IllegalArgumentException("the topic is blank");
         }
         parameters = ModelCollections.map(parameters, "parameters");
-        identities = ModelCollections.list(identities, "identities");
         logins = ModelCollections.list(logins, "logins");
         functions = ModelCollections.map(functions, "functions");
         functions.forEach((key, function) -> {
@@ -86,9 +82,8 @@ public record Specification(String id, String name, Map<String, FeatureVersion> 
     }
 
     /**
-     * The id, the name, the features it uses, the names of the parameters, the source, the ids of the identities,
-     * logins and functions, and
-     * the start, without the topic, a parameter's default or the source's URL: each may hold a secret.
+     * The id, the name, the features it uses, the names of the parameters, the source, the ids of the logins and
+     * functions, and the start, without the topic, a parameter's default or the source's URL: each may hold a secret.
      *
      * @return the text for a log or a message
      */
@@ -96,7 +91,7 @@ public record Specification(String id, String name, Map<String, FeatureVersion> 
     public String toString() {
         return "Specification[id=" + id + ", name=" + name + ", uses=" + uses + ", parameters="
                 + parameters.keySet() + ", source="
-                + source + ", identities=" + identities.stream().map(JwtIdentity::id).toList() + ", logins="
+                + source + ", logins="
                 + logins.stream().map(Login::id).toList() + ", functions=" + functions.keySet()
                 + ", start=" + start + "]";
     }

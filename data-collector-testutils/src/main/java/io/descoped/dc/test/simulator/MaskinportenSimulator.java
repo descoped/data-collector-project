@@ -2,6 +2,7 @@ package io.descoped.dc.test.simulator;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.test.server.TestUriResolver;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -22,19 +23,26 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The Maskinporten token endpoint, after Digdir's public documentation of the JWT grant
- * (docs.digdir.no, Maskinporten: "JWT grant" and "Token"). It takes {@code POST .../token} with the form
- * {@code grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>} and checks the grant as documented:
- * algorithm RS256, RS384 or RS512; a certificate chain in {@code x5c} whose first certificate is valid now and verifies
- * the signature; {@code aud} one of Maskinporten's issuers; {@code iss}, {@code scope}, {@code iat}, {@code exp} and
- * {@code jti} present, and a {@code jti} not used before; at most 120 seconds from {@code iat} to {@code exp}, and not
- * expired. It does not know the client,
- * so any valid certificate is accepted. An accepted grant gets
- * {@code {"access_token", "token_type": "Bearer", "expires_in": 120, "scope"}}, with a token made from the issuer and
- * the scope, so the same grant gives the same token; a refused one gets 400 with
+ * Maskinporten, after Digdir's public documentation of the JWT grant, the token and the metadata (docs.digdir.no,
+ * Maskinporten: "JWT grant", "Token" and "Well-known"), in its two environments, {@code https://maskinporten.no/} and
+ * {@code https://test.maskinporten.no/}. Each is mapped to a path of its own ({@link #hostMapping}), so the simulator
+ * knows which environment a request is for; any other host, the old {@code ver2.maskinporten.no} among them, and any
+ * other path, the old {@code /token/v1/token} among them, gets 404, and the refusal is kept.
+ * <p>
+ * An environment serves its metadata (RFC 8414) at {@code GET /.well-known/oauth-authorization-server}: its
+ * {@code issuer}, and its {@code token_endpoint}, the issuer and {@code token}. It takes {@code POST /token} with the
+ * form {@code grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>} and checks the grant as
+ * documented: algorithm RS256, RS384 or RS512; a certificate chain in {@code x5c} whose first certificate is valid now
+ * and verifies the signature; {@code aud} the environment's issuer, exactly; {@code iss}, {@code scope}, {@code iat},
+ * {@code exp} and {@code jti} present, and a {@code jti} not used before; at most 120 seconds from {@code iat} to
+ * {@code exp}, and not expired; and no claim Digdir does not list ("Any claim not listed causes a 400 Bad request with
+ * Invalid assertion"). It does not know the client, so any valid certificate is accepted. An accepted grant gets
+ * {@code {"access_token", "token_type": "Bearer", "expires_in": 120, "scope"}}, with a token made from the client id
+ * and the scope, so the same grant gives the same token; a refused one gets 400 with
  * {@code {"error", "error_description"}}. Other simulated sources check their bearer token with {@link #scopeOf}.
  */
 public final class MaskinportenSimulator implements SimulatedSource {
@@ -47,7 +55,14 @@ public final class MaskinportenSimulator implements SimulatedSource {
     static final String SCOPE = "scope";
     static final String INVALID_GRANT = "invalid_grant";
     static final String GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
-    static final Set<String> AUDIENCES = Set.of("https://maskinporten.no/", "https://test.maskinporten.no/", "https://ver2.maskinporten.no/");
+    /**
+     * The hosts of Maskinporten's environments, production and test.
+     */
+    public static final List<String> ENVIRONMENTS = List.of("maskinporten.no", "test.maskinporten.no");
+    static final String METADATA = "/.well-known/oauth-authorization-server";
+    // the claims Digdir lists for a JWT grant; any other is refused
+    static final Set<String> CLAIMS = Set.of("aud", "iss", "iat", "exp", "jti", SCOPE, "resource", "consumer_org", "pid",
+            "authorization_details");
     static final Map<String, String> ALGORITHMS = Map.of("RS256", "SHA256withRSA", "RS384", "SHA384withRSA", "RS512", "SHA512withRSA");
     static final long MAX_LIFETIME_SECONDS = 120;
     static final long CLOCK_SKEW_SECONDS = 10;
@@ -70,8 +85,32 @@ public final class MaskinportenSimulator implements SimulatedSource {
     private final List<String> refusals = new CopyOnWriteArrayList<>();
     private final Map<String, String> scopeByToken = new ConcurrentHashMap<>();
     private final Set<String> usedIds = ConcurrentHashMap.newKeySet();
+    private final List<String> assertionIds = new CopyOnWriteArrayList<>();
+    private final java.util.Queue<Integer> nextStatuses = new ConcurrentLinkedQueue<>();
 
     MaskinportenSimulator() {
+    }
+
+    /**
+     * The pairs of the host mapping setting that send both environments of Maskinporten here, each to a path of its
+     * own.
+     *
+     * @param testServer the test server
+     * @return the pairs, joined with {@code ;}
+     */
+    public static String hostMapping(TestUriResolver testServer) {
+        return String.join(";", ENVIRONMENTS.stream().map(host -> "https://" + host + "="
+                + Simulator.baseURL(testServer, NAME) + "/" + host).toList());
+    }
+
+    /**
+     * The issuer of an environment.
+     *
+     * @param host the host of the environment
+     * @return the issuer, {@code https://<host>/}
+     */
+    public static String issuer(String host) {
+        return "https://" + host + "/";
     }
 
     /**
@@ -100,6 +139,31 @@ public final class MaskinportenSimulator implements SimulatedSource {
         refusals.clear();
         scopeByToken.clear();
         usedIds.clear();
+        assertionIds.clear();
+        nextStatuses.clear();
+    }
+
+    /**
+     * Answers the next token requests with a status of failure, as an endpoint that is down for a while does, before
+     * it reads their grants: {@code {"error": "temporarily_unavailable"}}.
+     *
+     * @param status the status, such as 503
+     * @param times  how many token requests get it
+     */
+    public void answerNext(int status, int times) {
+        for (int i = 0; i < times; i++) {
+            nextStatuses.add(status);
+        }
+    }
+
+    /**
+     * The {@code jti} of the assertion of every token request since the last {@link #reset}, in order, whatever it was
+     * answered; the text {@code null} for one that is not a JWT.
+     *
+     * @return the ids
+     */
+    public List<String> assertionIds() {
+        return List.copyOf(assertionIds);
     }
 
     // a token as if this endpoint had issued it with the scope (for tests of a source alone)
@@ -122,9 +186,27 @@ public final class MaskinportenSimulator implements SimulatedSource {
 
     @Override
     public void handle(HttpServerExchange exchange, String path) throws IOException {
-        if (!path.endsWith("/token")) {
-            exchange.setStatusCode(404);
-            exchange.getResponseSender().send("");
+        int slash = path.indexOf('/', 1);
+        String host = slash < 0 ? path.substring(Math.min(1, path.length())) : path.substring(1, slash);
+        String rest = slash < 0 ? "/" : path.substring(slash);
+        if (!ENVIRONMENTS.contains(host)) {
+            notFound(exchange, "the host " + host + " is not Maskinporten's");
+            return;
+        }
+        String issuer = issuer(host);
+        if (rest.equals(METADATA) && "GET".equals(exchange.getRequestMethod().toString())) {
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("issuer", issuer);
+            metadata.put("token_endpoint", issuer + "token");
+            metadata.put("jwks_uri", issuer + "jwk");
+            metadata.put("grant_types_supported", List.of(GRANT_TYPE));
+            metadata.put("token_endpoint_auth_methods_supported", List.of("private_key_jwt"));
+            metadata.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS256", "RS384", "RS512"));
+            json(exchange, 200, metadata);
+            return;
+        }
+        if (!rest.equals("/token")) {
+            notFound(exchange, "no endpoint at " + rest + " of " + issuer);
             return;
         }
         if (!"POST".equals(exchange.getRequestMethod().toString())) {
@@ -141,14 +223,20 @@ public final class MaskinportenSimulator implements SimulatedSource {
             if (assertion == null || assertion.isEmpty()) {
                 throw new Refusal("invalid_request", "assertion is missing");
             }
-            Grant grant = verify(assertion, System.currentTimeMillis() / 1000);
+            assertionIds.add(String.valueOf(assertionId(assertion)));
+            Integer down = nextStatuses.poll();
+            if (down != null) {
+                json(exchange, down, Map.of("error", "temporarily_unavailable"));
+                return;
+            }
+            Grant grant = verify(assertion, System.currentTimeMillis() / 1000, issuer);
             if (!usedIds.add((String) grant.claims().get("jti"))) {
                 throw new Refusal(INVALID_GRANT, "jti has been used before");
             }
             grants.add(grant);
-            String issuer = (String) grant.claims().get("iss");
+            String clientId = (String) grant.claims().get("iss");
             String scope = (String) grant.claims().get(SCOPE);
-            String token = token(issuer, scope);
+            String token = token(clientId, scope);
             scopeByToken.put(token, scope);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("access_token", token);
@@ -165,7 +253,24 @@ public final class MaskinportenSimulator implements SimulatedSource {
         }
     }
 
-    static Grant verify(String assertion, long now) throws Refusal {
+    // a 404, whose reason is kept with the refusals
+    private void notFound(HttpServerExchange exchange, String reason) {
+        refusals.add(reason);
+        exchange.setStatusCode(404);
+        exchange.getResponseSender().send("");
+    }
+
+    // the jti of an assertion, read without a check, or null
+    private static Object assertionId(String assertion) {
+        String[] parts = assertion.split("\\.", -1);
+        try {
+            return parts.length == 3 ? decode(parts[1]).get("jti") : null;
+        } catch (Refusal _) {
+            return null;
+        }
+    }
+
+    static Grant verify(String assertion, long now, String issuer) throws Refusal {
         String[] parts = assertion.split("\\.", -1);
         if (parts.length != 3) {
             throw new Refusal(INVALID_GRANT, "the assertion is not a signed JWT");
@@ -173,7 +278,7 @@ public final class MaskinportenSimulator implements SimulatedSource {
         Map<String, Object> header = decode(parts[0]);
         Map<String, Object> claims = decode(parts[1]);
         verifySignature(header, parts);
-        verifyClaims(claims, now);
+        verifyClaims(claims, now, issuer);
         return new Grant(header, claims);
     }
 
@@ -200,13 +305,19 @@ public final class MaskinportenSimulator implements SimulatedSource {
         }
     }
 
-    static void verifyClaims(Map<String, Object> claims, long now) throws Refusal {
+    static void verifyClaims(Map<String, Object> claims, long now, String issuer) throws Refusal {
         Object audience = claims.get("aud");
         if (audience instanceof List<?> list && list.size() == 1) {
             audience = list.getFirst();
         }
-        if (!AUDIENCES.contains(String.valueOf(audience))) {
-            throw new Refusal(INVALID_GRANT, "aud must be one of " + AUDIENCES);
+        if (!issuer.equals(String.valueOf(audience))) {
+            throw new Refusal(INVALID_GRANT, "aud must be " + issuer);
+        }
+        for (String claim : claims.keySet()) {
+            if (!CLAIMS.contains(claim)) {
+                throw new Refusal(INVALID_GRANT, "Invalid assertion: the claim " + claim + " is not one Maskinporten"
+                        + " takes");
+            }
         }
         for (String claim : List.of("iss", SCOPE, "jti")) {
             if (!(claims.get(claim) instanceof String value) || value.isBlank()) {

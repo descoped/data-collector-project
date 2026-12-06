@@ -1,0 +1,1 @@
+11:5 [253-258] syntax.expected: expected 'bearer' after 'jwt', found 'scope'

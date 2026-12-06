@@ -4,6 +4,7 @@ import io.descoped.dc.dsl.Parser.Failure;
 import io.descoped.dc.dsl.Parser.Sink;
 import io.descoped.dc.dsl.Token.Kind;
 import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Accept;
@@ -15,33 +16,25 @@ import io.descoped.dc.dsl.syntax.LimitLine;
 import io.descoped.dc.dsl.syntax.Limits;
 import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.Argument;
-import io.descoped.dc.dsl.syntax.Audience;
-import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyEncoding;
 import io.descoped.dc.dsl.syntax.BodyTerm;
-import io.descoped.dc.dsl.syntax.Bundle;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.Certificate;
-import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.JwtLine;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.Leading;
@@ -56,17 +49,13 @@ import io.descoped.dc.dsl.syntax.Process;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
-import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.FetchOption;
 import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SignerArgument;
-import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
-import io.descoped.dc.dsl.syntax.Scope;
-import io.descoped.dc.dsl.syntax.Sign;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Start;
@@ -78,7 +67,6 @@ import io.descoped.dc.dsl.syntax.Stop;
 import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
@@ -91,7 +79,8 @@ import java.util.function.Supplier;
  * The grammar of the feature {@code api}: the parser of the core gives it each line whose word {@code api} owns
  * ({@link ApiFeature}), and it reads the statement and the blocks it opens, whose lines go back through the parser of
  * the core. It reads the queries too: a term that is a query language's word and its text belongs to that language's
- * feature, which the parser checks against the {@code uses} line.
+ * feature, which the parser checks against the {@code uses} line. The blocks of a login by requests of {@code auth}
+ * take {@code api}'s request words, which stay {@code api}'s: their lines come here as well.
  */
 final class ApiGrammar {
 
@@ -102,13 +91,10 @@ final class ApiGrammar {
     private static final String STEP = "step";
     private static final String EQUALS_SIGN = "'='";
     private static final String A_VARIABLE_AFTER = "a variable after '";
-    private static final String THE_LOGIN_REQUEST = "the request of the login";
     private static final String A_URL = "the URL (a string, a whole number, true, false, setting '...' or a call)";
 
     private final Parser p;
     private int nesting;
-    // the blocks of logins open around the parser: in one, a method word that a URL follows starts a request
-    private int logins;
     // the '{' of the feed the parser is in, or null: in a block inside it, its next and stop lines close the block
     private Token feedOpen;
 
@@ -121,8 +107,6 @@ final class ApiGrammar {
         return switch (word.in()) {
             case CoreFeature.SPECIFICATION -> switch (word.word()) {
                 case ApiFeature.SOURCE -> source();
-                case ApiFeature.IDENTITY -> identity();
-                case ApiFeature.AUTH -> auth();
                 case FEED -> feed();
                 default -> request();
             };
@@ -138,17 +122,8 @@ final class ApiGrammar {
                 case ApiFeature.BUSY -> busyStatus();
                 default -> blocked();
             };
-            case ApiFeature.IDENTITY -> jwtLine();
-            case ApiFeature.AUTH -> switch (word.word()) {
-                case HEADER -> headerLine();
-                case ApiFeature.FOR -> loginOrigin();
-                default -> authRequest();
-            };
-            case ApiFeature.AUTH_REQUEST -> switch (word.word()) {
-                case NEXT -> next();
-                case "expires" -> expires();
-                default -> requestLine();
-            };
+            case AuthFeature.LOGIN -> HEADER.equals(word.word()) ? headerLine() : authRequest();
+            case AuthFeature.LOGIN_REQUEST -> NEXT.equals(word.word()) ? next() : requestLine();
             case ApiFeature.FEED -> switch (word.word()) {
                 case "start" -> start();
                 case NEXT -> next();
@@ -162,25 +137,10 @@ final class ApiGrammar {
 
     // ---- where a block ends besides its '}'
 
-    /** In a login, a method word that a value follows starts a request of the login, and closes the one before. */
-    boolean startsLoginRequestIn(Token token, String what) {
-        return startsAuthRequest(token) && !THE_LOGIN_REQUEST.equals(what);
-    }
-
     /** In a block inside a feed, a next or stop line first on its line belongs to the feed, and closes the block. */
     boolean closes(Token open, Token token) {
         return feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
                 && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !p.peekSecond().is(Kind.EQUALS);
-    }
-
-    // in a login: a method word that a value, its URL, follows; a function has a name there
-    private boolean startsAuthRequest(Token token) {
-        if (logins == 0 || !ApiFeature.METHODS.contains(token.text())) {
-            return false;
-        }
-        Token second = p.peekSecond();
-        return second.is(Kind.STRING) || second.is(Kind.NUMBER) || second.isWord(Parser.TRUE)
-                || second.isWord(Parser.FALSE) || second.isWord(Parser.SETTING);
     }
 
     // ---- the headers of the specification
@@ -307,101 +267,7 @@ final class ApiGrammar {
         });
     }
 
-    private Identity identity() {
-        return p.statement((sink, first) -> {
-            Name name = null;
-            Token open;
-            try {
-                name = p.name("the name of the identity after 'identity'");
-                p.expectWord("jwt", "after the name of the identity");
-                open = p.openBlock(Parser.TO_OPEN + ApiFeature.IDENTITY);
-            } catch (Failure failure) {
-                open = p.skipToOpen(failure);
-            }
-            List<JwtLine> lines = new ArrayList<>();
-            p.wordLines(open, first, ApiFeature.IDENTITY, Parser.named(ApiFeature.IDENTITY, name),
-                    line -> lines.add((JwtLine) line));
-            Leading close = p.closeBlock(sink);
-            return new Identity(p.span(first), sink.trivia(), name, lines, close);
-        });
-    }
-
-    private JwtLine jwtLine() {
-        return p.statement((sink, first) -> switch (first.text()) {
-            case "bundle" -> {
-                StringLiteral bundle = p.string("the name of a certificate bundle (a string) after 'bundle'");
-                yield new Bundle(p.span(first), sink.trivia(), bundle);
-            }
-            // the value is read before the span is taken, which ends at the last token read
-            case "issuer" -> {
-                Value value = jwtValue(first);
-                yield new Issuer(p.span(first), sink.trivia(), value);
-            }
-            case "audience" -> {
-                Value value = jwtValue(first);
-                yield new Audience(p.span(first), sink.trivia(), value);
-            }
-            case "scope" -> {
-                Value value = jwtValue(first);
-                yield new Scope(p.span(first), sink.trivia(), value);
-            }
-            case "ttl" -> {
-                Value value = jwtValue(first);
-                yield new TimeToLive(p.span(first), sink.trivia(), value);
-            }
-            default -> {
-                Name name = p.stringOrName("the name of the claim (a name or a string) after 'claim'");
-                p.expect(Kind.EQUALS, Parser.EQUALS_AFTER + "claim");
-                Value value = p.value(Parser.A_VALUE + Parser.AFTER_EQUALS);
-                yield new Claim(p.span(first), sink.trivia(), name, value);
-            }
-        });
-    }
-
-    private Value jwtValue(Token first) {
-        return p.value(Parser.A_VALUE + " after '" + first.text() + "'");
-    }
-
-    // ---- logins
-
-    private Auth auth() {
-        return p.statement((sink, first) -> {
-            Name name = null;
-            Token open;
-            try {
-                name = p.name("the name of the login after 'auth'");
-                open = p.openBlock(Parser.TO_OPEN + "login");
-            } catch (Failure failure) {
-                open = p.skipToOpen(failure);
-            }
-            List<AuthRequest> requests = new ArrayList<>();
-            List<HeaderLine> headers = new ArrayList<>();
-            List<LoginOrigin> origins = new ArrayList<>();
-            logins++;
-            try {
-                p.wordLines(open, first, ApiFeature.AUTH, Parser.named("login", name), line -> {
-                    switch (line) {
-                        case AuthRequest request -> requests.add(request);
-                        case HeaderLine header -> headers.add(header);
-                        case LoginOrigin origin -> origins.add(origin);
-                        default -> throw new IllegalStateException("not a line of a login: " + line);
-                    }
-                });
-            } finally {
-                logins--;
-            }
-            Leading close = p.closeBlock(sink);
-            return new Auth(p.span(first), sink.trivia(), name, requests, headers, origins, close);
-        });
-    }
-
-    // for "https://other.example": an origin beside the source's that the login's headers may go to
-    private LoginOrigin loginOrigin() {
-        return p.statement((sink, first) -> {
-            Value origin = p.value("an origin (a string, setting '...' or a call) after 'for'");
-            return new LoginOrigin(p.span(first), sink.trivia(), origin);
-        });
-    }
+    // ---- the requests of a login by requests, whose block takes api's words
 
     private AuthRequest authRequest() {
         return p.statement((sink, first) -> {
@@ -416,7 +282,7 @@ final class ApiGrammar {
             }
             List<RequestLine> lines = new ArrayList<>();
             List<AuthStep> steps = new ArrayList<>();
-            p.wordLines(open, first, ApiFeature.AUTH_REQUEST, THE_LOGIN_REQUEST, line -> {
+            p.wordLines(open, first, AuthFeature.LOGIN_REQUEST, AuthGrammar.THE_LOGIN_REQUEST, line -> {
                 switch (line) {
                     case RequestLine requestLine -> lines.add(requestLine);
                     case AuthStep step -> steps.add(step);
@@ -425,15 +291,6 @@ final class ApiGrammar {
             });
             Leading close = p.closeBlock(sink);
             return new AuthRequest(p.span(first), sink.trivia(), method, url, lines, steps, close);
-        });
-    }
-
-    private Expires expires() {
-        return p.statement((sink, first) -> {
-            p.expectWord("after", "after 'expires'");
-            Query seconds = query("'after'");
-            p.expectWord("seconds", "after the query of 'expires'");
-            return new Expires(p.span(first), sink.trivia(), seconds);
         });
     }
 
@@ -491,10 +348,6 @@ final class ApiGrammar {
     private RequestLine requestLine() {
         return switch (p.peek().text()) {
             case HEADER -> headerLine();
-            case ApiFeature.AUTH -> p.statement((sink, first) -> {
-                Name name = p.name("the name of a login after 'auth'");
-                return new RequestAuth(p.span(first), sink.trivia(), name);
-            });
             case ApiFeature.SIGNED -> signedBy();
             case ApiFeature.FETCH -> fetchWith();
             case "body" -> body();
@@ -583,17 +436,8 @@ final class ApiGrammar {
                 throw p.fail("'form' or 'text' after 'body'");
             }
             BodyEncoding encoding = p.advance().text().equals("form") ? BodyEncoding.FORM : BodyEncoding.TEXT;
-            Sign sign = null;
-            // 'sign' and a '.' is a call of a function of the provider sign, not the signing of the body
-            if (p.isWord("sign") && !p.peekSecond().is(Kind.DOT)) {
-                Token signWord = p.advance();
-                Name identity = p.name("the name of an identity after 'sign'");
-                p.expectWord("as", "after the name of the identity");
-                Name variable = p.name("the name of a variable after 'as'");
-                sign = new Sign(p.span(signWord), identity, variable);
-            }
             Value value = p.value("the body (" + Parser.A_VALUE.substring("a value (".length()));
-            return new Body(p.span(first), sink.trivia(), encoding, sign, value);
+            return new Body(p.span(first), sink.trivia(), encoding, value);
         });
     }
 
@@ -922,7 +766,8 @@ final class ApiGrammar {
 
     // ---- queries
 
-    private Query query(String after) {
+    /** A query: a pipeline of terms, or a whole number or a boolean alone, after the words it follows. */
+    Query query(String after) {
         Token first = p.peek();
         if (first.is(Kind.NUMBER) || first.isWord(Parser.TRUE) || first.isWord(Parser.FALSE)) {
             // a whole number or a boolean is a query of its own, which gives itself

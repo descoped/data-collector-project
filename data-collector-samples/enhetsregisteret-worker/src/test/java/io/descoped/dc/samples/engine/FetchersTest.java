@@ -167,7 +167,7 @@ class FetchersTest {
         Path root = site(folder);
         String login = text("""
                 specification FILES "fetched from files" {
-                  uses api 1, jq 1, files 1
+                  uses api 1, auth 1, jq 1, files 1
                   topic "files"
 
                   auth site {

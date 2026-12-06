@@ -57,7 +57,7 @@ class LanguageFeaturesTest {
     void theFeaturesAreTheCoreApiTheQueryLanguagesAndTheProviders() {
         LanguageFeatures features = LanguageFeatures.of(QueryLanguages.installed(),
                 FunctionProviders.of(List.of(provider("sign"))));
-        assertEquals(List.of("core 1", "api 1", "css 1", "jq 1", "regex 1", "xpath 1", "sign 2.1"),
+        assertEquals(List.of("core 1", "api 1", "auth 1", "css 1", "jq 1", "regex 1", "xpath 1", "sign 2.1"),
                 features.features().stream().map(Feature::use).toList());
         Feature sign = features.find("sign").orElseThrow();
         assertEquals(Feature.Kind.FUNCTIONS, sign.kind());

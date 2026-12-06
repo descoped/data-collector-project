@@ -6,7 +6,9 @@ import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
@@ -16,7 +18,6 @@ import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
@@ -24,7 +25,6 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import org.junit.jupiter.api.Test;
 
@@ -102,16 +102,56 @@ class ModelChecksTest {
         assertEquals("The functions call each other in a cycle: a -> b -> a", cycle.message());
     }
 
+    // a request of a login may use another login, never one that uses it: a ring is reported once, at its first login
     @Test
-    void aBodySignedByAnIdentityTheSpecificationDoesNotHave() {
-        Request post = request(GRANT, Map.of(), new Form(new Template("assertion=${GRANT}"),
-                new Sign("nobody", "GRANT")), new Step[0]);
-        assertError(ModelCheckCodes.UNKNOWN_IDENTITY, StepAddress.of(GRANT).part("body"), "sign",
-                only(specification(post)));
-        JwtIdentity identity = new JwtIdentity(GRANT, "bundle", new Template("i"), new Template("a"),
-                new Template("s"), new Template("30"), Map.of());
-        Request signed = request(PAGE, Map.of(), new Text(new Template("t"), new Sign(GRANT, "GRANT")), new Step[0]);
-        assertEquals(List.of(), ModelChecks.check(specification(Map.of(), List.of(identity), PAGE, signed)));
+    void loginsThatUseEachOtherInARing() {
+        Login first = login(GRANT, "second");
+        Login second = login("second", "third");
+        Login third = login("third", GRANT);
+        Diagnostic ring = only(withLogins(List.of(first, second, third), page("/page", null, null), SOURCE));
+        assertError(AuthCodes.CYCLE, StepAddress.login(GRANT), null, ring);
+        assertEquals("The logins grant, second, third use each other in a ring: a login may use another, never one"
+                + " that uses it", ring.message());
+        assertError(AuthCodes.CYCLE, StepAddress.login(GRANT), null,
+                only(withLogins(List.of(login(GRANT, GRANT)), page("/page", null, null), SOURCE)));
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(login(GRANT, "second"), login("second", null)),
+                page("/page", null, null), SOURCE)), "a chain is no ring");
+        assertError(ModelCheckCodes.UNKNOWN_AUTH, StepAddress.login(GRANT).part("requests").index(0), "login",
+                only(withLogins(List.of(login(GRANT, "nobody")), page("/page", null, null), SOURCE)));
+    }
+
+    // an oauth login: its issuer, written in full, is an issuer identifier; a claim is never one dc sets
+    @Test
+    void anOAuthLoginHasAnIssuerAndNoClaimDcSets() {
+        for (String issuer : List.of("https://maskinporten.no/", "https://login.example.no",
+                "https://sts.example.no:8443/tenant", "${issuer}", "https://${host}/")) {
+            assertEquals(List.of(), ModelChecks.check(withLogins(List.of(oauth(issuer, Map.of())),
+                    page("/page", GRANT, null), SOURCE)), issuer);
+        }
+        for (String issuer : List.of("http://maskinporten.no/", "https://maskinporten.no/?a=b",
+                "https://maskinporten.no/#here", "maskinporten.no", "https://user@maskinporten.no/")) {
+            assertError(AuthCodes.NOT_AN_ISSUER, StepAddress.login(GRANT), "issuer", only(withLogins(List.of(
+                    oauth(issuer, Map.of())), page("/page", GRANT, null), SOURCE)));
+        }
+        for (String claim : AuthCodes.RESERVED_CLAIMS) {
+            assertError(AuthCodes.RESERVED_CLAIM, StepAddress.login(GRANT).part("claims").key(claim), null,
+                    only(withLogins(List.of(oauth("https://maskinporten.no/", Map.of(claim, new Template("x")))),
+                            page("/page", GRANT, null), SOURCE)));
+        }
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(oauth("https://maskinporten.no/",
+                Map.of("consumer_org", new Template("999999999")))), page("/page", GRANT, null), SOURCE)));
+    }
+
+    private static Login oauth(String issuer, Map<String, Value> claims) {
+        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), "bundle", OAuthGrant.JWT_BEARER,
+                new Template("scope"), List.of(), claims, List.of());
+    }
+
+    // a login whose one request uses the login named, or none
+    private static Login login(String id, String uses) {
+        return new RequestLogin(id, List.of(new LoginRequest(Method.POST, new Template("https://example.test/token"),
+                uses, Map.of(), null, null, null, List.of(), List.of(new Next("token", jq(".token"))), null)),
+                Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
     }
 
     @Test
@@ -130,7 +170,7 @@ class ModelChecksTest {
     // says, goes to another origin is an error at its URL; one whose origin its text does not say is the run's to hold
     @Test
     void aRequestWithALoginGoesToAnOriginTheLoginIsFor() {
-        Login grant = login(GRANT, Map.of(), null, jq(".token"));
+        RequestLogin grant = login(GRANT, Map.of(), null, jq(".token"));
         for (String url : List.of("https://example.test/page", "/page", "https://EXAMPLE.test:443/page?a=${b}",
                 "${next}", "https://${host}/page", "https://example.test")) {
             assertEquals(List.of(), ModelChecks.check(withLogins(List.of(grant), page(url, GRANT, null), SOURCE)),
@@ -141,11 +181,11 @@ class ModelChecksTest {
             assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url",
                     only(withLogins(List.of(grant), page(url, GRANT, null), SOURCE)));
         }
-        Login listing = new Login(GRANT, grant.requests(), grant.headers(), List.of(
+        Login listing = new RequestLogin(GRANT, grant.requests(), grant.headers(), List.of(
                 new Template("https://other.test"), new Template("https://${files}")));
         assertEquals(List.of(), ModelChecks.check(withLogins(List.of(listing),
                 page("https://other.test/page", GRANT, null), SOURCE)), "an origin it lists");
-        Login listed = new Login(GRANT, grant.requests(), grant.headers(), List.of(
+        Login listed = new RequestLogin(GRANT, grant.requests(), grant.headers(), List.of(
                 new Template("https://other.test/")));
         assertError(ModelCheckCodes.NOT_FOR_HOST, StepAddress.of(PAGE), "url", only(withLogins(List.of(listed),
                 page("https://third.test/page", GRANT, null), SOURCE)));
@@ -158,10 +198,10 @@ class ModelChecksTest {
     // an origin a login lists, written in full, is an origin and nothing more
     @Test
     void anOriginALoginListsIsAnOrigin() {
-        Login grant = login(GRANT, Map.of(), null, jq(".token"));
+        RequestLogin grant = login(GRANT, Map.of(), null, jq(".token"));
         for (String origin : List.of("https://other.test/files", "other.test", "ftp://other.test",
                 "https://other.test?a=1", "https://user@other.test")) {
-            Login listing = new Login(GRANT, grant.requests(), grant.headers(), List.of(new Template(origin)));
+            Login listing = new RequestLogin(GRANT, grant.requests(), grant.headers(), List.of(new Template(origin)));
             assertError(ModelCheckCodes.NOT_AN_ORIGIN, StepAddress.login(GRANT).part("origins").index(0), null,
                     only(withLogins(List.of(listing), page("/page", GRANT, null), SOURCE)));
         }
@@ -186,10 +226,6 @@ class ModelChecksTest {
     @Test
     void aLoginIsCheckedAsARequestIs() {
         StepAddress request = StepAddress.login(GRANT).part("requests").index(0);
-        Login signedByNobody = login(GRANT, Map.of(), new Form(new Template("assertion=${G}"), new Sign("nobody", "G")),
-                jq(".token"));
-        assertError(ModelCheckCodes.UNKNOWN_IDENTITY, request.part("body"), "sign",
-                only(withLogins(List.of(signedByNobody), get(PAGE, items(store())))));
         Login badHeader = login(GRANT, Map.of("Bad Name", List.of(new Template("v"))), null, jq(".token"));
         assertError(ModelCheckCodes.HEADER_NAME, request, "headers",
                 only(withLogins(List.of(badHeader), get(PAGE, items(store())))));
@@ -199,8 +235,10 @@ class ModelChecksTest {
         assertEquals("auth grant:requests[0]:next[0]", request.part("next").index(0).toString());
     }
 
-    private static Login login(String id, Map<String, List<Value>> headers, Form body, io.descoped.dc.api.model.Query next) {
-        return new Login(id, List.of(new LoginRequest(Method.POST, new Template("https://example.test/token"), headers,
+    private static RequestLogin login(String id, Map<String, List<Value>> headers, Form body,
+                                      io.descoped.dc.api.model.Query next) {
+        return new RequestLogin(id, List.of(new LoginRequest(Method.POST, new Template("https://example.test/token"),
+                null, headers,
                 null, body, null, List.of(), List.of(new Next("token", next)), null)),
                 Map.of("Authorization", List.of(new Template("Bearer ${token}"))), List.of());
     }
@@ -212,7 +250,7 @@ class ModelChecksTest {
     }
 
     private static Specification withLogins(List<Login> logins, Request start, Source source) {
-        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), source, List.of(), logins,
+        return new Specification("test", "test", Map.of(), new Template("topic"), Map.of(), source, logins,
                 Map.of(start.id(), start), start.id());
     }
 

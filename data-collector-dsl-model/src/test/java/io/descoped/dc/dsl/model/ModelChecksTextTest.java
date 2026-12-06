@@ -30,7 +30,7 @@ class ModelChecksTextTest {
     private static final String ITEMS = "items";
     private static final String TEXT = """
             specification S "s" {
-              uses api 1, jq 1
+              uses api 1, auth 1, jq 1
               topic "t"
               source "https://example.org" {
                 header Accept = "a"
@@ -74,7 +74,8 @@ class ModelChecksTextTest {
               }
 
               post grant "https://example.org/token" {
-                body form sign nobody as GRANT "assertion=${GRANT}"
+                auth nobody
+                body form "grant_type=client_credentials"
               }
             }
             """;
@@ -88,7 +89,7 @@ class ModelChecksTextTest {
             entry(ModelCheckCodes.MORE_THAN_ONE_ITEMS, ITEMS),
             entry(ModelCheckCodes.UNKNOWN_FUNCTION, "call missing()"),
             entry(ModelCheckCodes.CYCLE, "call"),
-            entry(ModelCheckCodes.UNKNOWN_IDENTITY, "body form sign nobody"),
+            entry(ModelCheckCodes.UNKNOWN_AUTH, "post grant"),
             entry(ModelCheckCodes.UNREACHABLE_FUNCTION, "post grant"),
             entry(ModelCheckCodes.HEADER_CASE, "get list"));
 
@@ -107,8 +108,8 @@ class ModelChecksTextTest {
                 .toList();
         assertEquals(List.of(
                 "check.header-case - headers",
+                "check.unknown-auth grant login",
                 "check.unreachable-function grant",
-                "check.unknown-identity grant:body sign",
                 "check.header-case list headers",
                 "check.store-outside-items list#0",
                 "check.misplaced-stream-items list#1 key",

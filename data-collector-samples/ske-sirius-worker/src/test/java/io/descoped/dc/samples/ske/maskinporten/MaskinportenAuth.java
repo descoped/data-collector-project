@@ -37,7 +37,7 @@ public class MaskinportenAuth {
 
     static final Logger LOG = LoggerFactory.getLogger(SimpleFregMaskinportenTest.class);
     static final boolean LOG_ACCESS_TOKENS = false;
-    public static final String TEST_MASKINPORTEN_NO = "https://ver2.maskinporten.no/";
+    public static final String TEST_MASKINPORTEN_NO = "https://test.maskinporten.no/";
     public static final String MASKINPORTEN_NO = "https://maskinporten.no/";
 
     private final String maskinportenURL;
@@ -97,7 +97,7 @@ public class MaskinportenAuth {
     public String getMaskinportenJwtAccessToken(String jwtGrant) {
         String payload = String.format("grant_type=%s&assertion=%s", "urn:ietf:params:oauth:grant-type:jwt-bearer", jwtGrant);
         Request request = Request.newRequestBuilder()
-                .url(maskinportenURL + "token/v1/token")
+                .url(maskinportenURL + "token")
 //                .header("Accept", "application/xml")
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(payload.getBytes())

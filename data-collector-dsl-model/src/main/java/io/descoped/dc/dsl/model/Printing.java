@@ -30,8 +30,8 @@ import java.util.function.Supplier;
  * <p>
  * A writer that finds what the text cannot say reports it and goes on with a stand-in, so that it finds the later
  * diagnostics too; a tree built after a diagnostic is never printed. A diagnostic has the address of the model's
- * record that holds the field, as {@link SourceMap} names it ({@code null} for a field of the specification or of an
- * identity), and the field, the record's component; it has no range and no origin, since there is no text.
+ * record that holds the field, as {@link SourceMap} names it ({@code null} for a field of the specification), and the field, the
+ * record's component; it has no range and no origin, since there is no text.
  */
 final class Printing {
 

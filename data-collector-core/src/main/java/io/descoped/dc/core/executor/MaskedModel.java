@@ -5,12 +5,13 @@ import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
@@ -65,9 +66,7 @@ final class MaskedModel {
                 .map(limits -> new LimitsFor(url(limits.origin()), limits.limits())).toList(),
                 signer(model.source().signer()));
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), values(model.parameters()),
-                source,
-                model.identities().stream().map(this::identity).toList(),
-                model.logins().stream().map(this::login).toList(), functions, model.start());
+                source, model.logins().stream().map(this::login).toList(), functions, model.start());
     }
 
     private Function function(Function function) {
@@ -89,16 +88,24 @@ final class MaskedModel {
         return start.isRequest() ? Start.get(start.name(), url(start.url()), start.query()) : start;
     }
 
-    // a login's headers are its secrets: every value masked
+    // a login's headers are its secrets: every value masked; an oauth login's claims as the claims of a store are
     private Login login(Login login) {
-        Map<String, List<Value>> headers = new LinkedHashMap<>();
-        login.headers().forEach((name, values) -> headers.put(name, values.stream().<Value>map(_ -> MASK).toList()));
-        return new Login(login.id(), login.requests().stream().map(this::loginRequest).toList(), headers,
-                login.origins());
+        return switch (login) {
+            case RequestLogin requests -> {
+                Map<String, List<Value>> headers = new LinkedHashMap<>();
+                requests.headers().forEach((name, values) -> headers.put(name, values.stream().<Value>map(_ -> MASK)
+                        .toList()));
+                yield new RequestLogin(requests.id(), requests.requests().stream().map(this::loginRequest).toList(),
+                        headers, requests.origins());
+            }
+            case OAuthLogin oauth -> new OAuthLogin(oauth.id(), oauth.issuer(), oauth.clientId(),
+                    oauth.clientCertificate(), oauth.grant(), oauth.scope(), oauth.resources(), values(oauth.claims()),
+                    oauth.origins());
+        };
     }
 
     private LoginRequest loginRequest(LoginRequest request) {
-        return new LoginRequest(request.method(), url(request.url()), headers(request.headers()),
+        return new LoginRequest(request.method(), url(request.url()), request.login(), headers(request.headers()),
                 signer(request.signer()), request.body(),
                 request.retry(), request.accept(), request.next(), request.expires());
     }
@@ -113,11 +120,6 @@ final class MaskedModel {
         signer.arguments().forEach((name, argument) -> arguments.put(name,
                 argument instanceof Reference || argument instanceof Setting ? argument : MASK));
         return new Signer(signer.provider(), signer.name(), arguments);
-    }
-
-    private JwtIdentity identity(JwtIdentity identity) {
-        return new JwtIdentity(identity.id(), identity.bundle(), identity.issuer(), identity.audience(),
-                identity.scope(), identity.timeToLive(), values(identity.claims()));
     }
 
     private List<Step> steps(List<Step> steps) {

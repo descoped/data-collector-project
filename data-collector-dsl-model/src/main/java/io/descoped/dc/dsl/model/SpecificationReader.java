@@ -31,8 +31,9 @@ import java.util.Objects;
  * one function at a time; whether the functions fit together (a call of a function the specification has, a
  * <code>store</code> inside <code>items</code>) is for the compile of the model.
  * <p>
- * It never throws for anything in the text. A message never shows the text of a string or a raw literal, since a specification may hold a secret there: such a part is named by its kind. A name, a word or a
- * number is shown, at most 40 characters of it.
+ * It never throws for anything in the text. A message never shows the text of a string or a raw literal, since a
+ * specification may hold a secret there: such a part is named by its kind. A name, a word or a number is shown, at most
+ * 40 characters of it.
  */
 public final class SpecificationReader {
 
@@ -83,7 +84,7 @@ public final class SpecificationReader {
         // the parser gives no tree without a function, so there is a first one
         String start = name(syntax.functions().getFirst()).text();
         return new Specification(syntax.id().text(), name, uses, topic, headers.parameters(), headers.source(),
-                headers.identities(), headers.logins(), byId, start);
+                headers.logins(), byId, start);
     }
 
     // the features of the uses line, by name, each at its place; the parser refuses one named twice

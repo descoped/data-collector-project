@@ -65,12 +65,11 @@ class AltinnGoldenRunTest {
         return Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://ver2.maskinporten.no", MaskinportenSimulator.NAME)
+                "data.collector.http.hostMapping", MaskinportenSimulator.hostMapping(testServer)
                         + ";" + Simulator.hostMapping(testServer, "https://platform.tt02.altinn.no", AltinnSimulator.NAME),
                 // the settings the specification reads
                 "spec.ssb.altinn.appId", "ssb/simulert-skjema",
-                "spec.maskinporten.clientId", "00000000-0000-0000-0000-0000000a1717",
-                "spec.maskinporten.jwtGrant.expiration", "30");
+                "spec.maskinporten.clientId", "00000000-0000-0000-0000-0000000a1717");
     }
 
     // the token grant, the exchange, the one page of instances, and each instance's data elements: a form each, and

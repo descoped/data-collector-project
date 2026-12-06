@@ -1,12 +1,12 @@
 specification INDENT "Two spaces per level" {
-  uses api 1, jq 1
+  uses api 1, auth 1, jq 1
 topic "t"
-      identity grant jwt {
- bundle "b"
-   issuer "i"
-     audience "a"
- scope "s"
-       ttl 30
+      auth grant oauth {
+ issuer "https://i.example/"
+   client id "c"
+     client certificate "b"
+ grant jwt bearer
+       scope "s"
             }
 
 get page "u" {

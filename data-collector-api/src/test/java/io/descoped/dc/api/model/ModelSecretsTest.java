@@ -32,7 +32,6 @@ class ModelSecretsTest {
     private static final String REQUEST = "request";
     private static final String FEED = "feed";
     private static final String BOUND = "bound";
-    private static final Sign SIGN = new Sign("signer", "GRANT");
     // a signer's arguments may each be a secret
     private static final Signer SIGNER = new Signer("hmac", "sha256", ordered(entry("secret", TEMPLATE),
             entry("key", SETTING)));
@@ -65,12 +64,12 @@ class ModelSecretsTest {
         Feed feed = (Feed) specification.functions().get(FEED);
         Accept accept = request.accept().getFirst();
         Multipart multipart = new Multipart(List.of(new Part("part", TEMPLATE, TEMPLATE, "UTF-8")));
-        Login login = specification.logins().getFirst();
-        List<Object> records = new ArrayList<>(List.of(specification, specification.identities().getFirst(), login,
+        RequestLogin login = (RequestLogin) specification.logins().getFirst();
+        List<Object> records = new ArrayList<>(List.of(specification, specification.logins().getLast(), login,
                 login.requests().getFirst(),
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
-                accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
-                multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
+                accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE), multipart,
+                multipart.parts().getFirst(), TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
                 specification.source().limits(), specification.source().limits().rate(),
                 specification.source().limitsFor().getFirst(), new Reference("argument"),
@@ -84,13 +83,13 @@ class ModelSecretsTest {
         parameters.put("password", TEMPLATE);
         parameters.put("token", SETTING);
         parameters.put("signed", CALL);
-        JwtIdentity identity = new JwtIdentity("signer", MARKER, SETTING, TEMPLATE, TEMPLATE, TEMPLATE,
-                ordered(entry("claim", TEMPLATE)));
-        Login login = new Login("login", List.of(new LoginRequest(Method.POST, TEMPLATE,
-                ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE, SIGN), null, List.of(),
+        OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, MARKER, OAuthGrant.JWT_BEARER, TEMPLATE,
+                List.of(TEMPLATE), ordered(entry("claim", TEMPLATE)), List.of(TEMPLATE));
+        RequestLogin login = new RequestLogin("login", List.of(new LoginRequest(Method.POST, TEMPLATE, "signer",
+                ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE), null, List.of(),
                 List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))), List.of());
         Request request = new Request(REQUEST, List.of(), Method.POST, TEMPLATE, "login",
-                null, null, ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE, SIGN),
+                null, null, ordered(entry("Authorization", List.of(TEMPLATE, CALL))), new Text(TEMPLATE),
                 new Retry(503, Duration.ofSeconds(1)),
                 List.of(new Accept(List.of(new StatusRange(200, 206)), new AcceptWhen(QUERY, List.of("accepted")))),
                 List.of(
@@ -111,8 +110,8 @@ class ModelSecretsTest {
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates",
                         new Limits(2, new Rate(1, ChronoUnit.MINUTES), 1, List.of(420), List.of(451), 2),
                         List.of(new LimitsFor(TEMPLATE, new Limits(1, null, null, List.of(), List.of(), null))),
-                        SIGNER), List.of(identity),
-                List.of(login),
+                        SIGNER),
+                List.of(login, identity),
                 Models.functions(request, feed), REQUEST);
     }
 }

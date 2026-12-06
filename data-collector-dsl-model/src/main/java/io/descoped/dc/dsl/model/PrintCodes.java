@@ -58,11 +58,6 @@ public final class PrintCodes {
     public static final String UNKNOWN_START = "print.unknown-start";
 
     /**
-     * Two identities with the same id.
-     */
-    public static final String DUPLICATE_IDENTITY = "print.duplicate-identity";
-
-    /**
      * Two <code>next</code> values of one login with the same name.
      */
     public static final String DUPLICATE_NEXT = "print.duplicate-next";
@@ -94,7 +89,7 @@ public final class PrintCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE, INEXACT_DURATION,
-            OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_IDENTITY, DUPLICATE_NEXT,
+            OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_NEXT,
             DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT);
 
     private PrintCodes() {

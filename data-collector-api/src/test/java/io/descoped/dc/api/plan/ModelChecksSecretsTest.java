@@ -10,10 +10,13 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.Sign;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -62,11 +65,12 @@ class ModelChecksSecretsTest {
         diagnostics.forEach(diagnostic -> codes.add(diagnostic.code()));
         withoutStart.forEach(diagnostic -> codes.add(diagnostic.code()));
         Set<String> expected = new TreeSet<>(Set.of(ModelCheckCodes.NO_START_FUNCTION, ModelCheckCodes.UNKNOWN_FUNCTION,
-                ModelCheckCodes.CYCLE, ModelCheckCodes.UNKNOWN_IDENTITY, ModelCheckCodes.MORE_THAN_ONE_ITEMS,
+                ModelCheckCodes.CYCLE, ModelCheckCodes.UNKNOWN_AUTH, ModelCheckCodes.MORE_THAN_ONE_ITEMS,
                 ModelCheckCodes.NESTED_ITEMS, ModelCheckCodes.NEXT_NAME, ModelCheckCodes.STORE_OUTSIDE_ITEMS,
                 ModelCheckCodes.MISPLACED_STREAM_ITEMS, ModelCheckCodes.UNREACHABLE_FUNCTION,
                 ModelCheckCodes.HEADER_CASE, ModelCheckCodes.MISSING_ARGUMENT, ModelCheckCodes.UNKNOWN_ARGUMENT,
-                ModelCheckCodes.START_PARAMETERS, ModelCheckCodes.RESERVED_NAME, ModelCheckCodes.NAME_TAKEN));
+                ModelCheckCodes.START_PARAMETERS, ModelCheckCodes.RESERVED_NAME, ModelCheckCodes.NAME_TAKEN,
+                AuthCodes.CYCLE, AuthCodes.RESERVED_CLAIM, AuthCodes.NOT_AN_ISSUER));
         assertEquals(expected, codes, () -> diagnostics.stream().map(String::valueOf)
                 .collect(Collectors.joining("\n")));
     }
@@ -77,8 +81,9 @@ class ModelChecksSecretsTest {
         headers.put("authorization", List.of(CALL));
         LanguageQuery nested = new LanguageQuery("regex", MARKER, QUERY, Map.of());
         Call call = new Call(DOCUMENT, Map.of(ARGUMENT, nested));
-        Text body = new Text(TEMPLATE, new Sign("nobody", "GRANT"));
-        Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, null, null, null, headers, body, null,
+        Text body = new Text(TEMPLATE);
+        Request list = new Request(LIST, List.of("first"), Method.POST, TEMPLATE, "nobody", null, null, headers, body,
+                null,
                 List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
                         new Store(TEMPLATE, Map.of("state", CALL)),
@@ -102,6 +107,9 @@ class ModelChecksSecretsTest {
             functions.put(function.id(), function);
         }
         return new Specification("test", "test", Map.of(), new Template("topic"), Map.of("variable", CALL), Source.unlimited(new Template("https://example.org"), headers, null),
-                List.of(), List.of(), functions, start);
+                List.of(new OAuthLogin("oauth", TEMPLATE, TEMPLATE, "bundle", OAuthGrant.JWT_BEARER, TEMPLATE,
+                                List.of(TEMPLATE), Map.of("iss", TEMPLATE), List.of()),
+                        new RequestLogin("ring", List.of(new LoginRequest(Method.GET, TEMPLATE, "ring", headers, null,
+                                null, null, List.of(), List.of(), null)), headers, List.of())), functions, start);
     }
 }

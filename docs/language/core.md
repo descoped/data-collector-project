@@ -104,15 +104,16 @@ call-argument
 data-name  = name | string ;
 ```
 
-A feature adds to the core's grammar: [`api 1`](api.md#grammar) adds `source`, `identity` and `auth` to `header` and
-defines `function`, and a query language defines a `term` of a query. The core defines no `function`: a text without
+A feature adds to the core's grammar: [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`,
+[`auth 1`](auth.md#grammar) adds `auth`, a login, to `header` and the `auth` line to `request-line`, and a query
+language defines a `term` of a query. The core defines no `function`: a text without
 a feature that gives one cannot be written.
 
 **Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
 store's state: dc sends it to another system or that system reads it, so it need not be a name of the language. It is
 a name or a string: `header "X-Api.Version" = "1"`, `claim "https://example.org/role" = "reader"`. Such a string is
 plain text: it holds no placeholder (a `$` before `{` is written `\$`), it is not empty, and it holds no control
-character, also none written as an escape. Every other name (of a function, a parameter, a variable, an identity, a
+character, also none written as an escape. Every other name (of a function, a parameter, a variable, a login, a
 paging value, a binding, an argument, a query language) is a name as the lexical rules say, and a string there is a
 mistake.
 
@@ -158,15 +159,20 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 
 - A text without its `uses` line first is `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, and the
   core named `spec.core-named`: every text is the core.
-- A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a query in `xpath`
-  when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is, a fetcher `fetch with files(...)` when `files` is. The
+- A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a login when `auth`
+  is, a query in `xpath` when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is, a fetcher `fetch with files(...)` when `files` is. The
   parser reports a word of a feature the line does not name at the word (`spec.not-in-uses`, once for each feature).
+- A word a feature takes from one it builds on stays its owner's: `auth` builds on `api`, and the block of a login by
+  requests takes `api`'s request words (`post`, `header`, `body`, `next` and the others), so a text with such a login
+  names `api` as well as `auth` ([Words a feature takes](README.md#words-a-feature-takes)).
 - When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose message names
-  the features dc has) in a version it reads (`spec.unknown-version`), and `api` must be named. A specification that
+  the features dc has) in a version it reads (`spec.unknown-version`), `api` must be named, and so must `auth` when
+  the specification has a login or a request that names one. A specification that
   fails here is checked no further.
 - No feature takes a word of the core or of another feature, and one thing has one way to be said: dc refuses a query
-  language, a provider of functions, a provider of signers or a fetcher whose name is a word of the core or of `api`, a
-  reserved word, or the name of a feature dc builds in (`core`, `api`), or `http`, the fetcher of `api`, and two of
+  language, a provider of functions, a provider of signers or a fetcher whose name is a word of the core, of `api` or
+  of `auth`, a
+  reserved word, or the name of a feature dc builds in (`core`, `api`, `auth`), or `http`, the fetcher of `api`, and two of
   them that give one name.
 
 **Versions.** A version is a major and a minor: `1` is `1.0`, `1.2` is major 1, minor 2. dc reads a text written for a
@@ -317,7 +323,7 @@ The rules:
    that opens it. The specification, and the comments before and after it, start in the first column.
 2. **One statement per line.** A block's `{` ends the line that opens it, and its `}` stands on a line of its own at
    the level of that line, also when the block is empty. A statement is on one line however long it is, but for the
-   two in rules 4 and 5.
+   call of rule 4.
 3. **Spaces.** One space between two tokens, but none before `,` and `)`, none after `(`, none between the function
    of a call and its `(`, none between the name of a function and the `(` of its parameters, none around the `..`
    of a range of codes, and none around the `.` of a call of a function or before its `(`
@@ -326,13 +332,14 @@ The rules:
    of its own, one level deeper, each but the last followed by `,`, and its `)` on a line of its own at the level of
    the call. Any other call is on one line: no argument, one argument, or arguments that are names alone but for at
    most one (`call download(folderId, file = key)`).
-5. **Signed bodies.** A `body` with `sign` has its value on the next line, one level deeper.
+5. **Bodies.** A `body` is one statement on one line, its value after its encoding, also when the author wrote the
+   value on the next line.
 6. **Aligned parameters.** The `parameter` lines of a specification that follow one another make a run: their names
    are padded to the longest name of the run, so that their `=` line up. A blank line, a comment on a line of its own
    or a line of another kind ends a run.
-7. **Aligned identities.** In an identity, the words `bundle`, `issuer`, `audience`, `scope` and `ttl` are padded to
-   the width of `audience`, so that their values line up. Nothing else is aligned: not a `header`, a `claim`, the
-   `var` lines of an items block, the entries of a `with` block, the lines of a login, nor the arguments of a call.
+7. **Nothing else aligned.** Only the parameters of rule 6 are aligned: not a `header`, a `claim`, the `var` lines of
+   an items block, the entries of a `with` block, the lines of a login, an `oauth` login's among them, nor the
+   arguments of a call. Each has one space after each word.
 8. **Blank lines.** Where the author wrote one or more blank lines between two statements, or before or after a
    comment on a line of its own, there is one. There is none at the start of the file, directly after a `{`,
    directly before a `}` or after the last line.

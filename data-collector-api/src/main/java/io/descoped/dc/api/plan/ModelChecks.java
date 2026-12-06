@@ -1,12 +1,21 @@
 package io.descoped.dc.api.plan;
 
+import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Template;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -20,8 +29,10 @@ import java.util.stream.Collectors;
  * that has it cannot do what it says, and a warning when it is legal and probably a mistake:
  * <ul>
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
- *       functions call each other in a cycle; a body is signed by an identity the specification does not have; a
- *       request or a feed names a login the specification does not have; a function has more than one items step
+ *       functions call each other in a cycle; a request, a feed or a request of a login names a login the
+ *       specification does not have; logins use each other in a ring ({@code auth.cycle}); an {@code oauth} login
+ *       whose issuer, written in full, is not an issuer identifier, or with a claim dc sets itself or that has a
+ *       line of its own (codes {@code auth.*}); a function has more than one items step
  *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
  *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
  *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
@@ -39,13 +50,14 @@ import java.util.stream.Collectors;
  * </ul>
  * An address is in the model's terms, as the source map of a text reads it: a function's id, then the index path of
  * the step through the {@code steps} of the function and of the items and each steps it is in; a part of a feed is
- * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store outside items, an items
- * step inside items through a call) has the address from the start function, through each call on the path; each
- * other finding has the address in its function alone, and is found in every function, reached or not. The field is
- * the model record's component at fault, or {@code null} for the whole step. A finding about the whole specification
- * has no address. The parts of a login are addressed from the login ({@link StepAddress#login(String)}), and its
- * requests are checked as a request is: their headers, the identity of a signed body, and where json-items and
- * xml-items stand. A message names ids and names only, never the text of a template or a query.
+ * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store
+ * outside items, an items step inside items through a call) has the address from the start function, through each call
+ * on the path; each other finding has the address in its function alone, and is found in every function, reached or
+ * not. The field is the model record's component at fault, or {@code null} for the whole step. A finding about the
+ * whole specification has no address. The parts of a login are addressed from the login
+ * ({@link StepAddress#login(String)}), and the requests of a login by requests are checked as a request is: their login, their
+ * headers, and where json-items and xml-items stand. A message names ids and names only, never the text of a template
+ * or a query.
  * <p>
  * The checks are a pure function of the model and never throw for a model the records allow. They are bounded: a
  * cycle is reported once and not followed, a step that a call path reaches wrongly is reported once, at the first
@@ -86,17 +98,22 @@ public final class ModelChecks {
     public static List<Diagnostic> check(Specification model) {
         Objects.requireNonNull(model, "model");
         CheckFindings findings = new CheckFindings();
-        Set<String> identityIds = model.identities().stream().map(JwtIdentity::id).collect(Collectors.toSet());
         Set<String> loginIds = model.logins().stream().map(Login::id).collect(Collectors.toSet());
         Map<String, List<String>> parameters = new LinkedHashMap<>();
         model.functions().values().forEach(function -> parameters.put(function.id(), function.parameters()));
         HostBinding hosts = new HostBinding(model, findings);
         FunctionShape shape = new FunctionShape(parameters, model.parameters().keySet(), model.source() != null,
-                identityIds, loginIds, hosts, findings);
+                loginIds, hosts, findings);
         shape.headers(model.sourceHeaders(), null, "the source");
         LimitChecks.check(model, findings);
         parameterNames(model, findings);
-        model.logins().forEach(shape::check);
+        for (Login login : model.logins()) {
+            switch (login) {
+                case RequestLogin requests -> shape.check(requests);
+                case OAuthLogin oauth -> oauth(oauth, findings);
+            }
+        }
+        loginCycles(model.logins(), findings);
         model.functions().values().forEach(shape::check);
         Function start = model.functions().get(model.start());
         if (start == null) {
@@ -120,6 +137,90 @@ public final class ModelChecks {
             }
         }
         return findings.sorted();
+    }
+
+    // an oauth login: its issuer, when written in full, is an issuer identifier; no claim is one dc sets or one with a
+    // line of its own
+    private static void oauth(OAuthLogin login, CheckFindings findings) {
+        StepAddress at = StepAddress.login(login.id());
+        if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
+            findings.error(AuthCodes.NOT_AN_ISSUER, at, "issuer", "The issuer of the login " + login.id() + " is not"
+                    + " an issuer identifier: https://, a host, an optional port and path, with no query or fragment");
+        }
+        for (String claim : login.claims().keySet()) {
+            if (AuthCodes.RESERVED_CLAIMS.contains(claim)) {
+                findings.error(AuthCodes.RESERVED_CLAIM, at.part("claims").key(claim), null, "The login "
+                        + login.id() + " has the claim " + claim + ", which "
+                        + (claim.equals("scope") || claim.equals("resource") ? "has a line of its own, " + claim
+                        : "dc sets itself in the grant it signs"));
+            }
+        }
+    }
+
+    /**
+     * Whether a text is an issuer identifier (RFC 8414): {@code https}, a host, an optional port and path, no query,
+     * no fragment and no user information.
+     *
+     * @param text the text
+     * @return {@code true} when it is one
+     */
+    public static boolean isIssuer(String text) {
+        try {
+            URI uri = new URI(text);
+            return uri.getScheme() != null && "https".equals(uri.getScheme().toLowerCase(Locale.ROOT))
+                    && uri.getHost() != null && uri.getRawQuery() == null && uri.getRawFragment() == null
+                    && uri.getRawUserInfo() == null && Origin.of(text) != null;
+        } catch (URISyntaxException _) {
+            return false;
+        }
+    }
+
+    // logins that use each other in a ring: each ring is reported once, at the first login of it in the text
+    private static void loginCycles(List<Login> logins, CheckFindings findings) {
+        Map<String, List<String>> uses = new LinkedHashMap<>();
+        for (Login login : logins) {
+            List<String> used = new ArrayList<>();
+            if (login instanceof RequestLogin requests) {
+                requests.requests().stream().map(LoginRequest::login).filter(Objects::nonNull).forEach(used::add);
+            }
+            uses.put(login.id(), used);
+        }
+        Set<String> reported = new HashSet<>();
+        for (String id : uses.keySet()) {
+            if (reported.contains(id)) {
+                continue;
+            }
+            List<String> ring = ring(id, uses);
+            if (ring != null) {
+                reported.addAll(ring);
+                findings.error(AuthCodes.CYCLE, StepAddress.login(id), null, "The logins " + String.join(", ", ring)
+                        + " use each other in a ring: a login may use another, never one that uses it");
+            }
+        }
+    }
+
+    // the logins of a ring through the login, in order from it, or null when no path from it comes back to it
+    private static List<String> ring(String start, Map<String, List<String>> uses) {
+        Map<String, String> before = new LinkedHashMap<>();
+        List<String> pending = new ArrayList<>(List.of(start));
+        Set<String> seen = new HashSet<>();
+        while (!pending.isEmpty()) {
+            String id = pending.removeFirst();
+            for (String next : uses.getOrDefault(id, List.of())) {
+                if (next.equals(start)) {
+                    List<String> ring = new ArrayList<>();
+                    for (String at = id; at != null; at = before.get(at)) {
+                        ring.addFirst(at);
+                    }
+                    return ring;
+                }
+                if (uses.containsKey(next) && seen.add(next)) {
+                    before.put(next, id);
+                    pending.add(next);
+                }
+            }
+        }
+        return null;
     }
 
     // a parameter of the specification is not named key, the key of an item, nor as a setting of a task

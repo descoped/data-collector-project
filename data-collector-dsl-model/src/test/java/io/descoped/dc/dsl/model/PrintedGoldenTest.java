@@ -11,21 +11,24 @@ import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -57,7 +60,7 @@ class PrintedGoldenTest {
 
     private static final Path GOLDEN = Texts.RESOURCES.resolve("printer/every-kind.dc");
     private static final String TOKEN = "token";
-    private static final Map<String, FeatureVersion> USES = uses("api", "jq", "xpath", "regex", "sign");
+    private static final Map<String, FeatureVersion> USES = uses("api", "auth", "jq", "xpath", "regex", "sign");
 
     private static Map<String, FeatureVersion> uses(String... features) {
         Map<String, FeatureVersion> uses = new LinkedHashMap<>();
@@ -94,9 +97,19 @@ class PrintedGoldenTest {
         }
         return new Specification("EVERY-KIND", "Every \"kind\", \\ and ${a}", USES, new Template("every-kind-${host}"),
                 parameters, Source.unlimited(new Template("https://${host}/api"), headers(), "client-certs"),
-                List.of(new JwtIdentity(GRANT, "jwt-certs", new Setting("grant.clientId"),
-                new Template("https://example.org/"), new Template("read write"), new Literal(30L),
-                Map.of("resource", new Template("https://example.org/resource")))), List.of(), functions, GRANT);
+                logins(), functions, GRANT);
+    }
+
+    // an oauth login, and a login by requests whose request uses it
+    private static List<Login> logins() {
+        Login oauth = new OAuthLogin(GRANT, new Template("https://login.example.org/"), new Setting("grant.clientId"),
+                "jwt-certs", OAuthGrant.JWT_BEARER, new Template("read write"),
+                List.of(new Template("https://example.org/resource")), Map.of("consumer_org",
+                new Template("999999999")), List.of(new Template("https://files.example.org")));
+        Login session = new RequestLogin("session", List.of(new LoginRequest(Method.POST, new Template("/session"),
+                GRANT, Map.of(), null, null, null, List.of(), List.of(new Next("id", jq(".id"))), jq(".ttl"))),
+                Map.of("X-Session", List.of(new Template("${id}"))), List.of());
+        return List.of(oauth, session);
     }
 
     private static Map<String, List<Value>> headers() {
@@ -108,8 +121,8 @@ class PrintedGoldenTest {
     }
 
     private static Request grant() {
-        return new Request(GRANT, List.of(), Method.POST, new Template("/token"), null, null, null, Map.of(),
-                new Form(new Template("grant_type=jwt&assertion=${JWT}"), new Sign(GRANT, "JWT")), null,
+        return new Request(GRANT, List.of(), Method.POST, new Template("/token"), "session", null, null, Map.of(),
+                new Form(new Template("grant_type=client_credentials")), null,
                 List.of(), List.of(new Call("loop", Map.of(TOKEN, jq(".access_token")))));
     }
 
@@ -188,7 +201,7 @@ class PrintedGoldenTest {
     private static Request remove() {
         return new Request("remove", List.of(), Method.DELETE, new Template("https://${host}/items"), null, null, null,
                 Map.of(),
-                new Text(new Template("{\"all\": true}"), null), new Retry(503, Duration.ofHours(2)), List.of(),
+                new Text(new Template("{\"all\": true}")), new Retry(503, Duration.ofHours(2)), List.of(),
                 List.of());
     }
 

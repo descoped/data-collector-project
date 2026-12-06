@@ -16,7 +16,7 @@ import java.util.Set;
  * Where the parts of a model are in the text it was read from. It is plain data and cannot be changed.
  * <p>
  * The parts of the specification are found by kind: {@link #topic()}, {@link #parameter(String)},
- * {@link #source()}, {@link #header(String, int)}, {@link #identity(String)} and the others; each gives the line the
+ * {@link #source()}, {@link #header(String, int)}, {@link #login(String)} and the others; each gives the line the
  * author wrote. The functions, their steps and the fields of both are found by a {@link StepAddress}, as a
  * compiler's diagnostic names them ({@link #find(StepAddress)}), or by the function's id and the step's index path
  * ({@link #step(String, int, int...)}):
@@ -40,8 +40,12 @@ import java.util.Set;
  *       each the text of the request, with its fields as a request's are, its <code>next</code> lines
  *       {@code .part("next").index(j)} (their {@code name} and {@code query} under them) and the query of its
  *       <code>expires</code> {@code .part("expires")}; its headers {@code .part("headers").key(name).index(i)}. The
- *       <code>auth</code> line of a request is its {@code .part("login")}, the name of the login; its
- *       <code>for</code> lines are {@code .part("origins").index(i)}.</li>
+ *       <code>auth</code> line of a request, or of a request of a login, is its {@code .part("login")}, the name of
+ *       the login; its <code>for</code> lines are {@code .part("origins").index(i)}. The lines of an
+ *       <code>oauth</code> login are {@code .part(field)}, by the field of {@code OAuthLogin}: {@code issuer},
+ *       {@code clientId}, {@code clientCertificate}, {@code grant} and {@code scope}; its <code>resource</code>
+ *       lines {@code .part("resources").index(i)} and its <code>claim</code> lines
+ *       {@code .part("claims").key(name)}.</li>
  *   <li>the <code>signed by</code> line of a request, a feed or a request of a login is its {@code .part("signer")},
  *       and each argument {@code .part("signer").part("arguments").key(name)};</li>
  *   <li>the <code>fetch with</code> line of a request or a feed is its {@code .part("fetch")}, and each option
@@ -198,39 +202,6 @@ public final class SourceMap {
     }
 
     /**
-     * An identity, from its first word to its closing brace.
-     *
-     * @param id the identity's id
-     * @return the place, or empty when there is no such identity
-     */
-    public Optional<SourcePlace> identity(String id) {
-        return get(new Key(Key.IDENTITY, id, null, 0));
-    }
-
-    /**
-     * A line of an identity, by the name of the field of {@code JwtIdentity} it gives: {@code bundle},
-     * {@code issuer}, {@code audience}, {@code scope} or {@code timeToLive} (the line <code>ttl</code>).
-     *
-     * @param id    the identity's id
-     * @param field the field
-     * @return the place, or empty when there is no such identity or field
-     */
-    public Optional<SourcePlace> identityField(String id, String field) {
-        return get(new Key(Key.IDENTITY, id, field, 0));
-    }
-
-    /**
-     * A <code>claim</code> line of an identity.
-     *
-     * @param id   the identity's id
-     * @param name the claim's name
-     * @return the place, or empty when there is no such identity or claim
-     */
-    public Optional<SourcePlace> claim(String id, String name) {
-        return get(new Key(Key.CLAIM, id, name, 0));
-    }
-
-    /**
      * A login, from its first word to its closing brace.
      *
      * @param id the login's id
@@ -326,8 +297,6 @@ public final class SourceMap {
         static final String PARAMETER = "parameter";
         static final String USES = "uses";
         static final String USE = "use";
-        static final String IDENTITY = "identity";
-        static final String CLAIM = "claim";
         static final String FUNCTION_NAME = "function";
 
         static Key of(String kind) {

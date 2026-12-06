@@ -20,7 +20,6 @@ Specification
       limits null
       limitsFor []
       signer null
-  identities []
   logins []
   functions
     Request

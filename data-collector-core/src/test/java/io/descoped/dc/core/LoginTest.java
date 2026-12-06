@@ -1,15 +1,22 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.test.simulator.Simulator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,7 +27,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,9 +40,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * A declared login (auth), written as text and run against the scripted source: it runs before the first request
- * that uses it, once for many requests at once; it runs again on a 401 and when its headers expire; a login that
- * fails fails the run; its values never reach the health, a failure, a manifest or a dry run's answer.
+ * A declared login (auth 1), written as text and run against the scripted source: it runs before the first request
+ * that uses it, once for many requests at once; it runs again on a 401, when its headers expire, and before, when less
+ * of their time is left than the margin; a login that fails fails the run; its values never reach the health, a
+ * failure, a manifest or a dry run's answer. An oauth login gets its token from the simulated Maskinporten, and a login
+ * by requests may use it; logins that use each other in a ring are refused.
  *
  * The login sends POST /token, whose answer gives the token and its time to live; the page lists items and each item
  * calls a detail that uses the login. The page itself does not use it, so the items ask for the login at once.
@@ -46,7 +58,7 @@ class LoginTest {
     // the blank is the expires line, or nothing
     static final String SPECIFICATION = """
             specification LOGIN "a declared login" {
-              uses api 1, jq 1, xpath 1, regex 1
+              uses api 1, auth 1, jq 1, xpath 1, regex 1
               topic "login"
               source "https://source.test"
               parameter password = "%s"
@@ -61,6 +73,46 @@ class LoginTest {
               }
 
               get page "https://source.test/page" {
+                items jq '.items[]' key jq '.id' {
+                  store item
+                  call detail(id = jq '.id')
+                }
+              }
+
+              get detail(id) "https://source.test/detail/${id}" {
+                auth api
+                store detail
+              }
+            }
+            """;
+
+    // an oauth login of the JWT bearer kind at the simulated Maskinporten, and a login by requests that uses it
+    static final String OAUTH = """
+            specification OAUTH "an oauth login and a login that uses it" {
+              uses api 1, auth 1, jq 1
+              topic "login"
+              source "https://source.test"
+              parameter clientId = "client-1"
+
+              auth maskinporten oauth {
+                issuer "https://test.maskinporten.no/"
+                client id "${clientId}"
+                client certificate "test-certs"
+                grant jwt bearer
+                scope "read"
+                resource "https://source.test/"
+              }
+
+              auth api {
+                get "https://source.test/exchange" {
+                  auth maskinporten
+                  next apiToken = body
+                }
+                header Authorization = "Bearer ${apiToken}"
+              }
+
+              get page "https://source.test/page" {
+                auth api
                 items jq '.items[]' key jq '.id' {
                   store item
                   call detail(id = jq '.id')
@@ -200,6 +252,32 @@ class LoginTest {
         }
     }
 
+    // headers are renewed a tenth of their time before they end, so that no request goes out with a token that ends on
+    // the way: a token of 3 seconds is renewed after 2.7, and the second detail, sent 2.8 seconds after the first
+    // login, runs the login again, though its token has not yet ended
+    @Test
+    @Timeout(120)
+    void thatALoginIsRenewedBeforeItsHeadersEnd() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure("data.collector.worker.threads", "1");
+            AtomicInteger logins = new AtomicInteger();
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/token" -> Answer.json(tokenAnswer(logins.incrementAndGet(), "3"));
+                case "/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}]}");
+                case "/detail/1" -> Answer.json("{}").after(Duration.ofMillis(2800));
+                default -> Answer.json("{}");
+            });
+
+            Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("GET /page", TOKEN_LINE, "GET /detail/1", TOKEN_LINE, "GET /detail/2"),
+                    engineCase.source().lines());
+            assertEquals(List.of("Bearer tok-1", "Bearer tok-2"), lines(engineCase, "GET /detail/").stream()
+                    .map(detail -> detail.header("X-Session")).toList());
+        }
+    }
+
     // a time to live of a whole hour holds for the run: one login
     @Test
     @Timeout(120)
@@ -293,77 +371,126 @@ class LoginTest {
         }
     }
 
-    // the shape of Maskinporten: a login that signs its body with the grant of an identity, then exchanges the token
-    // for another, whose header the details carry
+    // the shape of Maskinporten and Altinn: an oauth login gets its token from the simulated Maskinporten, which reads
+    // the grant as Digdir documents it, and a login by requests exchanges it for another, whose header the page and the
+    // details carry
     @Test
     @Timeout(120)
-    void thatALoginSignsItsBodyAndChainsItsRequests() throws Exception {
+    void thatAnOAuthLoginGetsItsTokenAndALoginThatUsesItExchangesIt() throws Exception {
         TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
+        Simulator.maskinporten().reset();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir);
+            engineCase.settings().certificates(scanDir).maskinporten(testServer);
             engineCase.source().script(request -> switch (request.path()) {
-                case "/token" -> Answer.json(tokenAnswer(1, "120"));
                 case "/exchange" -> Answer.text(200, "exchanged-" + request.header("Authorization"));
                 case "/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}]}");
                 default -> Answer.json("{}");
             });
 
-            Ending ending = engineCase.run("""
-                    specification SIGNED "a signed login" {
-                      uses api 1, jq 1
-                      topic "login"
-                      source "https://source.test"
-                      parameter clientId = "client-1"
-
-                      identity grant jwt {
-                        bundle   "test-certs"
-                        issuer   "${clientId}"
-                        audience "https://audience.example/"
-                        scope    "read"
-                        ttl      "30"
-                      }
-
-                      auth api {
-                        post "https://source.test/token" {
-                          body form sign grant as JWT_GRANT
-                            "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-                          next grantToken = jq '.access_token'
-                          expires after jq '.expires_in' seconds
-                        }
-                        get "https://source.test/exchange" {
-                          header Authorization = "Bearer ${grantToken}"
-                          next apiToken = body
-                        }
-                        header Authorization = "Bearer ${apiToken}"
-                      }
-
-                      get page "https://source.test/page" {
-                        auth api
-                        items jq '.items[]' key jq '.id' {
-                          store item
-                          call detail(id = jq '.id')
-                        }
-                      }
-
-                      get detail(id) "https://source.test/detail/${id}" {
-                        auth api
-                        store detail
-                      }
-                    }
-                    """);
+            Ending ending = engineCase.run(OAUTH);
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of(), Simulator.maskinporten().refusals());
+            assertEquals(1, Simulator.maskinporten().grants().size());
+            MaskinportenSimulator.Grant grant = Simulator.maskinporten().grants().getFirst();
+            assertEquals(Set.of("aud", "iss", "iat", "exp", "jti", "scope", "resource"), grant.claims().keySet());
+            assertEquals("https://test.maskinporten.no/", grant.claims().get("aud"));
+            assertEquals("client-1", grant.claims().get("iss"));
+            assertEquals("read", grant.claims().get("scope"));
+            assertEquals("https://source.test/", grant.claims().get("resource"));
+            assertEquals(60L, ((Number) grant.claims().get("exp")).longValue()
+                    - ((Number) grant.claims().get("iat")).longValue());
+            assertEquals("RS256", grant.header().get("alg"));
             List<String> lines = engineCase.source().lines();
-            assertEquals(List.of(TOKEN_LINE, "GET /exchange", "GET /page"), lines.subList(0, 3));
-            assertEquals(5, lines.size(), lines::toString);
-            Received token = lines(engineCase, TOKEN_LINE).getFirst();
-            String assertion = token.bodyText().substring(token.bodyText().indexOf("assertion=") + 10);
-            assertEquals(3, assertion.split("\\.").length, "the grant is a JWT: header, claims and signature");
-            assertEquals("Bearer tok-1", lines(engineCase, "GET /exchange").getFirst().header("Authorization"));
-            String expected = "Bearer exchanged-Bearer tok-1";
+            assertEquals(List.of("GET /exchange", "GET /page"), lines.subList(0, 2));
+            assertEquals(4, lines.size(), lines::toString);
+            String bearer = lines(engineCase, "GET /exchange").getFirst().header("Authorization");
+            assertEquals(Optional.of("read"), Simulator.maskinporten().scopeOf(bearer));
+            String expected = "Bearer exchanged-" + bearer;
             assertEquals(expected, lines(engineCase, "GET /page").getFirst().header("Authorization"));
             lines(engineCase, "GET /detail/").forEach(detail -> assertEquals(expected, detail.header("Authorization")));
         }
+    }
+
+    // the issuer's metadata must name the issuer the text gives, exactly: a login whose issuer is written without its
+    // trailing slash is refused by its metadata, and the run fails before a grant is sent
+    @Test
+    @Timeout(120)
+    void thatAnIssuerTheMetadataDoesNotNameFailsTheLogin() throws Exception {
+        TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
+        Simulator.maskinporten().reset();
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().certificates(scanDir).maskinporten(testServer);
+            engineCase.source().script(request -> Answer.json("{}"));
+
+            Ending ending = engineCase.run(OAUTH.replace("issuer \"https://test.maskinporten.no/\"",
+                    "issuer \"https://test.maskinporten.no\""));
+
+            assertEquals(Status.FAILED, ending.status());
+            String causes = ending.causes().toString();
+            assertTrue(causes.contains("names another issuer"), causes);
+            assertEquals(List.of(), Simulator.maskinporten().grants());
+            assertEquals(List.of(), engineCase.source().lines());
+        }
+    }
+
+    // logins that use each other in a ring are refused before anything is sent
+    @Test
+    @Timeout(60)
+    void thatLoginsThatUseEachOtherInARingAreRefused() {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            PlanException ring = assertThrows(PlanException.class, () -> engineCase.start("""
+                    specification RING "logins in a ring" {
+                      uses api 1, auth 1
+                      topic "login"
+                      source "https://source.test"
+
+                      auth a {
+                        get "https://source.test/a" {
+                          auth b
+                        }
+                        header X-A = "a"
+                      }
+
+                      auth b {
+                        get "https://source.test/b" {
+                          auth a
+                        }
+                        header X-B = "b"
+                      }
+
+                      get page "https://source.test/page" {
+                        auth a
+                      }
+                    }
+                    """));
+            assertTrue(ring.diagnostics().toString().contains("auth.cycle"), ring.diagnostics()::toString);
+            assertEquals(List.of(), engineCase.source().lines());
+        }
+    }
+
+    // a text with a login whose uses line does not name auth is refused, and so is one whose login by requests, which
+    // takes the request words of api, does not name api; a model with a login and no auth in its uses is refused by
+    // the check
+    @Test
+    void thatALoginWithoutAuthOrApiOnTheUsesLineIsRefused() {
+        String noAuth = specification("").replace("uses api 1, auth 1,", "uses api 1,");
+        String diagnostics = SpecificationReader.read("test.dc", noAuth).diagnostics().toString();
+        assertTrue(diagnostics.contains("spec.not-in-uses"), diagnostics);
+        assertTrue(diagnostics.contains("the feature auth"), diagnostics);
+        String noApi = specification("").replace("uses api 1, auth 1,", "uses auth 1,");
+        diagnostics = SpecificationReader.read("test.dc", noApi).diagnostics().toString();
+        assertTrue(diagnostics.contains("spec.not-in-uses"), diagnostics);
+        assertTrue(diagnostics.contains("the feature api"), diagnostics);
+
+        Specification model = TextModels.read(specification(""));
+        Map<String, FeatureVersion> uses = new LinkedHashMap<>(model.uses());
+        uses.remove("auth");
+        Specification withoutAuth = new Specification(model.id(), model.name(), uses, model.topic(),
+                model.parameters(), model.source(), model.logins(), model.functions(), model.start());
+        List<Diagnostic> checked = SpecificationCheck.of(withoutAuth).diagnostics();
+        assertEquals(List.of("spec.not-in-uses"), checked.stream().map(Diagnostic::code).toList());
+        assertTrue(checked.getFirst().message().contains("does not name auth"), checked.getFirst().message());
     }
 
     // a request that names a login the specification does not have, and a login that reads a variable of a function,
@@ -374,13 +501,12 @@ class LoginTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             PlanException unknown = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification UNKNOWN "an unknown login" {
-                      uses api 1
+                      uses api 1, auth 1
                       topic "login"
                       source "https://source.test"
 
                       get page "https://source.test/page" {
                         auth missing
-                        store page
                       }
                     }
                     """));
@@ -388,7 +514,7 @@ class LoginTest {
 
             PlanException unseen = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification UNSEEN "a login that reads a variable of a function" {
-                      uses api 1, jq 1
+                      uses api 1, auth 1, jq 1
                       topic "login"
                       source "https://source.test"
 

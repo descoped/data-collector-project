@@ -1,0 +1,11 @@
+specification MISTAKE "Mistakes" {
+  uses auth 1
+  topic "mistakes"
+
+  auth login {
+    post "https://example.org/token" {
+      body text "grant_type=client_credentials"
+    }
+    header Authorization = "Bearer t"
+  }
+}

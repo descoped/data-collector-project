@@ -44,7 +44,7 @@ class SourceMapTest {
     private static final String INPUT = "input";
     private static final String TEXT = """
             specification S "s" {
-              uses api 1, jq 1, regex 1
+              uses api 1, auth 1, jq 1, regex 1
               topic "t"
               parameter baseURL = "https://example.org"
               parameter nextPage = 1
@@ -61,13 +61,14 @@ class SourceMapTest {
                 }
               }
 
-              identity grant jwt {
-                bundle   "keys"
-                issuer   "me"
-                audience "https://example.org/"
-                scope    "read"
-                ttl      "30"
-                claim resource = "r"
+              auth grant oauth {
+                issuer "https://login.example.org/"
+                client id "me"
+                client certificate "keys"
+                grant jwt bearer
+                scope "read"
+                resource "https://example.org/"
+                claim tenant = "t"
               }
 
               auth api {
@@ -143,7 +144,7 @@ class SourceMapTest {
         assertEquals(FILE, map.file());
         assertTrue(text(map.specification()).startsWith("specification S"));
         assertEquals("topic \"t\"", text(map.topic()));
-        assertEquals("uses api 1, jq 1, regex 1", text(map.uses()), "the line, for what it lacks");
+        assertEquals("uses api 1, auth 1, jq 1, regex 1", text(map.uses()), "the line, for what it lacks");
         assertEquals("jq 1", text(map.use("jq")));
         assertTrue(map.use("xpath").isEmpty());
         assertEquals("certificate \"certs\"", text(map.certificate()));
@@ -166,7 +167,7 @@ class SourceMapTest {
     void theSignersAndTheOriginsOfALogin() {
         String text = """
                 specification S "s" {
-                  uses api 1, jq 1, hmac 1
+                  uses api 1, auth 1, jq 1, hmac 1
                   topic "t"
                   source "https://example.org" {
                     signed by hmac.sha256(keyId = 'k', secret = setting 's')
@@ -245,14 +246,17 @@ class SourceMapTest {
     }
 
     @Test
-    void anIdentityAndItsLines() {
-        assertTrue(text(MAP.identity(GRANT)).startsWith("identity grant jwt {"));
-        assertEquals("bundle   \"keys\"", text(MAP.identityField(GRANT, "bundle")));
-        assertEquals("issuer   \"me\"", text(MAP.identityField(GRANT, "issuer")));
-        assertEquals("ttl      \"30\"", text(MAP.identityField(GRANT, "timeToLive")));
-        assertEquals("claim resource = \"r\"", text(MAP.claim(GRANT, "resource")));
-        assertTrue(MAP.identityField(GRANT, "ttl").isEmpty());
-        assertTrue(MAP.identity("other").isEmpty());
+    void anOAuthLoginAndItsLines() {
+        StepAddress grant = StepAddress.login(GRANT);
+        assertTrue(text(MAP.login(GRANT)).startsWith("auth grant oauth {"));
+        assertEquals("issuer \"https://login.example.org/\"", find(grant.part("issuer")));
+        assertEquals("client id \"me\"", find(grant.part("clientId")));
+        assertEquals("client certificate \"keys\"", find(grant.part("clientCertificate")));
+        assertEquals("grant jwt bearer", find(grant.part("grant")));
+        assertEquals("resource \"https://example.org/\"", find(grant.part("resources").index(0)));
+        assertEquals("claim tenant = \"t\"", find(grant.part("claims").key("tenant")));
+        assertTrue(MAP.find(grant.part("timeToLive")).isEmpty());
+        assertTrue(MAP.find(grant.part("claims").key("other")).isEmpty());
     }
 
     @Test

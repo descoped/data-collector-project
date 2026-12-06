@@ -3,20 +3,15 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Sign;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
@@ -67,16 +62,15 @@ import java.util.concurrent.atomic.AtomicLong;
  *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
  *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
  *     <li>The entry limit is not applied, and no response is logged.</li>
- *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK}, and
- *     the request names its login. A {@code 401} does not renew it.</li>
+ *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK} (the
+ *     {@code Authorization} header of an {@code oauth} login), and the request names its login. A {@code 401} does not
+ *     renew it.</li>
  * </ul>
  * It refuses ({@link DryRunRefusedException}) an argument missing for a parameter of the function, an argument the
  * function does not take, a feed whose start is a request and whose paging value the arguments do not give (a dry
  * run has one answer, the page's), a function with a
- * {@code process} step (a processor is code dc does not see into, which could send or store), a function that signs
- * its body or calls one that does (a dry run loads no certificate bundle, and the request a call would send is made
- * with its body), and a saved response whose status the function's {@code retry while} answers by sending the
- * request again (a dry run has one answer).
+ * {@code process} step (a processor is code dc does not see into, which could send or store), and a saved response
+ * whose status the function's {@code retry while} answers by sending the request again (a dry run has one answer).
  * <p>
  * Every value the result shows under a name that is secret ({@link Masking}, and every header a login gives) is
  * masked: a header of a request, an argument of a call, the next paging value of a feed and a value of an item's
@@ -391,23 +385,6 @@ public final class DryRun {
                         + " try a function it calls, with what the processor yields given as its arguments");
             }
         }
-        Sign sign = sign(request.body());
-        if (sign != null) {
-            throw new DryRunRefusedException("The function '" + id + "' signs its body with the grant of identity '"
-                    + sign.identity() + "': a dry run loads no certificate bundle and signs nothing");
-        }
-        for (Step step : steps) {
-            if (step instanceof Call call) {
-                Request target = firstRequest(model, call.target());
-                Sign signed = sign(target.body());
-                if (signed != null) {
-                    throw new DryRunRefusedException("The function '" + id + "' calls '" + call.target()
-                            + "', whose request '" + target.id() + "' signs its body with the grant of identity '"
-                            + signed.identity() + "': a dry run tells the request a call would send, and cannot make"
-                            + " it without signing, which needs a certificate bundle it does not load");
-                }
-            }
-        }
         if (request.method() == Method.GET && request.retry() != null && request.retry().status() == response.status()) {
             throw new DryRunRefusedException("The saved response has the status " + response.status()
                     + ", which the retry while of the function '" + id + "' answers by sending the request again after "
@@ -434,14 +411,6 @@ public final class DryRun {
         return switch (model.functions().get(id)) {
             case Request request -> request;
             case Feed feed -> feed.page();
-        };
-    }
-
-    private static Sign sign(RequestBody body) {
-        return switch (body) {
-            case Text text -> text.sign();
-            case Form form -> form.sign();
-            case null, default -> null;
         };
     }
 

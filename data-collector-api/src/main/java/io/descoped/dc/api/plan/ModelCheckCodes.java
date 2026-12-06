@@ -22,12 +22,7 @@ public final class ModelCheckCodes {
     public static final String CYCLE = "check.cycle";
 
     /**
-     * A signed body names an identity the specification does not have.
-     */
-    public static final String UNKNOWN_IDENTITY = "check.unknown-identity";
-
-    /**
-     * A request names a login the specification does not have.
+     * A request, or a request of a login, names a login the specification does not have.
      */
     public static final String UNKNOWN_AUTH = "check.unknown-auth";
 

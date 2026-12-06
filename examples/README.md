@@ -79,11 +79,11 @@ against a recording, and the server checks that each is valid.
 | `ske-freg-playground-spec.dc` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
 | `ske-freg-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret consumer test | Business SSL (`ske-test-certs`) |
 | `ske-freg-bulk-uttrekk-spec.dc` | Skatteetaten, Folkeregisteret bulk extract | Business SSL (`ske-p12-certs`) |
-| `ske-freg-brsv-bulk-uttrekk-spec.dc`, `ske-freg-brsv-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, signed with a business certificate (`ske-p12-certs`, `ssb-test-certs`) |
+| `ske-freg-brsv-bulk-uttrekk-spec.dc`, `ske-freg-brsv-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, an `oauth` login whose grant a business certificate signs (`ske-p12-certs`, `ssb-test-certs`) |
 | `ske-sirius-person-spec.dc` | Skatteetaten, Sirius: the event `utkast` by default, `fastsatt` with `PUT /tasks?event=fastsatt` | Business SSL (`ske-test-certs`) |
-| `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
+| `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
-| `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, signed with a business certificate (`ssb-test-certs`) |
+| `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `moveit-test-spec.dc` | A MoveIt Automation server | Credentials in `application-override.properties` |
 
 These APIs require an agreement with their owners, except the Enhetsregisteret ones.

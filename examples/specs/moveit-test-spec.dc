@@ -1,5 +1,5 @@
 specification MOVEIT-TEST "MoveIt Test" {
-  uses api 1, jq 1
+  uses api 1, auth 1, jq 1
   topic "moveit-test"
   parameter rootFolder = "/Home/moveitapi"
   parameter username   = setting 'moveIt.server.username'

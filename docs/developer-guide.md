@@ -366,15 +366,24 @@ follows the shape the specification expects and is *regression only*: it shows t
 the specification matches its source. As with a recording, the specification is not edited:
 `Simulator.hostMapping(testServer, origin, source)` gives the pair for `data.collector.http.hostMapping`.
 
-- **Maskinporten** (`MaskinportenSimulator`, from Digdir's documentation of the JWT grant): `POST .../token` with
-  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>`. It verifies the signature with the first
-  `x5c` certificate (which must be valid now), and checks `aud` (one of Maskinporten's issuers), `iss`, `scope`, `jti`
-  (not used before), and at most 120 seconds from `iat` to `exp`. It accepts any valid certificate, because it knows no
-  client. An accepted grant gets an access token made from the issuer and the scope; a refused one gets 400 with
-  `error` and `error_description`. `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused,
-  and `scopeOf(authorization)` tells another simulated source the scope of a bearer token.
-  `JwtGrantPinTest` in data-collector-core runs a JWT grant against it with a certificate bundle from
-  `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads them.
+- **Maskinporten** (`MaskinportenSimulator`, from Digdir's documentation of the JWT grant, the token and the
+  metadata), strict, in its two environments, `https://maskinporten.no/` and `https://test.maskinporten.no/`:
+  `MaskinportenSimulator.hostMapping(testServer)` gives the pairs that send each to a path of its own. Each serves its
+  metadata (RFC 8414) at `GET /.well-known/oauth-authorization-server`, its `issuer` and its `token_endpoint`, and
+  takes `POST /token` with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<JWT>`. It verifies the
+  signature with the first `x5c` certificate (which must be valid now), and checks `aud` (the environment's issuer,
+  exactly), `iss`, `scope`, `jti` (not used before), at most 120 seconds from `iat` to `exp`, and that the grant holds
+  no claim Digdir does not list. Any other host (the old `ver2.maskinporten.no`) and any other path (the old
+  `/token/v1/token`) get 404. It accepts any valid certificate, because it knows no client. An accepted grant gets an
+  access token made from the client id and the scope; a refused one gets 400 with `error` and `error_description`.
+  `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
+  `scopeOf(authorization)` tells another simulated source the scope of a bearer token. `answerNext(status, times)`
+  answers the next token requests with a failure, as an endpoint that is down for a while, and `assertionIds()` gives
+  the `jti` of every assertion it received, so a test can see that each attempt signs a grant of its own.
+  `MaskinportenSimulatorTest`
+  (testutils) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
+  certificate bundle from `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads
+  them.
 - **Toll** (`TollSimulator`, regression only: Toll does not document the feed): the declaration clearance feed,
   `GET .../api/declaration/declaration-clearance-feed/atom?marker=&limit=&direction=forward`, an Atom feed of 45
   made-up declarations. `marker=last` starts at the oldest; another marker is an entry id and the page starts after
@@ -1115,10 +1124,10 @@ and column of its start, from 1).
 |---|---|
 | file | `SpecificationFile` (the specification and the comments after it), `Specification` |
 | uses, feature-use, version | `Uses`, `FeatureUse`, `VersionLiteral` |
-| header | `Header`: `Topic`, `Parameter`, `Source`, `Identity`, `Auth` |
+| header | `Header`: `Topic`, `Parameter`, `Source`, `Auth`, `OAuth` |
 | source-line | `SourceLine`: `HeaderLine`, `Certificate` |
-| jwt-line | `JwtLine`: `Bundle`, `Issuer`, `Audience`, `Scope`, `TimeToLive`, `Claim` |
-| auth-request, auth-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
+| oauth-line | `OAuthLine`: `Issuer`, `ClientId`, `ClientCertificate`, `Grant`, `Scope`, `Resource`, `Claim`, `LoginOrigin` |
+| login-request, login-step | `AuthRequest` (with its `Method`); `AuthStep`: `Next`, `Expires` |
 | function | `Function`: `Request` (with its `Method`), `Feed`, each with its parameters (`Name`s) |
 | request-line | `RequestLine`: `HeaderLine`, `RequestAuth`, `Body` (with its `BodyEncoding` and an optional `Sign`), `Part`, `Retry`, `Accept` |
 | codes, code | `Code` |
@@ -1148,7 +1157,7 @@ Nothing the author wrote is lost but the layout inside a statement (white space,
 lines).
 
 - A **statement** is a node an author writes on a line of its own: the specification, its `uses` line, a header, a
-  line of an identity, a request of a login and its `next` and `expires` lines, a function, a request line, a feed's
+  line of an `oauth` login, a request of a login and its `next` and `expires` lines, a function, a request line, a feed's
   `start`, `next` and `stop`, a step, a `var` of an items block and an entry of a store's `with` block. Each has
   `Trivia`:
   - `leading`: the comments on lines of their own before it, each with the blank lines before it, and the blank lines
@@ -1156,7 +1165,7 @@ lines).
   - `inner`: the comments between its own tokens, each anchored to the token it follows (its index, from 0, among
     the statement's tokens; the tokens of the statements nested in it are not counted);
   - `lineEnd`: the comment after its last token on the same line.
-- A **block** (the specification, an identity, a login and each of its requests, a request, a feed, an items or
+- A **block** (the specification, a login and each of its requests, a request, a feed, an items or
   each block, a store's `with` block) has `close`: the comments and blank lines before its closing `}`.
 - `SpecificationFile.end` holds the comments and blank lines after the specification.
 
@@ -1250,8 +1259,8 @@ Most lines map to one record each, as their names say. Where the text alone does
   or `get url query`, a request whose answer the query reads), its steps, its `next` a `Next` and its `stop` a `Stop`
   of two queries and a `Comparison`.
 - **Durations.** A duration (`15s`, `500ms`, `2m`, `1h`) is a `java.time.Duration`.
-- **Plain text.** The name of the specification, the certificate, the bundle of an identity, the charset of a part,
-  the processor of a `process` and the values of an `accept ... when` are plain text in the model: a string there
+- **Plain text.** The name of the specification, the certificate, the client certificate of an `oauth` login, the
+  charset of a part, the processor of a `process` and the values of an `accept ... when` are plain text in the model: a string there
   holds no placeholder (`model.not-plain-text`), and all but the values must not be empty (`model.blank-text`). The
   topic is a template, which the parameters of the specification fill in, and must not be empty either.
 - **A name written as a string** is its text, each escape replaced by its character: `header "X-Api.Version"` is the
@@ -1265,8 +1274,8 @@ itself as a diagnostic's `origin()` and `range()`.
 
 - The parts of the specification are found by kind: `specification()`, `topic()`, `certificate()`, `limits()` and
   `limitsFor(index)` (the source's `limits` block and its `limits for` blocks, by their index in the model),
-  `header(name, index)`, `variable(name)`, `identity(id)`, `identityField(id, field)` and `claim(id, name)`, each the
-  line the author wrote; the `uses` line by `uses()`, and each feature on it by `use(feature)`.
+  `header(name, index)`, `variable(name)` and `login(id)`, each the line the author wrote (a line of an `oauth` login
+  is found by its address, `find(StepAddress.login(id).part("issuer"))`, `.part("claims").key(name)`, and so on); the `uses` line by `uses()`, and each feature on it by `use(feature)`.
 - A function is found by its id (`function(id)`, `functionName(id)`), and a step by the function's id and the step's
   index path (`step(id, index, nested...)`): its index in the function's steps, then its index in the steps of the
   `items` or `each` block it is in. The steps of a feed are its steps, between its `start` and its `next`.
@@ -1311,7 +1320,7 @@ not compare the order of a map, so the two are equal as records all the same.
 Each writing is the mirror of a reading in [Reading a text into the model](#reading-a-text-into-the-model):
 
 - The `uses` line first, then the lines of the specification in the order `topic`, `parameter`, `source`,
-  `identity`, `auth`; a source without headers and certificate is one line, `source "url"`, and one with them has its
+  `auth` (the logins, each by requests or `oauth`, in the order of the model); a source without headers and certificate is one line, `source "url"`, and one with them has its
   `header` lines, then its `certificate`, in a block. The lines of a request and of a feed are in the order `auth`,
   `header`, `body` or `part`, `retry`, `accept`. A feed has its request lines, then `start`, its steps, `next`, and
   `stop` when it has one. A login has its requests in order, each with its request lines, then its `next` lines, then
@@ -1339,13 +1348,13 @@ Each writing is the mirror of a reading in [Reading a text into the model](#read
 What the text cannot say is a `Diagnostic` with a code of `PrintCodes`, and then there is no text: the printer never
 gives a text that reads back as another model, and never throws for anything in a model. A diagnostic has the address
 of the record that holds the field, as the [source map](#the-source-map) names it (none for a field of the
-specification or of an identity), and the field, the record's component; it has no origin and no range, since there
+specification), and the field, the record's component; it has no origin and no range, since there
 is no text. A message never shows the text of a template, a setting, a call or a query: it names the field. A name or
 an id is shown, at most 40 characters of it, with a control character written as its code (`U+0009`).
 
 | Code | What the model holds |
 |---|---|
-| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a parameter, a variable, an identity, a paging value, a binding, an argument, a query language) that is not a name of the language; a `Reference` to a word that starts a statement, which a name alone in a query cannot be; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
+| `print.not-a-name` | An id or a name that the text writes as a name (of a function, a parameter, a variable, a login, a paging value, a binding, an argument, a query language) that is not a name of the language; a `Reference` to a word that starts a statement, which a name alone in a query cannot be; a query language named `body`, `json-items` or `xml-items`, which are terms of a query; a name of a header, a claim, a part or a state entry with a control character, which a name written as a string cannot hold. |
 | `print.line-break` | A line break (`\n`) in a text written as a raw literal: the text of a query, the name of a setting, or a text argument of a call, also of a call in a template. A raw literal has no escape for it; a string holds one as `\n`. |
 | `print.not-writable` | A text that the lexer would not read back as itself from a string, or from a raw literal for a reason other than a line break; and a call as the URL of a request of a login, where the text reads a method word and a name as a function: write that URL as a string, `"${provider.function(...)}"`. |
 | `print.inexact-duration` | A duration with a part of a millisecond, which no unit gives in a whole number. |
@@ -1353,11 +1362,10 @@ an id is shown, at most 40 characters of it, with a control character written as
 | `print.empty-multipart` | A multipart body without a part: the text writes a multipart body as its `part` lines. |
 | `print.no-function` | A specification without a function. |
 | `print.unknown-start` | A start that is not a function of the specification. |
-| `print.duplicate-identity` | Two identities with the same id. |
 | `print.duplicate-auth` | Two logins with the same id. |
 | `print.duplicate-next` | Two `next` values of one login with the same name. |
 | `print.too-deep` | `Items` and `Each` steps nested deeper than 64. |
-| `print.not-in-uses` | A feature the model uses that its `uses` does not name (`api`, a query language of a query, a provider of a call), or the core named in its `uses`. |
+| `print.not-in-uses` | A feature the model uses that its `uses` does not name (`api`, `auth` for a login, a query language of a query, a provider of a call), or the core named in its `uses`. |
 
 The printer takes time linear in the size of the model: it walks the inputs of a query in a loop, and its recursion
 is no deeper than the items and each blocks of the model nest.
@@ -1375,8 +1383,8 @@ The address of a finding is in the model's terms, as the source map reads it: th
 of the step through the `steps` of the function and of the `items` and `each` steps it is in. A finding that depends
 on the call path has the address from the start function, through each call on the path (`list#1/document#0`). The
 field is the model record's component at fault, or none for the whole step: `check.no-start-function` has no address
-and the field `start`; `check.unknown-function` the field `target`; `check.unknown-identity` the request's `body` and
-the field `sign`; `check.unknown-auth` the request and the field `login`; `check.next-name` the feed's `next` and the
+and the field `start`; `check.unknown-function` the field `target`; `check.unknown-auth` the request and the field
+`login`; `auth.cycle` the first login of the ring; `auth.reserved-claim` the claim (`:claims[name]`); `check.next-name` the feed's `next` and the
 field `name`; `check.misplaced-stream-items` the step's field that holds the query; `check.header-name` and
 `check.header-case` the field `headers` (`source.headers` for the source); `check.missing-argument` the field
 `arguments`; `check.unknown-argument` the argument (`:arguments[name]`). A login is checked at its own address
@@ -1388,8 +1396,8 @@ A diagnostic of a value or a query (`function.unknown`, `query.*`, `variable.*`)
 model that holds it, which the source map finds: the server places it at the text itself. A value of a record is its
 record's address with the component as the field (a request's `url`, a body's `value`, a store's `key`, a language
 query's `text`, a feed start's `value`); a value in a list or a map has an address of its own and no field (a
-header's value `:headers[name][i]`, a state entry `:state[name]`); the fields of the identity of a signed body are at
-the body's `sign` (`issuer`, `audience`, `scope`, `timeToLive`, `claims[name]`). The topic, the source's URL and
+header's value `:headers[name][i]`, a state entry `:state[name]`); the lines of an `oauth` login are at the login
+(`clientId`, `scope`, `resources[i]`, `claims[name]`). The topic, the source's URL and
 headers and a parameter's default have no address; the field is `topic`, `source.url`, `source.headers[name]` or
 `parameters[name]`, and the server places them through the source map. A finding of the variable check in a login
 has the login's address (`auth api:requests[0]`).
@@ -1488,9 +1496,9 @@ A specification selects a bundle in two places:
   with that bundle's `SSLContext`.
   `buildCertificateFactory(Path, String)` names the bundle from code instead. Without a bundle name, the client uses the
   JDK's default `SSLContext`.
-- For a Maskinporten JWT grant: the `bundle` line of the identity. The engine signs the grant with the bundle's
-  private key (RS256) and puts the bundle's certificates in the `x5c` header
-  ([Identities](language/api.md#identities)).
+- For the JWT bearer grant of an `oauth` login: its `client certificate` line. The engine signs the grant with the
+  bundle's private key (RS256) and puts the bundle's certificates in the `x5c` header
+  ([OAuth logins](language/auth.md#oauth-logins)).
 
 The bundle's `SSLContext` uses TLSv1.2. Its trust manager is the JDK's PKIX trust manager over `cacerts`, and over the
 bundle's trust anchors too when it has some (`TrustManagers`): a server's chain is verified up to a trust anchor, and is

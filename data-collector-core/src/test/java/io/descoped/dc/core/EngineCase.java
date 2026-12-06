@@ -17,6 +17,7 @@ import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.service.provider.api.ProviderConfigurator;
@@ -581,12 +582,23 @@ final class EngineCase implements AutoCloseable {
          * Sends the requests for one more origin to a simulated source of the test server.
          *
          * @param testServer the test server
-         * @param origin     the origin, such as {@code https://ver2.maskinporten.no}
+         * @param origin     the origin, such as {@code https://api.example.no}
          * @param source     the simulated source's name
          * @return these settings
          */
         Settings route(TestUriResolver testServer, String origin, String source) {
             routes.add(Simulator.hostMapping(testServer, origin, source));
+            return this;
+        }
+
+        /**
+         * Sends the requests for both environments of Maskinporten to its simulator.
+         *
+         * @param testServer the test server
+         * @return these settings
+         */
+        Settings maskinporten(TestUriResolver testServer) {
+            routes.add(MaskinportenSimulator.hostMapping(testServer));
             return this;
         }
 

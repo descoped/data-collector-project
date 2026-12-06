@@ -22,7 +22,7 @@ import java.util.Map;
  * <code>${</code>: a scheme, a host and a port, then a {@code /}, a {@code ?} or a {@code #}, or the end of a text
  * without a placeholder. When the origin of a URL, of the source or of one the login lists is not known, the run
  * holds the rule as it sends the request. A request of a login goes where its URL says, with its own lines alone, and
- * is not checked here.
+ * is checked only for the login it uses, if any.
  */
 final class HostBinding {
 

@@ -1,5 +1,5 @@
 specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
-  uses api 1, jq 1
+  uses api 1, auth 1, jq 1
   topic "moveit-test-delete"
   parameter base       = setting 'moveIt.server.url'
   parameter rootFolder = "/Home/moveitapi"

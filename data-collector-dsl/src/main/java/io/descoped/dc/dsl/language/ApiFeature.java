@@ -13,9 +13,9 @@ import static io.descoped.dc.dsl.language.Part.slot;
 import static io.descoped.dc.dsl.language.WordBuilder.word;
 
 /**
- * The feature {@code api 1}: collecting from an API. The source, the identities that sign and the logins, the
- * functions (a request or a feed), the lines of a request, a feed's paging, the steps (call, items, each, store,
- * process), and the query: a pipeline of terms, of which a query language gives one kind.
+ * The feature {@code api 1}: collecting from an API. The source, the functions (a request or a feed), the lines of a
+ * request, a feed's paging, the steps (call, items, each, store, process), and the query: a pipeline of terms, of
+ * which a query language gives one kind. The logins are the feature {@code auth}, which builds on this one.
  */
 public final class ApiFeature {
 
@@ -33,21 +33,6 @@ public final class ApiFeature {
      * The block of the source.
      */
     public static final String SOURCE = "source";
-
-    /**
-     * The block of an identity.
-     */
-    public static final String IDENTITY = "identity";
-
-    /**
-     * The block of a login.
-     */
-    public static final String AUTH = "auth";
-
-    /**
-     * The block of a request of a login.
-     */
-    public static final String AUTH_REQUEST = "auth-request";
 
     /**
      * The block of a request function.
@@ -142,7 +127,7 @@ public final class ApiFeature {
     public static final String HTTP = "http";
 
     /**
-     * The word of an origin a login lists: <code>for "https://files.example.no"</code>.
+     * The keyword of a block of limits of another host than the source's: <code>limits for "https://..."</code>.
      */
     public static final String FOR = "for";
 
@@ -173,16 +158,6 @@ public final class ApiFeature {
                         + " it; its headers and its signer go with every request to the origin of its URL, and what it"
                         + " allows holds for every request to its host.")
                 .codes("check.no-source").build());
-        words.add(word(IDENTITY, CoreFeature.SPECIFICATION, HEADER, 1)
-                .follows(slot(NAME_SLOT, "the name of the identity"), keyword("jwt"), opens(IDENTITY))
-                .means("An identity that signs a JWT grant, as Maskinporten takes it.")
-                .codes("model.duplicate-identity").build());
-        words.add(word(AUTH, CoreFeature.SPECIFICATION, HEADER, 1)
-                .follows(slot(NAME_SLOT, "the name of the login"), opens(AUTH))
-                .means("A login: the requests that get a token, and the headers the token gives to the requests"
-                        + " that name the login, which go only to the origin of the source's URL and to those the"
-                        + " login lists.")
-                .codes("model.duplicate-auth").build());
         for (String method : METHODS) {
             words.add(word(method, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, 2)
                     .follows(slot(NAME_SLOT, "the id of the function"), parameters(), slot(VALUE, THE_URL),
@@ -252,53 +227,6 @@ public final class ApiFeature {
                         + " cool-down ends; the size once.")
                 .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
                         "limits.success-status", "limits.reserved-status").build());
-        // an identity
-        words.add(word("bundle", IDENTITY, "identity line", 0).required().once()
-                .follows(slot(STRING, "the name of a certificate bundle; plain text"))
-                .means("The bundle whose key signs the grant and whose certificates its header holds.").build());
-        for (String field : List.of("issuer", "audience", "scope", "ttl")) {
-            words.add(word(field, IDENTITY, "identity line", 0).required().once()
-                    .follows(slot(VALUE, "the " + field + " of the grant"))
-                    .means(switch (field) {
-                        case "issuer" -> "The issuer of the grant, its iss.";
-                        case "audience" -> "The audience of the grant, its aud.";
-                        case "scope" -> "The scope the grant asks for.";
-                        default -> "How long the grant holds, in seconds, from when it is signed.";
-                    }).build());
-        }
-        words.add(word("claim", IDENTITY, "identity line", 0)
-                .follows(slot("data-name", "the name of the claim"), sign("="), slot(VALUE, "its value"))
-                .means("A claim of the grant, sent under its own name.")
-                .codes("model.duplicate-claim", "lower.reserved-name").build());
-        // a login and its requests
-        for (String method : METHODS) {
-            words.add(word(method, AUTH, REQUEST, 0)
-                    .follows(slot(VALUE, THE_URL), opens(AUTH_REQUEST))
-                    .means("A request of the login, sent in order with the others; it has no name.").build());
-        }
-        words.add(word(HEADER, AUTH, "login header", 1).required()
-                .follows(slot("data-name", "the name of the header"), sign("="), slot(VALUE, "its value, which"
-                        + " reads the values of the login's requests"))
-                .means("A header the login gives every request that names it.")
-                .codes("check.header-name", "check.header-case").build());
-        words.add(word(FOR, AUTH, "login origin", 2)
-                .follows(slot(VALUE, "an origin, http:// or https://, a host and an optional port, which the"
-                        + " parameters fill in"))
-                .means("An origin beside the source's that the login's headers may go to; a request that names the"
-                        + " login and goes to any other origin fails before it is sent.")
-                .codes("check.not-an-origin").build());
-        words.addAll(requestLines(AUTH_REQUEST, false));
-        words.add(word("next", AUTH_REQUEST, "login line", 1)
-                .follows(slot(NAME_SLOT, "the name of the value"), sign("="), slot(QUERY_SLOT, "the value, read"
-                        + " from the response"))
-                .means("A value of the login, read from the response of its request; the requests after it and"
-                        + " the login's headers see it.")
-                .codes("model.duplicate-next").build());
-        words.add(word("expires", AUTH_REQUEST, "login line", 1).once()
-                .follows(keyword("after"), slot(QUERY_SLOT, "how many seconds the headers hold"),
-                        keyword("seconds"))
-                .means("How long the login's headers hold, read from the response; then the login runs again.")
-                .build());
         // a request
         words.addAll(requestLines(REQUEST, true));
         words.addAll(steps(REQUEST, 1));
@@ -346,10 +274,10 @@ public final class ApiFeature {
                         + " memory; only as the split of items directly in a request.")
                 .codes("model.misplaced-term", "check.misplaced-stream-items").build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "Collecting from an API",
-                "Collecting from an API: the source and how to reach it, the identities and logins, the requests"
-                        + " and feeds, the steps that split a response into items and store them, and the"
-                        + " queries that read a response.",
-                null, blocks(), slots(), words, List.of(), List.of(), List.of(), List.of(), codes());
+                "Collecting from an API: the source and how to reach it, the requests and feeds, the steps that"
+                        + " split a response into items and store them, and the queries that read a response.",
+                List.of(), null, blocks(), slots(), words, List.of(), List.of(), List.of(), List.of(), List.of(),
+                codes());
     }
 
     private static Part parameters() {
@@ -372,16 +300,23 @@ public final class ApiFeature {
                         option(repeat(slot("signer-argument", "an argument of the signer"))), sign(")"));
     }
 
+    /**
+     * The request lines of {@code api} as they stand in a request of a login of {@code auth}, whose block takes them:
+     * {@code header}, {@code signed}, {@code body}, {@code part}, {@code retry} and {@code accept}. They stay words of
+     * {@code api}.
+     *
+     * @param in the block of the request of a login
+     * @return the words where they stand there
+     */
+    static List<Word> loginRequestLines(String in) {
+        return requestLines(in, false);
+    }
+
+    // the lines of a request: with withAuth those of a function, which may fetch with another fetcher; without, those of
+    // a request of a login
     private static List<Word> requestLines(String in, boolean withAuth) {
         List<Word> lines = new ArrayList<>();
         lines.add(header(in, 0).codes("check.header-name", "check.header-case").build());
-        if (withAuth) {
-            lines.add(word(AUTH, in, REQUEST_LINE, 0).once()
-                    .follows(slot(NAME_SLOT, "the name of a login"))
-                    .means("The login whose headers the request sends; the request goes to the origin of the source's"
-                            + " URL or to one the login lists.")
-                    .codes("check.unknown-auth", "check.not-for-host").build());
-        }
         lines.add(withAuth ? signed(in, REQUEST_LINE, 0)
                 .means("The signer of the request, in place of the source's; the request goes to the origin of the"
                         + " source's URL. Called before each attempt, it adds the headers that sign the request, after"
@@ -402,12 +337,9 @@ public final class ApiFeature {
                     .codes("fetch.unknown", "fetch.credentials", "model.duplicate-argument").build());
         }
         lines.add(word("body", in, REQUEST_LINE, 0).once().excludes("part")
-                .follows(choice(List.of(keyword("form")), List.of(keyword("text"))), option(keyword("sign"),
-                        slot(NAME_SLOT, "the name of an identity"), keyword("as"), slot(NAME_SLOT, "the name the"
-                                + " signed grant is filled in under")), slot(VALUE, "the body"))
-                .means("The body of a post or a put: a form or a text, filled in once; with sign, a JWT grant the"
-                        + " identity signs is filled in under the name.")
-                .codes("check.unknown-identity", "lower.body-not-sent").build());
+                .follows(choice(List.of(keyword("form")), List.of(keyword("text"))), slot(VALUE, "the body"))
+                .means("The body of a post or a put: a form or a text, filled in once.")
+                .codes("lower.body-not-sent").build());
         lines.add(word("part", in, REQUEST_LINE, 0).excludes("body")
                 .follows(slot("data-name", "the name of the part"), option(keyword("file"), slot(VALUE, "the name"
                         + " of the file")), sign("="), slot(VALUE, "its value"), option(keyword("charset"),
@@ -471,14 +403,6 @@ public final class ApiFeature {
                 new Block(LIMITS, "the limits", "What a host allows (its caps), where the limiter starts it, and how"
                         + " it says it is busy or has blocked dc; how the limiter learns and backs off is dc's.",
                         List.of("the lines"), null, List.of()),
-                new Block(IDENTITY, "the identity", "The lines of a JWT grant: bundle, issuer, audience, scope and"
-                        + " ttl, each once, and claims.", List.of("the lines"), null, List.of()),
-                new Block(AUTH, "the login", "The requests of a login, at least one, then the headers it gives,"
-                        + " then the origins beside the source's that those headers may go to.",
-                        List.of("the requests", "the headers", "the origins"), REQUEST, List.of()),
-                new Block(AUTH_REQUEST, "the request of the login", "The lines of a request of a login, then the"
-                        + " values it reads and when its headers expire.", List.of("the request lines",
-                        "the next and expires lines"), null, List.of()),
                 new Block(REQUEST, "the request", "The lines of a request, then the steps that run on its"
                         + " response.", List.of("the request lines", "the steps"), null, List.of()),
                 new Block(FEED, "the feed", "The lines of the feed's request, its start, the steps of each page,"
@@ -518,16 +442,12 @@ public final class ApiFeature {
                 new DiagnosticCode("syntax.too-deep", "Items and each blocks nested in one another deeper than"
                         + " 64."),
                 new DiagnosticCode("model.duplicate-function", "Two functions with the same id."),
-                new DiagnosticCode("model.duplicate-identity", "Two identities with the same id."),
-                new DiagnosticCode("model.duplicate-auth", "Two logins with the same name."),
-                new DiagnosticCode("model.duplicate-claim", "Two claims of an identity with the same name."),
                 new DiagnosticCode("model.duplicate-argument", "Two arguments of a call or of a signer, or two"
                         + " options of a fetcher, with the same name."),
                 new DiagnosticCode("model.duplicate-state", "Two entries of the with block of a store with the"
                         + " same name."),
                 new DiagnosticCode("model.duplicate-item-variable", "Two var lines of an items block with the"
                         + " same name."),
-                new DiagnosticCode("model.duplicate-next", "Two next lines of one login with the same name."),
                 new DiagnosticCode("model.out-of-range", "A status code that is not from 100 to 599, a duration of"
                         + " zero, below zero or too long, or a number of a block of limits below 1 or too large."),
                 new DiagnosticCode("model.reversed-range", "A range of status codes whose first is above its"
@@ -543,10 +463,6 @@ public final class ApiFeature {
                         + " have."),
                 new DiagnosticCode("check.cycle", "Functions the start function reaches call each other in a"
                         + " cycle."),
-                new DiagnosticCode("check.unknown-identity", "A signed body names an identity the specification"
-                        + " does not have."),
-                new DiagnosticCode("check.unknown-auth", "A request names a login the specification does not"
-                        + " have."),
                 new DiagnosticCode("check.more-than-one-items", "A request has more than one items step directly"
                         + " in it."),
                 new DiagnosticCode("check.nested-items", "An items step inside another items or an each, in its"
@@ -568,8 +484,7 @@ public final class ApiFeature {
                 new DiagnosticCode("check.no-source", "A URL written with / first, or a request signed by a signer"
                         + " of its own, in a specification without a source."),
                 new DiagnosticCode("check.not-for-host", "A request whose URL, as its text says, goes to an origin"
-                        + " its login or its own signer is not for."),
-                new DiagnosticCode("check.not-an-origin", "An origin a login lists with for that is not one."),
+                        + " its own signer is not for."),
                 new DiagnosticCode("check.unreachable-function", "A function no call path from the start"
                         + " function reaches; a warning."),
                 new DiagnosticCode("check.header-case", "Two headers whose names differ only in case; a"
@@ -601,7 +516,6 @@ public final class ApiFeature {
                 new DiagnosticCode("lower.unknown-charset", "A part that names a charset the JDK does not have."),
                 new DiagnosticCode("lower.out-of-range", "A wait of a retry that does not fit a whole number of"
                         + " one unit."),
-                new DiagnosticCode("lower.reserved-name", "A claim named as one of the fields of its identity."),
                 new DiagnosticCode("variable.paging-unread", "The URL of a feed does not read its paging value."));
     }
 }

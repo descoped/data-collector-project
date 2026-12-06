@@ -3,12 +3,11 @@ package io.descoped.dc.core.engine;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
-import io.descoped.dc.api.model.JwtIdentity;
+import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.Value;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.value.Values;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateExpiredException;
@@ -16,25 +15,30 @@ import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Signs the JWT grant of an identity with the key of its certificate bundle, RS256: the header holds {@code alg} and
- * {@code x5c} (each certificate checked for validity); every value of the identity is filled in over the names the
- * signing request sees, as every value is ({@link Values#fill}); {@code iss} is the issuer and {@code aud} the
- * audience; then every claim and every line of the identity under its own name, by name; then {@code iat} now,
- * {@code exp} that plus the time to live, and {@code jti} a new random id.
+ * Signs the grant of the JWT bearer kind of an {@code oauth} login (RFC 7523) with the key of its client certificate
+ * bundle, RS256: the header holds {@code alg} and {@code x5c}, the bundle's certificates, each checked for validity.
+ * The grant holds the claims Digdir lists for Maskinporten and no other: {@code aud} the issuer, {@code iss} the client
+ * id, {@code iat} now, {@code exp} {@link #LIFETIME} after it, {@code jti} a new random id, {@code scope} when the login
+ * has one, {@code resource} when it has some (one a string, more an array), and each {@code claim} line, as text.
+ * Every value is filled in over the names a login sees, as every value is ({@link Values#fill}).
  */
 final class GrantSigner {
 
-    private static final Logger LOG = LoggerFactory.getLogger(GrantSigner.class);
-    private static final String TIME_TO_LIVE = "timeToLiveInSeconds";
-    private static final String FIELD = "identity.claims.";
+    /**
+     * How long a grant holds: within Digdir's 120 seconds, and long enough for a clock that is a little off.
+     */
+    static final Duration LIFETIME = Duration.ofSeconds(60);
+
+    private static final String FIELD = "logins.";
 
     private final CertificateFactory certificates;
     private final Values values;
@@ -47,45 +51,46 @@ final class GrantSigner {
     /**
      * Signs a grant.
      *
-     * @param identity  the identity
+     * @param login     the login
+     * @param issuer    its issuer, filled in, which is the audience of the grant
      * @param variables the names its values are filled with
      * @return the signed grant
      */
-    String sign(JwtIdentity identity, Map<String, Object> variables) {
+    String sign(OAuthLogin login, String issuer, Map<String, Object> variables) {
         if (certificates == null) {
-            throw new IllegalStateException("No certificate bundles are loaded, so the grant of identity " + identity.id()
-                    + " cannot be signed");
+            throw new IllegalStateException("No certificate bundles are loaded, so the grant of the login '"
+                    + login.id() + "' cannot be signed");
         }
-        CertificateContext certificate = certificates.getCertificateContext(identity.bundle());
+        CertificateContext certificate = certificates.getCertificateContext(login.clientCertificate());
         Algorithm algorithm = Algorithm.RSA256((RSAPublicKey) certificate.keyPair().getPublic(),
                 (RSAPrivateKey) certificate.keyPair().getPrivate());
-        Map<String, String> claims = claims(identity, variables);
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("alg", "RS256");
         header.put("x5c", Arrays.stream(certificate.clientCertificates()).map(GrantSigner::encoded).toList());
-        JWTCreator.Builder grant = JWT.create().withHeader(header);
-        grant.withIssuer(claims.get("issuer"));
-        grant.withAudience(claims.get("audience"));
-        claims.forEach(grant::withClaim);
-        long timeToLive = Long.parseLong(claims.get(TIME_TO_LIVE));
+        String at = FIELD + login.id() + ".";
         Instant now = Instant.now();
-        grant.withIssuedAt(now);
-        grant.withExpiresAt(now.plusSeconds(timeToLive));
-        grant.withJWTId(UUID.randomUUID().toString());
-        String signed = grant.sign(algorithm);
-        LOG.info("Produce signed JwtGrant");
-        return signed;
-    }
-
-    // the claims and the lines of the identity, each filled in, sorted by name
-    private Map<String, String> claims(JwtIdentity identity, Map<String, Object> variables) {
-        Map<String, String> claims = new TreeMap<>();
-        claims.put("issuer", values.fill(identity.issuer(), variables, FIELD + "issuer"));
-        claims.put(TIME_TO_LIVE, values.fill(identity.timeToLive(), variables, FIELD + TIME_TO_LIVE));
-        claims.put("audience", values.fill(identity.audience(), variables, FIELD + "audience"));
-        claims.put("scope", values.fill(identity.scope(), variables, FIELD + "scope"));
-        identity.claims().forEach((name, value) -> claims.put(name, values.fill(value, variables, FIELD + name)));
-        return claims;
+        JWTCreator.Builder grant = JWT.create().withHeader(header)
+                .withAudience(issuer)
+                .withIssuer(values.fill(login.clientId(), variables, at + "clientId"))
+                .withIssuedAt(now)
+                .withExpiresAt(now.plus(LIFETIME))
+                .withJWTId(UUID.randomUUID().toString());
+        if (login.scope() != null) {
+            grant.withClaim("scope", values.fill(login.scope(), variables, at + "scope"));
+        }
+        List<Value> resources = login.resources();
+        if (resources.size() == 1) {
+            grant.withClaim("resource", values.fill(resources.getFirst(), variables, at + "resources[0]"));
+        } else if (resources.size() > 1) {
+            String[] filled = new String[resources.size()];
+            for (int i = 0; i < filled.length; i++) {
+                filled[i] = values.fill(resources.get(i), variables, at + "resources[" + i + "]");
+            }
+            grant.withArrayClaim("resource", filled);
+        }
+        login.claims().forEach((name, value) -> grant.withClaim(name, values.fill(value, variables,
+                at + "claims[" + name + "]")));
+        return grant.sign(algorithm);
     }
 
     private static byte[] encoded(X509Certificate certificate) {

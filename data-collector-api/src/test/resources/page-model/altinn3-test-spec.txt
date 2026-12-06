@@ -4,6 +4,8 @@ Specification
   uses
     "api"
       FeatureVersion 1.0
+    "auth"
+      FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
     "regex"
@@ -22,66 +24,32 @@ Specification
       limits null
       limitsFor []
       signer null
-  identities
-    JwtIdentity
+  logins
+    OAuthLogin
       id "maskinporten"
-      bundle "ssb-test-certs"
       issuer
+        Template "https://test.maskinporten.no/"
+      clientId
         Setting "maskinporten.clientId"
-      audience
-        Template "https://ver2.maskinporten.no/"
+      clientCertificate "ssb-test-certs"
+      grant JWT_BEARER
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-      timeToLive
-        Setting "maskinporten.jwtGrant.expiration"
-      claims
-        "resource"
-          Template "https://tt02.altinn.no/maskinporten-api/"
-  logins
-    Login
+      resources
+        Template "https://tt02.altinn.no/maskinporten-api/"
+      claims {}
+      origins []
+    RequestLogin
       id "altinn"
       requests
-        LoginRequest
-          method POST
-          url
-            Template "https://ver2.maskinporten.no/token/api/v1/token"
-          headers {}
-          signer null
-          body
-            Form
-              value
-                Template "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${JWT_GRANT}"
-              sign
-                Sign
-                  identity "maskinporten"
-                  bind "JWT_GRANT"
-          retry null
-          accept []
-          next
-            Next
-              name "maskinportenToken"
-              query
-                LanguageQuery
-                  language "jq"
-                  text ".access_token"
-                  input null
-                  bindings {}
-              add 0
-          expires
-            LanguageQuery
-              language "jq"
-              text ".expires_in"
-              input null
-              bindings {}
         LoginRequest
           method GET
           url
             Template "/authentication/api/v1/exchange/maskinporten"
+          login "maskinporten"
           headers
             "Content-Type"
               Template "plain/text"
-            "Authorization"
-              Template "Bearer ${maskinportenToken}"
           signer null
           body null
           retry null
