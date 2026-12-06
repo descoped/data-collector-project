@@ -155,10 +155,11 @@ public final class Values {
      * @param value  the value, or {@code null}
      * @param names  the names the value sees
      * @param secret whether a name is secret
+     * @param field  the field the value is in, which a failure names
      * @return the text; {@code null} for {@code null}
      * @throws EvaluationException when a name that is not secret holds nothing
      */
-    public static String masked(Value value, Map<String, ?> names, Predicate<String> secret) {
+    public static String masked(Value value, Map<String, ?> names, Predicate<String> secret, String field) {
         return switch (value) {
             case null -> null;
             case Template template -> {
@@ -167,7 +168,8 @@ public final class Values {
                     switch (part) {
                         case Template.Plain plain -> text.append(plain.text());
                         case Template.Name name -> text.append(secret.test(name.name()) ? Masking.MASK
-                                : text(name(names, name.name(), "url"), "The name " + name.name() + " is null"));
+                                : text(name(names, name.name(), field), "The name " + name.name() + " in " + field
+                                + " is null"));
                         case Template.Call _ -> text.append(Masking.MASK);
                     }
                 }

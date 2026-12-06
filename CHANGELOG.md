@@ -203,8 +203,11 @@ may change. Every such change is listed here.
   (`function.unknown`), and a function that throws fails the step with a message that names the call and the class of
   what was thrown, never its message or a value. See [Developer guide](docs/developer-guide.md#functions).
 - **What holds a setting or a call is secret.** A parameter whose default reads a setting, also as an argument of a
-  call, makes a call, or reads such a parameter, is secret whatever its name, and so is a header of the source, a
-  function or a login's request whose value does one of these: their values are masked wherever a run masks a secret.
+  call, makes a call, or reads a secret name, is secret whatever its name. So is a parameter of a function that a call
+  gives a value reading a secret name of the caller, and a `var` of an item that reads one, in that function only
+  (through calls in `items` and `each` and calls of feeds too), and a header of the source, a function or a login's
+  request whose value reads a setting, makes a call or reads a secret name: their values are masked wherever a run
+  masks a secret, and a secret parameter of a feed does not count in its page mark.
 - **A dry run masks the URL of a request.** The `url` of a request a dry run tells, the function's own and the one a
   call would send, is filled in with each name that is secret, each setting and each call written as `****`, the
   source's URL too. The engine tells it, through the `Rehearsal`, as it makes the request.

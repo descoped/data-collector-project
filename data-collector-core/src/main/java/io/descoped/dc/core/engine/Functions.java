@@ -63,7 +63,7 @@ final class Functions {
     private final StreamWriter writer;
     private final CommittedPositions committed;
     private final Processes processes;
-    private final Masking masking;
+    private final Secrets secrets;
     private final EngineEvents events;
     private final RunControl control;
     private final int readAhead;
@@ -73,7 +73,7 @@ final class Functions {
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
-              Masking masking, EngineEvents events, RunControl control, int readAhead, boolean debug,
+              Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
               Rehearsal rehearsal) {
         this.functions = functions;
         this.sender = sender;
@@ -83,7 +83,7 @@ final class Functions {
         this.writer = writer;
         this.committed = committed;
         this.processes = processes;
-        this.masking = masking;
+        this.secrets = secrets;
         this.events = events;
         this.control = control;
         this.readAhead = readAhead;
@@ -153,7 +153,7 @@ final class Functions {
         Retry retry = request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, variables, retry, false);
         try {
-            debug(caller.function(variables, fetched, retry));
+            debug(feed.id(), caller.function(variables, fetched, retry));
             return queries.value(start.query(), Doc.of(fetched.body()), fetched.body(), variables);
         } finally {
             fetched.deleteFile();
@@ -171,7 +171,8 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, masking).run(variables);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()))
+                    .run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -198,7 +199,7 @@ final class Functions {
         Fetched fetched = sender.send(request, variables, retry, streamsItems(request));
         try {
             Frame frame = caller.function(variables, fetched, retry);
-            debug(frame);
+            debug(request.id(), frame);
             steps(request, frame, page, feed);
         } finally {
             fetched.deleteFile();
@@ -354,11 +355,11 @@ final class Functions {
 
     // a response of a run that debugs, at INFO: the URL masked, the variables masked, the body; nothing in a dry run,
     // whose response and variables its caller sent
-    private void debug(Frame frame) {
+    private void debug(String function, Frame frame) {
         if (!debug || rehearsal != null || !LOG.isInfoEnabled()) {
             return;
         }
-        String variables = masking.variables(frame.variables()).entrySet().stream()
+        String variables = secrets.in(function).variables(frame.variables()).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
         String url = Masking.url(frame.response().response().url());
         int status = frame.response().response().statusCode();

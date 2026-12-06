@@ -686,7 +686,7 @@ fills in its topic, then runs the start function, the first function of the text
   order, each value as [Values](#values) says: a string is its text, filled in; a whole number is a `Long` and `true`
   or `false` a `Boolean` (`parameter pageSize = 20`); a setting is its text, or nothing; a call what its function
   gives. A default reads the parameters written before it; a name that is none of them refuses the specification
-  (`variable.unset`). A parameter whose default reads a setting, makes a call, or reads such a parameter, is secret. A task gives a
+  (`variable.unset`). A parameter whose default reads a setting, makes a call, or reads a secret name, is secret. A task gives a
   parameter a value: `PUT /tasks?event=fastsatt`
   on the server, `WorkerBuilder.parameter(name, text)` in Java. A given value is text, read as the type of the
   parameter's default (a whole number, `true` or `false`, or any text), never filled in, and its parameter's default
@@ -1087,8 +1087,11 @@ name: it reads the configuration, and is never a finding.
 
 **Secret values.** A setting is how a credential reaches a specification, and a function may make a signature or a
 token, so what holds one is secret, whatever its name: a parameter whose default reads a setting, also as an argument
-of a call, makes a call, or reads such a parameter; and a header of the source, of a function or of a login's request
-whose value does one of these. Their values are masked wherever a run masks a secret
+of a call, makes a call, or reads a secret name; a parameter of a function that a call gives a value reading a secret
+name of the caller (a name, or a binding of a query), and a `var` of an item that reads one, in that function only,
+also through calls in `items` and `each` and calls of feeds; and a header of the source, of a function or of a
+login's request whose value reads a setting, makes a call or reads a secret name. A secret parameter of a feed does
+not count in its page mark. Their values are masked wherever a run masks a secret
 ([Masking](administration.md#secrets-in-logs-messages-and-health)), and the URL a dry run shows writes each secret
 name, each setting and each call as `****`.
 

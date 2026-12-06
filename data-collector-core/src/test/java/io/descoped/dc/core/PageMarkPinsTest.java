@@ -192,6 +192,45 @@ class PageMarkPinsTest {
         }
     }
 
+    // a secret follows its value through a call: the feed's parameter credential is given the value of a parameter
+    // that reads a setting, so it is secret in the feed and does not count; a new secret resumes the feed
+    @Test
+    @Timeout(120)
+    void thatAnArgumentThatReadsASecretDoesNotChangeTheMark() throws Exception {
+        String text = """
+                specification MARKS "a secret argument" {
+                  topic "marks"
+                  parameter apiKey = setting 'api.key'
+
+                  get folders "https://source.test/folders" {
+                    call files(credential = apiKey)
+                  }
+
+                  feed files(credential) "https://source.test/a/files?page=${page}&key=${credential}" {
+                    start page = 0
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                    next page = jq '.next'
+                  }
+                }
+                """;
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> source(request, new AtomicReference<>()));
+
+            engineCase.settings().configure("spec.api.key", "first-key");
+            List<String> first = run(engineCase, text);
+            List<String> marks = engineCase.positions(TOPIC + "-pages");
+            engineCase.settings().configure("spec.api.key", "second-key");
+            List<String> again = run(engineCase, text);
+
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);
+            assertEquals(concat(List.of(GET + "/folders"), files("a", 2)), again);
+            String none = PageMark.hash(Map.of());
+            marks.forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
+        }
+    }
+
     // a parameter of the feed that is not secret counts: the mark of a feed called with a folder is not that of a
     // feed with no parameter
     @Test

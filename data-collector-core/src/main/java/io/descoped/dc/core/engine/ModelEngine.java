@@ -180,15 +180,15 @@ public final class ModelEngine {
 
     /**
      * What a run of a specification masks in a manifest, a log and a message: the secret headers of the configuration
-     * ({@link Masking#of(ConfigurationMap)}), every header a login of the specification gives, every parameter whose
-     * default reads a setting, and every header whose value reads a setting or such a parameter.
+     * ({@link Masking#of(ConfigurationMap)}) and the names the specification makes secret by what they hold
+     * ({@link Secrets}).
      *
      * @param configuration the configuration
      * @param model         the model of the specification
      * @return the masking
      */
     public static Masking masking(ConfigurationMap configuration, Specification model) {
-        return Masking.of(configuration).withSecretHeaders(SecretNames.of(model));
+        return Secrets.of(configuration, model).masking();
     }
 
     // the run's work: the parameters, which the logins see too, then its start function
@@ -227,7 +227,7 @@ public final class ModelEngine {
                 page = new Page(variables, value, false, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    String values = FeedLoop.values(feed, variables, parts.masking());
+                    String values = FeedLoop.values(feed, variables, parts.secrets().in(feed.id()));
                     kept = FeedLoop.mark(feed, values, page).position();
                     FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
                 }
@@ -287,13 +287,14 @@ public final class ModelEngine {
     }
 
     // what runs the functions of the run, or of a dry run
-    private record Parts(Logins logins, Functions functions, Masking masking) {
+    private record Parts(Logins logins, Functions functions, Secrets secrets) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
         EngineEvents events = setup.events();
         Values values = setup.values();
-        Settings settings = Settings.of(setup.configuration(), masking(setup.configuration(), setup.model()));
+        Secrets secrets = Secrets.of(setup.configuration(), setup.model());
+        Settings settings = Settings.of(setup.configuration(), secrets.masking());
         QueryRunner queries = new QueryRunner(setup.queries());
         Logins logins = new Logins(setup.model().logins(), queries, values, rehearsal != null);
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
@@ -304,15 +305,15 @@ public final class ModelEngine {
         RequestBodies bodies = new RequestBodies(setup.model().identities(), values, signer);
         RequestSender.Shown shown = rehearsal == null ? null : new RequestSender.Shown(rehearsal,
                 source == null ? null : Values.masked(setup.model().source().url(), setup.parameters(),
-                        settings.masking()::isSecret), settings.masking()::isSecret);
+                        secrets.masking()::isSecret, "source.url"), secrets);
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, events, shown);
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
-                setup.committed(), new Processes(setup.processors()), settings.masking(), events, control,
+                setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(logins, functions, settings.masking());
+        return new Parts(logins, functions, secrets);
     }
 }

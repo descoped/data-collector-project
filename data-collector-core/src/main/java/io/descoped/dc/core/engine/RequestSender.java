@@ -25,7 +25,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 
 /**
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
@@ -73,13 +72,13 @@ final class RequestSender {
 
     /**
      * What a dry run is told of each request: the rehearsal, the source's URL as it is shown, and which names are
-     * secret.
+     * secret in each function.
      *
      * @param rehearsal the rehearsal
      * @param source    the URL of the source, masked, or {@code null} when the specification has none
-     * @param secret    whether a name is secret
+     * @param secrets   the secrets
      */
-    record Shown(Rehearsal rehearsal, String source, Predicate<String> secret) {
+    record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
     }
 
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
@@ -161,7 +160,7 @@ final class RequestSender {
         builder.url(url(values.fill(function.url(), variables, "url")));
         Request request = builder.build();
         if (shown != null) {
-            String url = Values.masked(function.url(), variables, shown.secret());
+            String url = Values.masked(function.url(), variables, shown.secrets().in(function.id())::isSecret, "url");
             shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url);
         }
         return request;

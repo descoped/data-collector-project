@@ -517,8 +517,9 @@ A case is the text of a specification and the script of its source, made from a 
 the same seed and number give the same case on every machine): one `get` of a list or a feed of up to 8 pages of
 up to 12 entries (an empty page, a short last page, a page without its items field), paged by position or by page
 number, ending at a page whose `next` is `null` or at its `stop when`, read ahead 0 to 5, JSON or XML, split by jq, XPath,
-`json-items` or `xml-items`, keys read by a query, a regular expression or an expression, items that store at once or
-call their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
+`json-items` or `xml-items`, keys read by a query, by a regular expression over a query, or by a query that reckons
+them (jq adds one in JSON; in XML, where XPath gives nodes only, a regular expression reads it), items that store at
+once or call their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
 bodies), `each`, variables, headers, `retry while`, `accept`, the task's entry limit and 1, 2, 4 or the default
 number of threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
 `accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without

@@ -168,9 +168,12 @@ class ValuesTest {
         Map<String, Object> names = Map.of("token", SECRET, "page", 2L);
         assertEquals("/items?page=2&token=" + Masking.MASK + "&signed=" + Masking.MASK, Values.masked(
                 new Template("/items?page=${page}&token=${token}&signed=${sign.hmac(page)}"), names,
-                name -> name.equals("token")));
-        assertEquals(Masking.MASK, Values.masked(new Setting("token"), names, name -> false));
-        assertEquals("2", Values.masked(new Literal(2L), names, name -> false));
+                name -> name.equals("token"), "url"));
+        assertEquals(Masking.MASK, Values.masked(new Setting("token"), names, name -> false, "url"));
+        assertEquals("2", Values.masked(new Literal(2L), names, name -> false, "url"));
+        EvaluationException unset = assertThrows(EvaluationException.class, () -> Values.masked(
+                new Template("https://${host}"), Map.of(), name -> false, "source.url"));
+        assertEquals("The name host in source.url is not set", unset.getMessage());
     }
 
     // a number is a number of any type, or a text that reads as one

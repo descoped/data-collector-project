@@ -23,6 +23,7 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.value.Values;
 
 import java.nio.ByteBuffer;
@@ -230,7 +231,7 @@ public final class DryRun {
         settings.put(RETRY_COUNT, "1");
         settings.put(NAP, "0");
         ConfigurationMap configurationMap = new ConfigurationMap(settings);
-        Masking masking = ModelEngine.masking(configurationMap, model);
+        Secrets secrets = Secrets.of(configurationMap, model);
         CompiledModel compiled = check.compiledModel();
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
@@ -248,7 +249,7 @@ public final class DryRun {
                 read, compiled.queries(), null, values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE);
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
-        return result(model, function, outcome, client, store, masking);
+        return result(model, function, outcome, client, store, secrets);
     }
 
     private static Processor noProcessor(String name) {
@@ -346,12 +347,14 @@ public final class DryRun {
     }
 
     private static Result result(Specification model, String function, Rehearsal.Outcome outcome,
-                                 DryRunClient client, DryRunStore store, Masking masking) {
+                                 DryRunClient client, DryRunStore store, Secrets secrets) {
+        Masking masking = secrets.masking();
         Map<String, List<DryRunStore.Buffered>> buffered = store.buffered();
         Map<String, List<ReportedCall>> callsByPosition = new LinkedHashMap<>();
         List<ReportedCall> calls = new ArrayList<>();
         for (Rehearsal.Called called : outcome.calls()) {
-            ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(), masking),
+            ReportedCall call = new ReportedCall(called.function(), masked(called.arguments(),
+                    secrets.in(called.function())),
                     sent(called.request(), model.functions().get(called.function()), outcome, masking));
             if (called.position() == null) {
                 calls.add(call);
@@ -371,9 +374,10 @@ public final class DryRun {
             items.add(new Item(position, List.copyOf(stored), itemCalls == null ? List.of() : List.copyOf(itemCalls)));
         }
         return new Result(function, sent(client.answered(), model.functions().get(function), outcome, masking),
-                List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), masking),
+                List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), secrets.in(function)),
                 outcome.endOfStream(), outcome.ends(),
-                keptPage(model.functions().get(function), outcome.keptPage(), masking), failure(outcome.failure()));
+                keptPage(model.functions().get(function), outcome.keptPage(), secrets.in(function)),
+                failure(outcome.failure()));
     }
 
     // the next paging value of a feed, masked when its name is secret
