@@ -65,10 +65,8 @@ final class RunFetchers implements AutoCloseable {
         if (failure != null) {
             throw new ExecutionException(failure);
         }
-        FetcherProvider provider = providers.find(name);
-        if (provider == null) {
-            throw new ExecutionException("No provider gives the fetcher " + name);
-        }
+        FetcherProvider provider = providers.find(name)
+                .orElseThrow(() -> new ExecutionException("No provider gives the fetcher " + name));
         try {
             fetcher = Objects.requireNonNull(provider.open(context()), "the fetcher");
         } catch (RuntimeException e) {

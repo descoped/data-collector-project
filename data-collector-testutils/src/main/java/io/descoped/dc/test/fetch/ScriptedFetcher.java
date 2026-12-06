@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -22,6 +24,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * A test fetcher, {@code scripted 1}, whose options say how it answers each request: with a status or none, a body in
@@ -213,9 +216,12 @@ public final class ScriptedFetcher implements FetcherProvider {
             String contentType = options.get("contentType") instanceof String type ? type : "application/json";
             Path file = null;
             if (Boolean.TRUE.equals(options.get("file"))) {
+                // readable and writable by its owner alone, also in the shared temporary folder
+                FileAttribute<?> ownerOnly = PosixFilePermissions.asFileAttribute(
+                        PosixFilePermissions.fromString("rw-------"));
                 file = options.get("folder") instanceof String folder
-                        ? Files.createTempFile(Path.of(folder), "scripted-", ".body")
-                        : Files.createTempFile("scripted-", ".body");
+                        ? Files.createTempFile(Path.of(folder), "scripted-", ".body", ownerOnly)
+                        : Files.createTempFile("scripted-", ".body", ownerOnly);
                 Files.write(file, body);
                 journal.files.add(file);
             }
@@ -250,11 +256,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
             boolean interrupted = false;
             for (long left = end - System.nanoTime(); left > 0; left = end - System.nanoTime()) {
-                try {
-                    TimeUnit.NANOSECONDS.sleep(left);
-                } catch (InterruptedException _) {
-                    interrupted = true;
-                }
+                // the interrupt is taken and kept, so that parking waits again instead of returning at once
+                interrupted |= Thread.interrupted();
+                LockSupport.parkNanos(left);
             }
             if (interrupted) {
                 Thread.currentThread().interrupt();
