@@ -1,7 +1,9 @@
 package io.descoped.dc.test.limits;
 
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
 import org.junit.jupiter.api.Test;
 
@@ -9,19 +11,31 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What every store of host state does, as tests: a store's test class extends it, says how its store is made and how
  * a form is put in it as it is, and passes. A caller of {@link HostStateStore} can then not tell the stores apart,
  * except in whether what a store keeps {@link #keepsAfterClose() outlives it}.
+ * <p>
+ * <b>Leases.</b> A store only stores: the leases of the instances that share a host's budget are kept as they are
+ * given, also past their expiry, and what they mean (shares, rebalancing by use, expiry, the lowest ceiling, blocks
+ * across instances) is the host limiter's, tested in dc's core. What the limiter needs of a store is held here: a
+ * first update grants (it sees nothing kept), a renewal replaces one instance's lease and keeps the others' with what
+ * each used and wants, a lease past its expiry is still given back until the limiter drops it, the state an update
+ * gives (its ceiling, its block) is kept as given, and updates of one key from many threads, and from a second store
+ * on the same storage where there is one ({@link #sameStorage}), never lose one another.
  * <p>
  * Every test makes its own store with {@link #store(int)} and closes it.
  */
@@ -60,6 +74,37 @@ public abstract class HostStateStoreContract {
      * @return {@code true} when it does
      */
     protected abstract boolean keepsAfterClose();
+
+    /**
+     * A second store on the storage of a store, as another instance of dc opens it, when the store is shared.
+     *
+     * @param store the store
+     * @return a new store on the same storage, which the test closes, or {@code null} when another instance cannot
+     * open one (a store of one process)
+     */
+    protected HostStateStore sameStorage(HostStateStore store) {
+        return null;
+    }
+
+    private static Lease lease(String instance, int share, int parts, int used, Integer wants, Instant expires) {
+        return new Lease(instance, share, parts, used, wants, wants == null ? null : 4, Duration.ofMillis(250), expires);
+    }
+
+    // a budget with its leases by instance: a store keeps them in an order of its own
+    private static Budget sorted(Budget budget) {
+        return new Budget(budget.state(), budget.leases().stream().sorted(Comparator.comparing(Lease::instance))
+                .toList());
+    }
+
+    // a change that keeps the state and puts one lease in place of the instance's
+    private static UnaryOperator<Budget> renew(Lease lease) {
+        return budget -> {
+            List<Lease> leases = new ArrayList<>(budget.leases().stream()
+                    .filter(other -> !other.instance().equals(lease.instance())).toList());
+            leases.add(lease);
+            return new Budget(budget.state(), leases);
+        };
+    }
 
     private static StoredHost state(int limit, Instant written) {
         return new StoredHost(limit, null, null, null, null, 0, null, written);
@@ -209,6 +254,159 @@ public abstract class HostStateStoreContract {
         }
     }
 
+    // grant: a first update sees nothing kept; renew: a lease in place of the instance's, the others' kept as written
+    @Test
+    void thatAnUpdateGrantsAndRenewsALeaseKeepingTheOthers() {
+        try (HostStateStore store = store(10)) {
+            Instant expires = T0.plusSeconds(30);
+            AtomicReference<Budget> seen = new AtomicReference<>();
+            Budget first = store.update("a.test", budget -> {
+                seen.set(budget);
+                return renew(lease("one", 2, 4, 0, null, expires)).apply(budget);
+            });
+            assertEquals(Budget.EMPTY, seen.get(), "nothing kept");
+            assertEquals(List.of(lease("one", 2, 4, 0, null, expires)), first.leases());
+            assertNull(first.state(), "no state given, none kept");
+            assertEquals(List.of(), store.hosts(), "a key with leases alone is no host kept");
+
+            store.update("a.test", renew(lease("two", 2, 4, 1, 1, expires)));
+            Budget renewed = store.update("a.test", budget -> {
+                seen.set(budget);
+                return renew(lease("one", 3, 4, 4, null, expires.plusSeconds(10))).apply(budget);
+            });
+            assertEquals(2, seen.get().leases().size(), "the renewal sees every lease");
+            assertEquals(lease("two", 2, 4, 1, 1, expires), renewed.lease("two").orElseThrow(),
+                    "the other's lease as it wrote it, with what it used and wants");
+            assertEquals(lease("one", 3, 4, 4, null, expires.plusSeconds(10)), renewed.lease("one").orElseThrow());
+            assertEquals(sorted(renewed), sorted(store.update("a.test", UnaryOperator.identity())), "kept");
+            assertEquals(Budget.EMPTY, store.update("b.test", UnaryOperator.identity()), "one key's leases alone");
+
+            store.update("a.test", budget -> new Budget(budget.state(), budget.leases().stream()
+                    .filter(lease -> !lease.instance().equals("one")).toList()));
+            assertEquals(List.of("two"), store.update("a.test", UnaryOperator.identity()).leases().stream()
+                    .map(Lease::instance).toList(), "a lease given back is gone");
+        }
+    }
+
+    // expiry is the limiter's: a store gives back a lease past its time, every field as it was written
+    @Test
+    void thatALeasePastItsExpiryIsGivenBackAsItWasWritten() {
+        try (HostStateStore store = store(10)) {
+            Lease whole = new Lease("whole", 0, 0, 7, 3, null, null, T0.minusSeconds(1));
+            Lease held = new Lease("held", 0, 1000, 0, null, 2, Duration.ofSeconds(2), T0.plusMillis(1));
+            store.update("a.test", renew(whole));
+            Budget kept = store.update("a.test", renew(held));
+            assertEquals(List.of(whole, held), kept.leases().stream()
+                    .sorted(Comparator.comparing(Lease::instance).reversed()).toList());
+            assertFalse(kept.lease("whole").orElseThrow().liveAt(T0), "past its time, still kept");
+        }
+    }
+
+    // the lowest ceiling and blocks across instances are the limiter's: the state an update gives is kept as given,
+    // a save keeps the leases, and a state of null leaves the one kept
+    @Test
+    void thatTheStateAnUpdateGivesIsKeptAsGiven() {
+        try (HostStateStore store = store(10)) {
+            store.update("a.test", budget -> new Budget(full(T0), List.of(lease("one", 1, 2, 1, null, T0))));
+            assertEquals(Optional.of(full(T0)), store.load("a.test"), "its ceiling and its block");
+            assertEquals(List.of("a.test"), store.hosts());
+            Budget kept = store.update("a.test", budget -> new Budget(null, budget.leases()));
+            assertEquals(full(T0), kept.state(), "a state of null leaves the one kept");
+            store.save("a.test", state(3, T0.plusSeconds(1)));
+            kept = store.update("a.test", UnaryOperator.identity());
+            assertEquals(state(3, T0.plusSeconds(1)), kept.state());
+            assertEquals(List.of(lease("one", 1, 2, 1, null, T0)), kept.leases(), "a save keeps the leases");
+            StoredHost lower = new StoredHost(1, 1, 1, null, null, 1, T0, T0.plusSeconds(2));
+            assertEquals(lower, store.update("a.test", budget -> new Budget(lower, budget.leases())).state());
+            assertTrue(store.delete("a.test"));
+            assertEquals(Budget.EMPTY, store.update("a.test", UnaryOperator.identity()), "the leases are forgotten too");
+            store.update("b.test", budget -> new Budget(null, List.of(lease("one", 1, 2, 1, null, T0))));
+            assertTrue(store.delete("b.test"), "a key with leases alone is kept, and forgotten");
+        }
+    }
+
+    @Test
+    void thatAStaleHostIsForgottenWithItsLeases() {
+        try (HostStateStore store = store(10)) {
+            store.update("old.test", budget -> new Budget(state(1, T0), List.of(lease("one", 1, 2, 1, null, T0))));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0));
+            assertEquals(Budget.EMPTY, store.update("old.test", UnaryOperator.identity()));
+        }
+    }
+
+    // a state an update keeps under a new key counts toward the bound as a save does
+    @Test
+    void thatAnUpdateKeepsTheBound() {
+        try (HostStateStore store = store(2)) {
+            store.save("a.test", state(1, T0));
+            store.save("b.test", state(1, T0.plusSeconds(1)));
+            store.update("c.test", budget -> new Budget(state(1, T0.plusSeconds(2)), budget.leases()));
+            assertEquals(List.of("b.test", "c.test"), store.hosts());
+        }
+    }
+
+    // a change that throws changes nothing, and its exception reaches the caller
+    @Test
+    void thatAChangeThatThrowsChangesNothing() {
+        try (HostStateStore store = store(10)) {
+            store.update("a.test", budget -> new Budget(state(2, T0), List.of(lease("one", 1, 2, 1, null, T0))));
+            IllegalStateException thrown = new IllegalStateException("the change failed");
+            assertSame(thrown, assertThrows(IllegalStateException.class, () -> store.update("a.test", budget -> {
+                throw thrown;
+            })));
+            Budget kept = store.update("a.test", UnaryOperator.identity());
+            assertEquals(state(2, T0), kept.state());
+            assertEquals(1, kept.leases().size());
+        }
+    }
+
+    // concurrent renewals: each of many threads renews its own lease, counting in it and in the state, from this
+    // store and, where there is one, from a second store on the same storage: no update is lost
+    @Test
+    void thatConcurrentRenewalsLoseNothing() throws InterruptedException {
+        try (HostStateStore store = store(10)) {
+            HostStateStore second = sameStorage(store);
+            try {
+                int threadCount = 8;
+                int renewals = 25;
+                List<Thread> threads = new ArrayList<>();
+                AtomicReference<Throwable> failure = new AtomicReference<>();
+                for (int t = 0; t < threadCount; t++) {
+                    String instance = "instance-" + t;
+                    HostStateStore mine = second != null && t % 2 == 1 ? second : store;
+                    threads.add(Thread.ofVirtual().start(() -> {
+                        try {
+                            for (int i = 0; i < renewals; i++) {
+                                mine.update("shared.test", budget -> {
+                                    int used = budget.lease(instance).map(Lease::used).orElse(0);
+                                    int limit = budget.state() == null ? 0 : budget.state().limit();
+                                    List<Lease> leases = new ArrayList<>(budget.leases().stream()
+                                            .filter(other -> !other.instance().equals(instance)).toList());
+                                    leases.add(lease(instance, 0, 0, used + 1, 1, T0));
+                                    return new Budget(state(limit + 1, T0), leases);
+                                });
+                            }
+                        } catch (Throwable e) {
+                            failure.set(e);
+                        }
+                    }));
+                }
+                for (Thread thread : threads) {
+                    thread.join();
+                }
+                assertNull(failure.get());
+                Budget kept = store.update("shared.test", UnaryOperator.identity());
+                assertEquals(threadCount * renewals, kept.state().limit(), "no update of the state is lost");
+                assertEquals(threadCount, kept.leases().size());
+                kept.leases().forEach(lease -> assertEquals(renewals, lease.used(), lease.instance()));
+            } finally {
+                if (second != null) {
+                    second.close();
+                }
+            }
+        }
+    }
+
     @Test
     void thatWhatIsKeptOutlivesTheStoreWhereItKeepsAnything() {
         HostStateStore first = store(10);
@@ -216,6 +414,18 @@ public abstract class HostStateStoreContract {
         first.close();
         try (HostStateStore second = store(10)) {
             assertEquals(keepsAfterClose() ? Optional.of(full(T0)) : Optional.empty(), second.load("kept.test"));
+        }
+    }
+
+    @Test
+    void thatTheLeasesOfABudgetOutliveTheStoreWhereItKeepsAnything() {
+        Lease lease = lease("one", 1, 2, 1, null, T0);
+        HostStateStore first = store(10);
+        first.update("kept.test", renew(lease));
+        first.close();
+        try (HostStateStore second = store(10)) {
+            assertEquals(keepsAfterClose() ? List.of(lease) : List.of(),
+                    second.update("kept.test", UnaryOperator.identity()).leases());
         }
     }
 }

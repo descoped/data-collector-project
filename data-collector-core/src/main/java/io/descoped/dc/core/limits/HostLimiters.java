@@ -1,5 +1,7 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.ids.TimeOrderedIds;
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import org.slf4j.Logger;
@@ -15,6 +17,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +26,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
@@ -48,13 +54,25 @@ import java.util.function.LongSupplier;
  * set it for the run's controllers only. A store that fails is logged at WARN by the host's name and counted; the
  * limiter goes on in memory, and no run fails for it.
  * <p>
+ * <b>Several instances.</b> When the store is {@linkplain HostStateStore#shared() shared} by instances of dc, the
+ * registry is one instance (an id of its own, a UUIDv7) and shares the budget of each host and egress with the others
+ * ({@link Leases}): it takes a lease on a host's budget when it makes its gate, renews each lease every lease period on
+ * a thread of its own ({@code dc-host-leases}), writes a block at once by renewing then (before the request that met
+ * it fails), gives a lease back when it drops the gate or the store, and applies each share at the gate. What it
+ * learned is written with each renewal, not once a minute. A renewal that fails (the store cannot be reached) drops
+ * the gate to the safe share ({@link Share#fallback}) until a renewal succeeds: an outage never makes dc press harder.
+ * The first failure of an outage is logged at WARN, with the kind of failure alone, and its end at INFO; the health
+ * shows whether the store is reached and how many hosts are in their safe share.
+ * <p>
  * <b>Locks.</b> The registry's monitor guards the gates by host, the states handed to be written that are not written
- * yet (a dropped gate's, a cleared block's: a gate made meanwhile starts from them, not from the store), the count of
- * those writes done, the stores given and the times of the sweeps. It is never held across a call of the store: a
- * host's state is read before it is taken (and dropped when another run made the gate meanwhile, or read again when a
- * write of the host was done meanwhile), and a dropped gate is written, and the store swept, after it is released. A
- * gate's lock guards its counts and its decision; the gate's {@code writing} lock orders its writes. The order is the
- * registry's monitor, then a gate's lock; a gate's {@code writing} lock, then its lock; never the other way.
+ * yet (a dropped gate's, a cleared block's: a gate made meanwhile starts from them, not from the store), the hosts
+ * whose lease is being given back, the count of those writes done, the stores given and how each shares, the renewer
+ * and the times of the sweeps. It is never held across a call of the store: a host's state, or its first lease, is
+ * read before it is taken (and dropped when another run made the gate meanwhile, or read again when a write of the
+ * host was done meanwhile), and a dropped gate is written or its lease given back, and the store swept, after it is
+ * released. A gate's lock guards its counts and its decision; the gate's {@code writing} lock orders its writes and
+ * renewals. The order is the registry's monitor, then a gate's lock; a gate's {@code writing} lock, then its lock;
+ * never the other way.
  */
 public final class HostLimiters {
 
@@ -78,11 +96,19 @@ public final class HostLimiters {
     private final AtomicLong failures = new AtomicLong();
     private volatile HostStateStore store;
     private volatile Duration forget = LimitSettings.STANDARD.forget();
+    // this registry as an instance of dc on a shared store; how it shares, null when its store is not shared; whether
+    // the shared store could not be reached at the last try
+    private final String instance = TimeOrderedIds.generate().toString();
+    private volatile Sharing sharing;
+    private final AtomicBoolean unreachable = new AtomicBoolean();
 
     // guarded by the registry's monitor
     private final Map<String, Gate> gates = new LinkedHashMap<>();
     private final Map<String, Pending> pending = new HashMap<>();
+    private final Set<String> releasing = new HashSet<>();
     private final Deque<HostStateStore> given = new ArrayDeque<>();
+    private final Map<HostStateStore, Sharing> sharings = new IdentityHashMap<>();
+    private Thread renewer;
     private long written;
     private long sweptNanos;
     private long storeSweptNanos;
@@ -132,8 +158,8 @@ public final class HostLimiters {
 
     /**
      * Joins a run to the gate of a host, made when no gate holds it, from what the store keeps of the host (read before
-     * the registry's lock is taken); then the gates idle for the run's idle time are dropped, and written after the
-     * lock is released.
+     * the registry's lock is taken; on a shared store, with the first lease on the host's budget); then the gates idle
+     * for the run's idle time are dropped, and written or their leases given back after the lock is released.
      *
      * @param host     the host, in lower case
      * @param run      the run
@@ -145,6 +171,10 @@ public final class HostLimiters {
      * @return the gate
      */
     Gate join(String host, Object run, HostRules rules, int places, LimitSettings settings, List<Gate.Change> tell) {
+        Sharing on = sharing;
+        if (on != null) {
+            return joinShared(on, host, run, rules, places, settings, tell);
+        }
         while (true) {
             Gate existing;
             Pending handed;
@@ -157,8 +187,8 @@ public final class HostLimiters {
             Optional<StoredHost> kept = existing != null ? Optional.empty()
                     : handed != null ? fresh(handed.state()) : read(host, true);
             Gate gate;
-            List<Map.Entry<String, Pending>> dropped;
-            boolean sweep = false;
+            List<Runnable> dropped;
+            boolean sweep;
             synchronized (this) {
                 gate = gates.get(host);
                 if (gate == null) {
@@ -174,22 +204,99 @@ public final class HostLimiters {
                     gates.put(host, gate);
                 }
                 gate.register(run, rules.caps(), places, settings, tell);
-                long now = clocks.now();
-                dropped = List.of();
-                if (now - sweptNanos >= SWEEP_NANOS) {
-                    sweptNanos = now;
-                    dropped = dropIdle(settings.idle());
-                }
-                if (now - storeSweptNanos >= STORE_SWEEP_NANOS) {
-                    storeSweptNanos = now;
-                    sweep = true;
-                }
+                dropped = dropIdleIfDue(settings.idle());
+                sweep = sweepDue();
             }
-            dropped.forEach(this::writeHanded);
-            if (sweep) {
-                sweepStore();
-            }
+            afterLock(dropped, sweep);
             return gate;
+        }
+    }
+
+    // joins a run to a gate on a shared store: a gate made takes its first lease, outside the registry's lock, and
+    // starts from the budget's state with its share; a lease of the host being given back is given back first
+    private Gate joinShared(Sharing on, String host, Object run, HostRules rules, int places, LimitSettings settings,
+                            List<Gate.Change> tell) {
+        synchronized (this) {
+            Gate gate = gates.get(host);
+            if (gate != null) {
+                gate.register(run, rules.caps(), places, settings, tell);
+                return gate;
+            }
+            awaitReleased(host);
+        }
+        HostStateStore into = store;
+        Caps caps = rules.caps();
+        Leases.Report report = new Leases.Report(instance, 0, 0, null, caps.atOnce(),
+                caps.leastSpacingNanos() > 0 ? Duration.ofNanos(caps.leastSpacingNanos()) : null, null, false);
+        Instant wall = clocks.wall().instant();
+        Leases.Renewed first = lease(into, on, host, budget -> Leases.renew(budget, report, wall, on.lease(), forget));
+        List<Gate.Change> told = new ArrayList<>();
+        Gate gate;
+        List<Runnable> dropped;
+        boolean sweep;
+        synchronized (this) {
+            gate = gates.get(host);
+            if (gate == null) {
+                Optional<StoredHost> kept = first == null || first.budget().state() == null ? Optional.empty()
+                        : fresh(first.budget().state());
+                gate = made(host, rules, places, settings, kept);
+                gates.put(host, gate);
+                if (first == null) {
+                    gate.fallback(told);
+                } else {
+                    gate.renewed(first.share(), kept.orElse(null), 0, told);
+                }
+            }
+            gate.register(run, rules.caps(), places, settings, tell);
+            dropped = dropIdleIfDue(settings.idle());
+            sweep = sweepDue();
+        }
+        logged(host, told);
+        afterLock(dropped, sweep);
+        return gate;
+    }
+
+    // waits, holding the registry's monitor, until no lease of the host is being given back: a lease taken meanwhile
+    // would be given back with it
+    private void awaitReleased(String host) {
+        boolean interrupted = false;
+        while (releasing.contains(host)) {
+            try {
+                wait();
+            } catch (InterruptedException _) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // the idle gates dropped when a look is due, each with what to do after the registry's lock; holds it
+    private List<Runnable> dropIdleIfDue(Duration idle) {
+        long now = clocks.now();
+        if (now - sweptNanos < SWEEP_NANOS) {
+            return List.of();
+        }
+        sweptNanos = now;
+        return dropIdle(idle);
+    }
+
+    // whether a sweep of the store is due, noted as done; holds the registry's lock
+    private boolean sweepDue() {
+        long now = clocks.now();
+        if (now - storeSweptNanos < STORE_SWEEP_NANOS) {
+            return false;
+        }
+        storeSweptNanos = now;
+        return true;
+    }
+
+    // what is left to do after the registry's lock: the dropped gates written or their leases given back, the sweep
+    private void afterLock(List<Runnable> dropped, boolean sweep) {
+        dropped.forEach(Runnable::run);
+        if (sweep) {
+            sweepStore();
         }
     }
 
@@ -203,36 +310,55 @@ public final class HostLimiters {
                 state.block() == null ? "" : state.block().reason());
     }
 
-    // drops the gates idle for the time, each handed to be written if it learned something since it was last written;
-    // holds the registry's monitor, and writes nothing
-    private List<Map.Entry<String, Pending>> dropIdle(Duration idle) {
-        List<Map.Entry<String, Pending>> handed = new ArrayList<>();
+    // drops the gates idle for the time: on a shared store each has its lease given back, else each is handed to be
+    // written if it learned something since it was last written; holds the registry's monitor, and calls no store,
+    // giving what is to be done after it
+    private List<Runnable> dropIdle(Duration idle) {
+        List<Runnable> after = new ArrayList<>();
+        HostStateStore into = store;
+        Sharing on = sharing;
         Iterator<Gate> each = gates.values().iterator();
         while (each.hasNext()) {
             Gate gate = each.next();
             if (gate.idle(idle)) {
-                Gate.Keep keep = gate.toKeep(false, 0);
-                if (keep != null) {
-                    Pending write = new Pending(stored(keep), store);
-                    pending.put(gate.host(), write);
-                    handed.add(Map.entry(gate.host(), write));
+                if (on != null) {
+                    releasing.add(gate.host());
+                    after.add(() -> releaseDropped(gate, into, on));
+                } else {
+                    Gate.Keep keep = gate.toKeep(false, 0);
+                    if (keep != null) {
+                        Pending write = new Pending(stored(keep), into);
+                        pending.put(gate.host(), write);
+                        after.add(() -> writeHanded(gate.host(), write));
+                    }
                 }
                 each.remove();
             }
         }
-        return handed;
+        return after;
+    }
+
+    // gives a dropped gate's lease back, outside the registry's monitor, and then lets a join of its host go on
+    private void releaseDropped(Gate gate, HostStateStore into, Sharing on) {
+        try {
+            release(gate, into, on, true);
+        } finally {
+            synchronized (this) {
+                releasing.remove(gate.host());
+                notifyAll();
+            }
+        }
     }
 
     // writes a state handed to be written, outside the registry's monitor, and then forgets it was handed
-    private void writeHanded(Map.Entry<String, Pending> handed) {
-        Pending write = handed.getValue();
+    private void writeHanded(String host, Pending write) {
         try {
-            write.into().save(handed.getKey(), write.state());
+            write.into().save(host, write.state());
         } catch (RuntimeException e) {
             failed("The state of the host {} is not written to the store: the limiter goes on in memory ({})",
-                    handed.getKey(), e);
+                    host, e);
         } finally {
-            done(handed.getKey(), write);
+            done(host, write);
         }
     }
 
@@ -259,21 +385,55 @@ public final class HostLimiters {
 
     /**
      * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once. A block
-     * the store keeps of a host the registry has no gate for is ended in the store. Logged at INFO, by the host's name
-     * alone.
+     * the store keeps of a host the registry has no gate for is ended in the store; on a shared store, the block is
+     * ended in the host's budget too, and the other instances end it at their next renewal. Logged at INFO, by the
+     * host's name alone.
      *
      * @param host the host, in any case
      * @return whether a block was in force and is ended; {@code false} also when the registry holds nothing for the
      * host
-     * @throws IllegalStateException when the block kept of a host without a gate cannot be ended in the store
+     * @throws IllegalStateException when the block kept of a host without a gate, or the block of a shared budget,
+     *                               cannot be ended in the store
      */
     public boolean clearBlock(String host) {
         String key = lower(host);
+        Sharing on = sharing;
+        if (on != null) {
+            return clearShared(on, key);
+        }
         boolean cleared = clear(key);
         if (cleared) {
             LOG.info("The block of the host {} is cleared: its next attempt probes it", key);
         }
         return cleared;
+    }
+
+    // ends the block of a host in this instance's gate and in the shared store, where the other instances clear it at
+    // their next renewal
+    private boolean clearShared(Sharing on, String host) {
+        Gate gate;
+        synchronized (this) {
+            gate = gates.get(host);
+        }
+        boolean cleared = gate != null && gate.clearBlock();
+        Instant now = clocks.wall().instant();
+        AtomicBoolean inStore = new AtomicBoolean();
+        HostStateStore into = store;
+        try {
+            into.update(on.key(host), budget -> {
+                inStore.set(budget.state() != null && budget.state().blockedAt(now));
+                return Leases.cleared(budget, now);
+            });
+        } catch (RuntimeException e) {
+            failures.incrementAndGet();
+            throw new IllegalStateException("The block of the host " + host + " cannot be ended in the store "
+                    + into.name(), e);
+        }
+        if (cleared || inStore.get()) {
+            LOG.info("The block of the host {} is cleared, for every instance: its next attempt probes it", host);
+            return true;
+        }
+        return false;
     }
 
     // ends the block of a host: in its gate, or else in what the store keeps, handed to be written so that a gate made
@@ -381,7 +541,8 @@ public final class HostLimiters {
 
     /**
      * What the store keeps of each host the registry has no gate for now, by host name: each marked as kept. A state
-     * the store keeps in a form this dc does not read is left out (and logged once per host in the process).
+     * the store keeps in a form this dc does not read is left out (and logged once per host in the process). On a
+     * shared store, only the budgets of this instance's egress.
      *
      * @return the states
      */
@@ -399,8 +560,10 @@ public final class HostLimiters {
             return List.of();
         }
         List<HostState> kept = new ArrayList<>();
-        for (String host : names) {
-            if (!inMemory.contains(host)) {
+        Sharing on = sharing;
+        for (String name : names) {
+            String host = on == null ? name : on.host(name);
+            if (host != null && !inMemory.contains(host)) {
                 read(host, false).ifPresent(state -> kept.add(view(host, state)));
             }
         }
@@ -408,8 +571,8 @@ public final class HostLimiters {
     }
 
     /**
-     * The store in use, as the health shows it: its name, the hosts it keeps (counted, not read), and the reads and
-     * writes of it that failed since the registry was made.
+     * The store in use, as the health shows it: its name, the hosts it keeps (counted, not read), the reads and writes
+     * of it that failed since the registry was made, and how this instance shares through it.
      *
      * @return the store's state
      */
@@ -422,61 +585,342 @@ public final class HostLimiters {
             failed("The hosts of the store {} cannot be counted: {}", from.name(), e);
             count = -1;
         }
-        return new StoreState(from.name(), count, failures.get());
+        List<Gate> all;
+        synchronized (this) {
+            all = new ArrayList<>(gates.values());
+        }
+        int fallback = (int) all.stream().filter(gate -> gate.share().fallback()).count();
+        Sharing on = sharing;
+        return new StoreState(from.name(), count, failures.get(), on != null, on == null || !unreachable.get(),
+                fallback, on == null ? "" : on.egress());
     }
 
     /**
      * The store of host state as the health shows it.
      *
-     * @param name     the store's name, such as {@code local}
-     * @param hosts    the hosts it keeps, or -1 when they cannot be counted
-     * @param failures the reads and writes of it that failed
+     * @param name      the store's name, such as {@code local}
+     * @param hosts     the hosts it keeps, or -1 when they cannot be counted
+     * @param failures  the reads and writes of it that failed
+     * @param shared    whether instances of dc share it, and so the budget of each host
+     * @param reachable whether its last read or write succeeded, as far as the leases go ({@code true} when it is not
+     *                  shared)
+     * @param fallback  the hosts this instance holds the safe share of, its lease not renewed
+     * @param egress    the egress of this instance, or empty
      */
-    public record StoreState(String name, int hosts, long failures) {
+    public record StoreState(String name, int hosts, long failures, boolean shared, boolean reachable, int fallback,
+                             String egress) {
     }
 
     /**
      * Gives the registry a store to keep what it learns in, in place of the one it has, until the store is released:
      * the hosts it has a gate for are written to it as they change, the hosts it makes a gate for are read from it.
      * The store is swept of the hosts not written for twice the forget time. A store given twice (two servers on one
-     * store in one JVM) is in use until it is released twice.
+     * store in one JVM) is in use until it is released twice. A shared store is shared with the standard sharing.
      *
      * @param given  the store
      * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget}, read
      *               with {@link LimitSettings#forget(String)}): it holds for what the store keeps from now on
      */
     public void useStore(HostStateStore given, Duration forget) {
+        useStore(given, forget, Sharing.STANDARD);
+    }
+
+    /**
+     * Gives the registry a store, as {@link #useStore(HostStateStore, Duration)} does, with how it shares the budgets
+     * of its hosts when the store is shared: then its leases are renewed on a thread of its own.
+     *
+     * @param given   the store
+     * @param forget  how long after its last block a ceiling rises again
+     * @param sharing the egress and the lease period
+     */
+    public void useStore(HostStateStore given, Duration forget, Sharing sharing) {
+        Thread stopped;
+        HostStateStore before;
+        Sharing was;
+        List<Gate> leased;
         synchronized (this) {
+            before = store;
+            was = this.sharing;
             this.given.addLast(given);
+            this.sharings.put(given, sharing);
             this.store = given;
             this.forget = forget;
             storeSweptNanos = clocks.now();
+            stopped = renewer;
+            renewer = null;
+            leased = share(given, was);
         }
+        stop(stopped);
+        giveBack(leased, before, was);
         sweepStore();
+    }
+
+    // shares the budgets through a store when it is shared, renewing on a thread of its own; when the store shared
+    // before is left for one that is not, every gate takes the whole budget at once (no share of the old store holds
+    // it back) and the gates that held a lease are given, to give their leases back after the lock; holds the
+    // registry's lock and calls no store
+    private List<Gate> share(HostStateStore into, Sharing was) {
+        Sharing on = into.shared() ? sharings.getOrDefault(into, Sharing.STANDARD) : null;
+        this.sharing = on;
+        unreachable.set(false);
+        List<Gate> leased = List.of();
+        if (was != null && on == null) {
+            leased = new ArrayList<>(gates.values());
+            gates.values().forEach(gate -> gate.share(Share.WHOLE, new ArrayList<>()));
+        }
+        if (on != null) {
+            Thread thread = Thread.ofPlatform().daemon(true).name("dc-host-leases").unstarted(() -> renewing(on));
+            renewer = thread;
+            thread.start();
+        }
+        return leased;
+    }
+
+    // gives the leases of gates back to a shared store this registry no longer uses, best effort and outside the
+    // registry's lock: a lease that cannot be given back expires; one WARN for those, with their number alone
+    private void giveBack(List<Gate> leased, HostStateStore into, Sharing on) {
+        if (on == null || leased.isEmpty()) {
+            return;
+        }
+        int kept = 0;
+        String failure = "";
+        for (Gate gate : leased) {
+            try {
+                release(gate, into, on, false);
+            } catch (RuntimeException e) {
+                failures.incrementAndGet();
+                kept++;
+                failure = e.getClass().getSimpleName();
+            }
+        }
+        if (kept > 0) {
+            LOG.warn("{} leases on the store of host state {} were not given back: they expire ({})", kept,
+                    into.name(), failure);
+        }
+    }
+
+    /**
+     * Shares the budgets of the hosts on a shared store without a thread of its own: a test renews the leases with
+     * {@link #renewDue()} on its own clock.
+     *
+     * @param given   the store, shared
+     * @param forget  how long after its last block a ceiling rises again
+     * @param sharing the egress and the lease period
+     */
+    synchronized void shareWithoutRenewer(HostStateStore given, Duration forget, Sharing sharing) {
+        this.given.addLast(given);
+        this.sharings.put(given, sharing);
+        this.store = given;
+        this.forget = forget;
+        this.sharing = sharing;
+    }
+
+    // renews the leases due until the thread is interrupted
+    private void renewing(Sharing on) {
+        long pause = Math.clamp(on.lease().toMillis() / 10, 10, 1_000);
+        while (!Thread.currentThread().isInterrupted()) {
+            try {
+                renewDue();
+            } catch (RuntimeException e) {
+                LOG.warn("The leases of the hosts were not renewed: {}", e.getClass().getSimpleName());
+            }
+            try {
+                Thread.sleep(pause);
+            } catch (InterruptedException _) {
+                return;
+            }
+        }
+    }
+
+    // stops a thread that renews the leases, and waits for it; never under the registry's lock, which it takes
+    private static void stop(Thread thread) {
+        if (thread == null) {
+            return;
+        }
+        thread.interrupt();
+        boolean interrupted = false;
+        while (thread.isAlive()) {
+            try {
+                thread.join();
+            } catch (InterruptedException _) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Renews every lease that is due: a lease period after it was last renewed or tried, or a second after when its
+     * share holds an attempt back. Outside the registry's lock; one renewal of a gate at a time.
+     */
+    void renewDue() {
+        Sharing on = sharing;
+        if (on == null) {
+            return;
+        }
+        List<Gate> all;
+        synchronized (this) {
+            all = new ArrayList<>(gates.values());
+        }
+        long lease = on.lease().toNanos();
+        for (Gate gate : all) {
+            if (gate.leaseDue(lease)) {
+                renew(gate);
+            }
+        }
+    }
+
+    // renews the lease of a gate: its report written with it, its share and the budget's block taken; a renewal that
+    // fails drops it to its safe share
+    private void renew(Gate gate) {
+        Sharing on = sharing;
+        if (on == null) {
+            return;
+        }
+        ReentrantLock writing = gate.writing();
+        writing.lock();
+        try {
+            Gate.Report report = gate.beginRenewal();
+            Leases.Report lease = leaseReport(report);
+            Instant now = clocks.wall().instant();
+            Leases.Renewed renewed = lease(store, on, gate.host(),
+                    budget -> Leases.renew(budget, lease, now, on.lease(), forget));
+            List<Gate.Change> told = new ArrayList<>();
+            if (sharing == null) {
+                // the store was left for one that is not shared meanwhile: the whole budget, as every gate has
+                gate.share(Share.WHOLE, told);
+            } else if (renewed == null) {
+                gate.fallback(told);
+            } else {
+                gate.renewed(renewed.share(), renewed.budget().state(), report.blocks(), told);
+            }
+            logged(gate.host(), told);
+        } finally {
+            writing.unlock();
+        }
+    }
+
+    // gives the lease of a gate back to a store, what it learned written with it; it reads the gate and changes
+    // nothing of it, so a gate still in use goes on as it is. In an outage's way (counted, logged once per outage), or
+    // else throwing what the store threw
+    private void release(Gate gate, HostStateStore into, Sharing on, boolean outage) {
+        ReentrantLock writing = gate.writing();
+        writing.lock();
+        try {
+            Leases.Report lease = leaseReport(gate.snapshot());
+            Instant now = clocks.wall().instant();
+            Function<Budget, Leases.Renewed> change = budget -> new Leases.Renewed(
+                    Leases.release(budget, lease, now, forget), Share.WHOLE);
+            if (outage) {
+                lease(into, on, gate.host(), change);
+            } else {
+                into.update(on.key(gate.host()), budget -> change.apply(budget).budget());
+            }
+        } finally {
+            writing.unlock();
+        }
+    }
+
+    // a gate's report as this instance's report to its lease
+    private Leases.Report leaseReport(Gate.Report report) {
+        return new Leases.Report(instance, report.used(), report.inFlight(), report.wants(), report.atOnce(),
+                report.spacing(), stored(report.keep()), report.newBlock());
+    }
+
+    // one renewal or release of a lease on a host's budget in the store, in its transaction: what it gave, or null
+    // when the store failed, which starts an outage (logged once) or goes on with one
+    private Leases.Renewed lease(HostStateStore into, Sharing on, String host,
+                                 Function<Budget, Leases.Renewed> change) {
+        AtomicReference<Leases.Renewed> renewed = new AtomicReference<>();
+        try {
+            into.update(on.key(host), budget -> {
+                Leases.Renewed one = change.apply(budget);
+                renewed.set(one);
+                return one.budget();
+            });
+        } catch (RuntimeException e) {
+            failures.incrementAndGet();
+            if (unreachable.compareAndSet(false, true)) {
+                LOG.warn("The shared store of host state {} cannot be reached: each host of this instance holds the"
+                        + " safe share, one at once, until its lease is renewed ({})", into.name(),
+                        e.getClass().getSimpleName());
+            }
+            return null;
+        }
+        if (unreachable.compareAndSet(true, false)) {
+            LOG.info("The shared store of host state {} is reached again: the leases are renewed", into.name());
+        }
+        return renewed.get();
+    }
+
+    // logs what a renewal decided for a gate, by the host's name alone: it has no run to tell it to
+    private static void logged(String host, List<Gate.Change> changes) {
+        for (Gate.Change change : changes) {
+            switch (change) {
+                case Gate.Change.Limit limit -> LOG.debug("The limit of {} is {} at once, was {}: {}", host,
+                        limit.to(), limit.from(), limit.why());
+                case Gate.Change.Pause pause -> LOG.info("The host {} is paused for {} ms: {}", host,
+                        pause.lasts().toMillis(), pause.why());
+                case Gate.Change.Blocked blocked -> LOG.info("The host {} blocked dc: {}", host, blocked.why());
+            }
+        }
+    }
+
+    /**
+     * This registry's id as an instance of dc on a shared store.
+     *
+     * @return the id
+     */
+    String instance() {
+        return instance;
     }
 
     /**
      * Releases a store given: when it is no longer given, what every gate learned since it was written is written to
-     * it, the gates no run uses are dropped (the next store keeps what it keeps of them), and the store given before,
-     * or the one in memory, is in use. The store itself is not closed.
+     * it (on a shared store, each lease is given back with it), the gates no run uses are dropped (the next store
+     * keeps what it keeps of them), and the store given before, or the one in memory, is in use. The store itself is
+     * not closed.
      *
      * @param released the store
      */
     public void releaseStore(HostStateStore released) {
-        List<Map.Entry<String, StoredHost>> toWrite = new ArrayList<>();
+        Thread stopped;
         synchronized (this) {
-            if (!given.removeLastOccurrence(released) || given.contains(released) || store != released) {
+            if (store != released || given.stream().filter(one -> one == released).count() != 1) {
+                given.removeLastOccurrence(released);
                 return;
             }
+            stopped = renewer;
+            renewer = null;
+        }
+        stop(stopped);
+        List<Gate> toRelease = new ArrayList<>();
+        List<Map.Entry<String, StoredHost>> toWrite = new ArrayList<>();
+        Sharing on;
+        synchronized (this) {
+            if (!given.removeLastOccurrence(released) || store != released) {
+                return;
+            }
+            on = sharing;
             for (Gate gate : gates.values()) {
-                Gate.Keep keep = gate.toKeep(false, 0);
-                if (keep != null) {
-                    toWrite.add(Map.entry(gate.host(), stored(keep)));
+                if (on != null) {
+                    toRelease.add(gate);
+                } else {
+                    Gate.Keep keep = gate.toKeep(false, 0);
+                    if (keep != null) {
+                        toWrite.add(Map.entry(gate.host(), stored(keep)));
+                    }
                 }
             }
             gates.values().removeIf(gate -> gate.idle(Duration.ZERO));
+            sharings.remove(released);
             store = given.isEmpty() ? memory : given.peekLast();
+            // a store that is not shared next: every gate takes the whole budget at once, its freeze ended
+            share(store, on);
         }
+        giveBack(toRelease, released, on);
         for (Map.Entry<String, StoredHost> each : toWrite) {
             try {
                 released.save(each.getKey(), each.getValue());
@@ -488,13 +932,19 @@ public final class HostLimiters {
 
     /**
      * Writes what a gate learned, after an answer: at once on a block, else when it changed and was last written at
-     * least {@link #WRITE_EVERY} ago. Outside the gate's lock and the registry's; never throws.
+     * least {@link #WRITE_EVERY} ago; on a shared store, what it learned goes with each renewal, and a block renews at
+     * once. Outside the gate's lock and the registry's; never throws.
      *
      * @param gate    the gate
      * @param blocked whether the answer made a block
      */
     void answered(Gate gate, boolean blocked) {
-        write(gate, blocked, WRITE_EVERY.toNanos());
+        if (sharing == null) {
+            write(gate, blocked, WRITE_EVERY.toNanos());
+        } else if (blocked) {
+            // a block at once, so the others see it at their next renewal
+            renew(gate);
+        }
     }
 
     // writes what a gate learned into the store in use, one write of the gate at a time, in the order they are taken;
@@ -524,13 +974,14 @@ public final class HostLimiters {
         }
     }
 
-    // what the store keeps of a host, fresh; a host not written for twice the forget time, with no block in force, is
-    // nothing, and is forgotten when asked; never under the registry's monitor
+    // what the store keeps of a host (on a shared store, its budget's state), fresh; a host not written for twice the
+    // forget time, with no block in force, is nothing, and is forgotten when asked; never under the registry's monitor
     private Optional<StoredHost> read(String host, boolean forgetStale) {
         HostStateStore from = store;
+        String key = key(host);
         Optional<StoredHost> loaded;
         try {
-            loaded = from.load(host);
+            loaded = from.load(key);
         } catch (RuntimeException e) {
             failed("The kept state of the host {} cannot be read: the limiter starts it from nothing ({})", host, e);
             return Optional.empty();
@@ -541,7 +992,7 @@ public final class HostLimiters {
         Optional<StoredHost> fresh = fresh(loaded.get());
         if (fresh.isEmpty() && forgetStale) {
             try {
-                from.delete(host);
+                from.delete(key);
             } catch (RuntimeException e) {
                 failed("The stale state of the host {} cannot be forgotten: {}", host, e);
             }
@@ -563,6 +1014,12 @@ public final class HostLimiters {
             fresh = fresh.withoutCeiling();
         }
         return Optional.of(fresh);
+    }
+
+    // the key of a host in the store: its name, or its budget key (with the egress) when the store is shared
+    private String key(String host) {
+        Sharing on = sharing;
+        return on == null ? host : on.key(host);
     }
 
     // never under the registry's monitor
@@ -633,7 +1090,7 @@ public final class HostLimiters {
         HostState.BlockState blocked = block == null || !block.until().isAfter(now) ? null
                 : new HostState.BlockState(block.why(), Duration.between(now, block.until()), block.count());
         return new HostState(host, state.limit(), 0, 0, Duration.ZERO, Duration.ZERO, blocked, 0, 0,
-                state.ceiling(), true);
+                state.ceiling(), true, null, 0, false);
     }
 
     private static String lower(String host) {

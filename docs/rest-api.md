@@ -753,6 +753,9 @@ A host:
 | `tasksEnded` | those whose work on the host its blocks ended (`data.collector.limits.blocks-per-run`): each of their requests to it fails at once |
 | `ceiling` | `null`, or the most requests at once a block left (half the limit at the block); it rises again `data.collector.limits.forget` after the last block |
 | `stored` | `true` when the limiter holds no gate for the host and this is what its store keeps: `limit`, `block` and `ceiling` as kept, nothing in flight or waiting, no task; `false` for a host in memory |
+| `share` | with a store several instances share ([Several instances of dc on one host](administration.md#several-instances-of-dc-on-one-host)): the requests at once of the host's budget this instance holds by its lease (`0` while it holds none), or `null` when it holds the whole budget (nothing is divided, the store is not shared, or the host is stored) |
+| `instances` | the instances holding a lease on the host's budget at this instance's last renewal, itself counted; `1` when the store is not shared (this instance alone), `0` for a stored host |
+| `fallback` | `true` while the store cannot be reached and the host is held to the safe share: one request at once |
 
 A host no task uses is dropped from memory after `data.collector.limits.idle`, and shown from then as stored. The
 health section `host-limits` holds the same.
@@ -811,7 +814,7 @@ The sections, in the order they are written:
 | `worker-history` | always | the reports of finished tasks, newest first, with `status` `COMPLETED`, `CANCELED` or `FAILED` and `ended`; a `FAILED` report also has `failure-cause` (the stack trace) and `thread-dump`. The latest 25 reports are kept; once the list is full, the oldest is dropped. |
 | `modules` | always | the `io.descoped*` modules on the module path with Maven group, artifact and version |
 | `host-limits` | always | each host the tasks reach, by its name alone, as the host limiter holds it: `host`, `limit` (the most requests at once), `inFlight`, `waiting` (requests waiting for a place or a start time), `spacingMillis` (the time between two starts), `pauseMillis` (how long it is still paused, as its `Retry-After` asked; `0` when it is not), `block` (`null`, or the block in force: `why`, `BLOCKED` for a challenge page or `REFUSED` for refusals, `endsInMillis` and `count`), `tasks` (the tasks that use it), `tasksEnded` (those whose work on the host its blocks ended, `data.collector.limits.blocks-per-run`: each of their requests to it fails at once), `ceiling` (`null`, or the most at once a block left) and `stored` (`true` for a host the store of host state keeps that the limiter holds no gate for). No URL, no header and no body. A host no task uses is dropped from memory after `data.collector.limits.idle`. |
-| `host-state-store` | always | the store of host state: `store` (`local`, the server's LMDB), `hosts` (the hosts it keeps; `-1` when they cannot be counted) and `failures` (its reads and writes that failed since the server started, each logged at WARN; the limiter went on in memory) |
+| `host-state-store` | always | the store of host state: `store` (`local`, the server's LMDB, or the name of a shared store such as `postgres`), `hosts` (the hosts it keeps; `-1` when they cannot be counted), `failures` (its reads and writes that failed since the server started, each logged at WARN; the limiter went on in memory), `shared` (`true` when several instances share it, each with a lease on a host's budget), `reachable` (`false` from a failed read or write of a shared store until one succeeds again), `fallback` (the hosts held to the safe share, one request at once, because the shared store cannot be reached) and `egress` (`data.collector.limits.egress`, empty when not set) |
 | `configuration` | `config`, `all` | see above |
 | `contexts` | `contexts`, `all` | see above |
 | `runtime` | `runtime`, `all` | see above |
@@ -907,12 +910,19 @@ Example while the Enhetsregisteret specification runs (abbreviated: `content-str
     "tasks" : 1,
     "tasksEnded" : 0,
     "ceiling" : null,
-    "stored" : false
+    "stored" : false,
+    "share" : null,
+    "instances" : 1,
+    "fallback" : false
   } ],
   "host-state-store" : {
     "store" : "local",
     "hosts" : 1,
-    "failures" : 0
+    "failures" : 0,
+    "shared" : false,
+    "reachable" : true,
+    "fallback" : 0,
+    "egress" : ""
   }
 }
 ```

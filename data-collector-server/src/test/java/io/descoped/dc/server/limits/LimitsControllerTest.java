@@ -58,7 +58,7 @@ class LimitsControllerTest {
     }
 
     private static final List<String> FIELDS = List.of("host", "limit", "inFlight", "waiting", "spacingMillis",
-            "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored");
+            "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored", "share", "instances", "fallback");
 
     // the test server's URL as localhost
     private String localhost(String path) {
@@ -101,6 +101,9 @@ class LimitsControllerTest {
         JsonNode host = awaitBlock();
         assertEquals(FIELDS, names(host));
         assertEquals("localhost", host.get("host").textValue());
+        assertTrue(host.get("share").isNull(), "the server's own store is not shared: it holds the whole budget");
+        assertEquals(1, host.get("instances").intValue(), "this instance alone");
+        assertFalse(host.get("fallback").booleanValue());
         assertEquals("BLOCKED", host.get("block").get("why").textValue());
         assertEquals(1, host.get("block").get("count").intValue());
         assertTrue(host.get("block").get("endsInMillis").longValue() > 0);

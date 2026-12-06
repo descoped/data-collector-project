@@ -18,10 +18,16 @@ import java.time.Duration;
  * @param ended    those of them whose work on the host its blocks ended: each of their attempts there fails at once
  * @param ceiling  the most at once a block left, until it rises again ({@code data.collector.limits.forget}), or
  *                 {@code null} for none
- * @param stored   whether this is what a store keeps of a host the limiter has no gate for in memory
+ * @param stored    whether this is what a store keeps of a host the limiter has no gate for in memory
+ * @param share     this instance's share of the host's budget at once, when instances of dc share a store of host
+ *                  state: {@code 0} while it holds no part, or {@code null} when it holds the whole (or the share
+ *                  divides only the spacing)
+ * @param instances the instances of dc that hold a lease on the host's budget, this one included; 1 when it is alone
+ * @param fallback  whether this instance could not renew its lease and holds the safe share (one at once)
  */
 public record HostState(String host, int limit, int inFlight, int waiting, Duration spacing, Duration pause,
-                        BlockState block, int runs, int ended, Integer ceiling, boolean stored) {
+                        BlockState block, int runs, int ended, Integer ceiling, boolean stored, Integer share,
+                        int instances, boolean fallback) {
 
     /**
      * A block in force.

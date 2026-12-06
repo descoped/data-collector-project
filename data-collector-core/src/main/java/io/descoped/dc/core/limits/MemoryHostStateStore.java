@@ -1,7 +1,9 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
 
 import java.time.Instant;
@@ -10,16 +12,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * The store of host state in memory: the store of a worker built alone (tests, samples) and of the JVM's host limiters
  * until the server gives them its own. It keeps each state in {@link HostStateForm}, as every store does, so it reads
- * and drops what it keeps as the others do; what it keeps lives as long as the registry that has it.
+ * and drops what it keeps as the others do; what it keeps lives as long as the registry that has it. It keeps the
+ * leases of each budget beside its state, and an update is one step under the store's lock.
+ * <p>
+ * A store made {@link #shared() shared} stands for a store several instances use: the registries of host limiters in
+ * one JVM that are given it share the budget of each host as instances on one shared store do (tests).
  */
 public final class MemoryHostStateStore implements HostStateStore {
 
     private final int hostsKept;
+    private final boolean shared;
     private final Map<String, byte[]> forms = new HashMap<>();
+    private final Map<String, List<Lease>> leases = new HashMap<>();
 
     /**
      * A store of at most {@link HostStateStore#HOSTS_KEPT} hosts.
@@ -35,15 +44,32 @@ public final class MemoryHostStateStore implements HostStateStore {
      * @throws IllegalArgumentException when it is under 1
      */
     public MemoryHostStateStore(int hostsKept) {
+        this(hostsKept, false);
+    }
+
+    /**
+     * A store of at most so many hosts, which several registries of host limiters may share.
+     *
+     * @param hostsKept the most hosts it keeps, at least 1
+     * @param shared    whether it stands for a store several instances use
+     * @throws IllegalArgumentException when the hosts kept are under 1
+     */
+    public MemoryHostStateStore(int hostsKept, boolean shared) {
         if (hostsKept < 1) {
             throw new IllegalArgumentException("A store keeps at least 1 host, not " + hostsKept);
         }
         this.hostsKept = hostsKept;
+        this.shared = shared;
     }
 
     @Override
     public String name() {
         return "memory";
+    }
+
+    @Override
+    public boolean shared() {
+        return shared;
     }
 
     @Override
@@ -66,7 +92,9 @@ public final class MemoryHostStateStore implements HostStateStore {
     synchronized void putForm(String host, byte[] form) {
         forms.put(host, form.clone());
         while (forms.size() > hostsKept) {
-            forms.remove(oldest(host));
+            String dropped = oldest(host);
+            forms.remove(dropped);
+            leases.remove(dropped);
         }
     }
 
@@ -89,7 +117,8 @@ public final class MemoryHostStateStore implements HostStateStore {
 
     @Override
     public synchronized boolean delete(String host) {
-        return forms.remove(host) != null;
+        boolean leased = leases.remove(host) != null;
+        return forms.remove(host) != null || leased;
     }
 
     @Override
@@ -112,8 +141,29 @@ public final class MemoryHostStateStore implements HostStateStore {
                 stale.add(host);
             }
         });
-        stale.forEach(forms::remove);
+        stale.forEach(host -> {
+            forms.remove(host);
+            leases.remove(host);
+        });
         return stale.size();
+    }
+
+    @Override
+    public synchronized Budget update(String key, UnaryOperator<Budget> change) {
+        Budget changed = change.apply(budget(key));
+        if (changed.state() != null) {
+            putForm(key, HostStateForm.write(changed.state()));
+        }
+        if (changed.leases().isEmpty()) {
+            leases.remove(key);
+        } else {
+            leases.put(key, changed.leases());
+        }
+        return budget(key);
+    }
+
+    private Budget budget(String key) {
+        return new Budget(load(key).orElse(null), leases.getOrDefault(key, List.of()));
     }
 
     @Override

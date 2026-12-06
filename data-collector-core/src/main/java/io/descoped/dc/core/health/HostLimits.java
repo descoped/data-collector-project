@@ -4,6 +4,7 @@ import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 import io.descoped.dc.core.limits.LimitSettings;
+import io.descoped.dc.core.limits.Sharing;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -87,6 +88,22 @@ public final class HostLimits {
     }
 
     /**
+     * Gives the limiter the store it keeps what it learns in, until it is released, with how this instance shares the
+     * budgets of its hosts when the store is shared by instances of dc: the egress it sends from, and how often it
+     * renews its leases.
+     *
+     * @param store  the store
+     * @param forget how long after its last block a ceiling rises again ({@code data.collector.limits.forget})
+     * @param egress the egress ({@code data.collector.limits.egress}), or empty for the one egress of every instance
+     * @param lease  how often a lease is renewed ({@code data.collector.limits.lease})
+     * @throws IllegalArgumentException when the egress is not a name of letters, digits and {@code . _ : / -}, or the
+     *                                  lease is not from a millisecond to an hour; the message names the key
+     */
+    public static void useStore(HostStateStore store, Duration forget, String egress, Duration lease) {
+        HostLimiters.shared().useStore(store, forget, new Sharing(egress, lease));
+    }
+
+    /**
      * Releases the store given: what the limiter learned is written to it first, and the hosts no task uses are
      * dropped from memory. The store is not closed.
      *
@@ -103,7 +120,8 @@ public final class HostLimits {
      */
     public static HealthHostStateStoreResource.Store store() {
         HostLimiters.StoreState state = HostLimiters.shared().store();
-        return new HealthHostStateStoreResource.Store(state.name(), state.hosts(), state.failures());
+        return new HealthHostStateStoreResource.Store(state.name(), state.hosts(), state.failures(), state.shared(),
+                state.reachable(), state.fallback(), state.egress());
     }
 
     /**
@@ -117,6 +135,7 @@ public final class HostLimits {
         return new HealthHostLimitsResource.Host(state.host(), state.limit(), state.inFlight(), state.waiting(),
                 state.spacing().toMillis(), state.pause().toMillis(), block == null ? null
                 : new HealthHostLimitsResource.Block(block.why(), block.endsIn().toMillis(), block.count()),
-                state.runs(), state.ended(), state.ceiling(), state.stored());
+                state.runs(), state.ended(), state.ceiling(), state.stored(), state.share(), state.instances(),
+                state.fallback());
     }
 }
