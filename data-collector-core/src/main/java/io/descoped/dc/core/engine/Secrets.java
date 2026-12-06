@@ -133,7 +133,10 @@ public final class Secrets {
         return functions.getOrDefault(Objects.requireNonNull(function, "function"), masking);
     }
 
-    // the headers the signers of the specification add, and the names their arguments read
+    // the headers the signers of the specification add, and the names their arguments read, in one set: the set is
+    // read both as the names of secret headers and as the names of secret values, so a variable that shares its name
+    // with a header a signer adds is secret too, and a header that shares its name with a name an argument reads is
+    // masked too. Both err on the side of masking: they fail safe
     private static Set<String> signers(Specification model) {
         List<Signer> signers = new ArrayList<>();
         if (model.source() != null && model.source().signer() != null) {

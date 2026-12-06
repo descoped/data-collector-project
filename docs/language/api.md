@@ -552,6 +552,17 @@ scheme, host and port come before its first `${`), and the source's URL has none
 (`check.not-for-host`, at the URL); a URL whose origin a value gives is checked when it is filled in. A request with a
 signer of its own in a specification without a source is refused too (`check.no-source`).
 
+**Redirects.** dc follows no redirect itself: a `3xx` is an answer as any other, which `accept` takes or refuses. With
+`data.collector.http.followRedirects` `ALWAYS` or `NORMAL` the HTTP client follows one inside an attempt, and no
+origin is checked on the way, so a run whose specification sends credentials (the source's or the worker's headers,
+a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, with a message that names
+the key, never a value); a run without credentials follows redirects as configured
+([Configuration](../administration.md)).
+
+**Without a source.** A request that names a login goes only to an origin the login lists with `for`: a specification
+without a source lists each origin its logins' requests go to, or each such request is refused. The worker's headers,
+which go with every request when there is no source, never go with a login's own requests.
+
 A `for` line is an origin and nothing more: `http://` or `https://`, a host and an optional port, with no path, query,
 fragment or user. One the text writes whole that is not one is refused before the run (`check.not-an-origin`); one a
 parameter fills in is filled when a request first needs it, and one that is not an origin then fails that request,

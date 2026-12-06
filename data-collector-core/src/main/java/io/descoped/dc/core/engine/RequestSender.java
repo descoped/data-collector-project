@@ -337,6 +337,8 @@ final class RequestSender {
         private final List<Map.Entry<String, String>> own;
         private final String url;
         private final Signer signer;
+        // the bytes of the body as a signer reads them, read once for every attempt of the request
+        private byte[] signedBody;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
                  List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
@@ -392,9 +394,11 @@ final class RequestSender {
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
-            byte[] bytes = body == null ? new byte[0] : body.read(settings.requestTimeout());
+            if (signedBody == null) {
+                signedBody = body == null ? new byte[0] : body.read(settings.requestTimeout());
+            }
             return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
-                    URI.create(request.url()), headers, bytes));
+                    URI.create(request.url()), headers, signedBody));
         }
     }
 

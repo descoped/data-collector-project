@@ -312,7 +312,13 @@ may change. Every such change is listed here.
   for the host of this request"; where the text says the URL's origin, the check refuses it before the run
   (`check.not-for-host`). A request without a login to another origin carries its own headers and the `User-Agent`
   only. A login's own requests go where they say and carry their own lines alone: before, they carried the source's
-  headers. Without a source, the worker's headers still go with every request. The client certificate of a bundle is
+  headers. Without a source, the worker's headers still go with every request of a function, never with a login's
+  own requests. A specification without a source whose requests use `auth` must list with `for` each origin those
+  requests go to, or each such request is refused: with no source, a login's headers go only to the origins it
+  lists. With `data.collector.http.followRedirects` `ALWAYS` or `NORMAL`, under which the HTTP client follows a
+  redirect where no origin is checked, a run whose specification sends credentials (the source's or the worker's
+  headers, a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, a message that
+  names the key); a run without credentials follows redirects as before. The client certificate of a bundle is
   still offered to any server that asks; it is not a secret. The golden runs are unchanged: every example sends its
   credentials to its source's origin or in a login's own requests. See
   [Where credentials go](docs/language/api.md#where-credentials-go).

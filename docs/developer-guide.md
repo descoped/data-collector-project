@@ -908,7 +908,9 @@ attempt of a request, so a signature that holds a time or a nonce is fresh on a 
 run, which shows its headers as `****`. It must give only the headers its provider names, each with a value, and at
 least one: anything else fails the request, and so does a signer that throws, with the message `The signer
 hmac.sha256 failed with java.lang.IllegalStateException`, never its message. Its arguments, the names they read and
-the headers it adds are secret, and masked wherever a run masks a secret header.
+the headers it adds are secret, and masked wherever a run masks a secret header. The body a signer gets is read once
+for the request and kept for its attempts: a multipart body, whose publisher gives its bytes, is read into memory
+whole, once, when the request is first signed.
 
 Register the provider as a service, `provides io.descoped.dc.api.signing.SignerProvider with ...HmacSigners;` and
 `META-INF/services/io.descoped.dc.api.signing.SignerProvider`, with a public constructor without parameters. The

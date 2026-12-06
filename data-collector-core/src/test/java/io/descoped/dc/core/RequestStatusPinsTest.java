@@ -1,7 +1,10 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -28,6 +31,8 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -138,6 +143,70 @@ class RequestStatusPinsTest {
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST, "GET /elsewhere"), engineCase.source().lines());
+            assertEquals(List.of("1"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the client follows a redirect inside one attempt, where no origin is checked: a specification that sends
+    // credentials does not run with redirects followed, and the refusal names the key and never a value; nothing is
+    // sent. With NEVER it runs
+    static final String WITH_CREDENTIALS = """
+            specification statuses "statuses" {
+              uses api 1, jq 1
+              topic "statuses"
+              source "https://source.test" {
+                %s
+              }
+              %s
+
+              get list "/items" {
+                %s
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+              }
+            }
+            """;
+
+    static Stream<Arguments> credentials() {
+        String login = "auth api {\n    post \"/token\" {\n      next token = jq '.t'\n    }\n"
+                + "    header X-Session = \"Bearer ${token}\"\n  }";
+        return Stream.of(
+                Arguments.of("normal", "header x-key = \"s3cr3t\"", "", "", false),
+                Arguments.of("ALWAYS", "", login, "auth api", false),
+                Arguments.of("always", "", "", "", true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("credentials")
+    @Timeout(60)
+    void thatARunWithCredentialsIsRefusedWhenRedirectsAreFollowed(String policy, String sourceLine, String login,
+                                                                   String requestLine, boolean workerHeader) {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure("data.collector.http.followRedirects", policy);
+            if (workerHeader) {
+                engineCase.settings().header("x-worker", "s3cr3t");
+            }
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(
+                    WITH_CREDENTIALS.formatted(sourceLine, login, requestLine)));
+            assertEquals(List.of(Worker.REDIRECTS_WITH_CREDENTIALS), refused.diagnostics().stream()
+                    .map(Diagnostic::code).toList());
+            String message = refused.diagnostics().getFirst().message();
+            assertTrue(message.contains("data.collector.http.followRedirects"), message);
+            assertFalse(message.contains("s3cr3t"), message);
+            assertEquals(List.of(), engineCase.source().lines());
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void thatARunWithCredentialsRunsWhenRedirectsAreNotFollowed() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure("data.collector.http.followRedirects", "never");
+            engineCase.source().script(request -> page(200, "A"));
+            Ending ending = engineCase.run(WITH_CREDENTIALS.formatted("header x-key = \"k\"", "", ""));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
     }
