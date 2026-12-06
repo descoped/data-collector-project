@@ -165,8 +165,12 @@ final class Gate {
                     continue;
                 }
                 long at = startAt(now, blocked ? block.untilNanos() : now);
+                if (at - now > 0 && me.condition.awaitNanos(at - now) > 0) {
+                    // woken before its start time (a new decision, a place given back): look again at once
+                    continue;
+                }
                 if (at - now > 0) {
-                    me.condition.awaitNanos(at - now);
+                    // its start time came: look again, since the decision may have changed while it waited
                     continue;
                 }
                 waiting.removeFirst();
