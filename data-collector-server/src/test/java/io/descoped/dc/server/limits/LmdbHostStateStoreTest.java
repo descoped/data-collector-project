@@ -108,6 +108,8 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
         assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no store of host state"),
                 unknown.getMessage());
         assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
+        assertEquals("data.collector.limits.store names no store of host state this server has; it has local",
+                unknown.getMessage(), "the server's module path has no provider of one: the stores it has are named");
     }
 
     // fail closed: the directory of the indexes is a file, so the store cannot be opened, and the server does not start

@@ -11,6 +11,7 @@ import io.descoped.service.provider.api.ProviderException;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The server's store of host state, as a component of the application: opened when the application is made, before
@@ -76,11 +77,17 @@ public class HostStateComponent implements Component {
         if (name.isEmpty() || name.equals("local")) {
             return LmdbHostStateStore.open(configuration);
         }
+        Set<String> names = ProviderConfigurator.providerNames(HostStateStoreInitializer.class);
+        if (!names.contains(name)) {
+            throw new IllegalArgumentException(STORE + " names no store of host state this server has; it has local"
+                    + (names.isEmpty() ? "" : " and " + String.join(", ", names)));
+        }
         try {
+            // a setting the provider requires that is missing, or one it refuses, is named by its key in what it throws
             return ProviderConfigurator.configure(HostStateStoreInitializer.class, name, configuration.asMap());
         } catch (ProviderException _) {
-            throw new IllegalArgumentException(STORE + " names no store of host state this server has: local, or"
-                    + " the name of a provider on its module path");
+            throw new IllegalArgumentException(STORE + " names a store of host state that more than one provider"
+                    + " on the module path has");
         }
     }
 
