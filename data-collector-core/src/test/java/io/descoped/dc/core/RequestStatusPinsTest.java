@@ -169,8 +169,13 @@ class RequestStatusPinsTest {
             """;
 
     static Stream<Arguments> credentials() {
-        String login = "auth api {\n    post \"/token\" {\n      next token = jq '.t'\n    }\n"
-                + "    header X-Session = \"Bearer ${token}\"\n  }";
+        String login = """
+                auth api {
+                    post "/token" {
+                      next token = jq '.t'
+                    }
+                    header X-Session = "Bearer ${token}"
+                  }""";
         return Stream.of(
                 Arguments.of("normal", "header x-key = \"s3cr3t\"", "", "", false),
                 Arguments.of("ALWAYS", "", login, "auth api", false),
@@ -187,8 +192,8 @@ class RequestStatusPinsTest {
             if (workerHeader) {
                 engineCase.settings().header("x-worker", "s3cr3t");
             }
-            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(
-                    WITH_CREDENTIALS.formatted(sourceLine, login, requestLine)));
+            String text = WITH_CREDENTIALS.formatted(sourceLine, login, requestLine);
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
             assertEquals(List.of(Worker.REDIRECTS_WITH_CREDENTIALS), refused.diagnostics().stream()
                     .map(Diagnostic::code).toList());
             String message = refused.diagnostics().getFirst().message();

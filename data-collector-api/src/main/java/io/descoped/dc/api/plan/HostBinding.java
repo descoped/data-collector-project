@@ -120,10 +120,9 @@ final class HostBinding {
     // the origin a URL goes to, as far as its text says: the source's for one that starts with '/', the one its text
     // names before its first placeholder, or null when it is not known
     private Origin target(Value url) {
-        if (!(url instanceof Template template)) {
+        if (!(url instanceof Template(var text))) {
             return null;
         }
-        String text = template.text();
         if (text.startsWith("/")) {
             return source;
         }

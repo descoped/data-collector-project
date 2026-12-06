@@ -128,8 +128,8 @@ final class ValueWriter {
         List<SignerArgument> arguments = new ArrayList<>(signer.arguments().size());
         signer.arguments().forEach((argument, value) -> {
             Name written = printing.name(argument, address, field, "an argument of " + of);
-            arguments.add(new SignerArgument(Printing.NO_SPAN, written, value instanceof Reference reference
-                    && reference.name().equals(argument) ? null : argument(printing, value, address, field, of)));
+            arguments.add(new SignerArgument(Printing.NO_SPAN, written, value instanceof Reference(var referenced)
+                    && referenced.equals(argument) ? null : argument(printing, value, address, field, of)));
         });
         return new SignedBy(Printing.NO_SPAN, Printing.NO_TRIVIA, provider, name, arguments);
     }

@@ -2,6 +2,7 @@ package io.descoped.dc.samples.engine;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.Worker;
@@ -206,11 +207,11 @@ class SignersTest {
     @Timeout(60)
     void thatASignerNoProviderGivesIsAnErrorOfTheCheck() {
         try (SignedSource source = new SignedSource()) {
-            PlanException unknown = assertThrows(PlanException.class, () -> worker(source,
-                    SPECIFICATION.replace("hmac.sha256(", "hmac.sha512(")));
-            assertEquals(List.of("signer.unknown"), unknown.diagnostics().stream().map(each -> each.code()).toList());
-            PlanException arguments = assertThrows(PlanException.class, () -> worker(source,
-                    SPECIFICATION.replace("keyId = 'sample-key'", "key = 'sample-key'")));
+            String unknownSigner = SPECIFICATION.replace("hmac.sha256(", "hmac.sha512(");
+            PlanException unknown = assertThrows(PlanException.class, () -> worker(source, unknownSigner));
+            assertEquals(List.of("signer.unknown"), unknown.diagnostics().stream().map(Diagnostic::code).toList());
+            String unknownArgument = SPECIFICATION.replace("keyId = 'sample-key'", "key = 'sample-key'");
+            PlanException arguments = assertThrows(PlanException.class, () -> worker(source, unknownArgument));
             assertTrue(arguments.diagnostics().stream().allMatch(each -> each.code().equals("signer.arguments")),
                     arguments.diagnostics()::toString);
             assertEquals(List.of(), source.got(""));
