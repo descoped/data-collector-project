@@ -177,8 +177,13 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <configuration>
+                        <!-- a test server opens the store of host state in LMDB when it starts: lmdbjava, on the
+                             class path here, reads the address of a direct buffer, as the server's tests and the
+                             image let it -->
                         <argLine>
                             @{argLine} ${preview.argLine} ${native-access.argLine}
+                            --add-opens=java.base/java.nio=ALL-UNNAMED
+                            --add-exports=java.base/sun.nio.ch=ALL-UNNAMED
                             -Xmx1500m
                         </argLine>
                     </configuration>

@@ -58,7 +58,7 @@ class LimitsControllerTest {
     }
 
     private static final List<String> FIELDS = List.of("host", "limit", "inFlight", "waiting", "spacingMillis",
-            "pauseMillis", "block", "tasks", "tasksEnded");
+            "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored");
 
     // the test server's URL as localhost
     private String localhost(String path) {

@@ -293,7 +293,11 @@ request to that host fails at once until the block's cool-down ends (`data.colle
 are not held. A block holds for every run on the host, and lifts after its cool-down, or when an operator clears it
 ([`DELETE /limits/<host>`](../rest-api.md#delete-limitshost)); a run that met two blocks of a host
 (`data.collector.limits.blocks-per-run`) has ended its work there, and each of its later requests to it fails at
-once, while other runs probe the host again. A `401` that renews the request's login is the login's expiry, no
+once, while other runs probe the host again. A block, and what the limiter learned of a host, outlive a restart of the
+server ([the store of host state](../administration.md#the-store-of-host-state)): a run that reaches a host whose block
+still holds fails at once, saying when the block ends, and a host starts where the limiter left it (its `start with`
+counts only for a host the limiter knows nothing of). The ceiling a block left rises again a week after the last
+block (`data.collector.limits.forget`). A `401` that renews the request's login is the login's expiry, no
 refusal; a `401` after the login was renewed is one.
 
 ### Requests
@@ -1023,7 +1027,8 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.limits.block-cool-down` | `PT15M` | How long a block of a host lasts before one request probes it again. |
 | `data.collector.limits.wait-for-block` | `false` | Whether a request to a blocked host waits until the block's cool-down ends, instead of failing at once. |
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it: each of its later requests to the host fails at once. |
-| `data.collector.limits.idle` | `PT10M` | How long the limiter keeps a host that no run uses. |
+| `data.collector.limits.idle` | `PT10M` | How long the limiter keeps a host that no run uses in memory; what it learned is kept in the store of host state. |
+| `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left holds; above zero. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |

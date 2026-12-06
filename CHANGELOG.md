@@ -335,8 +335,34 @@ may change. Every such change is listed here.
   for it); `DELETE /limits/<host>` clears the block in force of a host now, as its cool-down would (the next attempt
   probes it, one at once), logged at INFO (`409` when no block is in force). `POST /specifications/dry-run` answers
   with `limits`: the caps that would hold for the host of its request (the text's combined with the running tasks'),
-  the start, the text's signals and the host's state. Authenticated as every endpoint; no URL, no header, no body. The
-  state is in memory. See [REST API: Limits](docs/rest-api.md#limits).
+  the start, the text's signals and the host's state. Authenticated as every endpoint; no URL, no header, no body.
+  See [REST API: Limits](docs/rest-api.md#limits).
+- **A block and what the host limiter learned outlive a restart of the server.** The server keeps each host's state
+  in LMDB (`_host-limits` under `data.collector.integrityCheck.database.location`, one database `host-limits`, keyed by
+  the host name): the limit, where slow start ended, the ceiling a block left, the latency baseline, a block in force
+  (until, why, its count), the host's blocks so far (the next block after a restart counts on from them), when the
+  host last blocked dc and when it was written; never a URL, a header or a body. Each value is JSON with a `version`
+  (1); one of a version this dc does not read is ignored and logged once per host, never a failure. No call of the
+  store is made under the lock of the host limiter's registry, so a slow store holds no task on another host.
+  It is written at once on a block, before the request that met it fails, and on its clear; otherwise at most once a
+  minute per host when it changed, and when a host is dropped from memory or the server stops. A crash loses at most
+  the last minute of learning, never a block. A task that first reaches a host after a start reads it: a block still
+  in force fails the request at once, saying when the block ends (the message of a request refused by a block now
+  ends with `, until <time>`), unless `data.collector.limits.wait-for-block`; the host starts where it was, and a
+  text's `start with` counts only for a host nothing is kept of. New keys: `data.collector.limits.forget` (`P7D`:
+  after so long without a block the ceiling a block left rises again; a host not written for twice that long is
+  forgotten; the ceiling no longer holds for ever; zero or negative is refused and the server does not start) and `data.collector.limits.hosts-kept` (`10000`, the host written
+  longest ago dropped first). A store that cannot be opened fails the server's start; a write that fails later is
+  logged at WARN by the host's name and counted, and the limiter goes on in memory. `GET /limits` also lists the hosts
+  the store keeps that have no gate in memory (`"stored": true`), each host has `ceiling` and `stored`, and
+  `DELETE /limits/<host>` clears a block kept in the store as well; `/health` has the section `host-state-store`
+  (the store, its hosts, counted without reading them, and its failures). The store's directory is not listed by
+  `GET /recovery` nor as an integrity job: both list only the directories whose name is a topic name. A worker built alone keeps the same state in memory. The store is a
+  service interface of data-collector-api (`io.descoped.dc.api.limits`: `HostStateStore`, `StoredHost`,
+  `HostStateForm`), with its contract tests `HostStateStoreContract` in data-collector-testutils. The test servers of
+  data-collector-testutils put their LMDB under `target/test-server`, and the first of them in a JVM removes the store
+  of host state there, so a build starts from nothing. See
+  [Administration: the store of host state](docs/administration.md#the-store-of-host-state).
 - **Every request names dc.** A request sends `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, its login's or its own set one; before, the JDK's
   client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked

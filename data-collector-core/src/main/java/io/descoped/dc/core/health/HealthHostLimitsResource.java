@@ -10,8 +10,9 @@ import java.util.Optional;
 /**
  * The health resource {@code host-limits}: each host the server's tasks reach, by its name alone, with what the host
  * limiter holds for it: the most requests at once, those in flight and waiting, the spacing between two starts, how
- * long it is still paused, the block in force with why, and the tasks whose work on the host its blocks ended. No
- * URL, no header and no body.
+ * long it is still paused, the block in force with why, the tasks whose work on the host its blocks ended, and the
+ * ceiling a block left; and each host the store of host state keeps that the limiter has no gate for, marked as
+ * stored. No URL, no header and no body.
  */
 @HealthRenderPriority(priority = 25)
 public class HealthHostLimitsResource implements HealthResource {
@@ -61,9 +62,13 @@ public class HealthHostLimitsResource implements HealthResource {
      * @param tasks         the runs that use the host
      * @param tasksEnded    those of them whose work on the host its blocks ended
      *                      ({@code data.collector.limits.blocks-per-run}): every request of theirs to it fails at once
+     * @param ceiling       the most requests at once a block left, until it rises again
+     *                      ({@code data.collector.limits.forget}), or {@code null} for none
+     * @param stored        whether this is what the store of host state keeps of a host the limiter has no gate for in
+     *                      memory: nothing in flight, no task
      */
     public record Host(String host, int limit, int inFlight, int waiting, long spacingMillis, long pauseMillis,
-                       Block block, int tasks, int tasksEnded) {
+                       Block block, int tasks, int tasksEnded, Integer ceiling, boolean stored) {
     }
 
     /**

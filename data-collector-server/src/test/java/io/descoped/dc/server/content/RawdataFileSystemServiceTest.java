@@ -35,6 +35,7 @@ class RawdataFileSystemServiceTest {
             .value("data.collector.rawdata.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())
             .value("data.collector.rawdata.dump.topic", "test-stream")
             .value("data.collector.consumer.timeoutInSeconds", "1")
+            .value("data.collector.integrityCheck.database.location", "./target/test-server")
             .build();
     static TestServer server;
     static TestClient client;

@@ -24,9 +24,11 @@ class ConfigurationFactory {
     private DynamicConfiguration.Builder createDynamicBuilder() {
         // the test server listens on the loopback address only: bound to 0.0.0.0, it could share its port with another
         // process on 127.0.0.1, which on macOS then gets the test's requests (core's defaults say 0.0.0.0)
+        // the server's LMDB (the integrity check's indexes, the store of host state) under target, not in the module
         return DynamicConfiguration.builder()
                 .source(Configurations.propertiesResource("application-defaults.properties"))
                 .value("http.host", "127.0.0.1")
+                .value("data.collector.integrityCheck.database.location", "./target/test-server")
                 .source(Configurations.propertiesResource("application-test.properties"));
     }
 

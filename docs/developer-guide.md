@@ -108,6 +108,11 @@ Most tests run a `Worker` against an embedded server from `data-collector-testut
 content store with configuration, for example `Map.of("content.stream.connector", "discarding")` or
 `Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory")`.
 
+The embedded servers keep their LMDB under the module's `target/test-server`, the server's store of host state
+(`_host-limits`) among it. The test servers of each test JVM start from nothing: the first of them removes that
+store, so no block or learned limit of an earlier build holds; the servers after it in the JVM share what it keeps. A
+test of what outlives a restart, such as `HostStateRestartTest`, gives its servers a directory of its own.
+
 When a change switches on tests that never ran, run the suite about ten times before pushing:
 
 ```sh

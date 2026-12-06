@@ -3,7 +3,9 @@ package io.descoped.dc.core.limits;
 import java.time.Duration;
 
 /**
- * What the limiter holds for one host now, as the health and the metrics show it: no URL, no header, no body.
+ * What the limiter holds for one host now, as the health and the metrics show it: no URL, no header, no body. A host
+ * the limiter has no gate for but a store of host state keeps is shown as kept: its limit, ceiling and block, nothing
+ * in flight, no run.
  *
  * @param host     the host, in lower case
  * @param limit    the most attempts in flight at once
@@ -14,9 +16,12 @@ import java.time.Duration;
  * @param block    the block in force, or {@code null}
  * @param runs     the runs that use the host
  * @param ended    those of them whose work on the host its blocks ended: each of their attempts there fails at once
+ * @param ceiling  the most at once a block left, until it rises again ({@code data.collector.limits.forget}), or
+ *                 {@code null} for none
+ * @param stored   whether this is what a store keeps of a host the limiter has no gate for in memory
  */
 public record HostState(String host, int limit, int inFlight, int waiting, Duration spacing, Duration pause,
-                        BlockState block, int runs, int ended) {
+                        BlockState block, int runs, int ended, Integer ceiling, boolean stored) {
 
     /**
      * A block in force.

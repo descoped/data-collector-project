@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 
 /**
@@ -38,13 +37,20 @@ import java.util.random.RandomGenerator;
  * blocks that started while it was. A run that met {@link LimitSettings#blocksPerRun()} of them has ended its work on
  * the host: each of its attempts there fails at once, while other runs, and runs that start later, probe the host
  * after the cool-down.
+ * <p>
+ * <b>What it keeps.</b> A gate made for a host a store of host state keeps something of starts where that left off
+ * (its {@link Learned}); a block kept still holds. The gate hands what its controller learned to the registry that
+ * writes it ({@link #toKeep}), under its lock, and the registry writes it outside that lock, one write of a gate at a
+ * time ({@link #writing()}), in the order they were taken.
  */
 final class Gate {
 
     private final String host;
-    private final LongSupplier clock;
+    private final Clocks clocks;
     private final Controller controller;
     private final ReentrantLock lock = new ReentrantLock();
+    // held while what the gate learned is written: the writes of one gate are in the order they were taken
+    private final ReentrantLock writing = new ReentrantLock();
     // the attempts waiting, in the order they came
     private final ArrayDeque<Waiter> waiting = new ArrayDeque<>();
     // the runs that use the host, with their caps, places, settings and the blocks they met
@@ -56,10 +62,28 @@ final class Gate {
     private long idleSinceNanos;
     // why the block in force came
     private String blockWhy = "";
+    // what was last handed to be written, and when; null when nothing was
+    private Learned kept;
+    private long keptNanos;
 
     /**
-     * A gate, with the controller of the run that reaches the host first, which has no state for the host yet: a text
-     * that says {@code start with n at once} starts there in slow start, and learns up to the caps; one that declares
+     * A gate with nothing kept of its host, as the run that reaches it first starts it.
+     *
+     * @param host     the host
+     * @param rules    what the first run's text says of the host
+     * @param places   the places of the first run ({@code data.collector.worker.threads})
+     * @param settings the settings of the first run
+     * @param random   the random the jitter is drawn from
+     * @param clocks   the clocks
+     */
+    Gate(String host, HostRules rules, int places, LimitSettings settings, RandomGenerator random, Clocks clocks) {
+        this(host, rules, places, settings, random, clocks, null, "");
+    }
+
+    /**
+     * A gate. When a store keeps something of the host, its controller is made again from that, where it was, and a
+     * block kept holds until its time; else it is the controller of the run that reaches the host first: a text that
+     * says {@code start with n at once} starts there in slow start, and learns up to the caps; one that declares
      * {@code at most n at once} starts at n and only cuts and recovers; one that says neither starts at the run's
      * places. Each is only a start: the caps of the runs registered bound it from then.
      *
@@ -68,16 +92,24 @@ final class Gate {
      * @param places   the places of the first run ({@code data.collector.worker.threads})
      * @param settings the settings of the first run
      * @param random   the random the jitter is drawn from
-     * @param clock    the clock, in nanoseconds
+     * @param clocks   the clocks
+     * @param learned  what a store keeps of the host, on the gate's clock, or {@code null}
+     * @param why      why the block kept came, in dc's words, or empty
      */
-    Gate(String host, HostRules rules, int places, LimitSettings settings, RandomGenerator random,
-         LongSupplier clock) {
+    Gate(String host, HostRules rules, int places, LimitSettings settings, RandomGenerator random, Clocks clocks,
+         Learned learned, String why) {
         this.host = host;
-        this.clock = clock;
-        long now = clock.getAsLong();
+        this.clocks = clocks;
+        long now = clocks.now();
         Defaults defaults = settings.defaults();
         Caps caps = rules.caps();
-        if (rules.startWith() != null) {
+        if (learned != null) {
+            this.controller = Controller.restored(learned, caps, defaults, random, now);
+            this.blockWhy = why;
+            // what was read is what is kept: it is written again only when it changes
+            this.kept = controller.learned();
+            this.keptNanos = now;
+        } else if (rules.startWith() != null) {
             this.controller = Controller.startingWith(rules.start(places), caps, defaults, random, now);
         } else if (caps.atOnce() != null) {
             this.controller = Controller.declared(caps, defaults, random, now);
@@ -124,7 +156,7 @@ final class Gate {
                 applyCaps(tell);
             }
             if (runs.isEmpty() && inFlight == 0) {
-                idleSinceNanos = clock.getAsLong();
+                idleSinceNanos = clocks.now();
             }
         } finally {
             lock.unlock();
@@ -148,16 +180,16 @@ final class Gate {
         try {
             RunOnHost mine = runs.get(run);
             while (true) {
-                long now = clock.getAsLong();
+                long now = clocks.now();
                 apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now,
                         null, false, tell);
                 if (mine != null && mine.ended()) {
-                    throw new HostBlockedException(host, blockWhy, true);
+                    throw new HostBlockedException(host, blockWhy, true, null);
                 }
                 Block block = decision.block();
                 boolean blocked = block != null && block.inForce(now);
                 if (blocked && (mine == null || !mine.settings.waitForBlock())) {
-                    throw new HostBlockedException(host, blockWhy, false);
+                    throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
                 }
                 if (waiting.peekFirst() != me || inFlight >= decision.limit()) {
                     me.condition.await();
@@ -217,7 +249,7 @@ final class Gate {
         lock.lock();
         try {
             inFlight--;
-            long now = clock.getAsLong();
+            long now = clocks.now();
             if (answer != null) {
                 Block before = decision.block();
                 Sample sample = new Sample(admission.startNanos(), later(admission.startNanos(), now),
@@ -248,7 +280,7 @@ final class Gate {
         lock.lock();
         try {
             RunOnHost mine = runs.get(run);
-            long now = clock.getAsLong();
+            long now = clocks.now();
             if ((mine != null && mine.ended()) || !controller.mayRetry(now)) {
                 return false;
             }
@@ -269,7 +301,7 @@ final class Gate {
         lock.lock();
         try {
             return runs.isEmpty() && inFlight == 0 && waiting.isEmpty()
-                    && clock.getAsLong() - idleSinceNanos >= idle.toNanos();
+                    && clocks.now() - idleSinceNanos >= idle.toNanos();
         } finally {
             lock.unlock();
         }
@@ -297,15 +329,16 @@ final class Gate {
     HostState state() {
         lock.lock();
         try {
-            long now = clock.getAsLong();
+            long now = clocks.now();
             Block block = decision.block();
             HostState.BlockState blocked = block == null || !block.inForce(now) ? null
                     : new HostState.BlockState(block.why().name(), Duration.ofNanos(block.untilNanos() - now),
                     block.count());
             Duration pause = Duration.ofNanos(Math.max(0, decision.pauseUntilNanos() - now));
             int ended = (int) runs.values().stream().filter(RunOnHost::ended).count();
+            int ceiling = controller.ceiling();
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
-                    blocked, runs.size(), ended);
+                    blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false);
         } finally {
             lock.unlock();
         }
@@ -314,7 +347,7 @@ final class Gate {
     // the caps of the runs registered now, combined, given to the controller, and the retries their places allow on
     // top of the retry budget's share
     private void applyCaps(List<Change> tell) {
-        long now = clock.getAsLong();
+        long now = clocks.now();
         controller.onRetryAllowance((int) Math.min(Integer.MAX_VALUE, places(runs.values().stream()
                 .map(RunOnHost::places).toList())));
         apply(controller.onCaps(now, combined(runs.values().stream().map(RunOnHost::caps).toList(),
@@ -362,7 +395,7 @@ final class Gate {
     boolean clearBlock() {
         lock.lock();
         try {
-            Controller.Cleared cleared = controller.onClear(clock.getAsLong());
+            Controller.Cleared cleared = controller.onClear(clocks.now());
             decision = cleared.decision();
             if (cleared.cleared()) {
                 blockWhy = "";
@@ -372,6 +405,49 @@ final class Gate {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * What the controller learned of the host, to be written by the registry, when it is to be written: at once when
+     * {@code now} is asked for (a block, its clear, a gate dropped), else when it changed since it was last handed and
+     * that was at least {@code every} ago (or never). What it hands is noted as kept.
+     *
+     * @param atOnce whether it is to be written now, whatever changed
+     * @param every  the least time between two writes that are not at once, in nanoseconds
+     * @return what to write, or {@code null} for nothing
+     */
+    Keep toKeep(boolean atOnce, long every) {
+        lock.lock();
+        try {
+            long now = clocks.now();
+            Learned learned = controller.learned();
+            if (!atOnce && (!learned.differsFrom(kept) || (kept != null && now - keptNanos < every))) {
+                return null;
+            }
+            kept = learned;
+            keptNanos = now;
+            return new Keep(learned, blockWhy);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The lock held while what the gate learned is written.
+     *
+     * @return the lock
+     */
+    ReentrantLock writing() {
+        return writing;
+    }
+
+    /**
+     * What a gate hands to be written: what its controller learned, and why its block came.
+     *
+     * @param learned what was learned
+     * @param why     why the block in force came, or empty
+     */
+    record Keep(Learned learned, String why) {
     }
 
     /**

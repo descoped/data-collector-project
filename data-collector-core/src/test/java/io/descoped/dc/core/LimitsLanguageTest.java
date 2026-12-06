@@ -116,7 +116,8 @@ class LimitsLanguageTest {
                     "/docs/${id}"));
 
             assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.equals("HostBlockedException: The host"
+            // the request that met the block, or one that came to the host after it, which also says when it ends
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (status 451, which the text says is a block): its requests are not"
                     + " sent while the block holds")), ending.causes()::toString);
             Instant block = documentRequests(engineCase, "/docs/4").getFirst().at();

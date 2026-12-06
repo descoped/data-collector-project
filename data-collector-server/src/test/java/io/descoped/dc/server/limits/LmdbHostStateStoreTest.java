@@ -1,0 +1,106 @@
+package io.descoped.dc.server.limits;
+
+import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.StoredHost;
+import io.descoped.dc.core.health.HostLimits;
+import io.descoped.dc.server.db.LmdbEnvironment;
+import io.descoped.dc.test.limits.HostStateStoreContract;
+import io.descoped.dc.test.server.TestServer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/*
+ * The server's store of host state, in LMDB, keeps the contract of every store, and what it keeps outlives it. It is
+ * in a directory no topic can have; one directory is opened once in a process; a store that cannot be opened fails the
+ * server's start; a bad number of hosts kept or forget time is refused.
+ */
+class LmdbHostStateStoreTest extends HostStateStoreContract {
+
+    private Path location;
+
+    @BeforeEach
+    void freshLocation() {
+        location = Path.of("target", "host-state-store-test", Long.toString(System.nanoTime())).toAbsolutePath();
+        LmdbEnvironment.removePath(location);
+    }
+
+    private DynamicConfiguration configuration(Map<String, String> more) {
+        return DynamicConfiguration.builder()
+                .value("data.collector.integrityCheck.database.location", location.toString())
+                .values(more)
+                .build();
+    }
+
+    @Override
+    protected HostStateStore store(int hostsKept) {
+        return LmdbHostStateStore.open(configuration(Map.of(LmdbHostStateStore.HOSTS_KEPT_KEY,
+                Integer.toString(hostsKept))));
+    }
+
+    @Override
+    protected void writeForm(HostStateStore store, String host, byte[] form) {
+        ((LmdbHostStateStore) store).putForm(host, form);
+    }
+
+    @Override
+    protected boolean keepsAfterClose() {
+        return true;
+    }
+
+    @Test
+    void thatTheStoreIsInADirectoryOfItsOwnOpenedOnceInAProcess() {
+        try (LmdbHostStateStore first = LmdbHostStateStore.open(configuration(Map.of()))) {
+            LmdbHostStateStore second = LmdbHostStateStore.open(configuration(Map.of()));
+            assertSame(first, second, "one directory, one environment");
+            assertEquals(location.resolve("_host-limits"), first.directory());
+            assertEquals("local", first.name());
+            second.close();
+            first.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH));
+            assertEquals(1, first.hosts().size(), "open until the last user closes it");
+        }
+        assertThrows(IllegalArgumentException.class, () -> LmdbEnvironment.named(null, location, "a-topic", "db"),
+                "a name a topic can have is refused");
+    }
+
+    @Test
+    void thatABadSettingIsRefusedNamingItsKey() {
+        IllegalArgumentException kept = assertThrows(IllegalArgumentException.class,
+                () -> LmdbHostStateStore.open(configuration(Map.of(LmdbHostStateStore.HOSTS_KEPT_KEY, "0"))));
+        assertEquals("data.collector.limits.hosts-kept is not a whole number of 1 or more", kept.getMessage());
+        for (String value : List.of("a week", "PT0S", "-P1D")) {
+            HostStateComponent component = new HostStateComponent(configuration(Map.of(HostLimits.FORGET, value)));
+            IllegalArgumentException forget = assertThrows(IllegalArgumentException.class, component::initialize,
+                    "the server does not start");
+            assertEquals("data.collector.limits.forget is not an ISO-8601 duration above zero, such as P7D",
+                    forget.getMessage(), value);
+            assertFalse(component.isOpen(), "no store is opened");
+        }
+    }
+
+    // fail closed: the directory of the indexes is a file, so the store cannot be opened, and the server does not start
+    @Test
+    void thatAStoreThatCannotBeOpenedFailsTheServersStart() throws IOException {
+        Files.createDirectories(location.getParent());
+        Path file = Files.writeString(location, "not a directory");
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("content.stream.connector", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("http.host", "127.0.0.1")
+                .value("data.collector.integrityCheck.database.location", file.toString())
+                .build();
+        assertThrows(RuntimeException.class, () -> TestServer.create(configuration));
+    }
+}
