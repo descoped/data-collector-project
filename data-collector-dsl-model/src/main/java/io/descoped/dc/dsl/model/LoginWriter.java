@@ -13,8 +13,8 @@ import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.GrantKind;
@@ -26,6 +26,7 @@ import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 
@@ -41,7 +42,7 @@ import java.util.Set;
  * that order; then its headers, one line for each value; then its origins, one <code>for</code> line each. The names of
  * the
  * <code>next</code> lines of one login are its own, as the reader takes them. An <code>oauth</code> login has its
- * lines in the order of the fields of {@code OAuthLogin}: issuer, client id, client certificate, grant, scope, its
+ * lines in the order of the fields of {@code OAuthLogin}: issuer, client id, client proof, grant, scope, its
  * resources, its claims and its origins.
  */
 final class LoginWriter {
@@ -70,10 +71,16 @@ final class LoginWriter {
                 "issuer", "the issuer of " + block)));
         lines.add(new ClientId(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.clientId(), at,
                 "clientId", "the client id of " + block)));
-        lines.add(new ClientCertificate(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.plain(printing,
-                login.clientCertificate(), at, "clientCertificate", "the client certificate of " + block)));
+        lines.add(new ClientProof(Printing.NO_SPAN, Printing.NO_TRIVIA, switch (login.client().kind()) {
+            case CERTIFICATE -> ProofKind.CERTIFICATE;
+            case KEY -> ProofKind.KEY;
+            case SECRET -> ProofKind.SECRET;
+            case TLS -> ProofKind.TLS;
+        }, ValueWriter.plain(printing, login.client().name(), at, "client", "the client " + login.client().kind()
+                .written() + " of " + block)));
         lines.add(new Grant(Printing.NO_SPAN, Printing.NO_TRIVIA, switch (login.grant()) {
             case JWT_BEARER -> GrantKind.JWT_BEARER;
+            case CLIENT_CREDENTIALS -> GrantKind.CLIENT_CREDENTIALS;
         }));
         if (login.scope() != null) {
             lines.add(new Scope(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.scope(), at,

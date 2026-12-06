@@ -19,6 +19,12 @@ data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
 data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
 
 #
+# The issuers the bundle may go to: an oauth login (auth 1) whose issuer is not listed here is refused at the start of
+# its run, before the bundle signs anything. Without this line the bundle goes to no issuer.
+#
+data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
+
+#
 # The content encryption key and salt from Google Secret Manager instead of the files in /secrets: the names of the
 # two secrets, read with the same credentials.
 #

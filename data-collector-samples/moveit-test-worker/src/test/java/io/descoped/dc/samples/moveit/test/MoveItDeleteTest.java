@@ -61,7 +61,7 @@ public class MoveItDeleteTest {
               parameter baseURL    = setting 'moveIt.server.url'
               parameter rootFolder = "/Home/moveitapi"
               parameter username   = setting 'moveIt.server.username'
-              parameter password   = setting 'moveIt.server.password'
+              parameter password   = secret 'moveIt.server.password'
 
               post authorize "${baseURL}/api/v1/token" {
                 body text "grant_type=password&username=${username}&password=${password}"

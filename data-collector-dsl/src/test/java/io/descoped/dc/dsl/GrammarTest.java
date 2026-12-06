@@ -16,7 +16,7 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
@@ -42,6 +42,7 @@ import io.descoped.dc.dsl.syntax.Next;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
+import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
@@ -52,6 +53,7 @@ import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
@@ -486,7 +488,7 @@ class GrammarTest {
         var lines = oauth.lines();
         assertEquals("\"https://test.maskinporten.no/\"", written(assertInstanceOf(Issuer.class, lines.get(0)).value()));
         assertEquals("setting 'client'", written(assertInstanceOf(ClientId.class, lines.get(1)).value()));
-        assertEquals("\"b\"", assertInstanceOf(ClientCertificate.class, lines.get(2)).bundle().written());
+        assertEquals("\"b\"", assertInstanceOf(ClientProof.class, lines.get(2)).name().written());
         assertEquals(GrantKind.JWT_BEARER, assertInstanceOf(Grant.class, lines.get(3)).kind());
         assertEquals("\"s\"", written(assertInstanceOf(Scope.class, lines.get(4)).value()));
         assertEquals("\"https://api.example/\"", written(assertInstanceOf(Resource.class, lines.get(5)).value()));
@@ -838,6 +840,28 @@ class GrammarTest {
         assertEquals("x.y", setting.name().text());
     }
 
+    // secret '...' is a value: the name of a secret of the worker's secrets provider
+    @Test
+    void secret() {
+        SecretValue secret = assertInstanceOf(SecretValue.class, specification(wrap("parameter b = secret 'x.y'"))
+                .headers().stream().filter(Parameter.class::isInstance).map(Parameter.class::cast).toList().getFirst()
+                .value());
+        assertEquals("x.y", secret.name().text());
+    }
+
+    // each proof of the client, and the client credentials grant
+    @Test
+    void oauthClientProofsAndGrants() {
+        for (ProofKind kind : ProofKind.values()) {
+            OAuth oauth = (OAuth) specification(wrap("auth id oauth {\n issuer \"https://i.example/\"\n client id"
+                    + " \"c\"\n client " + kind.word() + " \"n\"\n grant client credentials\n}")).headers().getFirst();
+            ClientProof proof = assertInstanceOf(ClientProof.class, oauth.lines().get(2));
+            assertEquals(kind, proof.kind());
+            assertEquals("\"n\"", proof.name().written());
+            assertEquals(GrantKind.CLIENT_CREDENTIALS, assertInstanceOf(Grant.class, oauth.lines().get(3)).kind());
+        }
+    }
+
     // a call of a function: its provider, its function and its arguments
     @Test
     void functionCall() {
@@ -1002,7 +1026,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(43, productions.size(), productions::toString);
+        assertEquals(44, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)
@@ -1108,6 +1132,7 @@ class GrammarTest {
         return switch (value) {
             case StringLiteral string -> string.written();
             case SettingValue setting -> "setting " + setting.name().written();
+            case SecretValue secret -> "secret " + secret.name().written();
             case CallValue call -> call.provider().written() + "." + call.function().written() + "("
                     + String.join(", ", call.arguments().stream().map(argument -> switch (argument) {
                         case Name name -> name.written();

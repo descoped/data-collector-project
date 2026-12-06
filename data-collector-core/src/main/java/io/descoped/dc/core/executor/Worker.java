@@ -28,6 +28,7 @@ import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
@@ -380,6 +381,11 @@ public class Worker {
             close(() -> EngineObservers.instance().runEnded(workerEvent(), ended.name(), Instant.now(), failure.get()), failure);
 
             closeClient(failure);
+            // the secrets client of the run's credentials wipes what it holds; a later run opens it again
+            CredentialStore credentials = services.get(CredentialStore.class);
+            if (credentials != null) {
+                close(credentials::close, failure);
+            }
 
             ContentStore contentStore = engine.contentStore();
             // content this run buffered and did not publish is never published by a later run (#72): after the
@@ -782,7 +788,9 @@ public class Worker {
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)
-            Values read = Values.of(configurationMap);
+            CredentialStore credentials = CredentialStore.of(configurationMap.asMap());
+            services.register(CredentialStore.class, credentials);
+            Values read = Values.of(configurationMap).withSecrets(credentials);
             Map<String, Object> values = parameterValues(model, read, parameters);
             String runTopic = topicName != null ? topicName : filledTopic(model, read, values);
 
@@ -802,7 +810,7 @@ public class Worker {
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, read, compiled.queries(),
-                    services.get(CertificateFactory.class), values, headers.asMap(),
+                    services.get(CertificateFactory.class), credentials, values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE, limiters());
             return new Worker(model.id(), model.name(), workerObservers, services,

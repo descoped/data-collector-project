@@ -5,7 +5,7 @@ specification MOVEIT-PURGE-TEST "MoveIt PURGE Test" {
   parameter rootFolder = "/Home/moveitapi"
   parameter pageSize   = 5
   parameter username   = setting 'moveIt.server.username'
-  parameter password   = setting 'moveIt.server.password'
+  parameter password   = secret 'moveIt.server.password'
 
   source "${base}"
 

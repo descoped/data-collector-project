@@ -590,8 +590,9 @@ version, and its document says its signers, their arguments and the headers each
 specification SIGNED "a signed API" {
   uses api 1, jq 1, hmac 1
   topic "signed"
+  parameter hmacSecret = secret 'api.secret'
   source "https://api.example.no" {
-    signed by hmac.sha256(keyId = 'collector', secret = setting 'api.secret')
+    signed by hmac.sha256(keyId = 'collector', secret = hmacSecret)
   }
   ...
 }
@@ -602,7 +603,9 @@ specification SIGNED "a signed API" {
   that request, wherever it goes. At most one where it stands.
 - **Its arguments** follow the rules of a call's ([the core](core.md#values)), each by its name: a name, `'text'`, a
   whole number, `true`, `false` or `setting 'key'`; a name alone passes the value of that name (`keyId` is
-  `keyId = keyId`). A name in the source's signer is a parameter of the specification; in a function's, a name the
+  `keyId = keyId`), and a secret goes to a signer so, by a parameter whose default is `secret '...'`. An argument of
+  the type `key` is the name of a private key in the worker's secrets provider, as `'text'`: the signer gets it as a
+  `SigningKey`, which signs bytes and never gives the key ([the developer guide](../developer-guide.md#signers)). A name in the source's signer is a parameter of the specification; in a function's, a name the
   request's URL sees; in a login request's, a name the login sees. The signer's provider says which it takes, and a
   missing or unknown argument is refused before the run (`signer.arguments`), as is a signer the provider does not
   give (`signer.unknown`) and a provider the `uses` line does not name (`spec.not-in-uses`).

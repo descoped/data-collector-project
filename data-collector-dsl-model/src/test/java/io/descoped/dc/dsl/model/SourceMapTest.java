@@ -251,7 +251,7 @@ class SourceMapTest {
         assertTrue(text(MAP.login(GRANT)).startsWith("auth grant oauth {"));
         assertEquals("issuer \"https://login.example.org/\"", find(grant.part("issuer")));
         assertEquals("client id \"me\"", find(grant.part("clientId")));
-        assertEquals("client certificate \"keys\"", find(grant.part("clientCertificate")));
+        assertEquals("client certificate \"keys\"", find(grant.part("client")));
         assertEquals("grant jwt bearer", find(grant.part("grant")));
         assertEquals("resource \"https://example.org/\"", find(grant.part("resources").index(0)));
         assertEquals("claim tenant = \"t\"", find(grant.part("claims").key("tenant")));

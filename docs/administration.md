@@ -388,8 +388,16 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 - **Credentials go only to the hosts they are for**: the source's headers (or the worker's in their place) and its
   signer to the origin of the source's URL, a login's headers to that origin and to those the login lists with `for`;
   a request with a login to another origin fails before it is sent
-  ([Where credentials go](language/api.md#where-credentials-go)). The client certificate of a bundle is offered to any
-  server that asks for one; it is not a secret.
+  ([Where credentials go](language/api.md#where-credentials-go)). An `oauth` login's bundle, key or client secret goes
+  only to an issuer `data.collector.credentials.<name>.issuers` binds it to, and its client secret only as
+  `Authorization: Basic` to the token endpoint. The client certificate of a bundle is offered to any server that asks
+  for one; it is not a secret.
+- **A secret** (`secret 'name'`) is secret wherever it goes: a parameter whose default is one, and a header or an
+  argument that reads one, is secret whatever its name; it is never written to the stream, a page mark or a query,
+  and a dry run shows `****` in its place and reads no secret.
+- **A token endpoint's error** is logged at `WARN` with its status, its `error` code and its `error_description`, every
+  value the token request sent (the grant, the assertion, the client secret) masked out of the description; the run's
+  failure holds the status and the code only.
 - **A signer** (`signed by`): its arguments and the names they read are secret everywhere, and a signer that fails is
   told by its name and the class of what it threw, never its message.
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
@@ -431,6 +439,22 @@ See [Client certificates](#client-certificates).
 | `data.collector.sslBundle.archiveCertificate` | not set | PKCS#12: name of the secret with the archive. |
 | `data.collector.sslBundle.passphrase` | not set | Name of the secret with the passphrase. |
 | `data.collector.sslBundle.trustCertificates` | not set | Name of the secret with the bundle's trust anchors: CA certificates in PEM, for servers whose chain is not in the JDK's `cacerts`. Not set: `cacerts` only. Set, with the secret missing or empty: the bundle is not created. |
+
+### Secret and credential settings
+
+A specification reads a secret with `secret 'name'`, and an `oauth` login names its key or client secret with
+`client key "name"` or `client secret "name"` ([auth 1](language/auth.md#the-client)): each is read from the worker's
+secrets provider, into guarded memory, when a request is made with it, and closed when its text has been copied into
+that request. The text of a secret then lives in the request being sent (its URL, a header or its body) until that
+attempt is done with; it never reaches a variable of the run, the stream, a page mark, a query, a log or a dry run's
+answer (which shows `****`). A key is read again for each signature and closed when it is made. The secrets client is
+opened at a run's first read and closed when the run ends.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.secrets.provider` | not set | The secrets-client provider the secrets of specifications are read from: `mounted`, `google-secret-manager`, `aws-secrets-manager` or `safe-configuration`. Not set: a specification that names a secret fails when it reads it ("the worker has no secrets provider"). |
+| `data.collector.secrets.*` | not set | The provider's own keys, each given to it with `data.collector.` taken off: `data.collector.secrets.mounted.directory` is the provider's `secrets.mounted.directory`. See [Secret stores](#secret-stores). `mounted` holds a secret exactly, a PEM key with its line breaks too; `safe-configuration` holds one line each, so a key there is a JWK or a PEM on one line. |
+| `data.collector.credentials.<name>.issuers` | not set | The issuers, separated by commas or spaces and each written as a login writes it, that the credential of the name (a certificate bundle, a key or a client secret an `oauth` login names) may go to. A login whose issuer is not listed for its credential, or whose credential has no such key, fails its run before anything is sent ([Credentials bound to issuers](language/auth.md#credentials-bound-to-issuers)). |
 
 ### Integrity check and recovery settings
 

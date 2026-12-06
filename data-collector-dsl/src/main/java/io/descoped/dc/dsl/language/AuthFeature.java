@@ -60,13 +60,15 @@ public final class AuthFeature {
     public static final String ISSUER = "issuer";
 
     /**
-     * The word of the client of an {@code oauth} login: <code>client id ...</code>, <code>client certificate
-     * "..."</code>.
+     * The word of the client of an {@code oauth} login: <code>client id ...</code>, and how it proves itself,
+     * <code>client certificate "..."</code>, <code>client key "..."</code>, <code>client secret "..."</code> or
+     * <code>client tls "..."</code>.
      */
     public static final String CLIENT = "client";
 
     /**
-     * The word of the grant of an {@code oauth} login: <code>grant jwt bearer</code>.
+     * The word of the grant of an {@code oauth} login: <code>grant jwt bearer</code> or <code>grant client
+     * credentials</code>.
      */
     public static final String GRANT = "grant";
 
@@ -95,6 +97,7 @@ public final class AuthFeature {
     private static final String CLIENT_PROOF = "auth.client-proof";
     private static final String DUPLICATE_CLAIM = "auth.duplicate-claim";
     private static final String RESERVED_CLAIM = "auth.reserved-claim";
+    private static final String CLAIM_NOT_HERE = "auth.claim-not-here";
     private static final String NOT_AN_ISSUER = "auth.not-an-issuer";
     private static final String CYCLE = "auth.cycle";
     private static final String VALUE = "value";
@@ -104,6 +107,7 @@ public final class AuthFeature {
     private static final String LOGIN_LINE = "login line";
     private static final String LOGIN_ORIGIN = "login origin";
     private static final String OAUTH_LINE = "oauth line";
+    private static final String A_BUNDLE = "the name of a certificate bundle; plain text";
     private static final String AN_ORIGIN = "an origin, http:// or https://, a host and an optional port, which the"
             + " parameters fill in";
     private static final String ORIGIN_MEANING = "An origin beside the source's that the login's session may go to;"
@@ -159,29 +163,42 @@ public final class AuthFeature {
                         + " it.")
                 .codes(NOT_AN_ISSUER).build());
         words.add(word(CLIENT, OAUTH, OAUTH_LINE, 0)
-                .follows(choice(List.of(keyword("id"), slot(VALUE, "the client id; not secret")),
-                        List.of(keyword("certificate"), slot("string", "the name of a certificate bundle; plain"
-                                + " text"))))
+                .follows(choice(List.of(List.of(keyword("id"), slot(VALUE, "the client id; not secret")),
+                        List.of(keyword("certificate"), slot("string", A_BUNDLE)),
+                        List.of(keyword("key"), slot("string", "the name of a private key in the worker's secrets"
+                                + " provider, a JWK or PKCS#8; plain text")),
+                        List.of(keyword("secret"), slot("string", "the name of a shared secret in the worker's"
+                                + " secrets provider; plain text")),
+                        List.of(keyword("tls"), slot("string", A_BUNDLE)))))
                 .means("The client: its id, once and required, and how it proves itself, once: certificate, the"
-                        + " bundle whose key signs the grant and whose certificates its header holds (x5c).")
+                        + " bundle whose key signs and whose certificates go with what it signs (x5c); key, a private"
+                        + " key that signs, its key id with what it signs (kid); secret, a shared secret, sent as"
+                        + " HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's"
+                        + " endpoints. The operator binds each credential to the issuers it may go to.")
                 .codes(MISSING_LINE, CLIENT_PROOF).build());
         words.add(word(GRANT, OAUTH, OAUTH_LINE, 1).required().once()
-                .follows(keyword("jwt"), keyword("bearer"))
+                .follows(choice(List.of(keyword("jwt"), keyword("bearer")),
+                        List.of(keyword("client"), keyword("credentials"))))
                 .means("How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs"
-                        + " with the client's key and posts as the grant, with only iss (the client id), aud (the"
-                        + " issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines.")
-                .build());
+                        + " with the client's key or certificate and posts as the grant, with only iss (the client"
+                        + " id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim"
+                        + " lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with"
+                        + " its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic"
+                        + " for secret, mutual TLS for tls.")
+                .codes(CLIENT_PROOF).build());
         words.add(word(SCOPE, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the scope, its values separated by spaces"))
-                .means("The scope the login asks for: in a JWT bearer grant, its scope claim.").build());
+                .means("The scope the login asks for: in a JWT bearer grant its scope claim, in a client"
+                        + " credentials grant its scope parameter.").build());
         words.add(word(RESOURCE, OAUTH, OAUTH_LINE, 2)
                 .follows(slot(VALUE, "a resource indicator, an absolute URL"))
-                .means("A resource the token is for (RFC 8707): in a JWT bearer grant, its resource claim.").build());
+                .means("A resource the token is for (RFC 8707): in a JWT bearer grant its resource claim, in a"
+                        + " client credentials grant a resource parameter.").build());
         words.add(word(CLAIM, OAUTH, OAUTH_LINE, 2)
                 .follows(slot("data-name", "the name of the claim"), sign("="), slot(VALUE, "its value"))
-                .means("A further claim of the grant, such as consumer_org; never one dc sets, nor scope or"
+                .means("A further claim of a JWT bearer grant, such as consumer_org; never one dc sets, nor scope or"
                         + " resource.")
-                .codes(DUPLICATE_CLAIM, RESERVED_CLAIM).build());
+                .codes(DUPLICATE_CLAIM, RESERVED_CLAIM, CLAIM_NOT_HERE).build());
         words.add(word(FOR, OAUTH, LOGIN_ORIGIN, 3)
                 .follows(slot(VALUE, AN_ORIGIN))
                 .means(ORIGIN_MEANING)
@@ -242,12 +259,15 @@ public final class AuthFeature {
                         + " its login is not for."),
                 new DiagnosticCode("check.not-an-origin", "An origin a login lists with for that is not one."),
                 new DiagnosticCode(MISSING_LINE, "An oauth login without its client id, or with two."),
-                new DiagnosticCode(CLIENT_PROOF, "An oauth login with no client certificate, or with"
-                        + " two."),
+                new DiagnosticCode(CLIENT_PROOF, "An oauth login with no proof of its client (certificate, key,"
+                        + " secret or tls), with two, or with one its grant cannot use: a JWT bearer grant is signed"
+                        + " with a certificate or a key."),
                 new DiagnosticCode(DUPLICATE_CLAIM, "Two claim lines of one login with the same"
                         + " name."),
                 new DiagnosticCode(RESERVED_CLAIM, "A claim that dc sets itself (iss, aud, iat, exp,"
                         + " jti), or scope or resource, which have lines of their own."),
+                new DiagnosticCode(CLAIM_NOT_HERE, "A claim line in a login whose grant is not jwt bearer: only a"
+                        + " JWT bearer grant has claims of the text's."),
                 new DiagnosticCode(NOT_AN_ISSUER, "An issuer, written in full, that is not https://, a"
                         + " host, an optional port and path, with no query and no fragment."),
                 new DiagnosticCode(CYCLE, "Logins that use each other in a ring."));

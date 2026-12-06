@@ -32,7 +32,7 @@
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
         </dependency>
-        <!-- Declared so that it wins over older jackson-core versions that other dependencies (java-jwt) bring. -->
+        <!-- Declared so that it wins over older jackson-core versions that other dependencies bring. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-core</artifactId>

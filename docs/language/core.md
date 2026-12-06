@@ -69,7 +69,7 @@ The core gives the `specification` block, the `uses` line, `topic`, `parameter` 
   `false` or `setting '...'`; spaces stand only after a `,` (and between `setting` and its quote). Anything else after
   a `${` is a mistake at the `${` (`syntax.placeholder`), and the rest of the string is read as text. A `"` inside a
   raw literal of a placeholder belongs to the raw literal.
-- **Raw literals** `'...'` hold a query, the name of a setting or a text argument of a call. Nothing in them is an
+- **Raw literals** `'...'` hold a query, the name of a setting or of a secret, or a text argument of a call. Nothing in them is an
   escape or a template; a `'` is written `''`. A raw literal has no escape for a line break: a query says one in its
   own language.
 - **Numbers** are whole, from the smallest to the largest `long`, and may start with `-`: `20`, `-1`. A `-` is a
@@ -95,8 +95,9 @@ version    = integer [ "." integer ] ;
 header     = "topic" string
            | "parameter" name "=" value ;
 
-value      = string | integer | "true" | "false" | setting | function-call ;
+value      = string | integer | "true" | "false" | setting | secret | function-call ;
 setting    = "setting" raw ;
+secret     = "secret" raw ;
 function-call
            = name "." name "(" [ call-argument { "," call-argument } ] ")" ;
 call-argument
@@ -211,7 +212,17 @@ A value is one of these, and nothing in it is run as code:
 - **A whole number**, `true` or `false`: itself, a `Long` or a `Boolean` (`parameter pageSize = 20`).
 - **`setting 'name'`**: the value of the key `spec.name` of the worker's configuration, as text, or nothing when the
   key is not set. No other key of the configuration can be read. In the server the configuration is the server's:
-  configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties.
+  configuration files, environment variables with the prefix `DC_` (keyed without it) and system properties. A
+  setting is for what is not secret; a password, a key or a token is a secret.
+- **`secret 'name'`**: the text of the secret of the name in the worker's secrets provider
+  (`data.collector.secrets.provider`, [Administration](../administration.md#secret-and-credential-settings)), read as
+  UTF-8. It is read into guarded memory where a text is filled in with it, and closed once its text is copied into the
+  request it goes with; the run's variables hold its name only. It is secret wherever it goes: a parameter whose
+  default is a secret, and a header, an argument or a value that reads one, is masked as a secret header is; it is
+  never written to the stream, a page mark, a topic, a content key or a query, which fail instead ("a secret is
+  written only into a request it is sent with"); a dry run reads no secret and shows `****` in its place. A secret
+  that is not there, or a worker without a secrets provider, fails the step with the secret's name. A secret is a
+  whole value, never an argument of a call.
 - **A call**, `provider.function(argument, ...)`: what a function a deployment gives returns for the values of its
   arguments ([Functions of a deployment](#functions-of-a-deployment)). A call is a whole value, and in a string each
   `${...}` holds one. An argument is a name, a text in quotes (`'...'`, a `'` in it written `''`; plain text, which
@@ -423,10 +434,10 @@ What an author writes in a part of a statement. A feature may define more; [`api
 | `name` | A name: an ASCII letter or \_, then ASCII letters, digits, \_ and -. |
 | `data-name` | A name another system reads, of a header, a claim, a part or an entry: a name, or a string of plain text that is not empty and holds no control character. |
 | `string` | A string "...": text with ${name} and ${provider.function(...)} in it; the escapes are \\", \\\\, \\$, \\n, \\r and \\t. |
-| `raw` | A raw literal '...': a query, the name of a setting or a text argument of a call; nothing in it is an escape, and a ' in it is written ''. |
+| `raw` | A raw literal '...': a query, the name of a setting or of a secret, or a text argument of a call; nothing in it is an escape, and a ' in it is written ''. |
 | `number` | A whole number, from the smallest to the largest long; a - before it makes it negative. |
 | `duration` | A whole number and a unit, ms, s, m or h, without a space: 15s. |
-| `value` | A string, a whole number, true, false, setting '...', or a call of a function of a provider, provider.function(argument, ...). |
+| `value` | A string, a whole number, true, false, setting '...', secret '...', or a call of a function of a provider, provider.function(argument, ...). |
 | `call-argument` | An argument of a call: a name, a raw literal, a whole number, true, false or setting '...'; never another call. |
 | `function` | The name of a function of a provider. |
 | `version` | A version: a major, and a . and a minor when the minor is not 0, such as 1 or 1.2. |
@@ -441,7 +452,8 @@ What an author writes in a part of a statement. A feature may define more; [`api
 | `uses` | `specification`, the uses line | `"uses" name version { "," name version }` | required; once | The features the text uses, each with its version; the first line of the specification. The core is never named: every text is the core. |
 | `topic` | `specification`, the headers | `"topic" string` | required; once | The topic the run publishes to. |
 | `parameter` | `specification`, the headers | `"parameter" name "=" value` |  | A value a task may give, with its default; every function sees it. |
-| `setting` | a value | `"setting" raw` |  | The value of a setting of the worker's configuration, as text, or nothing when it is not set. |
+| `setting` | a value | `"setting" raw` |  | The value of a setting of the worker's configuration, as text, or nothing when it is not set; for what is not secret. |
+| `secret` | a value | `"secret" raw` |  | A secret of the worker's secrets provider, as text: read into guarded memory where a text is filled in, and secret wherever it goes. A value, never an argument of a call. |
 | `true` | a value | `"true"` |  | The boolean true. |
 | `false` | a value | `"false"` |  | The boolean false. |
 <!-- end generated words -->
@@ -483,7 +495,7 @@ The codes of the diagnostics the core can give: the parser's mistakes (`syntax.*
 | `model.duplicate-parameter` | Two parameters of the specification, or of a function, with the same name. |
 | `model.escaped-placeholder` | A string that holds an escaped ${. |
 | `model.not-plain-text` | A placeholder where the text is plain text, or a ${ in a text argument of a call. |
-| `model.blank-text` | An empty or blank string where a name or a text is needed, or the blank name of a setting. |
+| `model.blank-text` | An empty or blank string where a name or a text is needed, or the blank name of a setting or of a secret. |
 | `variable.unset` | A value reads a name that is not seen where it stands. |
 | `variable.unknown-parameter` | A task gives a value for a parameter the specification does not have. |
 | `variable.parameter-type` | A task gives a parameter a value its type does not take. |

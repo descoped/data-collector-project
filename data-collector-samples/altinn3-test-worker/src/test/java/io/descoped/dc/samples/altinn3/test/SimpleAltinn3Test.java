@@ -1,8 +1,12 @@
 package io.descoped.dc.samples.altinn3.test;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.http.HttpStatus;
@@ -31,13 +35,10 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.sql.Date;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -50,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * <p>
  * https://docs.altinn.studio/teknologi/altinnstudio/altinn-api/swagger/storage/#/Instances
  * <p>
- * https://github.com/auth0/java-jwt
+ * https://connect2id.com/products/nimbus-jose-jwt
  * <p>
  * https://github.com/ks-no/fiks-maskinporten/blob/master/maskinporten-client/src/main/java/no/ks/fiks/maskinporten/Maskinportenklient.java
  * <p>
@@ -147,34 +148,28 @@ public class SimpleAltinn3Test {
         CertificateContext certificateContext = certificateFactory.getCertificateContext("ssb-prod-certs");
         assertNotNull(certificateContext);
 
-        // Create Java JWT Algorithm using RSA PublicKey and PrivateKey
+        // Sign the grant with the bundle's RSA key, RS256, its certificates in x5c
         KeyPair keyPair = certificateContext.keyPair();
-        RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-        RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();
-        Algorithm algorithm = Algorithm.RSA256(publicKey, privateKey);
-
-
-        // Create JWT Header
-        Map<String, Object> headerClaims = new HashMap<>();
-        headerClaims.put("alg", "RS256");
-        headerClaims.put("x5c", List.of(certificateContext.clientCertificates()).stream().map(this::getEncodedCertificate).toList());
-
-        // Create JWT Grant and Sign
-        return JWT.create()
-                .withHeader(headerClaims)
-//                .withAudience("https://ver2.maskinporten.no/")
-                .withAudience("https://maskinporten.no/")
-//                .withClaim("resource", "https://tt02.altinn.no/maskinporten-api/")
-                .withClaim("resource", "https://altinn.no/maskinporten-api/")
-                .withClaim("scope", "altinn:instances.read altinn:instances.write")
-//                .withClaim("scope", "altinn:serviceowner/intances.read altinn:serviceowner/intances.write")
-//                .withClaim("scope", "serviceowner/intances.read serviceowner/intances.write")
-//                .withIssuer(configuration.find("ssb.altinn.test.clientId").orElse(null))
-                .withIssuer(configuration.find("ssb.altinn.prod.clientId").orElse(null))
-                .withExpiresAt(Date.from(Instant.now().atOffset(ZoneOffset.UTC).plusSeconds(expirationInSeconds).toInstant()))
-                .withIssuedAt(Date.from(Instant.now().atOffset(ZoneOffset.UTC).toInstant()))
-                .withJWTId(UUID.randomUUID().toString())
-                .sign(algorithm);
+        JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256)
+                .x509CertChain(List.of(certificateContext.clientCertificates()).stream()
+                        .map(crt -> com.nimbusds.jose.util.Base64.encode(getEncodedCertificate(crt))).toList())
+                .build();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .audience("https://maskinporten.no/")
+                .claim("resource", "https://altinn.no/maskinporten-api/")
+                .claim("scope", "altinn:instances.read altinn:instances.write")
+                .issuer(configuration.find("ssb.altinn.prod.clientId").orElse(null))
+                .expirationTime(Date.from(Instant.now().atOffset(ZoneOffset.UTC).plusSeconds(expirationInSeconds).toInstant()))
+                .issueTime(Date.from(Instant.now().atOffset(ZoneOffset.UTC).toInstant()))
+                .jwtID(UUID.randomUUID().toString())
+                .build();
+        SignedJWT jwt = new SignedJWT(header, claims);
+        try {
+            jwt.sign(new RSASSASigner(keyPair.getPrivate()));
+        } catch (JOSEException e) {
+            throw new IllegalStateException(e);
+        }
+        return jwt.serialize();
     }
 
     String getMaskinportenJwtAccessToken(String jwtGrant) {

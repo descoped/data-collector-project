@@ -31,7 +31,10 @@ Specification
         Template "https://test.maskinporten.no/"
       clientId
         Setting "maskinporten.clientId"
-      clientCertificate "ssb-test-certs"
+      client
+        ClientProof
+          kind CERTIFICATE
+          name "ssb-test-certs"
       grant JWT_BEARER
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"

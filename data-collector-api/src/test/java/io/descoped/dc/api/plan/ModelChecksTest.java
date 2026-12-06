@@ -1,5 +1,6 @@
 package io.descoped.dc.api.plan;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
@@ -142,8 +143,33 @@ class ModelChecksTest {
                 Map.of("consumer_org", new Template("999999999")))), page("/page", GRANT, null), SOURCE)));
     }
 
+    // a JWT bearer grant is signed: its client proves itself with a certificate or a key, never a secret or TLS, which
+    // the client credentials grant takes; a claim line is a JWT bearer grant's alone
+    @Test
+    void aGrantTakesTheProofsAndTheClaimsItCanUse() {
+        for (ClientProof.Kind kind : ClientProof.Kind.values()) {
+            Specification bearer = withLogins(List.of(oauth(kind, OAuthGrant.JWT_BEARER, Map.of())),
+                    page("/page", GRANT, null), SOURCE);
+            if (kind == ClientProof.Kind.CERTIFICATE || kind == ClientProof.Kind.KEY) {
+                assertEquals(List.of(), ModelChecks.check(bearer), kind::name);
+            } else {
+                assertError(AuthCodes.CLIENT_PROOF, StepAddress.login(GRANT).part("client"), null, only(bearer));
+            }
+            assertEquals(List.of(), ModelChecks.check(withLogins(List.of(oauth(kind, OAuthGrant.CLIENT_CREDENTIALS,
+                    Map.of())), page("/page", GRANT, null), SOURCE)), kind::name);
+        }
+        assertError(AuthCodes.CLAIM_NOT_HERE, StepAddress.login(GRANT).part("claims").key("consumer_org"), null,
+                only(withLogins(List.of(oauth(ClientProof.Kind.SECRET, OAuthGrant.CLIENT_CREDENTIALS,
+                        Map.of("consumer_org", new Template("1")))), page("/page", GRANT, null), SOURCE)));
+    }
+
+    private static Login oauth(ClientProof.Kind kind, OAuthGrant grant, Map<String, Value> claims) {
+        return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
+                new ClientProof(kind, "credential"), grant, null, List.of(), claims, List.of());
+    }
+
     private static Login oauth(String issuer, Map<String, Value> claims) {
-        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), "bundle", OAuthGrant.JWT_BEARER,
+        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER,
                 new Template("scope"), List.of(), claims, List.of());
     }
 

@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
@@ -30,6 +31,7 @@ import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
+import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
@@ -150,8 +152,16 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             origins.add(value());
         }
-        return new OAuthLogin(id, value(), value(), plain(true), OAuthGrant.JWT_BEARER, optional(this::value),
-                resources, claims, origins);
+        // a JWT bearer grant is signed with a certificate's key or a key; client credentials take any proof
+        OAuthGrant grant = random.nextInt(3) > 0 ? OAuthGrant.JWT_BEARER : OAuthGrant.CLIENT_CREDENTIALS;
+        ClientProof.Kind kind = grant == OAuthGrant.JWT_BEARER
+                ? random.nextBoolean() ? ClientProof.Kind.CERTIFICATE : ClientProof.Kind.KEY
+                : ClientProof.Kind.values()[random.nextInt(ClientProof.Kind.values().length)];
+        if (grant != OAuthGrant.JWT_BEARER) {
+            claims.clear();
+        }
+        return new OAuthLogin(id, value(), value(), new ClientProof(kind, plain(true)), grant,
+                optional(this::value), resources, claims, origins);
     }
 
     // the name of a login a request uses, which the text says with a word of auth
@@ -413,10 +423,11 @@ final class RandomModels {
     // ---- values and texts
 
     private Value value() {
-        return switch (random.nextInt(6)) {
+        return switch (random.nextInt(7)) {
             case 0, 1 -> template();
             case 2 -> setting();
             case 3 -> functionCall();
+            case 4 -> secret();
             default -> literal();
         };
     }
@@ -465,6 +476,11 @@ final class RandomModels {
     }
 
     // a setting, of a name a raw literal holds
+    private Secret secret() {
+        String name = rawText();
+        return new Secret(name.isBlank() ? "s" + name : name);
+    }
+
     private Setting setting() {
         String name = rawText();
         return new Setting(name.isBlank() ? "s" + name : name);

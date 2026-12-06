@@ -28,6 +28,29 @@ may change. Every such change is listed here.
   (`auth.cycle`). New codes: `auth.missing-line`, `auth.client-proof`, `auth.duplicate-claim`, `auth.reserved-claim`,
   `auth.not-an-issuer`, `auth.cycle`. `GET /language` lists `auth 1`, and `docs/language/auth.md` and `auth-1.json`
   are its documents. See [auth 1](docs/language/auth.md).
+- **An `oauth` login has the client credentials grant and four proofs of its client.** `grant client credentials`
+  (RFC 6749 4.4) beside `grant jwt bearer`; the client proves itself with `client certificate "bundle"` or
+  `client key "name"` (a JWK or PKCS#8 private key in the worker's secrets provider), each signing a client assertion
+  (`private_key_jwt`, RFC 7523 2.2: `iss` and `sub` the client, `aud` the issuer, a new `jti`, 60 seconds), with
+  `client secret "name"` (HTTP Basic to the token endpoint only), or with `client tls "bundle"` (`tls_client_auth`,
+  RFC 8705, at the issuer's `mtls_endpoint_aliases` when it has them). What dc signs uses the key's algorithm, the
+  first of `PS256`, `RS256`, `RS384`, `RS512`, `ES256`, `EdDSA` the issuer's metadata takes, never `none` or an HMAC.
+  The token request is form-encoded name by name (a `:` as `%3A`); a `5xx`, a `429` or a failure to connect is tried
+  again with a new grant or assertion each time, a redirect fails the login, and an error answer fails it with its
+  status and `error` code, its `error_description` logged with every value the login sent masked. New code:
+  `auth.claim-not-here` (a `claim` in a login whose grant is not `jwt bearer`); `auth.client-proof` also refuses a
+  JWT bearer grant with `client secret` or `client tls`. See [auth 1](docs/language/auth.md#oauth-logins).
+- **Credentials are bound to issuers by the operator.** `data.collector.credentials.<name>.issuers` lists the issuers
+  a bundle, a key or a client secret may go to; an `oauth` login whose issuer is not among those of its credential,
+  or whose credential has no binding, fails its run before anything is sent. The example profiles that log in to
+  Maskinporten bind `ssb-test-certs` to `https://test.maskinporten.no/`.
+- **A specification reads a secret with `secret 'name'`**, a value of the core: the text of a secret of the worker's
+  secrets provider (`data.collector.secrets.provider` and `data.collector.secrets.*`), read into guarded memory when a
+  request is made with it, secret wherever it goes, never written to the stream, a page mark, a topic, a content key
+  or a query, and `****` in a dry run, which reads no secret. The MoveIt example's password is
+  `secret 'moveIt.server.password'`, no longer a setting. See [the core](docs/language/core.md#values).
+- **A signer may take a key**: an argument of the type `key` names a private key in the worker's secrets provider, and
+  the signer gets a `SigningKey` (`io.descoped.dc.api.signing`), which signs bytes and never gives the key.
 - **A feature may take words of a feature it builds on.** The block of a login by requests takes `api`'s request
   words, which stay `api`'s: a text with such a login names `api` as well as `auth` (`spec.not-in-uses` otherwise). A
   feature's JSON document says it with `buildsOn` and `takes` ([The specification language](docs/language/README.md)).

@@ -7,7 +7,11 @@ public enum GrantKind {
     /**
      * <code>jwt bearer</code>: the JWT bearer grant of RFC 7523.
      */
-    JWT_BEARER("jwt bearer");
+    JWT_BEARER("jwt bearer"),
+    /**
+     * <code>client credentials</code>: the client credentials grant of RFC 6749.
+     */
+    CLIENT_CREDENTIALS("client credentials");
 
     private final String words;
 

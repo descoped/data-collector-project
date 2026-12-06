@@ -25,8 +25,10 @@ standard OAuth 2.0 login whose token dc gets itself and sends as `Authorization:
 - [Grammar](#grammar)
 - [The rules of a text](#the-rules-of-a-text)
 - [Logins by requests](#logins-by-requests)
-- [OAuth logins](#oauth-logins): [discovery](#discovery), [the JWT bearer grant](#the-jwt-bearer-grant),
-  [attempts](#attempts), [the token](#the-token)
+- [OAuth logins](#oauth-logins): [discovery](#discovery), [the client](#the-client),
+  [credentials bound to issuers](#credentials-bound-to-issuers), [the client credentials
+  grant](#the-client-credentials-grant), [the JWT bearer grant](#the-jwt-bearer-grant), [signed
+  JWTs](#signed-jwts), [the token request](#the-token-request), [attempts](#attempts), [the token](#the-token)
 - [A login that uses another](#a-login-that-uses-another)
 - [When a login runs, and renewal](#when-a-login-runs-and-renewal)
 - [What a login sees, and its secrets](#what-a-login-sees-and-its-secrets)
@@ -89,8 +91,9 @@ login-request
            = method value "{" { request-line } { login-step } "}" ;
 login-step = next | "expires" "after" query "seconds" ;
 oauth-line = "issuer" value
-           | "client" ( "id" value | "certificate" string )
-           | "grant" "jwt" "bearer"
+           | "client" ( "id" value | "certificate" string | "key" string | "secret" string
+                      | "tls" string )
+           | "grant" ( "jwt" "bearer" | "client" "credentials" )
            | "scope" value
            | "resource" value
            | "claim" data-name "=" value
@@ -110,8 +113,9 @@ the same).
 
 **What a block must have, and what stands once.** A login by requests has at least one request and one `header`; a
 request of a login at most one `auth` and one `expires`. An `oauth` login has its `issuer` and its `grant` once each
-(`syntax.missing`, `syntax.repeated`), one `client id` (`auth.missing-line`) and one `client certificate`
-(`auth.client-proof`), at most one `scope`, and each `claim` name once (`auth.duplicate-claim`). A request or a feed
+(`syntax.missing`, `syntax.repeated`), one `client id` (`auth.missing-line`) and one line of how its client proves
+itself, `client certificate`, `client key`, `client secret` or `client tls` (`auth.client-proof`), at most one
+`scope`, and each `claim` name once (`auth.duplicate-claim`). A request or a feed
 has at most one `auth`. The [table of words](#words) says it for each word.
 
 **The method words in a login.** In a login by requests, a method word that a value follows starts a request of the
@@ -129,7 +133,7 @@ or parameter of its own.
 
 ```
 parameter username = setting 'moveIt.server.username'
-parameter password = setting 'moveIt.server.password'
+parameter password = secret 'moveIt.server.password'
 
 auth moveit {
   post "/api/v1/token" {
@@ -162,9 +166,9 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
 
 ## OAuth logins
 
-`auth name oauth { ... }` is a standard OAuth 2.0 login: the text names the authorization server and the client, and
-dc makes the requests the standard says. In `auth 1` the grant is the JWT bearer grant (RFC 7523), as Maskinporten
-takes it:
+`auth name oauth { ... }` is a standard OAuth 2.0 login: the text names the authorization server, the client and how
+the client proves itself, and dc makes the requests the standards say. `auth 1` has two grants: the client credentials
+grant (RFC 6749 4.4), with any of the client's proofs, and the JWT bearer grant (RFC 7523), as Maskinporten takes it:
 
 ```
 auth maskinporten oauth {
@@ -174,39 +178,101 @@ auth maskinporten oauth {
   grant jwt bearer
   scope "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
 }
+
+auth api oauth {
+  issuer "https://login.example.org/tenant"
+  client id "dc-collector"
+  client key "example-signing-key"
+  grant client credentials
+  scope "read"
+}
 ```
 
 | Line | What it is |
 |---|---|
 | `issuer value` | The authorization server's issuer identifier: `https://`, a host, an optional port and path, no query and no fragment (`auth.not-an-issuer` when the text writes it whole and it is not one). Required. |
 | `client id value` | The client's id. Required, once. Not a secret. |
-| `client certificate "bundle"` | How the client proves itself: the certificate bundle whose key signs the grant and whose certificates the grant's header holds (`x5c`). Required, once. |
-| `grant jwt bearer` | The JWT bearer grant of RFC 7523. Required. |
+| `client certificate "bundle"` | The client proves itself with a certificate bundle: its key signs, and its certificates go with what it signs (`x5c`). |
+| `client key "name"` | The client proves itself with a private key in the worker's secrets provider: it signs, and its key id goes with what it signs (`kid`). |
+| `client secret "name"` | The client proves itself with a shared secret in the worker's secrets provider, sent as HTTP Basic to the token endpoint, and nowhere else. Client credentials only. |
+| `client tls "bundle"` | The client proves itself with a certificate bundle in mutual TLS (RFC 8705 `tls_client_auth`). Client credentials only. |
+| `grant client credentials` | The client credentials grant of RFC 6749 4.4. |
+| `grant jwt bearer` | The JWT bearer grant of RFC 7523, signed with a `client certificate` or a `client key`. |
 | `scope value` | The scope the token is asked for, its values separated by spaces. |
 | `resource value` | A resource the token is for (RFC 8707). Any number. |
-| `claim name = value` | A further claim of the grant, such as `consumer_org`. Never `iss`, `aud`, `iat`, `exp`, `jti`, `scope` or `resource` (`auth.reserved-claim`). |
+| `claim name = value` | A further claim of a JWT bearer grant, such as `consumer_org`. Never `iss`, `aud`, `iat`, `exp`, `jti`, `scope` or `resource` (`auth.reserved-claim`); never in a login of another grant (`auth.claim-not-here`). |
 | `for value` | An origin besides the source's that the session may go to. |
+
+One `client` line of the four says how the client proves itself, required and once; a JWT bearer grant is signed, so
+its line is `client certificate` or `client key` (`auth.client-proof`). The name of a key, a secret or a bundle is not
+a secret: what it names is, and the text never holds it.
 
 ### Discovery
 
-dc reads the issuer's metadata once for the run, before the first grant: RFC 8414's
+dc reads the issuer's metadata once for the run, before the first token request: RFC 8414's
 `/.well-known/oauth-authorization-server`, which goes between the host and the path of the issuer
-(`https://example.no/tenant` has it at `https://example.no/.well-known/oauth-authorization-server/tenant`); only when
-that is not there, answered `404` or `410`, OpenID Connect's `/.well-known/openid-configuration` after the issuer. Any
-other failure of the first, after its attempts ([Attempts](#attempts)), is the login's failure: an issuer whose
-metadata could not be read is not taken for one without it. The metadata's `issuer` must be the text's exactly, its
-trailing `/` too, or the login fails ("names another issuer"); its `token_endpoint`, an `https` URL, is where the grant
-goes. The text never names the token endpoint.
+(`https://example.no/tenant` has it at `https://example.no/.well-known/oauth-authorization-server/tenant`); when that
+is not there, answered `404` or `410`, OpenID Connect's `/.well-known/openid-configuration` after the issuer. Any
+other failure of the first, after its attempts ([Attempts](#attempts)), a redirect among them, is the login's failure:
+an issuer whose metadata could not be read is not taken for one without it.
+The metadata's `issuer` must be the text's exactly, its trailing `/` too, or the login fails ("names another
+issuer"). From it dc takes:
 
-**The token endpoint may be at another origin than the issuer.** The grant goes to the `https` `token_endpoint` that
-the issuer's own metadata names (RFC 8414), wherever that is; the grant's `aud` binds it to the issuer, so an endpoint
-of another issuer cannot use it. The session never goes to the token endpoint's origin unless the login lists it with
-`for` ([Where its session goes](#where-its-session-goes)).
+- `token_endpoint`, an `https` URL, where the token request goes; the text never names it, and it may be at
+  another origin than the issuer: an assertion's `aud` binds it to the issuer, so an endpoint of another issuer cannot
+  use it, and the session never goes to the token endpoint's origin unless the login lists it with `for`
+  ([Where its session goes](#where-its-session-goes));
+- `mtls_endpoint_aliases.token_endpoint` (RFC 8705), an `https` URL, where the token request of `client tls` goes when
+  the metadata has one;
+- `token_endpoint_auth_signing_alg_values_supported`, the algorithms the issuer takes for what dc signs
+  ([Signed JWTs](#signed-jwts)).
+
+### The client
+
+- **`client certificate "bundle"`** names a certificate bundle the worker loaded (`data.collector.sslBundle.*` or its
+  certificate directory, as a [business certificate](../administration.md)). Its private key signs; its certificates
+  go with what it signs as `x5c`, each checked for validity.
+- **`client key "name"`** names a private key in the worker's secrets provider (`data.collector.secrets.*`): a JWK
+  (`RSA`, `EC` on P-256 or `OKP` Ed25519, with its private part; a shared key, `oct`, is refused) or PKCS#8, as PEM
+  (`-----BEGIN PRIVATE KEY-----`) or DER. The key id that goes with what it signs (`kid`) is the JWK's `kid`, or else
+  the key's JWK thumbprint (RFC 7638, SHA-256). An RSA key has 2048 bits or more. The key is read into guarded memory
+  when it signs, and closed when the signature is made; dc never holds it in its heap longer.
+- **`client secret "name"`** names a shared secret in the worker's secrets provider. It goes as
+  `Authorization: Basic` (the client id and the secret, each form-encoded, RFC 6749 2.3.1) to the token endpoint, and
+  nowhere else: never in the form (`client_secret_post`), never to the metadata, never to the source.
+- **`client tls "bundle"`** names a certificate bundle the worker loaded; the token request goes through a client of
+  the login's own that offers the bundle in the TLS handshake, to the issuer's mTLS alias when the metadata names one,
+  with `client_id` in the form. The bundle's trust anchors are the ones the issuer's certificate is checked with.
+
+### Credentials bound to issuers
+
+The operator binds each credential, by the name the text gives it, to the issuers it may go to:
+`data.collector.credentials.<name>.issuers`, the issuers separated by commas or spaces, each written as the login
+writes it. At the start of a run, before anything is sent, every `oauth` login's credential must be bound to its
+issuer; a login whose issuer is not among those of its credential, or whose credential has no binding at all, fails
+the run ("is not bound to its issuer"), naming the login and the credential and never the issuer. So a text cannot
+send a bundle, a key or a secret to an issuer the operator did not name, whatever it says.
+
+```
+data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
+data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
+```
+
+### The client credentials grant
+
+The token request is a form of `grant_type=client_credentials`, the `scope` (when there is one) and each `resource`,
+and the client's proof:
+
+| Proof | What the request carries |
+|---|---|
+| `client certificate`, `client key` | `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and `client_assertion`, a [signed JWT](#signed-jwts) (`private_key_jwt`, RFC 7523 2.2) |
+| `client secret` | `Authorization: Basic`, nothing in the form |
+| `client tls` | `client_id`, over mutual TLS with the bundle |
 
 ### The JWT bearer grant
 
-dc signs a JWT with RS256 and the key of the `client certificate` bundle; its header holds `alg`, `x5c` (the bundle's
-certificates, each checked for validity) and `typ`. It holds the claims Digdir lists for Maskinporten, and no other:
+The token request is a form of `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, a [signed
+JWT](#signed-jwts) of `typ` `JWT` that holds the claims Digdir lists for Maskinporten, and no other:
 
 | Claim | Value |
 |---|---|
@@ -219,10 +285,33 @@ certificates, each checked for validity) and `typ`. It holds the claims Digdir l
 | `resource` | the `resource` lines: one a string, more an array |
 | each `claim` | its value, as text |
 
-Each value is filled in over the parameters of the specification, as every value is. The grant is posted to the token
-endpoint as a form encoded strictly, as `application/x-www-form-urlencoded` says:
-`grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<the JWT>`, with no other client
-authentication: the grant is the proof of the client.
+The grant is the proof of the client: the request carries no other client authentication.
+
+### Signed JWTs
+
+What dc signs, a JWT bearer grant or a client assertion, holds `iat` now, `exp` 60 seconds after it and `jti` a new
+random UUID, so none is ever sent twice; a client assertion (`typ` `client-authentication+jwt`) holds `iss` and `sub`
+the client id and `aud` the issuer, one value. Its header holds `alg`, `typ`, and `x5c` for a `client certificate` or
+`kid` for a `client key`. Each value is filled in over the parameters of the specification, as every value is.
+
+The algorithm is the key's, never `none` and never an HMAC: an RSA key signs with `PS256`, `RS256`, `RS384` or
+`RS512`, an EC key on P-256 with `ES256`, an Ed25519 key with `EdDSA`; a JWK that names its `alg` signs with that
+one only. Of those, dc takes the first, in that order, that the issuer's
+`token_endpoint_auth_signing_alg_values_supported` lists; when the metadata does not list any, `RS256` for an RSA key
+(which every issuer takes) and the key's one algorithm for the others. An issuer that takes none of the key's fails the
+login before anything is signed.
+
+### The token request
+
+The form is encoded strictly, as `application/x-www-form-urlencoded` says, each name and value URL-encoded (a `:` as
+`%3A`): `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<the JWT>` for the JWT bearer
+grant. An answer that is not tried again ([Attempts](#attempts)) is final:
+
+- **A redirect** (`3xx`) fails the login: dc follows none, and sends the request nowhere else.
+- **An error** (`4xx`) fails the login with its status and its OAuth `error` code ("refused it: 400 invalid_grant").
+  dc logs the status, the code and the `error_description`, with every value the request sent masked out of it (the
+  grant, the assertion, the client secret and its Basic header, each as `****`); the description never reaches the
+  run's failure.
 
 ### Attempts
 
@@ -230,8 +319,9 @@ dc's own requests of an `oauth` login, to the metadata and to the token endpoint
 tried again only after a `429`, a `5xx` other than `501`, or a failure without an answer (a timeout, a refused
 connection); it waits as every request to a busy host does, its `Retry-After` or else the back-off
 ([Limits](api.md#limits)), and needs the host's retry budget. Any other answer fails it at once: a refused grant (a
-`400`) is final. Each attempt at the token endpoint signs a grant of its own, with a new `jti` and `iat`, so a token
-endpoint never gets the same grant twice. When the attempts are spent the login has failed, for the rest of the run.
+`400`) is final. Each attempt at the token endpoint signs a grant or a client assertion of its own, with a new `jti`
+and `iat`, so a token endpoint never gets the same one twice. When the attempts are spent the login has failed, for
+the rest of the run.
 
 ### The token
 
@@ -259,7 +349,8 @@ logins that use each other in a ring, or a login that uses itself, are refused (
   requests that got the `401` with the same session wait for one new login. A second `401` is the request's failure,
   at once, with no more attempts.
 - **A login that fails fails the run**: its requests failed (after their attempts), the metadata could not be read
-  (after its attempts) or named another issuer, the token endpoint refused the grant or failed every attempt, a query or a header of it failed, or a renewal failed.
+  (after its attempts) or named another issuer, its credential was not bound to its issuer, the token endpoint refused the token request, redirected it or
+  failed every attempt, a query or a header of it failed, or a renewal failed.
   The run's failure is "The login 'name' failed" with the cause; the request that needed it is not sent.
 
 ## What a login sees, and its secrets
@@ -268,10 +359,11 @@ logins that use each other in a ring, or a login that uses itself, are refused (
   a login by requests sees the `next` values of the requests before it, a `next` and an `expires` those of its own
   request before it too, and the headers all of them. A `next` of a login is set only inside it: no function sees it.
   The [variable check](api.md#a-variable-that-is-not-set) checks a login's reads in that scope.
-- **Its values are secret.** The `next` values of a login, the grant, the token and the headers a login gives never
+- **Its values are secret.** The `next` values of a login, the grant, the client assertion, the client secret, the
+  token and the headers a login gives never
   reach a log, an exception message, the health output, a manifest or a dry run's answer: every header a login gives
-  (`Authorization` of an `oauth` login), and every header its own requests fill in (a string with a `${...}`, a setting
-  or a call), is masked wherever a run masks a secret header, whatever its name
+  (`Authorization` of an `oauth` login), and every header its own requests fill in (a string with a `${...}`, a
+  setting, a secret or a call), is masked wherever a run masks a secret header, whatever its name
   ([Masking](../administration.md#secrets-in-logs-messages-and-health)). A login writes nothing to the stream.
 - **In a dry run** no login runs: a request that uses one is made with each header of its login as `****`, and names
   its login.
@@ -280,9 +372,11 @@ logins that use each other in a ring, or a login that uses itself, are refused (
 
 A login's session goes to the origin of the source's URL and to each origin its `for` lines name, no further: a
 request that names the login and goes elsewhere fails before it is sent ([Where credentials go](api.md#where-credentials-go)).
-An `oauth` login's own requests go with nothing but the grant: the metadata request to the issuer's host, and the
-grant to the `https` token endpoint the metadata names, which may be at another origin; the grant's `aud` binds it to
-the issuer. The session goes to the token endpoint's origin only when the login lists it with `for`.
+An `oauth` login's own requests go where the issuer's own metadata says, which must be `https`: the metadata
+request to the issuer's host with nothing of the client's, and the token request, with the grant or the client's
+proof, to the token endpoint the metadata names, which may be at another origin; an assertion's `aud` binds it to the
+issuer. The session goes to the token endpoint's origin only when the login lists it with `for`. A credential goes
+only to an issuer the operator bound it to ([Credentials bound to issuers](#credentials-bound-to-issuers)).
 
 ## Checks on the model
 
@@ -293,7 +387,10 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
   (`check.not-for-host`);
 - a `for` line written whole that is not an origin (`check.not-an-origin`);
 - logins that use each other in a ring (`auth.cycle`, at the first of them);
-- a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`);
+- a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`), or a `claim` in a login whose
+  grant is not `jwt bearer` (`auth.claim-not-here`);
+- a JWT bearer grant whose client line is `client secret` or `client tls`, which cannot sign it
+  (`auth.client-proof`);
 - an issuer written whole that is not an issuer identifier (`auth.not-an-issuer`).
 
 ## Blocks and words
@@ -320,11 +417,11 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth` | `auth-request`, the request lines | `"auth" name` | once | The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists. |
 | `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; dc renews them a little before that, and the login runs again. |
 | `issuer` | `oauth`, the issuer and the client | `"issuer" value` | required; once | The authorization server: dc reads its metadata (RFC 8414, else OpenID Connect discovery), requires the metadata's issuer to be this one exactly, and takes the token endpoint from it. |
-| `client` | `oauth`, the issuer and the client | `"client" ( "id" value \| "certificate" string )` |  | The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs the grant and whose certificates its header holds (x5c). |
-| `grant` | `oauth`, the grant | `"grant" "jwt" "bearer"` | required; once | How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines. |
-| `scope` | `oauth`, what the grant asks for | `"scope" value` | once | The scope the login asks for: in a JWT bearer grant, its scope claim. |
-| `resource` | `oauth`, what the grant asks for | `"resource" value` |  | A resource the token is for (RFC 8707): in a JWT bearer grant, its resource claim. |
-| `claim` | `oauth`, what the grant asks for | `"claim" data-name "=" value` |  | A further claim of the grant, such as consumer\_org; never one dc sets, nor scope or resource. |
+| `client` | `oauth`, the issuer and the client | `"client" ( "id" value \| "certificate" string \| "key" string \| "secret" string \| "tls" string )` |  | The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs and whose certificates go with what it signs (x5c); key, a private key that signs, its key id with what it signs (kid); secret, a shared secret, sent as HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may go to. |
+| `grant` | `oauth`, the grant | `"grant" ( "jwt" "bearer" \| "client" "credentials" )` | required; once | How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private\_key\_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls. |
+| `scope` | `oauth`, what the grant asks for | `"scope" value` | once | The scope the login asks for: in a JWT bearer grant its scope claim, in a client credentials grant its scope parameter. |
+| `resource` | `oauth`, what the grant asks for | `"resource" value` |  | A resource the token is for (RFC 8707): in a JWT bearer grant its resource claim, in a client credentials grant a resource parameter. |
+| `claim` | `oauth`, what the grant asks for | `"claim" data-name "=" value` |  | A further claim of a JWT bearer grant, such as consumer\_org; never one dc sets, nor scope or resource. |
 | `for` | `oauth`, the origins | `"for" value` |  | An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent. |
 <!-- end generated words -->
 
@@ -358,9 +455,10 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `check.not-for-host` | A request whose URL, as its text says, goes to an origin its login is not for. |
 | `check.not-an-origin` | An origin a login lists with for that is not one. |
 | `auth.missing-line` | An oauth login without its client id, or with two. |
-| `auth.client-proof` | An oauth login with no client certificate, or with two. |
+| `auth.client-proof` | An oauth login with no proof of its client (certificate, key, secret or tls), with two, or with one its grant cannot use: a JWT bearer grant is signed with a certificate or a key. |
 | `auth.duplicate-claim` | Two claim lines of one login with the same name. |
 | `auth.reserved-claim` | A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have lines of their own. |
+| `auth.claim-not-here` | A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant has claims of the text's. |
 | `auth.not-an-issuer` | An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment. |
 | `auth.cycle` | Logins that use each other in a ring. |
 <!-- end generated codes -->

@@ -18,11 +18,15 @@ import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.MaskinportenSimulator;
+import io.descoped.dc.test.simulator.OAuthProvider;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.service.provider.api.ProviderConfigurator;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -600,6 +604,55 @@ final class EngineCase implements AutoCloseable {
         Settings maskinporten(TestUriResolver testServer) {
             routes.add(MaskinportenSimulator.hostMapping(testServer));
             return this;
+        }
+
+        /**
+         * Sends the requests for the scripted OAuth provider's issuer, and its mTLS alias while it runs TLS, to it.
+         *
+         * @param testServer the test server
+         * @return these settings
+         */
+        Settings oauth(TestUriResolver testServer) {
+            routes.add(OAuthProvider.hostMapping(testServer));
+            return this;
+        }
+
+        /**
+         * Binds a credential to the issuers it may go to, as an operator does
+         * ({@code data.collector.credentials.<name>.issuers}).
+         *
+         * @param credential the name of the credential: a certificate bundle, a key or a client secret
+         * @param issuers    the issuers
+         * @return these settings
+         */
+        Settings bind(String credential, String... issuers) {
+            return configure("data.collector.credentials." + credential + ".issuers", String.join(",", issuers));
+        }
+
+        /**
+         * Gives the worker a secrets provider ({@code safe-configuration}) that holds the secrets, written to a file of
+         * the directory, one line each.
+         *
+         * @param directory where the file of secrets is written
+         * @param secrets   each secret's name and value
+         * @return these settings
+         */
+        Settings secrets(Path directory, Map<String, String> secrets) {
+            StringBuilder text = new StringBuilder();
+            secrets.forEach((name, value) -> {
+                if (value.contains("\n")) {
+                    throw new IllegalArgumentException("A secret of the file is one line: " + name);
+                }
+                text.append(name).append('=').append(value).append('\n');
+            });
+            Path file = directory.resolve("dc.secrets");
+            try {
+                Files.writeString(file, text, StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            configure("data.collector.secrets.provider", "safe-configuration");
+            return configure("data.collector.secrets.property-resource-path", file.toString());
         }
 
         /**

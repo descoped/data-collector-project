@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -36,6 +38,10 @@ import java.util.regex.Pattern;
  *   <li>A {@link Literal} gives its {@code Long} or {@code Boolean}.</li>
  *   <li>A {@link Setting} gives the value of the configuration key {@code spec.<name>}, as text, or nothing when the
  *       key is not set ({@link #SETTING_PREFIX}): no other key of the configuration can be read.</li>
+ *   <li>A {@link Secret} gives a {@link SecretText}, the secret by its name: the text of the secret is read from the
+ *       worker's secrets provider ({@link SecretSource}) only where a text of a request is filled in ({@link #fill}),
+ *       into guarded memory that is closed once the text is copied into the request; a text that is written to the
+ *       stream ({@link #fillPublic}), and {@link ValueText}, refuse it.</li>
  *   <li>A {@link FunctionCall} gives what its function gives for the values of its arguments, in order: a name its
  *       value with its type, a whole number a {@code Long}, a boolean a {@code Boolean}, a text a {@code String} and a
  *       setting its text or {@code null}. A function that throws fails the step, with a message that names the
@@ -44,8 +50,8 @@ import java.util.regex.Pattern;
  *   <li>A whole number is added to a value by {@link #add}: nothing stays nothing, and a value that is not a whole
  *       number fails.</li>
  * </ul>
- * An instance holds what a run reads its values with: the settings of its configuration and the functions of the
- * providers. It is immutable and shared by the threads of the run.
+ * An instance holds what a run reads its values with: the settings of its configuration, its secrets and the functions
+ * of the providers. It is immutable and shared by the threads of the run.
  */
 public final class Values {
 
@@ -60,10 +66,12 @@ public final class Values {
 
     private final Map<String, String> settings;
     private final FunctionProviders functions;
+    private final SecretSource secrets;
 
-    private Values(Map<String, String> settings, FunctionProviders functions) {
+    private Values(Map<String, String> settings, FunctionProviders functions, SecretSource secrets) {
         this.settings = Map.copyOf(settings);
         this.functions = functions;
+        this.secrets = secrets;
     }
 
     /**
@@ -85,7 +93,17 @@ public final class Values {
      * @return the values
      */
     public static Values of(Map<String, String> settings, FunctionProviders functions) {
-        return new Values(settings, functions);
+        return new Values(settings, functions, SecretSource.NONE);
+    }
+
+    /**
+     * These values with the secrets of a run: without them, a secret cannot be read.
+     *
+     * @param source where the secrets are read
+     * @return the values
+     */
+    public Values withSecrets(SecretSource source) {
+        return new Values(settings, functions, Objects.requireNonNull(source, "source"));
     }
 
     /**
@@ -109,7 +127,7 @@ public final class Values {
 
     /**
      * What a value gives, with its type: a template its text, filled in; a literal its number or boolean; a setting
-     * its text or {@code null}; a call what its function gives.
+     * its text or {@code null}; a secret a {@link SecretText}, never its text; a call what its function gives.
      *
      * @param value the value, or {@code null}
      * @param names the names the value sees
@@ -123,8 +141,27 @@ public final class Values {
             case Template template -> fill(template, names, field);
             case Literal literal -> literal.value();
             case Setting setting -> settings.get(setting.name());
+            case Secret secret -> new SecretText(secret.name());
             case FunctionCall call -> call(call, names, field);
         };
+    }
+
+    /**
+     * A value as text that is written to the stream or a page mark (a topic, a content key, a state value): as
+     * {@link #fill} gives it, but a secret, or a name that holds one, is refused.
+     *
+     * @param value the value, or {@code null}
+     * @param names the names the value sees
+     * @param field what the value is, named in a failure
+     * @return the text; {@code null} for {@code null}
+     * @throws EvaluationException when the value reads a secret, or as {@link #fill}
+     */
+    public String fillPublic(Value value, Map<String, ?> names, String field) {
+        if (value instanceof Secret || (value instanceof Template template && template.parts().stream()
+                .anyMatch(part -> part instanceof Template.Name name && names.get(name.name()) instanceof SecretText))) {
+            throw new EvaluationException("The " + field + " reads a secret, which is never written to the stream");
+        }
+        return fill(value, names, field);
     }
 
     /**
@@ -144,6 +181,7 @@ public final class Values {
             case Literal literal -> literal.text();
             case Setting setting -> text(settings.get(setting.name()), "The setting '" + setting.name() + "' in "
                     + field + " is not set");
+            case Secret secret -> secrets.text(secret.name());
             case FunctionCall call -> text(call(call, names, field), "The call " + called(call) + " in " + field
                     + " gives nothing");
         };
@@ -177,7 +215,7 @@ public final class Values {
                 yield text.toString();
             }
             case Literal literal -> literal.text();
-            case Setting _, FunctionCall _ -> Masking.MASK;
+            case Setting _, Secret _, FunctionCall _ -> Masking.MASK;
         };
     }
 
@@ -189,8 +227,14 @@ public final class Values {
         for (Template.Part part : template.parts()) {
             switch (part) {
                 case Template.Plain plain -> text.append(plain.text());
-                case Template.Name name -> text.append(text(name(names, name.name(), field), "The name "
-                        + name.name() + " in " + field + " is null"));
+                case Template.Name name -> {
+                    Object named = name(names, name.name(), field);
+                    if (named instanceof SecretText(var secret)) {
+                        secrets.append(secret, text);
+                    } else {
+                        text.append(text(named, "The name " + name.name() + " in " + field + " is null"));
+                    }
+                }
                 case Template.Call call -> text.append(text(call(call.call(), names, field), "The call "
                         + called(call.call()) + " in " + field + " gives nothing"));
             }
@@ -236,7 +280,8 @@ public final class Values {
 
     /**
      * The value of an argument of a call or of a signer, with its type: a name the value it holds, a whole number a
-     * {@code Long}, a boolean a {@code Boolean}, plain text a {@code String}, and a setting its text or {@code null}.
+     * {@code Long}, a boolean a {@code Boolean}, plain text a {@code String}, and a setting its text or {@code null}. A
+     * name that holds a secret gives its text, read now: what the function or the signer makes of it is secret.
      *
      * @param argument the argument
      * @param names    the names the argument sees
@@ -246,7 +291,10 @@ public final class Values {
      */
     public Object argument(FunctionArgument argument, Map<String, ?> names, String field) {
         return switch (argument) {
-            case Reference reference -> name(names, reference.name(), field);
+            case Reference reference -> {
+                Object named = name(names, reference.name(), field);
+                yield named instanceof SecretText(var secret) ? secrets.text(secret) : named;
+            }
             case Literal literal -> literal.value();
             case Setting setting -> settings.get(setting.name());
             case Template text -> text.text();
@@ -303,6 +351,16 @@ public final class Values {
                     .toList();
             case null, default -> List.of();
         };
+    }
+
+    /**
+     * Whether a value is a secret ({@code secret 'name'}).
+     *
+     * @param value the value, or {@code null}
+     * @return {@code true} when it is one
+     */
+    public static boolean readsSecret(Value value) {
+        return value instanceof Secret;
     }
 
     /**

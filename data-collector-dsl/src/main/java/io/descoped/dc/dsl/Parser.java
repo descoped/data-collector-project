@@ -23,6 +23,7 @@ import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Specification;
@@ -79,12 +80,14 @@ final class Parser {
     static final String TRUE = "true";
     static final String FALSE = "false";
     static final String SETTING = "setting";
+    static final String SECRET = "secret";
     static final String FOUND = ", found ";
     static final String OR_CLOSE = " or '}'";
     static final String AFTER_EQUALS = " after '='";
     static final String EQUALS_AFTER = "'=' after the name of the ";
     static final String TO_OPEN = "'{' to open the ";
-    static final String A_VALUE = "a value (a string, a whole number, true, false, setting '...' or a call)";
+    static final String A_VALUE = "a value (a string, a whole number, true, false, setting '...', secret '...' or a"
+            + " call)";
     static final String THE_SPECIFICATION = "the specification";
 
     /** The words that start a function: first on its line, one closes the blocks open before it. */
@@ -798,7 +801,7 @@ final class Parser {
         return string;
     }
 
-    // a string, a whole number, true or false, a setting, or a call of a function
+    // a string, a whole number, true or false, a setting, a secret, or a call of a function
     Value value(String expected) {
         if (is(Kind.STRING)) {
             return calls((StringLiteral) advance().value());
@@ -812,6 +815,11 @@ final class Parser {
         }
         if (isWord(SETTING) && peekSecond().is(Kind.RAW)) {
             return setting();
+        }
+        if (isWord(SECRET) && peekSecond().is(Kind.RAW)) {
+            Token word = advance();
+            RawLiteral name = (RawLiteral) advance().value();
+            return new SecretValue(span(word), name);
         }
         if (is(Kind.WORD) && peekSecond().is(Kind.DOT)) {
             return callValue();

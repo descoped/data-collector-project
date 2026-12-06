@@ -73,7 +73,9 @@ class ModelSecretsTest {
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
                 specification.source().limits(), specification.source().limits().rate(),
                 specification.source().limitsFor().getFirst(), new Reference("argument"),
-                specification.uses().get("api"), SIGNER, FETCH));
+                specification.uses().get("api"), SIGNER, FETCH,
+                // the name of a secret or of a credential is not the secret: the provider holds what it names
+                new Secret("password"), new ClientProof(ClientProof.Kind.KEY, "client-key")));
         records.addAll(request.steps());
         return records;
     }
@@ -83,7 +85,7 @@ class ModelSecretsTest {
         parameters.put("password", TEMPLATE);
         parameters.put("token", SETTING);
         parameters.put("signed", CALL);
-        OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, MARKER, OAuthGrant.JWT_BEARER, TEMPLATE,
+        OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, MARKER), OAuthGrant.JWT_BEARER, TEMPLATE,
                 List.of(TEMPLATE), ordered(entry("claim", TEMPLATE)), List.of(TEMPLATE));
         RequestLogin login = new RequestLogin("login", List.of(new LoginRequest(Method.POST, TEMPLATE, "signer",
                 ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE), null, List.of(),

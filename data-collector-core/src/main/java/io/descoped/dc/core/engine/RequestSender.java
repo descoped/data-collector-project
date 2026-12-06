@@ -245,15 +245,19 @@ final class RequestSender {
     /**
      * Sends a request dc makes itself for an {@code oauth} login: the metadata of its issuer, or a grant to its token
      * endpoint. It has its own lines alone and no login, and its values are made new for each attempt, so that a grant
-     * is signed again for each.
+     * or a client assertion is signed again for each. It goes through a client of its own when one is given: one that
+     * offers the login's certificate bundle in TLS ({@code client tls}).
      *
      * @param function  the request, as a function
      * @param variables what gives its variables, for each attempt
+     * @param via       the client it is sent with, or {@code null} for the run's
      * @return the answer, accepted
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
-    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables) {
+    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables,
+                         Client via) {
         Prepared prepared = prepare(function, variables.get(), true);
+        prepared.via = via;
         return fetch(prepared, first(prepared, null), null, null, null, variables);
     }
 
@@ -546,6 +550,8 @@ final class RequestSender {
         private final boolean ofALogin;
         // the bytes of the body as a signer or a fetcher reads them, read once for every attempt of the request
         private byte[] bodyBytes;
+        // the client of its own a request of an oauth login is sent with, or null for the run's
+        private Client via;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
                  List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
@@ -667,7 +673,9 @@ final class RequestSender {
                 try {
                     if (fresh != null && attempt > 1) {
                         // a request dc makes for an oauth login is made anew: a grant is never sent twice
+                        Client via = prepared.via;
                         prepared = prepare(function, fresh.get(), true);
+                        prepared.via = via;
                         variables = prepared.variables;
                         request = prepared.build(null, Map.of());
                     }
@@ -938,7 +946,9 @@ final class RequestSender {
                 return fetched();
             }
             AtomicReference<Throwable> failure = new AtomicReference<>();
-            CompletableFuture<Response> sent = file == null ? client.sendAsync(request) : client.sendAsync(request, handler());
+            Client sender = prepared.via != null ? prepared.via : client;
+            CompletableFuture<Response> sent = file == null ? sender.sendAsync(request)
+                    : sender.sendAsync(request, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
                 failure.compareAndSet(null, throwable);
                 throw unchecked(throwable);

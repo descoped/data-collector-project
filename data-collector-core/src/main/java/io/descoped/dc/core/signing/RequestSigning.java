@@ -1,9 +1,13 @@
 package io.descoped.dc.core.signing;
 
+import io.descoped.dc.api.function.ArgumentType;
+import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignedRequest;
+import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
@@ -12,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -26,16 +31,19 @@ public final class RequestSigning {
 
     private final SignerProviders signers;
     private final Values values;
+    private final Function<String, SigningKey> keys;
 
     /**
      * The signing of a run.
      *
      * @param signers the signers of the providers
      * @param values  what the arguments are read with: the settings of the run
+     * @param keys    the key of a name in the worker's secrets provider, for an argument of the type {@code key}
      */
-    public RequestSigning(SignerProviders signers, Values values) {
+    public RequestSigning(SignerProviders signers, Values values, Function<String, SigningKey> keys) {
         this.signers = signers;
         this.values = values;
+        this.keys = keys;
     }
 
     /**
@@ -52,8 +60,10 @@ public final class RequestSigning {
         String called = signer.provider() + "." + signer.name();
         ProvidedSigner provided = provided(signer);
         Map<String, Object> arguments = new LinkedHashMap<>();
-        signer.arguments().forEach((name, argument) -> arguments.put(name, values.argument(argument, names,
-                "the signer " + called)));
+        Map<String, ArgumentType> types = new LinkedHashMap<>();
+        provided.arguments().forEach(argument -> types.put(argument.name(), argument.type()));
+        signer.arguments().forEach((name, argument) -> arguments.put(name, types.get(name) == ArgumentType.KEY
+                ? key(called, name, argument) : values.argument(argument, names, "the signer " + called)));
         Map<String, String> headers;
         try {
             headers = provided.code().sign(request, Collections.unmodifiableMap(arguments));
@@ -79,6 +89,20 @@ public final class RequestSigning {
             signed.put(name, value);
         });
         return signed;
+    }
+
+    // a key argument: the name of a private key in the secrets provider, as plain text, given as a SigningKey
+    private SigningKey key(String called, String name, FunctionArgument argument) {
+        if (!(argument instanceof Template(var text))) {
+            throw new EvaluationException("The argument " + name + " of the signer " + called + " is a key: the name"
+                    + " of a private key in the worker's secrets provider, as plain text");
+        }
+        try {
+            return keys.apply(text);
+        } catch (IllegalStateException e) {
+            throw new EvaluationException("The key of the argument " + name + " of the signer " + called + " cannot"
+                    + " sign: " + e.getMessage());
+        }
     }
 
     /**

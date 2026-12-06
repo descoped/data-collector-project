@@ -29,7 +29,10 @@ Specification
         Template "https://test.maskinporten.no/"
       clientId
         Template "30ccfd37-84dd-4448-9c48-23d58432a6b1"
-      clientCertificate "ssb-test-certs"
+      client
+        ClientProof
+          kind CERTIFICATE
+          name "ssb-test-certs"
       grant JWT_BEARER
       scope
         Template "toll:declaration/clearance/feed.read"

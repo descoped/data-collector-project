@@ -16,6 +16,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostEvents;
 import io.descoped.dc.core.limits.HostLimiters;
@@ -24,7 +25,10 @@ import io.descoped.dc.core.limits.HostRules;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.EvaluationException;
@@ -61,6 +65,7 @@ public final class ModelEngine {
      *                        and the functions of the providers
      * @param queries         the specification's queries, compiled
      * @param certificates    the certificate bundles, or {@code null} when none are loaded
+     * @param credentials     the worker's credentials: its secrets and the issuers each credential is bound to
      * @param parameters      the values of the specification's parameters, those a task gave and the defaults
      *                        evaluated ({@link #parameters})
      * @param workerHeaders   the headers given to the worker, sent when the specification has none
@@ -77,7 +82,8 @@ public final class ModelEngine {
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
-                        CertificateFactory certificates, Map<String, Object> parameters,
+                        CertificateFactory certificates, CredentialStore credentials,
+                        Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, CommittedPositions committed, Function<String, Processor> processors,
                         EngineEvents events, HostLimiters limiters) {
@@ -94,6 +100,7 @@ public final class ModelEngine {
             Objects.requireNonNull(client, "client");
             Objects.requireNonNull(configuration, "configuration");
             Objects.requireNonNull(values, "values");
+            Objects.requireNonNull(credentials, "credentials");
             Objects.requireNonNull(queries, "queries");
             Objects.requireNonNull(parameters, "parameters");
             Objects.requireNonNull(workerHeaders, "workerHeaders");
@@ -115,7 +122,7 @@ public final class ModelEngine {
         public Setup withoutLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters);
+                    credentials, parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters);
         }
 
         /**
@@ -126,7 +133,7 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters);
+                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters);
         }
     }
 
@@ -218,8 +225,29 @@ public final class ModelEngine {
         Parts parts = parts(null);
         try (RunLimits _ = parts.limits(); RunFetchers _ = parts.fetchers()) {
             parts.logins().runVariables(setup.parameters());
+            parts.logins().requireBoundCredentials();
             parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
+        } finally {
+            parts.logins().close();
         }
+    }
+
+    // a client of a login's own that offers a certificate bundle in TLS (client tls), as the run's client is made:
+    // its connect timeout and host mapping; null when the bundle is not loaded
+    private static Client tlsClient(CertificateFactory certificates, ConfigurationMap configuration, String bundle) {
+        if (certificates == null || !certificates.getBundleNames().contains(bundle)) {
+            return null;
+        }
+        CertificateContext context = certificates.getCertificateContext(bundle);
+        Client.Builder builder = Client.newClientBuilder().sslContext(context.sslContext())
+                .x509TrustManager(context.trustManager()).followRedirects(Client.Redirect.NEVER);
+        String timeout = configuration.asMap().get("data.collector.http.client.timeout.seconds");
+        if (timeout != null && !timeout.isBlank()) {
+            builder.connectTimeout(Duration.ofSeconds(Long.parseLong(timeout.strip())));
+        }
+        Client client = builder.build();
+        String mapping = configuration.asMap().get("data.collector.http.hostMapping");
+        return mapping == null ? client : HostMappingClient.of(client, mapping);
     }
 
     /**
@@ -307,7 +335,7 @@ public final class ModelEngine {
      * @return the topic
      */
     public static String topic(Specification model, Values values, Map<String, Object> parameters) {
-        return values.fill(model.topic(), parameters, "topic");
+        return values.fillPublic(model.topic(), parameters, "topic");
     }
 
     // what runs the functions of the run, or of a dry run, the fetchers of a run (none in a dry run) and its limits
@@ -322,7 +350,8 @@ public final class ModelEngine {
         Settings settings = Settings.of(setup.configuration(), secrets.masking());
         QueryRunner queries = new QueryRunner(setup.queries());
         Logins logins = new Logins(setup.model().logins(), queries, values,
-                new GrantSigner(setup.certificates(), values), rehearsal != null);
+                new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
+                bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle), rehearsal != null);
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
         String source = setup.model().source() == null ? null
@@ -338,7 +367,8 @@ public final class ModelEngine {
         RequestSender.Credentials credentials = new RequestSender.Credentials(
                 new Origins(source, setup.model().logins(), values, setup.parameters()),
                 setup.model().source() == null ? null : setup.model().source().signer(),
-                new RequestSigning(SignerProviders.installed(), values));
+                new RequestSigning(SignerProviders.installed(), values,
+                        name -> SigningKeys.of(name, setup.credentials())));
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;

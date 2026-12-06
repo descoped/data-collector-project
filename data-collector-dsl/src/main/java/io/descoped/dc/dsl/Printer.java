@@ -13,8 +13,8 @@ import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
@@ -56,6 +56,7 @@ import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.AtMost;
@@ -158,6 +159,7 @@ final class Printer {
                 case IntegerLiteral number -> word(number.written());
                 case BooleanLiteral bool -> word(bool.written());
                 case SettingValue setting -> word("setting").word(setting.name().written());
+                case SecretValue secret -> word("secret").word(secret.name().written());
                 case CallValue call -> call(call);
             };
         }
@@ -559,8 +561,8 @@ final class Printer {
                     .value(required(issuer.value(), "the issuer")));
             case ClientId client -> line(client.trivia(), new Line().word("client").word("id")
                     .value(required(client.value(), "the client id")));
-            case ClientCertificate client -> line(client.trivia(), new Line().word("client").word("certificate")
-                    .word(client.bundle().written()));
+            case ClientProof client -> line(client.trivia(), new Line().word("client").word(client.kind().word())
+                    .word(client.name().written()));
             case Grant grant -> line(grant.trivia(), new Line().word("grant").word(grant.kind().words()));
             case Scope scope -> line(scope.trivia(), new Line().word("scope")
                     .value(required(scope.value(), "the scope")));

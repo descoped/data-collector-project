@@ -4,8 +4,9 @@ import java.util.List;
 
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
- * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #NOT_AN_ISSUER}), and those the reading of a text gives,
- * where the model cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF},
+ * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link #NOT_AN_ISSUER}, and
+ * {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
+ * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,
  * {@link #DUPLICATE_CLAIM}).
  */
 public final class AuthCodes {
@@ -16,8 +17,8 @@ public final class AuthCodes {
     public static final String MISSING_LINE = "auth.missing-line";
 
     /**
-     * An {@code oauth} login with no proof of the client, or with two: its grant signs with the key of one
-     * {@code client certificate}.
+     * An {@code oauth} login with no proof of the client, with two, or with one its grant cannot use: a JWT bearer
+     * grant is signed with a {@code client certificate} or a {@code client key}.
      */
     public static final String CLIENT_PROOF = "auth.client-proof";
 
@@ -31,6 +32,11 @@ public final class AuthCodes {
      * {@code scope} or {@code resource}, which have lines of their own.
      */
     public static final String RESERVED_CLAIM = "auth.reserved-claim";
+
+    /**
+     * A {@code claim} line in a login whose grant is not the JWT bearer grant, which alone has claims of the text's.
+     */
+    public static final String CLAIM_NOT_HERE = "auth.claim-not-here";
 
     /**
      * An issuer, written in full, that is not an issuer identifier: an {@code https} URL with a host and no query or
@@ -54,7 +60,7 @@ public final class AuthCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
-            NOT_AN_ISSUER, CYCLE);
+            CLAIM_NOT_HERE, NOT_AN_ISSUER, CYCLE);
 
     private AuthCodes() {
     }

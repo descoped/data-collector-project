@@ -267,6 +267,8 @@ final class TextTable {
             case WHOLE_NUMBER -> value instanceof Long;
             case BOOLEAN -> value instanceof Boolean;
             case ANY -> true;
+            // a key is a signer's argument, never a fetcher's option: no written value fits it
+            case KEY -> false;
         };
     }
 

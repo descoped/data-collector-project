@@ -41,8 +41,8 @@ SpecificationFile 0-1080 1:1
           ClientId 329-375 10:5
             value SettingValue 339-375 10:15
               name RawLiteral 347-375 10:23 written="'ssb.ske.freg.prod.clientId'" text="ssb.ske.freg.prod.clientId"
-          ClientCertificate 380-414 11:5
-            bundle StringLiteral 399-414 11:24 written="\"ske-p12-certs\""
+          ClientProof 380-414 11:5 kind=CERTIFICATE
+            name StringLiteral 399-414 11:24 written="\"ske-p12-certs\""
               parts
                 TextPart 400-413 11:25 written="ske-p12-certs" text="ske-p12-certs"
           Grant 419-435 12:5 kind=JWT_BEARER

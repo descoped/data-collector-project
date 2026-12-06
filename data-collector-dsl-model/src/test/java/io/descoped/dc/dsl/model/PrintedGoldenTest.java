@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.Call;
@@ -103,7 +104,7 @@ class PrintedGoldenTest {
     // an oauth login, and a login by requests whose request uses it
     private static List<Login> logins() {
         Login oauth = new OAuthLogin(GRANT, new Template("https://login.example.org/"), new Setting("grant.clientId"),
-                "jwt-certs", OAuthGrant.JWT_BEARER, new Template("read write"),
+                new ClientProof(ClientProof.Kind.CERTIFICATE, "jwt-certs"), OAuthGrant.JWT_BEARER, new Template("read write"),
                 List.of(new Template("https://example.org/resource")), Map.of("consumer_org",
                 new Template("999999999")), List.of(new Template("https://files.example.org")));
         Login session = new RequestLogin("session", List.of(new LoginRequest(Method.POST, new Template("/session"),

@@ -932,7 +932,12 @@ public final class HmacSigners implements SignerProvider {
 ```
 
 The arguments come by their names, each as a function's argument comes (a text a `String`, a whole number a `Long`, a
-setting its text or `null`); the text gives every one the signer takes, or is refused before the run. A signer is called before each
+setting its text or `null`); the text gives every one the signer takes, or is refused before the run. An argument of
+the type `ArgumentType.KEY` comes as an `io.descoped.dc.api.signing.SigningKey`: the text names a private key in the
+worker's secrets provider (`'name'`), and the signer gets a handle that signs bytes (`sign(algorithm, content)`, the
+signature as JOSE writes it) and tells its algorithms, its key id, its public key and its certificates, never the
+private key, which is read into guarded memory for each signature and closed when it is made. dc's `oauth` logins
+sign their grants and client assertions with the same handle. A signer is called before each
 attempt of a request, so a signature that holds a time or a nonce is fresh on a retry; it is never called in a dry
 run, which shows its headers as `****`. It must give only the headers its provider names, each with a value, and at
 least one: anything else fails the request, and so does a signer that throws, with the message `The signer

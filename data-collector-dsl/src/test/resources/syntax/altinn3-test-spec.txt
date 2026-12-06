@@ -45,8 +45,8 @@ SpecificationFile 0-1561 1:1
           ClientId 264-305 10:5
             value SettingValue 274-305 10:15
               name RawLiteral 282-305 10:23 written="'maskinporten.clientId'" text="maskinporten.clientId"
-          ClientCertificate 310-345 11:5
-            bundle StringLiteral 329-345 11:24 written="\"ssb-test-certs\""
+          ClientProof 310-345 11:5 kind=CERTIFICATE
+            name StringLiteral 329-345 11:24 written="\"ssb-test-certs\""
               parts
                 TextPart 330-344 11:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 350-366 12:5 kind=JWT_BEARER

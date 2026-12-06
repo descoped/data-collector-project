@@ -94,7 +94,7 @@ class SigningPinsTest {
     Received grant() throws Exception {
         TestCertificates.pemBundle(scanDir, BUNDLE, material);
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir);
+            engineCase.settings().certificates(scanDir).bind(BUNDLE, "https://source.test/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/.well-known/oauth-authorization-server" -> Answer.json("{\"issuer\": \"https://source.test/\","
                         + " \"token_endpoint\": \"https://source.test/token\"}");
@@ -137,7 +137,7 @@ class SigningPinsTest {
         assertEquals(null, request.header("Authorization"));
     }
 
-    // the grant's header is alg, x5c (the bundle's certificate) and typ, in that order. Its claims are aud, the issuer;
+    // the grant's header is alg, x5c (the bundle's certificate) and typ. Its claims are aud, the issuer;
     // iss, the client id filled in; iat now, exp 60 seconds later, jti a random UUID; the scope, the resource and the
     // claim, each filled in. The signature is RS256 with the bundle's key
     @Test
@@ -149,7 +149,8 @@ class SigningPinsTest {
         long after = Instant.now().getEpochSecond();
 
         Map<String, Object> header = decoded(token[0]);
-        assertEquals(List.of("alg", "x5c", "typ"), List.copyOf(header.keySet()));
+        // the order of the header's names is the JOSE library's (nimbus-jose-jwt), which no JSON reader reads
+        assertEquals(Set.of("alg", "x5c", "typ"), header.keySet());
         assertEquals("RS256", header.get("alg"));
         assertEquals("JWT", header.get("typ"));
         assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())), header.get("x5c"));

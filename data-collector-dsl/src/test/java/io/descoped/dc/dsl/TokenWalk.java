@@ -17,8 +17,8 @@ import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Each;
@@ -54,6 +54,7 @@ import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.AtMost;
@@ -314,8 +315,8 @@ final class TokenWalk {
                 value(own, client.value());
                 own.end();
             }
-            case ClientCertificate client -> new Own(client.trivia()).token("client").token("certificate")
-                    .token(client.bundle().written()).end();
+            case ClientProof client -> new Own(client.trivia()).token("client").token(client.kind().word())
+                    .token(client.name().written()).end();
             case Grant grant -> {
                 Own own = new Own(grant.trivia()).token("grant");
                 for (String word : grant.kind().words().split(" ")) {
@@ -567,6 +568,7 @@ final class TokenWalk {
             case IntegerLiteral number -> own.token(number.written());
             case BooleanLiteral bool -> own.token(bool.written());
             case SettingValue setting -> own.token("setting").token(setting.name().written());
+            case SecretValue secret -> own.token("secret").token(secret.name().written());
             case CallValue call -> {
                 own.name(call.provider()).token(".").name(call.function()).token("(");
                 for (int i = 0; i < call.arguments().size(); i++) {

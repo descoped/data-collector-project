@@ -74,13 +74,13 @@ public final class CoreFeature {
                             + " character."),
                     new SlotKind("string", "A string \"...\": text with ${name} and ${provider.function(...)} in it;"
                             + " the escapes are \\\", \\\\, \\$, \\n, \\r and \\t."),
-                    new SlotKind("raw", "A raw literal '...': a query, the name of a setting or a text argument of"
-                            + " a call; nothing in it is an escape, and a ' in it is written ''."),
+                    new SlotKind("raw", "A raw literal '...': a query, the name of a setting or of a secret, or a"
+                            + " text argument of a call; nothing in it is an escape, and a ' in it is written ''."),
                     new SlotKind("number", "A whole number, from the smallest to the largest long; a - before it"
                             + " makes it negative."),
                     new SlotKind("duration", "A whole number and a unit, ms, s, m or h, without a space: 15s."),
-                    new SlotKind("value", "A string, a whole number, true, false, setting '...', or a call of a"
-                            + " function of a provider, provider.function(argument, ...)."),
+                    new SlotKind("value", "A string, a whole number, true, false, setting '...', secret '...', or a"
+                            + " call of a function of a provider, provider.function(argument, ...)."),
                     new SlotKind("call-argument", "An argument of a call: a name, a raw literal, a whole number,"
                             + " true, false or setting '...'; never another call."),
                     new SlotKind("function", "The name of a function of a provider."),
@@ -114,7 +114,13 @@ public final class CoreFeature {
                             .follows(slot("raw", "the name of the setting; the worker reads the key"
                                     + " spec.<name>"))
                             .means("The value of a setting of the worker's configuration, as text, or nothing"
-                                    + " when it is not set.").build(),
+                                    + " when it is not set; for what is not secret.").build(),
+                    word("secret", VALUE, VALUE, 0)
+                            .follows(slot("raw", "the name of the secret in the worker's secrets provider"))
+                            .means("A secret of the worker's secrets provider, as text: read into guarded memory"
+                                    + " where a text is filled in, and secret wherever it goes. A value, never an"
+                                    + " argument of a call.")
+                            .codes("model.blank-text").build(),
                     word("true", VALUE, VALUE, 0).means("The boolean true.").build(),
                     word("false", VALUE, VALUE, 0).means("The boolean false.").build()),
             List.of(),
@@ -174,7 +180,7 @@ public final class CoreFeature {
                     new DiagnosticCode("model.not-plain-text", "A placeholder where the text is plain text, or a"
                             + " ${ in a text argument of a call."),
                     new DiagnosticCode("model.blank-text", "An empty or blank string where a name or a text is"
-                            + " needed, or the blank name of a setting."),
+                            + " needed, or the blank name of a setting or of a secret."),
                     new DiagnosticCode("variable.unset", "A value reads a name that is not seen where it"
                             + " stands."),
                     new DiagnosticCode("variable.unknown-parameter", "A task gives a value for a parameter the"

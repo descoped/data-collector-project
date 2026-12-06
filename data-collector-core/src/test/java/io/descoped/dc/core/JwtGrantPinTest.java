@@ -58,6 +58,8 @@ class JwtGrantPinTest {
     static final String OIDC = "/tenant/.well-known/openid-configuration";
     static final String BACKOFF = "data.collector.http.backoff.first";
     // the form, encoded strictly: the colons of the grant type as %3A
+    // the issuers the bundle is bound to: the operator's data.collector.credentials.test-certs.issuers
+    static final String[] ISSUERS = {TEST_ISSUER, "https://source.test/", "https://source.test/tenant"};
     static final Pattern GRANT_BODY = Pattern.compile("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
             + "&assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
 
@@ -114,7 +116,7 @@ class JwtGrantPinTest {
     // to the scripted source, which answers every request
     EngineCase grantCase() {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().certificates(scanDir).maskinporten(testServer);
+        engineCase.settings().certificates(scanDir).maskinporten(testServer).bind(BUNDLE, ISSUERS);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
     }
@@ -196,7 +198,7 @@ class JwtGrantPinTest {
     @Timeout(120)
     void thatTheTokenEndpointComesFromTheMetadataAndARefusedGrantFailsAtOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir);
+            engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case METADATA -> Answer.json("{\"issuer\": \"https://source.test/\", \"token_endpoint\":"
                         + " \"https://source.test/token\"}");
@@ -206,7 +208,7 @@ class JwtGrantPinTest {
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/", CLIENT, ""));
 
             assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("The answer has the status 400, which is not tried again"),
+            assertTrue(ending.causes().toString().contains("refused it: 400 invalid_grant"),
                     ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of("GET " + METADATA, TOKEN_REQUEST), requests.stream().map(Received::line).toList());
@@ -262,7 +264,7 @@ class JwtGrantPinTest {
     @ValueSource(ints = {404, 410})
     void thatAnIssuerWithoutRfc8414MetadataIsReadByOpenIdConnectDiscovery(int status) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir);
+            engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case OIDC -> Answer.json("{\"issuer\":"
                         + " \"https://source.test/tenant\", \"token_endpoint\": \"https://source.test/tenant/token\"}");
@@ -287,7 +289,7 @@ class JwtGrantPinTest {
     @Timeout(120)
     void thatMetadataThatFailsIsNotAReasonToTryOpenIdConnect() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).configure(BACKOFF, "PT0.01S");
+            engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS).configure(BACKOFF, "PT0.01S");
             engineCase.source().script(request -> switch (request.path()) {
                 case OIDC -> Answer.json("{\"issuer\":"
                         + " \"https://source.test/tenant\", \"token_endpoint\": \"https://source.test/tenant/token\"}");
@@ -308,7 +310,7 @@ class JwtGrantPinTest {
     @Timeout(120)
     void thatATokenThatIsNotABearerTokenFailsTheLogin() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir);
+            engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case METADATA -> Answer.json("{\"issuer\": \"https://source.test/\", \"token_endpoint\":"
                         + " \"https://source.test/token\"}");

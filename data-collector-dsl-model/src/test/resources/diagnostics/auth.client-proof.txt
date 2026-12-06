@@ -1,2 +1,2 @@
-5:8 [63-68] auth.client-proof: the oauth login 'grant' has no client certificate line: the grant is signed with the key of its bundle
-15:5 [277-309] auth.client-proof: a second client certificate line: the grant is signed with one key; the first is at 14:5
+5:8 [63-68] auth.client-proof: the oauth login 'grant' has no line of how its client proves itself: client certificate, client key, client secret or client tls
+15:5 [277-309] auth.client-proof: a second line of how the client proves itself: it proves itself one way; the first is at 14:5

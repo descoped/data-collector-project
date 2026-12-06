@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
@@ -108,6 +109,7 @@ class RandomModelsTest {
         constants.addAll(Arrays.asList(StreamFormat.values()));
         constants.addAll(Arrays.asList(Comparison.values()));
         constants.addAll(Arrays.asList(OAuthGrant.values()));
+        constants.addAll(Arrays.asList(ClientProof.Kind.values()));
         // the time of a rate: a second or a minute
         constants.addAll(List.of(ChronoUnit.SECONDS, ChronoUnit.MINUTES));
         assertEquals(constants, coverage.constants);

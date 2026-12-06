@@ -9,8 +9,8 @@ import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.GrantKind;
@@ -21,6 +21,7 @@ import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.Resource;
@@ -79,7 +80,7 @@ final class AuthGrammar {
         }
         Token second = p.peekSecond();
         return second.is(Kind.STRING) || second.is(Kind.NUMBER) || second.isWord(Parser.TRUE)
-                || second.isWord(Parser.FALSE) || second.isWord(Parser.SETTING);
+                || second.isWord(Parser.FALSE) || second.isWord(Parser.SETTING) || second.isWord(Parser.SECRET);
     }
 
     // auth name { ... }, a login by requests, or auth name oauth { ... }
@@ -130,7 +131,7 @@ final class AuthGrammar {
     // for "https://other.example": an origin beside the source's that the login's session may go to
     private LoginOrigin loginOrigin() {
         return p.statement((sink, first) -> {
-            Value origin = p.value("an origin (a string, setting '...' or a call) after 'for'");
+            Value origin = p.value("an origin (a string, setting '...', secret '...' or a call) after 'for'");
             return new LoginOrigin(p.span(first), sink.trivia(), origin);
         });
     }
@@ -143,7 +144,8 @@ final class AuthGrammar {
         });
     }
 
-    // client id value, or client certificate "bundle"
+    // client id value, or how the client proves itself: client certificate "bundle", client key "name", client
+    // secret "name" or client tls "bundle"
     private OAuthLine client() {
         return p.statement((sink, first) -> {
             if (p.isWord("id")) {
@@ -151,19 +153,31 @@ final class AuthGrammar {
                 Value value = p.value(Parser.A_VALUE + " after 'id'");
                 return new ClientId(p.span(first), sink.trivia(), value);
             }
-            if (!p.isWord("certificate")) {
-                throw p.fail("'id' or 'certificate' after 'client'");
+            for (ProofKind kind : ProofKind.values()) {
+                if (p.isWord(kind.word())) {
+                    p.advance();
+                    StringLiteral name = p.string((kind == ProofKind.CERTIFICATE || kind == ProofKind.TLS
+                            ? "the name of a certificate bundle" : "the name of a secret") + " (a string) after '"
+                            + kind.word() + "'");
+                    return new ClientProof(p.span(first), sink.trivia(), kind, name);
+                }
             }
-            p.advance();
-            StringLiteral bundle = p.string("the name of a certificate bundle (a string) after 'certificate'");
-            return new ClientCertificate(p.span(first), sink.trivia(), bundle);
+            throw p.fail("'id', 'certificate', 'key', 'secret' or 'tls' after 'client'");
         });
     }
 
-    // grant jwt bearer
+    // grant jwt bearer, or grant client credentials
     private Grant grant() {
         return p.statement((sink, first) -> {
-            p.expectWord("jwt", "after 'grant'");
+            if (p.isWord("client")) {
+                p.advance();
+                p.expectWord("credentials", "after 'client'");
+                return new Grant(p.span(first), sink.trivia(), GrantKind.CLIENT_CREDENTIALS);
+            }
+            if (!p.isWord("jwt")) {
+                throw p.fail("'jwt' or 'client' after 'grant'");
+            }
+            p.advance();
             p.expectWord("bearer", "after 'jwt'");
             return new Grant(p.span(first), sink.trivia(), GrantKind.JWT_BEARER);
         });
