@@ -392,7 +392,7 @@ final class Lexer {
             }
             try {
                 return new IntegerLiteral(span(start), written, Long.parseLong(written));
-            } catch (NumberFormatException e) {
+            } catch (NumberFormatException _) {
                 return null;
             }
         }

@@ -108,7 +108,7 @@ final class ValueWriter {
             case Reference reference -> argumentName(printing, reference, address, field, what);
             case Literal literal -> (CallArgument) literal(literal);
             case Setting setting -> setting(printing, setting, address, field, what);
-            case Template text -> raw(printing, text.text(), address, field, what);
+            case Template(var text) -> raw(printing, text, address, field, what);
         };
     }
 

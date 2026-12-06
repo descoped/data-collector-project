@@ -214,7 +214,7 @@ public final class ScriptedSource implements SimulatedSource {
             if (!answer.delay().isZero()) {
                 TimeUnit.NANOSECONDS.sleep(answer.delay().toNanos());
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             answer = Answer.text(503, "Interrupted");
         } finally {
@@ -248,7 +248,7 @@ public final class ScriptedSource implements SimulatedSource {
                 pooled = null;
             }
             return read < 0;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return true;
         } finally {
             if (pooled != null) {
@@ -359,9 +359,11 @@ public final class ScriptedSource implements SimulatedSource {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Received that && method.equals(that.method) && target.equals(that.target)
-                    && headers.equals(that.headers) && Arrays.equals(body, that.body) && at.equals(that.at)
-                    && repeat == that.repeat && inFlight == that.inFlight;
+            return other instanceof Received(var otherMethod, var otherTarget, var otherHeaders, var otherBody,
+                    var otherAt, int otherRepeat, int otherInFlight)
+                    && method.equals(otherMethod) && target.equals(otherTarget) && headers.equals(otherHeaders)
+                    && Arrays.equals(body, otherBody) && at.equals(otherAt) && repeat == otherRepeat
+                    && inFlight == otherInFlight;
         }
 
         @Override
@@ -439,8 +441,9 @@ public final class ScriptedSource implements SimulatedSource {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Answer that && status == that.status && Objects.equals(contentType, that.contentType)
-                    && Arrays.equals(body, that.body) && delay.equals(that.delay);
+            return other instanceof Answer(int otherStatus, var otherContentType, var otherBody, var otherDelay)
+                    && status == otherStatus && Objects.equals(contentType, otherContentType)
+                    && Arrays.equals(body, otherBody) && delay.equals(otherDelay);
         }
 
         @Override

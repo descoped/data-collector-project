@@ -42,8 +42,8 @@ public final class ParameterValues {
      * @return "a whole number", "true or false", or {@code null} for any text
      */
     static String type(Value defaultValue) {
-        if (defaultValue instanceof Literal literal) {
-            return literal.value() instanceof Long ? "a whole number" : "true or false";
+        if (defaultValue instanceof Literal(var value)) {
+            return value instanceof Long ? "a whole number" : "true or false";
         }
         return null;
     }

@@ -50,7 +50,7 @@ record Fetched(Response response, HttpRequestInfo info, FileBodyHandler file) {
         file.stop();
         try {
             Files.deleteIfExists(file.getFile());
-        } catch (IOException e) {
+        } catch (IOException _) {
             LOG.warn("A temporary file could not be deleted: {}", file.getFile().getFileName());
         }
     }

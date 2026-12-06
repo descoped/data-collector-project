@@ -166,7 +166,7 @@ public class IntegrityCheckController implements Controller {
         Path summaryReportFilePath = summary.reportPath.resolve(topic + ".json");
 
         if (!summaryReportFilePath.toFile().exists()) {
-            service.writeJobSummaryReport(topic, summaryReportFilePath, summary);
+            service.writeJobSummaryReport(summaryReportFilePath, summary);
         }
 
         exchange.setStatusCode(200);

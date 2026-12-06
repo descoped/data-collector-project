@@ -196,12 +196,10 @@ public class IntegrityCheckService implements Service {
             active.remove(topic);
         }).exceptionally(throwable -> {
             LOG.error("Ended exceptionally with error: {}", CommonUtils.captureStackTrace(throwable));
-            if (throwable instanceof RuntimeException runtimeException) {
-                throw runtimeException;
-            } else if (throwable instanceof Error error) {
-                throw error;
-            } else {
-                throw new RuntimeException(throwable);
+            switch (throwable) {
+                case RuntimeException runtimeException -> throw runtimeException;
+                case Error error -> throw error;
+                default -> throw new RuntimeException(throwable);
             }
         }));
 
@@ -302,7 +300,7 @@ public class IntegrityCheckService implements Service {
         }
     }
 
-    Path writeJobSummaryReport(String topic, Path summaryReportFilePath, IntegrityCheckJobSummary.Summary summary) {
+    Path writeJobSummaryReport(Path summaryReportFilePath, IntegrityCheckJobSummary.Summary summary) {
         /*
          * The check-integrity job updates the summary metrics and is kept in memory (Service.jobs).
          * The summary object contains a report-path and report-id that points a file containing duplicates (json-array).

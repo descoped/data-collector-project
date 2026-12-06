@@ -182,9 +182,9 @@ final class ModelLimits {
             switch (steps.get(i)) {
                 case Items items -> items(items, at);
                 case Call call -> call(call, at);
-                case Each each -> {
-                    query(each.split(), at.part(SPLIT));
-                    steps(each.steps(), at);
+                case Each(var split, var inner) -> {
+                    query(split, at.part(SPLIT));
+                    steps(inner, at);
                 }
                 default -> {
                     // the other steps hold no query
@@ -220,7 +220,7 @@ final class ModelLimits {
         QueryLanguage language = uses.contains(query.language()) ? languages.find(query.language()) : null;
         if (language == null) {
             error(SpecCodes.NOT_IN_USES, address, "language", "A query in " + query.language() + ": "
-                    + features.whyNot(query.language(), Feature.Kind.QUERY_LANGUAGE, uses));
+                    + features.whyNot(query.language(), Feature.Kind.QUERY_LANGUAGE));
             return;
         }
         if (!language.readsInput() && query.input() != null) {
@@ -256,7 +256,7 @@ final class ModelLimits {
                 if (one.multipliedBy(amount).equals(duration)) {
                     return amount <= Integer.MAX_VALUE;
                 }
-            } catch (ArithmeticException e) {
+            } catch (ArithmeticException _) {
                 // too many of the unit for a long: too many for an int as well
                 return false;
             }
@@ -279,7 +279,7 @@ final class ModelLimits {
         try {
             Charset.forName(name);
             return true;
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }

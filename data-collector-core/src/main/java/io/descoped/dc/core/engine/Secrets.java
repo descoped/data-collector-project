@@ -190,10 +190,10 @@ public final class Secrets {
         boolean found = false;
         for (Step step : steps) {
             switch (step) {
-                case Call call -> {
-                    Set<String> target = held.get(call.target());
+                case Call(var callee, var arguments) -> {
+                    Set<String> target = held.get(callee);
                     if (target != null) {
-                        for (Map.Entry<String, Query> argument : call.arguments().entrySet()) {
+                        for (Map.Entry<String, Query> argument : arguments.entrySet()) {
                             if (reads(argument.getValue()).stream().anyMatch(secret)) {
                                 found |= target.add(argument.getKey());
                             }
@@ -224,7 +224,7 @@ public final class Secrets {
         while (current != null) {
             Query input = null;
             switch (current) {
-                case Reference reference -> names.add(reference.name());
+                case Reference(var name) -> names.add(name);
                 case LanguageQuery language -> {
                     language.bindings().values().stream().filter(Objects::nonNull).forEach(names::add);
                     input = language.input();

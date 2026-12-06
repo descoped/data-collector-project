@@ -137,7 +137,7 @@ public final class TollSimulator implements SimulatedSource {
     static int limit(String value) {
         try {
             return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return -1;
         }
     }

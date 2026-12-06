@@ -107,7 +107,7 @@ final class Acceptance {
                     new String(response.body(), StandardCharsets.UTF_8));
         }
         return new HttpErrorException(String.format(
-                "Error dealing with response: %s [%s] %s%nBody: %s%nRequestHeaders:[%n\t%s%n]%nResponseHeaders:[%n\t%s%n]",
+                "Error dealing with response: %s [%s]\u00A0%s%nBody: %s%nRequestHeaders:[%n\t%s%n]%nResponseHeaders:[%n\t%s%n]",
                 Masking.url(response.url()), status, reason, Masking.body(response.body(), response.headers()),
                 headers(request.headers().asMap()), headers(response.headers().asMap())));
     }

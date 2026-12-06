@@ -104,16 +104,16 @@ final class RequestLineWriter {
     private void body(RequestBody body) {
         StepAddress field = at.part(BODY);
         switch (body) {
-            case Text text -> lines.add(body(BodyEncoding.TEXT, text.value(), text.sign(), field));
-            case Form form -> lines.add(body(BodyEncoding.FORM, form.value(), form.sign(), field));
-            case Multipart multipart -> {
-                if (multipart.parts().isEmpty()) {
+            case Text(var value, var sign) -> lines.add(body(BodyEncoding.TEXT, value, sign, field));
+            case Form(var value, var sign) -> lines.add(body(BodyEncoding.FORM, value, sign, field));
+            case Multipart(var parts) -> {
+                if (parts.isEmpty()) {
                     printing.report(PrintCodes.EMPTY_MULTIPART, at, BODY, "the multipart body of "
                             + owner + " has no part; the text writes a multipart body"
                             + " as its part lines");
                 }
-                for (int i = 0; i < multipart.parts().size(); i++) {
-                    lines.add(part(multipart.parts().get(i), field.part("parts").index(i)));
+                for (int i = 0; i < parts.size(); i++) {
+                    lines.add(part(parts.get(i), field.part("parts").index(i)));
                 }
             }
         }

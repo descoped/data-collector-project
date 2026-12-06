@@ -164,7 +164,7 @@ final class Printer {
                     case RawLiteral raw -> raw.written();
                     case IntegerLiteral number -> number.written();
                     case BooleanLiteral bool -> bool.written();
-                    case SettingValue setting -> null;
+                    case SettingValue _ -> null;
                 };
                 if (i > 0) {
                     tight(COMMA);

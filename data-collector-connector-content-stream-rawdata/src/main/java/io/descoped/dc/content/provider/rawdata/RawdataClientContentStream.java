@@ -12,9 +12,9 @@ import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 
 /**
  * A content stream on a rawdata-client topic: producers publish content as rawdata messages, optionally encrypted.
@@ -22,7 +22,7 @@ import java.util.function.Function;
 public class RawdataClientContentStream implements ContentStream {
 
     private final RawdataClient client;
-    private final Function<byte[], byte[]> tryEncryptContent;
+    private final UnaryOperator<byte[]> tryEncryptContent;
     private final RawdataLimits limits;
     // the last position this stream has written to each topic: known when the write returns, and kept when the
     // topic's producer closes, so the answer never goes back to what the client could see before an upload
@@ -48,7 +48,7 @@ public class RawdataClientContentStream implements ContentStream {
      * @param client            the rawdata client
      * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
      */
-    public RawdataClientContentStream(RawdataClient client, Function<byte[], byte[]> tryEncryptContent) {
+    public RawdataClientContentStream(RawdataClient client, UnaryOperator<byte[]> tryEncryptContent) {
         this(client, tryEncryptContent, RawdataLimits.DEFAULT);
     }
 
@@ -60,7 +60,7 @@ public class RawdataClientContentStream implements ContentStream {
      * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
      * @param limits            the client's limits, as its provider is configured ({@link RawdataLimits#of})
      */
-    public RawdataClientContentStream(RawdataClient client, Function<byte[], byte[]> tryEncryptContent, RawdataLimits limits) {
+    public RawdataClientContentStream(RawdataClient client, UnaryOperator<byte[]> tryEncryptContent, RawdataLimits limits) {
         this.client = client;
         this.tryEncryptContent = tryEncryptContent;
         this.limits = Objects.requireNonNull(limits, "limits");

@@ -305,9 +305,12 @@ public final class ModelEngine {
         String source = setup.model().source() == null ? null
                 : values.fill(setup.model().source().url(), setup.parameters(), "source.url");
         RequestBodies bodies = new RequestBodies(setup.model().identities(), values, signer);
-        RequestSender.Shown shown = rehearsal == null ? null : new RequestSender.Shown(rehearsal,
-                source == null ? null : Values.masked(setup.model().source().url(), setup.parameters(),
-                        secrets.masking()::isSecret, "source.url"), secrets);
+        RequestSender.Shown shown = null;
+        if (rehearsal != null) {
+            String shownSource = source == null ? null : Values.masked(setup.model().source().url(),
+                    setup.parameters(), secrets.masking()::isSecret, "source.url");
+            shown = new RequestSender.Shown(rehearsal, shownSource, secrets);
+        }
         // what the source allows holds for the run's requests; a dry run sends nothing, and waits for nothing
         HostLimits limits = rehearsal == null ? HostLimits.of(setup.model().source(), source) : HostLimits.NONE;
         // the credentials go only to the origins they are for, and a signer signs the requests to the source's

@@ -118,8 +118,8 @@ final class RequestBodies {
     Body body(RequestBody body, Map<String, Object> variables) {
         return switch (body) {
             case null -> new Body(HttpRequest.BodyPublishers.noBody(), null, NONE);
-            case Text text -> bytes(text.value(), text.sign(), variables, null);
-            case Form form -> bytes(form.value(), form.sign(), variables, FORM);
+            case Text(var value, var sign) -> bytes(value, sign, variables, null);
+            case Form(var value, var sign) -> bytes(value, sign, variables, FORM);
             case Multipart multipart -> multipart(multipart, variables);
         };
     }

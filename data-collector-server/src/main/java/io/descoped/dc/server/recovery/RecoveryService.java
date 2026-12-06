@@ -162,12 +162,10 @@ public class RecoveryService implements Service {
             active.remove(fromTopic);
         }).exceptionally(throwable -> {
             LOG.error("Ended exceptionally with error: {}", CommonUtils.captureStackTrace(throwable));
-            if (throwable instanceof RuntimeException runtimeException) {
-                throw runtimeException;
-            } else if (throwable instanceof Error error) {
-                throw error;
-            } else {
-                throw new RuntimeException(throwable);
+            switch (throwable) {
+                case RuntimeException runtimeException -> throw runtimeException;
+                case Error error -> throw error;
+                default -> throw new RuntimeException(throwable);
             }
         });
     }

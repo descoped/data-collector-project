@@ -507,7 +507,7 @@ final class Parser {
                     throw new Failure();
                 }
                 line.parse();
-            } catch (Failure failure) {
+            } catch (Failure _) {
                 if (block != null) {
                     block.failed = true;
                 }
@@ -594,7 +594,7 @@ final class Parser {
         if (isWord(CoreFeature.SPECIFICATION)) {
             try {
                 specification = specification();
-            } catch (Failure failure) {
+            } catch (Failure _) {
                 // reported; the specification could not be read
             }
             if (specification != null && !is(Kind.END)) {

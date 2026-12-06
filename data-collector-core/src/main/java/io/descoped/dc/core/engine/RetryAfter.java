@@ -48,7 +48,7 @@ final class RetryAfter {
         if (!text.isEmpty() && text.chars().allMatch(c -> c >= '0' && c <= '9')) {
             try {
                 return Duration.ofSeconds(Long.parseLong(text));
-            } catch (NumberFormatException e) {
+            } catch (NumberFormatException _) {
                 // more seconds than a long holds: longer than any bound
                 return Duration.ofSeconds(Long.MAX_VALUE);
             }
@@ -56,7 +56,7 @@ final class RetryAfter {
         try {
             Instant at = ZonedDateTime.parse(text, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
             return at.isAfter(now) ? Duration.between(now, at) : Duration.ZERO;
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             return null;
         }
     }

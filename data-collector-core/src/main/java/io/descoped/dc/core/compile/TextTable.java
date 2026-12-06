@@ -92,7 +92,7 @@ final class TextTable {
                 int placeholder = 0;
                 for (Template.Part part : template.parts()) {
                     switch (part) {
-                        case Template.Call call -> call(at, field, call.call(), placeholders.get(placeholder++));
+                        case Template.Call(var call) -> call(at, field, call, placeholders.get(placeholder++));
                         case Template.Name _ -> placeholder++;
                         case Template.Plain _ -> {
                             // plain text calls nothing
@@ -111,7 +111,7 @@ final class TextTable {
         ProvidedFunction function = functions.find(call.provider(), call.function());
         if (!uses.contains(call.provider()) || !functions.hasProvider(call.provider())) {
             report(at, field, SpecCodes.NOT_IN_USES, range, "The call " + call.provider() + "." + call.function()
-                    + ": " + features.whyNot(call.provider(), Feature.Kind.FUNCTIONS, uses));
+                    + ": " + features.whyNot(call.provider(), Feature.Kind.FUNCTIONS));
         } else if (function == null) {
             report(at, field, FunctionCodes.UNKNOWN, range, "The call " + call.provider() + "." + call.function()
                     + " names a function the provider " + call.provider() + " does not give: "
@@ -138,7 +138,7 @@ final class TextTable {
         String called = signer.provider() + "." + signer.name();
         if (!uses.contains(signer.provider()) || !signers.hasProvider(signer.provider())) {
             report(at, field, SpecCodes.NOT_IN_USES, null, "The signer " + called + ": "
-                    + features.whyNot(signer.provider(), Feature.Kind.SIGNERS, uses));
+                    + features.whyNot(signer.provider(), Feature.Kind.SIGNERS));
             return;
         }
         ProvidedSigner provided = signers.find(signer.provider(), signer.name());
@@ -235,10 +235,10 @@ final class TextTable {
                 yield compiled == null || compiled.splits() ? null
                         : "The " + language(query.language()).title() + " \"" + query.text() + "\" gives one value";
             }
-            case StreamItems ignored -> null;
-            case ResponseBody ignored -> "The response body is one value";
-            case Reference ignored -> "A name gives one value";
-            case Literal ignored -> "A whole number or a boolean is one value";
+            case StreamItems _ -> null;
+            case ResponseBody _ -> "The response body is one value";
+            case Reference _ -> "A name gives one value";
+            case Literal _ -> "A whole number or a boolean is one value";
         };
         if (what != null) {
             report(at, SPLIT, QueryCodes.NOT_A_SPLIT, null, what + " and splits nothing: the split of items or"

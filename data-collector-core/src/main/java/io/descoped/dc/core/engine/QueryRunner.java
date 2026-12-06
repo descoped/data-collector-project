@@ -56,7 +56,7 @@ final class QueryRunner {
             case ResponseBody _ -> new String(response, StandardCharsets.UTF_8);
             case StreamItems _ -> throw new QueryException("An item stream gives no value");
             case Reference reference -> reference(reference, variables);
-            case Literal literal -> literal.value();
+            case Literal(var value) -> value;
         };
     }
 

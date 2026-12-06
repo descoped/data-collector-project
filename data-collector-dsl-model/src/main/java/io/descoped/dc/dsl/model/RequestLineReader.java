@@ -55,7 +55,6 @@ final class RequestLineReader {
 
     private final Reading reading;
     private final StepAddress at;
-    private final String block;
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, List<Value>> headers = new LinkedHashMap<>();
     private final List<io.descoped.dc.api.model.Part> parts = new ArrayList<>();
@@ -68,11 +67,10 @@ final class RequestLineReader {
     private String login;
     private Signer signer;
 
-    // at: the address of the request; block: the request, for a message ("the request 'page'")
-    RequestLineReader(Reading reading, StepAddress at, String block) {
+    // at: the address of the request
+    RequestLineReader(Reading reading, StepAddress at) {
         this.reading = reading;
         this.at = at;
-        this.block = block;
     }
 
     void read(List<RequestLine> lines) {
@@ -81,15 +79,15 @@ final class RequestLineReader {
                 case HeaderLine header -> header(header);
                 case RequestAuth auth -> auth(auth);
                 case SignedBy signed -> {
-                    if (reading.once(seen, "signed", signed.span(), block)) {
+                    if (reading.once(seen, "signed", signed.span())) {
                         signer = SignerReader.read(reading, signed, at.part(SIGNER),
                                 name -> at.part(SIGNER).part("arguments").key(name));
                     }
                 }
-                case Body body -> body(body);
+                case Body written -> body(written);
                 case Part part -> part(part);
-                case Retry retry -> retry(retry);
-                case Accept accept -> accept(accept);
+                case Retry written -> retry(written);
+                case Accept written -> accept(written);
             }
         }
         // the parser refuses a body with parts
@@ -126,7 +124,7 @@ final class RequestLineReader {
     }
 
     private void auth(RequestAuth auth) {
-        if (reading.once(seen, "auth", auth.span(), block)) {
+        if (reading.once(seen, "auth", auth.span())) {
             reading.put(at.part("login"), auth.name().span());
             login = auth.name().text();
         }
@@ -140,7 +138,7 @@ final class RequestLineReader {
     }
 
     private void body(Body body) {
-        if (!reading.once(seen, BODY, body.span(), block)) {
+        if (!reading.once(seen, BODY, body.span())) {
             return;
         }
         bodySpan = body.span();
@@ -180,7 +178,7 @@ final class RequestLineReader {
     }
 
     private void retry(Retry retry) {
-        if (!reading.once(seen, "retry", retry.span(), block)) {
+        if (!reading.once(seen, "retry", retry.span())) {
             return;
         }
         reading.put(at.part("retry"), retry.span());

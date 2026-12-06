@@ -80,8 +80,10 @@ public final class FeatureTables {
 
     private static String blocks(Feature feature) {
         notEmpty(feature.blocks(), "blocks", feature);
-        StringBuilder out = new StringBuilder("| Block | What it is | Its lines, in order | Has one at least of |\n"
-                + "|---|---|---|---|\n");
+        StringBuilder out = new StringBuilder("""
+                | Block | What it is | Its lines, in order | Has one at least of |
+                |---|---|---|---|
+                """);
         for (Block block : feature.blocks()) {
             row(out, code(block.name()), cell(block.meaning()), block.entry().isEmpty()
                     ? cell(String.join(", then ", block.sections())) : "entries: " + code(written(block.entry())),
@@ -100,8 +102,10 @@ public final class FeatureTables {
     }
 
     private static String words(Feature feature) {
-        StringBuilder out = new StringBuilder("| Word | Stands in | Written | Rules | Meaning |\n"
-                + "|---|---|---|---|---|\n");
+        StringBuilder out = new StringBuilder("""
+                | Word | Stands in | Written | Rules | Meaning |
+                |---|---|---|---|---|
+                """);
         for (Word word : feature.words()) {
             List<Part> parts = new ArrayList<>();
             parts.add(Part.keyword(word.word()));
@@ -188,18 +192,18 @@ public final class FeatureTables {
 
     private static String written(Part part) {
         return switch (part) {
-            case Part.Keyword keyword -> "\"" + keyword.word() + "\"";
-            case Part.Sign sign -> "\"" + sign.sign() + "\"";
-            case Part.Slot slot -> slot.kind();
-            case Part.Option option -> "[ " + written(option.parts()) + " ]";
-            case Part.Choice choice -> {
+            case Part.Keyword(var word) -> "\"" + word + "\"";
+            case Part.Sign(var sign) -> "\"" + sign + "\"";
+            case Part.Slot(var kind, _) -> kind;
+            case Part.Option(var parts) -> "[ " + written(parts) + " ]";
+            case Part.Choice(var alternatives) -> {
                 StringJoiner choices = new StringJoiner(" | ", "( ", " )");
-                choice.choices().forEach(parts -> choices.add(written(parts)));
+                alternatives.forEach(parts -> choices.add(written(parts)));
                 yield choices.toString();
             }
-            case Part.Repeat repeat -> written(repeat.parts()) + " { \"" + repeat.separator() + "\" "
-                    + written(repeat.parts()) + " }";
-            case Part.Opens opens -> "\"{\" " + opens.block() + "-block \"}\"";
+            case Part.Repeat(var parts, var separator) -> written(parts) + " { \"" + separator + "\" "
+                    + written(parts) + " }";
+            case Part.Opens(var block) -> "\"{\" " + block + "-block \"}\"";
         };
     }
 

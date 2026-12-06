@@ -36,7 +36,6 @@ final class StepWriter {
 
     private static final String STEPS = "steps";
     private static final String SPLIT = "split";
-    private static final String NAME = "name";
     private static final String STATE = "state";
 
     private final Printing printing;
@@ -65,9 +64,9 @@ final class StepWriter {
             case Items items -> items(items, at, depth);
             case Each each -> each(each, at, depth);
             case Store store -> store(store, at);
-            case ProcessStep process -> new Process(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                    ValueWriter.plain(printing, process.processor(), at, "processor", "the processor"),
-                    printing.names(process.yields(), at, "yields", "the variable the processor yields"));
+            case ProcessStep(var processor, var yields) -> new Process(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    ValueWriter.plain(printing, processor, at, "processor", "the processor"),
+                    printing.names(yields, at, "yields", "the variable the processor yields"));
         };
     }
 
@@ -77,7 +76,7 @@ final class StepWriter {
         // an argument that gives the value of the same name is that name alone
         call.arguments().forEach((name, query) -> arguments.add(new Argument(Printing.NO_SPAN,
                 printing.name(name, at, "arguments", "the argument"),
-                query instanceof Reference reference && reference.name().equals(name) ? null
+                query instanceof Reference(var read) && read.equals(name) ? null
                         : QueryWriter.query(printing, query, at.part("arguments").key(name)))));
         return new io.descoped.dc.dsl.syntax.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments);
     }
@@ -116,9 +115,9 @@ final class StepWriter {
         Name name = null;
         io.descoped.dc.dsl.syntax.Value value = null;
         // a key that is a name is written as one, but true and false, which the text reads as booleans
-        if (store.key() instanceof Template template && Tokens.isName(template.text())
-                && !"true".equals(template.text()) && !"false".equals(template.text())) {
-            name = new Name(Printing.NO_SPAN, template.text());
+        if (store.key() instanceof Template(var text) && Tokens.isName(text)
+                && !"true".equals(text) && !"false".equals(text)) {
+            name = new Name(Printing.NO_SPAN, text);
         } else {
             value = ValueWriter.value(printing, store.key(), at, "key", "the key of the store");
         }

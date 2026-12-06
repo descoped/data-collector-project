@@ -105,7 +105,7 @@ abstract class AbstractResource {
         Objects.requireNonNull(paramValue);
         try {
             return Integer.parseInt(paramValue);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return -1;
         }
     }

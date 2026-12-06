@@ -262,11 +262,11 @@ final class ModelVariables {
             }
         });
         switch (body) {
-            case Text text -> body(text.value(), text.sign(), at.part("body"), scope);
-            case Form form -> body(form.value(), form.sign(), at.part("body"), scope);
-            case Multipart multipart -> {
-                for (int i = 0; i < multipart.parts().size(); i++) {
-                    Part part = multipart.parts().get(i);
+            case Text(var value, var sign) -> body(value, sign, at.part("body"), scope);
+            case Form(var value, var sign) -> body(value, sign, at.part("body"), scope);
+            case Multipart(var parts) -> {
+                for (int i = 0; i < parts.size(); i++) {
+                    Part part = parts.get(i);
                     StepAddress partAt = at.part("body").part("parts").index(i);
                     template(part.value(), partAt.part("value"), null, scope, "a part of the body");
                     template(part.file(), partAt.part("file"), null, scope, "the file name of a part");
@@ -381,20 +381,20 @@ final class ModelVariables {
             StepAddress step = parent.step(STEPS, i);
             switch (steps.get(i)) {
                 case Items items -> items(items, step, at);
-                case Call call -> {
+                case Call(var target, var arguments) -> {
                     Scope caller = at;
-                    call.arguments().forEach((name, query) -> query(query, step.part("arguments").key(name), caller,
-                            "the argument " + name + " of the call of " + call.target()));
+                    arguments.forEach((name, query) -> query(query, step.part("arguments").key(name), caller,
+                            "the argument " + name + " of the call of " + target));
                 }
-                case Store store -> {
-                    template(store.key(), step, "key", at, "the key of a store");
+                case Store(var key, var values) -> {
+                    template(key, step, "key", at, "the key of a store");
                     Scope state = at;
-                    store.state().forEach((name, value) -> template(value, step.part("state").key(name), null, state,
+                    values.forEach((name, value) -> template(value, step.part("state").key(name), null, state,
                             "the state " + name + " of a store"));
                 }
-                case Each each -> {
-                    query(each.split(), step.part("split"), at, "the split of an each");
-                    steps(each.steps(), step, at);
+                case Each(var split, var inner) -> {
+                    query(split, step.part("split"), at, "the split of an each");
+                    steps(inner, step, at);
                 }
                 case ProcessStep _ -> at = at.opened();
             }
@@ -432,12 +432,8 @@ final class ModelVariables {
                     });
                     input = language.input();
                 }
-                case Reference reference -> {
-                    if (!scope.has(reference.name())) {
-                        unset(level, null, reference.name(), "The value " + reference.name() + " is read by "
-                                + where + notSeen);
-                    }
-                }
+                case Reference(var name) when !scope.has(name) ->
+                        unset(level, null, name, "The value " + name + " is read by " + where + notSeen);
                 default -> {
                     // the response body, an item stream and a literal read no name
                 }

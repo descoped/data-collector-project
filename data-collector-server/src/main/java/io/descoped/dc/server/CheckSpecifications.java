@@ -130,7 +130,7 @@ public final class CheckSpecifications {
         Path file;
         try {
             file = Path.of(path);
-        } catch (InvalidPathException e) {
+        } catch (InvalidPathException _) {
             err.println(path + ": not a valid path");
             return null;
         }
@@ -144,7 +144,7 @@ public final class CheckSpecifications {
         }
         try {
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-        } catch (IOException | SecurityException e) {
+        } catch (IOException | SecurityException _) {
             err.println(path + ": cannot be read");
             return null;
         }

@@ -101,7 +101,6 @@ public class HealthController implements Controller {
     }
 
     private void checkIfServiceIsReady(HttpServerExchange exchange) {
-        // todo consideration: add last history worker unless there are an active worker running
         List<HealthResource> healthResourcesUp = healthResourceFactory.getHealthResources();
         // only resources that should take part in service readiness must be advised
         Predicate<HealthResource> resourceSupportsServiceUp = healthResource -> healthResource.isUp().orElse(true);

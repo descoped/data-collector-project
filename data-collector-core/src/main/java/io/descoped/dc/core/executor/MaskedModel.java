@@ -70,13 +70,15 @@ final class MaskedModel {
 
     private Function function(Function function) {
         return switch (function) {
-            case Request request -> new Request(request.id(), request.parameters(), request.method(),
-                    url(request.url()), request.login(), signer(request.signer()), headers(request.headers()),
-                    request.body(), request.retry(),
-                    request.accept(), steps(request.steps()));
-            case Feed feed -> new Feed(feed.id(), feed.parameters(), url(feed.url()), feed.login(),
-                    signer(feed.signer()), headers(feed.headers()),
-                    feed.retry(), feed.accept(), start(feed.start()), steps(feed.steps()), feed.next(), feed.stop());
+            // every component is named, so a new one cannot pass by the masking unseen
+            case Request(var id, var parameters, var method, var url, var login, var signer, var headers, var body,
+                         var retry, var accept, var steps) ->
+                    new Request(id, parameters, method, url(url), login, signer(signer), headers(headers), body, retry,
+                            accept, steps(steps));
+            case Feed(var id, var parameters, var url, var login, var signer, var headers, var retry, var accept,
+                      var start, var steps, var next, var stop) ->
+                    new Feed(id, parameters, url(url), login, signer(signer), headers(headers), retry, accept,
+                            start(start), steps(steps), next, stop);
         };
     }
 
@@ -121,9 +123,9 @@ final class MaskedModel {
 
     private Step step(Step step) {
         return switch (step) {
-            case Store store -> new Store(store.key(), values(store.state()));
-            case Items items -> new Items(items.split(), items.key(), items.variables(), steps(items.steps()));
-            case Each each -> new Each(each.split(), steps(each.steps()));
+            case Store(var key, var state) -> new Store(key, values(state));
+            case Items(var split, var key, var variables, var steps) -> new Items(split, key, variables, steps(steps));
+            case Each(var split, var steps) -> new Each(split, steps(steps));
             default -> step;
         };
     }

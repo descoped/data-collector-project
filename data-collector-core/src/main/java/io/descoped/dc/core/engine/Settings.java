@@ -105,7 +105,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 throw new IllegalArgumentException(key + " is below zero");
             }
             return duration;
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             throw new IllegalArgumentException(key + " is not an ISO-8601 duration, such as PT5M");
         }
     }

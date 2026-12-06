@@ -127,20 +127,20 @@ public final class FeatureDocument {
     private static Map<String, Object> part(Part part) {
         Map<String, Object> object = new LinkedHashMap<>();
         switch (part) {
-            case Part.Keyword keyword -> object.put("keyword", keyword.word());
-            case Part.Sign sign -> object.put("sign", sign.sign());
-            case Part.Slot slot -> {
-                object.put("slot", slot.kind());
-                object.put("role", slot.role());
+            case Part.Keyword(var word) -> object.put("keyword", word);
+            case Part.Sign(var sign) -> object.put("sign", sign);
+            case Part.Slot(var kind, var role) -> {
+                object.put("slot", kind);
+                object.put("role", role);
             }
-            case Part.Option option -> object.put("option", parts(option.parts()));
-            case Part.Choice choice -> object.put("choice", choice.choices().stream().map(FeatureDocument::parts)
+            case Part.Option(var parts) -> object.put("option", parts(parts));
+            case Part.Choice(var choices) -> object.put("choice", choices.stream().map(FeatureDocument::parts)
                     .toList());
-            case Part.Repeat repeat -> {
-                object.put("repeat", parts(repeat.parts()));
-                object.put("separator", repeat.separator());
+            case Part.Repeat(var parts, var separator) -> {
+                object.put("repeat", parts(parts));
+                object.put("separator", separator);
             }
-            case Part.Opens opens -> object.put("opens", opens.block());
+            case Part.Opens(var block) -> object.put("opens", block);
         }
         return object;
     }
