@@ -50,7 +50,11 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
                     // RFC 5681: the window halved when the network says so; here the host said it, with Retry-After
                     0.5,
                     // data.collector.http.retry-after.max, as the engine had before the limiter
-                    Duration.ofMinutes(5)),
+                    Duration.ofMinutes(5),
+                    // dc's: a window slower than the baseline by 10 ms or less is the noise of the machine that runs dc
+                    // (a pause of its collector, its scheduler), not a queue at the host; a host whose answers take a
+                    // few milliseconds is judged by its busy answers and its timeouts
+                    Duration.ofMillis(10)),
             // the host limiter plan (2026-12-06), section 3: three refusals in a window, a cool-down of 15 minutes
             // (data.collector.limits.block-cool-down), the second block ends the run's work on the host, since a
             // block lasts hours and pressing on makes it longer
@@ -103,16 +107,17 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
      * @param busy          the cut of {@link Outcome#BUSY}
      * @param busyTold      the cut of {@link Outcome#BUSY_TOLD}
      * @param retryAfterMax the longest pause a {@code Retry-After} gives
+     * @param noise         a window's 90th percentile at most this much over the baseline is never slow
      */
     public record Cuts(double holdOver, double cutOver, double slow, double busy, double busyTold,
-                       Duration retryAfterMax) {
+                       Duration retryAfterMax, Duration noise) {
 
         /**
          * Checks the values.
          *
          * @throws IllegalArgumentException when {@code holdOver} is not over 1, {@code cutOver} under
-         *                                  {@code holdOver}, a cut not in (0, 1), or {@code retryAfterMax} not
-         *                                  positive
+         *                                  {@code holdOver}, a cut not in (0, 1), {@code retryAfterMax} not
+         *                                  positive, or {@code noise} negative
          */
         public Cuts {
             if (!(holdOver > 1 && cutOver >= holdOver)) {
@@ -126,6 +131,9 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
             }
         if (retryAfterMax == null || retryAfterMax.isNegative() || retryAfterMax.isZero()) {
             throw new IllegalArgumentException("retryAfterMax must be a positive time: " + retryAfterMax);
+        }
+        if (noise == null || noise.isNegative()) {
+            throw new IllegalArgumentException("noise must be zero or a positive time: " + noise);
         }
         }
     }

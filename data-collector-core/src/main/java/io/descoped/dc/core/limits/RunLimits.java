@@ -1,0 +1,259 @@
+package io.descoped.dc.core.limits;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * The limiter as one run sees it: every attempt of every request of the run, to any host, takes a place at the gate
+ * of its host ({@link #enter}) and gives it back when its answer is in or it is given up ({@link Pass#close()}). The
+ * run joins a host's gate the first time it reaches it, with the caps it declares for that host, and leaves every
+ * gate when it ends ({@link #close()}), so its caps go with it.
+ * <p>
+ * A place is held for one attempt's send and answer only: never across a login, a back-off, a pause or a wait for
+ * another place. The run counts its places: when it ends, every place it took has been given back, and one that has
+ * not (a defect) is logged.
+ * <p>
+ * What a gate decides is told through the run's {@link HostEvents} and logged: a block and a pause at INFO, a change
+ * of the limit at DEBUG, by the host's name alone.
+ */
+public final class RunLimits implements AutoCloseable {
+
+    /**
+     * No limits: a dry run, which sends nothing and waits for nothing.
+     */
+    public static final RunLimits NONE = new RunLimits(null, Map.of(), 1, LimitSettings.STANDARD, HostEvents.NONE);
+
+    private static final Logger LOG = LoggerFactory.getLogger(RunLimits.class);
+
+    // the pass of an attempt with no limits, or to a URL without a host
+    private static final Pass FREE = new Pass() {
+        @Override
+        public void answered(Answer answer) {
+            // nothing holds it
+        }
+
+        @Override
+        public void close() {
+            // nothing to give back
+        }
+    };
+
+    private final HostLimiters registry;
+    private final Map<String, Caps> caps;
+    private final int places;
+    private final LimitSettings settings;
+    private final HostEvents events;
+    private final Map<String, Gate> joined = new ConcurrentHashMap<>();
+    private final AtomicInteger open = new AtomicInteger();
+
+    private RunLimits(HostLimiters registry, Map<String, Caps> caps, int places, LimitSettings settings,
+                      HostEvents events) {
+        this.registry = registry;
+        this.caps = Map.copyOf(caps);
+        this.places = places;
+        this.settings = settings;
+        this.events = events;
+    }
+
+    /**
+     * The limits of a run.
+     *
+     * @param registry the registry of the hosts
+     * @param caps     what the run's text declares, by host in lower case; a host it does not name has no caps
+     * @param places   the run's places ({@code data.collector.worker.threads}): where a host the text declares no
+     *                 {@code at most n at once} for starts, as its ceiling
+     * @param settings the operator's settings
+     * @param events   what the run tells
+     * @return the limits
+     */
+    public static RunLimits of(HostLimiters registry, Map<String, Caps> caps, int places, LimitSettings settings,
+                               HostEvents events) {
+        return new RunLimits(registry, caps, places, settings, events);
+    }
+
+    /**
+     * The host of a URL, the budget key of the limiter: its host name in lower case.
+     *
+     * @param url the URL
+     * @return the host, or {@code null} when the URL has none
+     */
+    public static String host(String url) {
+        if (url == null) {
+            return null;
+        }
+        try {
+            String host = URI.create(url).getHost();
+            return host == null ? null : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
+    /**
+     * Waits until an attempt to a URL may be sent, and holds its place until the pass is closed.
+     *
+     * @param url the URL of the attempt
+     * @return the pass
+     * @throws InterruptedException when the thread is interrupted while it waits; the attempt holds no place then
+     * @throws HostBlockedException when the host has blocked dc
+     */
+    public Pass enter(String url) throws InterruptedException {
+        String host = registry == null ? null : host(url);
+        if (host == null) {
+            return FREE;
+        }
+        Gate gate = gate(host);
+        List<Gate.Change> tell = new ArrayList<>(1);
+        Gate.Admission admission;
+        try {
+            admission = gate.enter(tell);
+        } finally {
+            tell(host, tell);
+        }
+        open.incrementAndGet();
+        return new GatePass(gate, admission);
+    }
+
+    /**
+     * Whether a failed attempt may be tried again: its host has not blocked dc, and the host's retry budget is not
+     * spent; a retry that may is counted against it. A refused retry is told and logged.
+     *
+     * @param failed the pass of the attempt that failed, closed
+     * @return {@code true} when it may
+     */
+    public boolean retry(Pass failed) {
+        if (!(failed instanceof GatePass pass) || pass.gate.retry()) {
+            return true;
+        }
+        String host = pass.gate.host();
+        LOG.info("A failed attempt to {} is not tried again: the host's retry budget is spent, or it blocked dc",
+                host);
+        events.retryRefused(host);
+        return false;
+    }
+
+    /**
+     * The places of the run held now.
+     *
+     * @return the count
+     */
+    public int openPasses() {
+        return open.get();
+    }
+
+    /**
+     * Leaves every gate the run joined. A place still held is a defect: it is logged.
+     */
+    @Override
+    public void close() {
+        if (registry == null) {
+            return;
+        }
+        int left = open.get();
+        if (left != 0) {
+            LOG.error("A run ended with {} places of the host limiter not given back", left);
+        }
+        joined.forEach((host, gate) -> {
+            List<Gate.Change> tell = new ArrayList<>(1);
+            registry.leave(gate, this, tell);
+            tell(host, tell);
+        });
+        joined.clear();
+    }
+
+    private Gate gate(String host) {
+        Gate gate = joined.get(host);
+        if (gate != null) {
+            return gate;
+        }
+        List<Gate.Change> tell = new ArrayList<>(1);
+        gate = joined.computeIfAbsent(host, _ -> registry.join(host, this, caps.getOrDefault(host, Caps.NONE),
+                places, settings, tell));
+        tell(host, tell);
+        return gate;
+    }
+
+    // tells what a gate decided, outside its lock, and logs it by the host's name alone
+    private void tell(String host, List<Gate.Change> changes) {
+        for (Gate.Change change : changes) {
+            switch (change) {
+                case Gate.Change.Limit limit -> {
+                    LOG.debug("The limit of {} is {} at once, was {}: {}", host, limit.to(), limit.from(),
+                            limit.why());
+                    events.limitChanged(host, limit.from(), limit.to(), limit.why());
+                }
+                case Gate.Change.Pause pause -> {
+                    LOG.info("The host {} is paused for {} ms: {}", host, pause.lasts().toMillis(), pause.why());
+                    events.hostPaused(host, pause.lasts(), pause.why());
+                }
+                case Gate.Change.Blocked blocked -> {
+                    LOG.info("The host {} blocked dc: {}{}", host, blocked.why(),
+                            blocked.last() ? "; the block holds for the run" : "");
+                    events.hostBlocked(host, blocked.why(), blocked.last());
+                }
+            }
+        }
+    }
+
+    /**
+     * The place of one attempt: given back when it is closed, with the attempt's answer, when it had one, told to
+     * the host's limiter.
+     */
+    public interface Pass extends AutoCloseable {
+
+        /**
+         * Tells the attempt's answer; told once, before the pass is closed. A pass closed without one gives its place
+         * back and tells nothing (the attempt was given up).
+         *
+         * @param answer the answer
+         */
+        void answered(Answer answer);
+
+        /**
+         * Gives the place back.
+         */
+        @Override
+        void close();
+    }
+
+    // a place at a gate
+    private final class GatePass implements Pass {
+        private final Gate gate;
+        private final Gate.Admission admission;
+        private Answer answer;
+        private boolean closed;
+
+        GatePass(Gate gate, Gate.Admission admission) {
+            this.gate = gate;
+            this.admission = admission;
+        }
+
+        @Override
+        public void answered(Answer answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            open.decrementAndGet();
+            List<Gate.Change> tell = new ArrayList<>(1);
+            try {
+                gate.release(admission, answer, tell);
+            } finally {
+                tell(gate.host(), tell);
+            }
+        }
+    }
+}

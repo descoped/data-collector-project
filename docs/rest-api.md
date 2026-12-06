@@ -726,6 +726,7 @@ The sections, in the order they are written:
 | `worker-<taskId>` | one per running task | `status` (`RUNNING`), `worker-id`, `specificationId`, `name`, `started`, `duration`, `start-function`, `start-function-id`, `security`, `request-info`, `content-stream`, `thread-pool` |
 | `worker-history` | always | the reports of finished tasks, newest first, with `status` `COMPLETED`, `CANCELED` or `FAILED` and `ended`; a `FAILED` report also has `failure-cause` (the stack trace) and `thread-dump`. The latest 25 reports are kept; once the list is full, the oldest is dropped. |
 | `modules` | always | the `io.descoped*` modules on the module path with Maven group, artifact and version |
+| `host-limits` | always | each host the tasks reach, by its name alone, as the host limiter holds it: `host`, `limit` (the most requests at once), `inFlight`, `waiting` (requests waiting for a place or a start time), `spacingMillis` (the time between two starts), `pauseMillis` (how long it is still paused, as its `Retry-After` asked; `0` when it is not), `block` (`null`, or the block in force: `why`, `BLOCKED` for a challenge page or `REFUSED` for refusals, `endsInMillis`, `null` for a block that holds for the rest of the run, `last` and `count`), and `tasks` (the tasks that use it). No URL, no header and no body. A host no task uses is dropped after `data.collector.limits.idle`. |
 | `configuration` | `config`, `all` | see above |
 | `contexts` | `contexts`, `all` | see above |
 | `runtime` | `runtime`, `all` | see above |
@@ -809,6 +810,16 @@ Example while the Enhetsregisteret specification runs (abbreviated: `content-str
     "groupId" : "io.descoped.dc",
     "artifactId" : "data-collector-api",
     "version" : "4.0.0"
+  } ],
+  "host-limits" : [ {
+    "host" : "data.brreg.no",
+    "limit" : 6,
+    "inFlight" : 6,
+    "waiting" : 9,
+    "spacingMillis" : 24,
+    "pauseMillis" : 0,
+    "block" : null,
+    "tasks" : 1
   } ]
 }
 ```

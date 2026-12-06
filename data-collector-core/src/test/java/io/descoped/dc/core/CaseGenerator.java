@@ -56,6 +56,16 @@ final class CaseGenerator {
     static final int PUBLISH_STOPS = 15;
 
     /**
+     * The share, in percent, of the cases whose host is busy: one request answered 429.
+     */
+    static final int BUSY_HOSTS = 25;
+
+    /**
+     * The share, in percent, of the cases whose host is slow: every document answered late.
+     */
+    static final int SLOW_HOSTS = 15;
+
+    /**
      * The seed of the default run of cases.
      */
     static final long SEED = 1;
@@ -73,6 +83,7 @@ final class CaseGenerator {
     private final SplittableRandom random;
     private final SplittableRandom limits;
     private final SplittableRandom publishStops;
+    private final SplittableRandom busyHosts;
 
     /**
      * The seed of this run of cases: {@code -Dcomparison.seed}, or {@link #SEED}.
@@ -110,6 +121,7 @@ final class CaseGenerator {
         this.random = new SplittableRandom(seed * 0x9E3779B97F4A7C15L + number);
         this.limits = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0xC2B2AE3D27D4EB4FL);
         this.publishStops = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0x165667B19E3779F9L);
+        this.busyHosts = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0x27D4EB2F165667C5L);
     }
 
     /**
@@ -196,7 +208,10 @@ final class CaseGenerator {
         // sources had limits
         int atOnce = limits.nextInt(100) < 25 ? 1 + limits.nextInt(3) : 0;
         int perSecond = limits.nextInt(100) < 10 ? 200 : 0;
-        return new Requests(chance(40), chance(40), random.nextBoolean(), retry, accept, atOnce, perSecond);
+        // a busy host and a slow one come from a random of their own too, so the cases without them are as they were
+        int busy = busyHosts.nextInt(100) < BUSY_HOSTS ? 1 + busyHosts.nextInt(8) : 0;
+        int slow = busyHosts.nextInt(100) < SLOW_HOSTS ? 5 + busyHosts.nextInt(30) : 0;
+        return new Requests(chance(40), chance(40), random.nextBoolean(), retry, accept, atOnce, perSecond, busy, slow);
     }
 
     private boolean chance(int percent) {

@@ -121,19 +121,25 @@ record CaseShape(Format format, Split split, Key key, Paging paging, List<Intege
      * @param accept              the accept lines of the document's function
      * @param atOnce              the source's {@code at most n at once}, or 0 for none
      * @param perSecond           the source's {@code at most n per second}, or 0 for none
+     * @param busy                a busy host: the number of the request of a run (from 1) that the source answers
+     *                            429, with {@code Retry-After: 0} when it is odd and without when it is even, before
+     *                            it answers the request when it comes again; 0 for none
+     * @param slow                a slow host: how many milliseconds the source waits before it answers a document;
+     *                            0 for none
      */
     record Requests(boolean specificationHeader, boolean functionHeader, boolean baseVariable, Retry retry,
-                    Accept accept, int atOnce, int perSecond) {
+                    Accept accept, int atOnce, int perSecond, int busy, int slow) {
 
         /**
-         * The requests with other rules, the limits of the source kept.
+         * The requests with other rules, the limits of the source and its host kept.
          *
          * @param retry  which function has {@code retry while 503}
          * @param accept the accept lines of the document's function
          * @return the requests
          */
         Requests withRules(Retry retry, Accept accept) {
-            return new Requests(specificationHeader, functionHeader, baseVariable, retry, accept, atOnce, perSecond);
+            return new Requests(specificationHeader, functionHeader, baseVariable, retry, accept, atOnce, perSecond,
+                    busy, slow);
         }
     }
 

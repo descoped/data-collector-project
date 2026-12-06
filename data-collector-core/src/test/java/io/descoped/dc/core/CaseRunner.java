@@ -12,6 +12,7 @@ import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.test.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.ScriptedSource;
@@ -74,6 +75,9 @@ final class CaseRunner {
         configuration.put("content.stream.connector", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
+        // the back-off after a 429 without Retry-After of a busy host, short
+        configuration.put("data.collector.http.backoff.first", "PT0.02S");
+        configuration.put("data.collector.http.backoff.max", "PT0.1S");
         configuration.put("data.collector.http.hostMapping",
                 Simulator.hostMapping(testServer, EngineCase.ORIGIN, ScriptedSource.NAME));
     }
@@ -149,6 +153,7 @@ final class CaseRunner {
         AtomicReference<Worker> worker = new AtomicReference<>();
         CaseSource answers = new CaseSource(generated.shape(), fault, () -> worker.get().terminate());
         source.script(answers::answer);
+        source.answerHeaders(answers::headers);
         ContentStore target = switch (fault.kind()) {
             case STORE_REFUSES -> RefusingContentStore.refusingFrom(store, CaseText.TOPIC, String.valueOf(fault.at()));
             case STOP_AT_PUBLISH -> RunEndPinsTest.stoppingAt(store, CaseText.TOPIC, String.valueOf(fault.at()),
@@ -168,6 +173,11 @@ final class CaseRunner {
         }
         AtomicReference<Throwable> failure = new AtomicReference<>();
         String end = await(worker.get(), status, failure);
+        // every place the run took at a host is given back when it ends
+        int places = worker.get().services().get(HostLimiters.class).openPasses();
+        if (places != 0) {
+            throw new AssertionError(generated + ": a run ended with " + places + " places at a host not given back");
+        }
         if (!CaseRun.COMPLETED.equals(end)) {
             settle(source);
         }

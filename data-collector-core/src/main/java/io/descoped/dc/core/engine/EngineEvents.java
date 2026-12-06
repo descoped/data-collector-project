@@ -127,4 +127,43 @@ public interface EngineEvents {
      */
     default void positionsReleased(String topic, String first, String last) {
     }
+
+    /**
+     * The most attempts at once to a host changed.
+     *
+     * @param host the host, by its name alone
+     * @param from the limit before
+     * @param to   the limit now
+     * @param why  why, in words that hold no URL, header or body
+     */
+    default void limitChanged(String host, int from, int to, String why) {
+    }
+
+    /**
+     * A host is paused: no attempt to it starts for a while.
+     *
+     * @param host the host, by its name alone
+     * @param wait how long from now
+     * @param why  why
+     */
+    default void hostPaused(String host, Duration wait, String why) {
+    }
+
+    /**
+     * A host blocked dc: its requests fail at once while the block holds.
+     *
+     * @param host the host, by its name alone
+     * @param why  why
+     * @param last whether the block holds for the rest of the run
+     */
+    default void hostBlocked(String host, String why, boolean last) {
+    }
+
+    /**
+     * A failed attempt was not tried again: the host's retry budget is spent, or it blocked dc.
+     *
+     * @param host the host, by its name alone
+     */
+    default void retryRefused(String host) {
+    }
 }

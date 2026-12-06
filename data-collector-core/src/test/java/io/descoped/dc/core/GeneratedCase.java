@@ -153,6 +153,12 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
         if (shape.limit() || fault.kind() == Kind.ENTRY_LIMIT) {
             features.add("task limit");
         }
+        if (shape.requests().busy() > 0) {
+            features.add("busy host");
+        }
+        if (shape.requests().slow() > 0) {
+            features.add("slow host");
+        }
     }
 
     /**

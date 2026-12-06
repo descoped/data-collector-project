@@ -11,8 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -48,6 +51,8 @@ final class CaseSource {
     private final Runnable stop;
     private final AtomicInteger count = new AtomicInteger();
     private final List<byte[]> streamed = new CopyOnWriteArrayList<>();
+    // the requests a busy host answered 429, by identity
+    private final Set<Received> busied = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
     /**
      * A source for one run.
@@ -70,11 +75,37 @@ final class CaseSource {
      */
     Answer answer(Received request) {
         int number = count.incrementAndGet();
-        Answer answer = route(request);
+        Answer answer;
+        if (number == shape.requests().busy()) {
+            busied.add(request);
+            answer = Answer.text(429, "Busy");
+        } else {
+            answer = slowed(route(request), request);
+        }
         if (fault.kind() == Kind.STOP && number == fault.at()) {
             stop.run();
         }
         return answer;
+    }
+
+    /**
+     * The headers of the answer to a request, beside its content type: {@code Retry-After: 0} on the answer of a busy
+     * host whose request number is odd.
+     *
+     * @param request the request
+     * @return the headers
+     */
+    Map<String, String> headers(Received request) {
+        return busied.contains(request) && shape.requests().busy() % 2 == 1 ? Map.of("Retry-After", "0") : Map.of();
+    }
+
+    // a document of a slow host comes late
+    private Answer slowed(Answer answer, Received request) {
+        int slow = shape.requests().slow();
+        if (slow == 0 || !request.path().startsWith(DOCS) || answer.delay().toMillis() >= slow) {
+            return answer;
+        }
+        return answer.after(Duration.ofMillis(slow));
     }
 
     /**
@@ -299,6 +330,14 @@ final class CaseSource {
         text.append('\n').append("first page: ").append(example(firstRequest()));
         if (shape.item().depth() > 0 && shape.entries() > 0) {
             text.append('\n').append("/docs/1: ").append(example(DOCS + 1));
+        }
+        if (shape.requests().busy() > 0) {
+            text.append('\n').append("busy: request ").append(shape.requests().busy()).append(" is answered 429")
+                    .append(shape.requests().busy() % 2 == 1 ? " with Retry-After: 0" : "");
+        }
+        if (shape.requests().slow() > 0) {
+            text.append('\n').append("slow: each document is answered after ").append(shape.requests().slow())
+                    .append(" ms");
         }
         text.append('\n').append("fault: ").append(fault);
         return text.toString();

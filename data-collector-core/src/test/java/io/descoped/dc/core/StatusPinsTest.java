@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -56,8 +57,10 @@ class StatusPinsTest {
     }
 
     // how a run of one GET with the accept lines ends when the source answers the code with the error; the source
-    // is asked once when the answer is accepted, three times when not
+    // is asked once when the answer is accepted, three times when not. Each run starts on a host the limiter does not
+    // know, so the retries of the runs before it do not spend its retry budget
     static Ending ending(EngineCase engineCase, String accepts, int code, String error) throws InterruptedException {
+        HostLimiters.shared().clear();
         int before = engineCase.source().requests().size();
         Ending ending = engineCase.run(STATUS.formatted(code, error, accepts));
         int asked = engineCase.source().requests().size() - before;

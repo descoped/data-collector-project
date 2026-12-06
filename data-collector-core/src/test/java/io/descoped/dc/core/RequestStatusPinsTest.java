@@ -216,9 +216,10 @@ class RequestStatusPinsTest {
         }
     }
 
-    // D1: data.collector.http.request.retryCount is the number of attempts in all
+    // D1: data.collector.http.request.retryCount is the number of attempts in all, within the retry budget of the
+    // host, which allows three retries to a host that has not answered yet
     @ParameterizedTest
-    @CsvSource({"1", "5"})
+    @CsvSource({"1", "4"})
     @Timeout(60)
     void thatTheNumberOfAttemptsIsTheRetryCount(int retryCount) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {

@@ -218,7 +218,9 @@ public class WorkerService implements Service {
                     .keepContentStoreOpenOnWorkerCompletion(false)
                     .stopAtNumberOfIterations(settings.limit())
                     .readAhead(settings.readAhead())
-                    .debug(settings.debug());
+                    .debug(settings.debug())
+                    // every task presses a host together with the others, through the JVM's host limiters
+                    .shareHostLimits();
             settings.parameters().forEach(workerBuilder::parameter);
 
             if (printSpecification) {

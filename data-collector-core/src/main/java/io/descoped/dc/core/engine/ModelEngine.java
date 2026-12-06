@@ -6,9 +6,15 @@ import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.limits.Caps;
+import io.descoped.dc.core.limits.HostEvents;
+import io.descoped.dc.core.limits.HostLimiters;
+import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.executor.CommittedPositions;
@@ -17,6 +23,7 @@ import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,12 +65,14 @@ public final class ModelEngine {
      * @param processors      a new processor of a name a {@code process} step gives; it fails for a name the worker
      *                        does not have
      * @param events          what the engine tells about the run
+     * @param limiters        the limiters of the hosts the run reaches, shared with the runs that share them
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
                         CertificateFactory certificates, Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
-                        boolean debug, CommittedPositions committed, Function<String, Processor> processors, EngineEvents events) {
+                        boolean debug, CommittedPositions committed, Function<String, Processor> processors,
+                        EngineEvents events, HostLimiters limiters) {
 
         /**
          * Checks the setup.
@@ -84,6 +93,7 @@ public final class ModelEngine {
             Objects.requireNonNull(committed, "committed");
             Objects.requireNonNull(processors, "processors");
             Objects.requireNonNull(events, "events");
+            Objects.requireNonNull(limiters, "limiters");
             if (readAhead < 0) {
                 throw new IllegalArgumentException("readAhead is less than 0");
             }
@@ -97,7 +107,7 @@ public final class ModelEngine {
         public Setup withoutLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events);
+                    parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters);
         }
 
         /**
@@ -108,7 +118,7 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other);
+                    parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters);
         }
     }
 
@@ -195,10 +205,10 @@ public final class ModelEngine {
     }
 
     // the run's work: the parameters, which the logins see too, then its start function; the fetchers it opened are
-    // closed when it ends
+    // closed when it ends, and it leaves the hosts it reached, once nothing of it sends any more
     private void work() {
         Parts parts = parts(null);
-        try (RunFetchers _ = parts.fetchers()) {
+        try (RunLimits _ = parts.limits(); RunFetchers _ = parts.fetchers()) {
             parts.logins().runVariables(setup.parameters());
             parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
         }
@@ -292,8 +302,9 @@ public final class ModelEngine {
         return values.fill(model.topic(), parameters, "topic");
     }
 
-    // what runs the functions of the run, or of a dry run, and the fetchers of a run (none in a dry run)
-    private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers) {
+    // what runs the functions of the run, or of a dry run, the fetchers of a run (none in a dry run) and its limits
+    // (none in a dry run)
+    private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers, RunLimits limits) {
     }
 
     private Parts parts(Rehearsal rehearsal) {
@@ -315,8 +326,6 @@ public final class ModelEngine {
                     setup.parameters(), secrets.masking()::isSecret, "source.url");
             shown = new RequestSender.Shown(rehearsal, shownSource, secrets);
         }
-        // what the source allows holds for the run's requests; a dry run sends nothing, and waits for nothing
-        HostLimits limits = rehearsal == null ? HostLimits.of(setup.model().source(), source) : HostLimits.NONE;
         // the credentials go only to the origins they are for, and a signer signs the requests to the source's
         RequestSender.Credentials credentials = new RequestSender.Credentials(
                 new Origins(source, setup.model().logins(), values, setup.parameters()),
@@ -325,6 +334,11 @@ public final class ModelEngine {
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
+        // every attempt of the run passes the limiter of its host; what the source allows is the caps of the host of
+        // its URL. A dry run sends nothing, and waits for nothing. Made last, after what can refuse the run, so a run
+        // that never starts never joins a host (it would hold its caps there for good)
+        RunLimits limits = rehearsal == null ? RunLimits.of(setup.limiters(), caps(setup.model().source(), source),
+                settings.places(), settings.limits(), new LimitEvents(events)) : RunLimits.NONE;
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
                 limits, fetchers);
@@ -334,6 +348,42 @@ public final class ModelEngine {
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(logins, functions, secrets, fetchers);
+        return new Parts(logins, functions, secrets, fetchers, limits);
+    }
+
+    // what a source allows (at most n at once, at most n per second or minute) as the caps of the host of its URL
+    static Map<String, Caps> caps(Source source, String url) {
+        String host = RunLimits.host(url);
+        if (source == null || host == null || (source.atOnce() == null && source.rate() == null)) {
+            return Map.of();
+        }
+        Rate rate = source.rate();
+        Duration spacing = rate == null ? null
+                : Duration.ofNanos(rate.per().getDuration().toNanos() / rate.requests());
+        return Map.of(host, new Caps(source.atOnce(), spacing, null, null));
+    }
+
+    // the limiter's events, told as the run's
+    private record LimitEvents(EngineEvents events) implements HostEvents {
+
+        @Override
+        public void limitChanged(String host, int from, int to, String why) {
+            events.limitChanged(host, from, to, why);
+        }
+
+        @Override
+        public void hostPaused(String host, Duration wait, String why) {
+            events.hostPaused(host, wait, why);
+        }
+
+        @Override
+        public void hostBlocked(String host, String why, boolean last) {
+            events.hostBlocked(host, why, last);
+        }
+
+        @Override
+        public void retryRefused(String host) {
+            events.retryRefused(host);
+        }
     }
 }

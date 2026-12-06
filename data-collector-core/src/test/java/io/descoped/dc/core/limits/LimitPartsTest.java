@@ -52,10 +52,13 @@ class LimitPartsTest {
     @Test
     void thatALatencyIsClassedAgainstTheBaseline() {
         Defaults.Cuts cuts = Defaults.STANDARD.cuts();
-        assertEquals(Latency.NORMAL, Latency.of(150, 100, cuts));
-        assertEquals(Latency.HOLD, Latency.of(151, 100, cuts));
-        assertEquals(Latency.HOLD, Latency.of(200, 100, cuts));
-        assertEquals(Latency.CUT, Latency.of(201, 100, cuts));
+        long ms = 1_000_000L;
+        assertEquals(Latency.NORMAL, Latency.of(150 * ms, 100 * ms, cuts));
+        assertEquals(Latency.HOLD, Latency.of(151 * ms, 100 * ms, cuts));
+        assertEquals(Latency.HOLD, Latency.of(200 * ms, 100 * ms, cuts));
+        assertEquals(Latency.CUT, Latency.of(201 * ms, 100 * ms, cuts));
+        assertEquals(Latency.NORMAL, Latency.of(10 * ms, ms / 2, cuts), "10 ms over the baseline is noise");
+        assertEquals(Latency.CUT, Latency.of(12 * ms, ms, cuts), "more is not");
     }
 
     @Test
@@ -130,12 +133,14 @@ class LimitPartsTest {
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 4, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, null));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1, 2, 0.9, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 1.4, 0.9, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 1, 0.7, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second));
-        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1, 2, 0.9, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 1.4, 0.9, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 1, 0.7, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second, zero));
+        assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero, zero));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, second, Duration.ofMillis(-1)));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second, 2));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, second, 0));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero, 2));

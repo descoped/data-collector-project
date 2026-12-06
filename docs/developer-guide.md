@@ -419,7 +419,11 @@ the specification matches its source. As with a recording, the specification is 
   every request line the predicate takes. `answerHeaders(function)` adds headers to the answers, such as a
   `Content-Encoding`. The source keeps every request it got, in order: method, path and query, headers, body, when it
   came, and how many requests were in flight then (`maxInFlight()` gives the most, `inFlight()` how many there are
-  now). The engine tests written as text run against it (below).
+  now). The engine tests written as text run against it (below). `CapacityModel` scripts it as a host with a
+  capacity: its latency is `base / (1 - (load - 1) / capacity)`, it answers `503` above its capacity, `429` with
+  `Retry-After: 1` above a rate, and a challenge (status 200, an HTML page, with or without `cf-mitigated`) to a burst;
+  `install(source)` gives the source its answers and their headers. The tests of the host limiter run against it
+  (`HostLimiterTest`).
 
 ### Engine tests written as text
 
@@ -450,6 +454,10 @@ engine's classes: a test written as text holds what dc does, however the engine 
   threads or the request timeout (the short form of `settings().configure(key, value)`, which gives the case back).
 - `buildOnly(text)` builds a worker with the case's settings and does not run it, for what a build alone does or
   refuses.
+- Every run of a case shares the JVM's host limiters, as the server's tasks do (`WorkerBuilder.shareHostLimits()`):
+  two runs of a case on one host press it together. A case starts them from nothing (`HostLimiters.shared().clear()`),
+  and asserts when it closes that every place a run took at a host was given back. A test whose runs must not share
+  what the limiter learned of a host (its retry budget, a cut) clears it before each run, as `StatusPinsTest` does.
 
 The test reads no state of the engine. `DurableStreamTest`, `EngineEdgePinsTest`, `DefectPinsTest`, `RunEndPinsTest`, `EngineShapePinsTest`,
 `EngineNodeKindPinsTest`, `RetryWhileTest`, `ItemsFanOutTest`, `SpecificationHeadersTest`, `JwtGrantPinTest`,
@@ -526,7 +534,9 @@ number, ending at a page whose `next` is `null` or at its `stop when`, read ahea
 them (jq adds one in JSON; in XML, where XPath gives nodes only, a regular expression reads it), items that store at
 once or call their document and its referrals up to three deep (`get`, `post`, `put` and `delete`; text, form and multipart
 bodies), `each`, variables, headers, `retry while`, `accept`, the task's entry limit and 1, 2, 4 or the default
-number of threads. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
+number of threads, and a busy host (one request answered `429`, with `Retry-After: 0` or without) or a slow one (every
+document answered 5 to 35 ms late), drawn from a random of their own so the cases without them are as they were.
+Every run asserts that it gave back every place it took at a host. About half the cases have one fault: a refused status of a page, a document or a nested fetch, a status
 `accept` takes, a `retry while` that ends in success or in a refusal, a body that is not a document, a page without
 its items field, an entry without its key, every document of a page refused, a refused publish, a stop at the n-th
 request, a stop inside the publish of the first entry of a page while the last entry of the page before it is late
@@ -751,9 +761,12 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
 | `data.collector.http.request.retryCount` | 3 | Attempts per request. |
 | `data.collector.http.request.napOnRetryInMillis` | 150 | Pause between attempts, in milliseconds. |
-| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for; a longer one fails the request. |
-| `data.collector.http.backoff.first` | `PT1S` | The first wait after a `429` or `503` without a `Retry-After`, doubled after each attempt. |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for; a longer one fails the request, and the host is paused at most this long. |
+| `data.collector.http.backoff.first` | `PT1S` | The most a request waits after a `429` or `503` without a `Retry-After`, doubled after each attempt; each wait is between none and all of it. |
 | `data.collector.http.backoff.max` | `PT1M` | The longest wait of the back-off. |
+| `data.collector.limits.block-cool-down` | `PT15M` | How long a block of a host lasts before one request probes it. |
+| `data.collector.limits.wait-for-block` | `false` | Whether a request to a blocked host waits out the block instead of failing. |
+| `data.collector.limits.idle` | `PT10M` | How long the host limiter keeps a host no run uses. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | `items` split by a query waits for the items it started after this many items. |
 

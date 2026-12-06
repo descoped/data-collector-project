@@ -2,6 +2,7 @@ package io.descoped.dc.core.observer;
 
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
+import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
@@ -206,6 +207,26 @@ public final class EngineObservers implements EngineObserver {
     @Override
     public void positionsReleased(PositionEvent first, PositionEvent last) {
         each("positionsReleased", observer -> observer.positionsReleased(first, last));
+    }
+
+    @Override
+    public void limitChanged(HostEvent host, int from, int to, String why) {
+        each("limitChanged", observer -> observer.limitChanged(host, from, to, why));
+    }
+
+    @Override
+    public void hostPaused(HostEvent host, Instant until, String why) {
+        each("hostPaused", observer -> observer.hostPaused(host, until, why));
+    }
+
+    @Override
+    public void hostBlocked(HostEvent host, String why, boolean last) {
+        each("hostBlocked", observer -> observer.hostBlocked(host, why, last));
+    }
+
+    @Override
+    public void retryRefused(HostEvent host) {
+        each("retryRefused", observer -> observer.retryRefused(host));
     }
 
     private void each(String event, Consumer<EngineObserver> call) {

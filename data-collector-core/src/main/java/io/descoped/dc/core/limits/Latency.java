@@ -3,7 +3,8 @@ package io.descoped.dc.core.limits;
 /**
  * The class of a window's latency against the host's baseline: the 90th percentile of the window's answers to the
  * first byte, compared with the lowest median of the last minutes ({@link Defaults.Cuts#holdOver()},
- * {@link Defaults.Cuts#cutOver()}).
+ * {@link Defaults.Cuts#cutOver()}); a percentile at most {@link Defaults.Cuts#noise()} over the baseline is normal,
+ * whatever its ratio.
  */
 public enum Latency {
 
@@ -31,6 +32,9 @@ public enum Latency {
      * @return the class
      */
     static Latency of(long p90, long baseline, Defaults.Cuts cuts) {
+        if (p90 - baseline <= cuts.noise().toNanos()) {
+            return NORMAL;
+        }
         if (p90 > baseline * cuts.cutOver()) {
             return CUT;
         }

@@ -19,12 +19,19 @@ import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
+import io.descoped.dc.core.limits.Answer;
+import io.descoped.dc.core.limits.HostBlockedException;
+import io.descoped.dc.core.limits.Outcome;
+import io.descoped.dc.core.limits.Outcomes;
+import io.descoped.dc.core.limits.RetryAfter;
+import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -39,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadLocalRandom;
@@ -69,12 +77,19 @@ import java.util.concurrent.atomic.AtomicReference;
  * attempt has its place among those the source allows, with the request as it will be sent; the headers it gives are
  * added after every other header. A signer that fails fails the request at once, with no more attempts.
  * <p>
- * A {@code 429} or a {@code 503} that neither {@code accept} nor {@code retry while} takes is a busy source: the next
- * attempt waits as its {@code Retry-After} says (seconds or an HTTP date, {@link RetryAfter}), and a wait longer than
- * {@code data.collector.http.retry-after.max} fails the request at once, saying so; without one, it backs off, from
- * {@code data.collector.http.backoff.first}, doubled after each attempt, to {@code data.collector.http.backoff.max},
- * each wait between half and all of that. Either wait is in place of the nap, and the attempt counts as every other.
- * Every attempt to the host of the source passes the source's limits ({@link HostLimits}) before it is sent.
+ * Every attempt passes the limiter of its host ({@link RunLimits}) before it is sent, and holds a place there until
+ * its answer is in or it is given up; its answer is told to the limiter as its kind ({@link Outcomes}), whatever
+ * {@code accept} and {@code retry while} make of it. A {@code 429} or a {@code 503} that neither {@code accept} nor
+ * {@code retry while} takes is a busy source: with a {@code Retry-After} (seconds or an HTTP date) the limiter pauses
+ * the host until then, and the next attempt waits for that at the limiter; a wait longer than
+ * {@code data.collector.http.retry-after.max} fails the request at once, saying so. Without one, the request backs
+ * off, from {@code data.collector.http.backoff.first}, doubled after each attempt, to
+ * {@code data.collector.http.backoff.max}, each wait between none and all of that (full jitter). Either wait is in
+ * place of the nap, and the attempt counts as every other. A failed attempt is tried again only when the host's retry
+ * budget allows; a refused retry fails the request, saying so. An answer that is a block page ({@code cf-mitigated},
+ * or HTML to a request that accepts only JSON or XML) fails the request at once, and the host's later attempts fail
+ * while the block holds ({@link HostBlockedException}); a {@code 401} that renews the request's login is the login's
+ * expiry, no refusal of the host.
  * <p>
  * Every request sends a {@code User-Agent}: the configuration's ({@code data.collector.http.user-agent}, by default
  * {@code data-collector/<version>}), unless the source's headers, the login's or the request's own set one.
@@ -115,6 +130,9 @@ final class RequestSender {
     private static final int UNAVAILABLE = 503;
     private static final String USER_AGENT = "User-Agent";
     private static final String CONTENT_TYPE = "Content-Type";
+    private static final String ACCEPT = "Accept";
+    // the bytes of an answer the limiter reads to tell an HTML page
+    private static final int FIRST_BYTES = 512;
 
     private final Client client;
     private final Settings settings;
@@ -132,7 +150,7 @@ final class RequestSender {
     private final Credentials credentials;
     private final EngineEvents events;
     private final Shown shown;
-    private final HostLimits limits;
+    private final RunLimits limits;
     // the fetchers of the run, or null in a dry run, which calls none
     private final RunFetchers fetchers;
 
@@ -160,7 +178,7 @@ final class RequestSender {
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
                   RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
-                  EngineEvents events, Shown shown, HostLimits limits, RunFetchers fetchers) {
+                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -553,6 +571,8 @@ final class RequestSender {
         private boolean statusless;
         private String contentType;
         private Map<String, String> details = Map.of();
+        // the place of the attempt sent last, which the host's retry budget reads
+        private RunLimits.Pass lastPass;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
                  FileBodyHandler file) {
@@ -581,6 +601,12 @@ final class RequestSender {
                         throw e;
                     }
                     lastFailure = e;
+                    if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
+                        events.attemptFailed(kind(function), function.id(), attempt);
+                        throw new IllegalStateException("No response received. The retry budget of the host is spent,"
+                                + " or it blocked dc, so the request is not tried again: " + Masking.url(request.url()),
+                                e);
+                    }
                     failed(attempt, count);
                     if (LOG.isErrorEnabled()) {
                         LOG.error("Request error occurred - retrying {} of {}: {}", attempt, count,
@@ -610,7 +636,8 @@ final class RequestSender {
             acceptance.check(request, response, variables);
         }
 
-        // as Retry-After says, bounded; else the back-off of the attempt
+        // with Retry-After, none here: the host is paused until then, and the next attempt waits for it at the limiter;
+        // a Retry-After longer than the bound fails the request. Without one, the back-off of the attempt
         private Duration busyWait(Response response, int status) {
             Duration told = RetryAfter.of(response.headers().asMap(), Instant.now());
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
@@ -625,23 +652,25 @@ final class RequestSender {
                         + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
                         + " not sent again: " + Masking.url(request.url()), refusal);
             }
-            Duration wait = told != null ? told : backoff();
+            Duration wait = told != null ? Duration.ZERO : backoff();
             if (LOG.isInfoEnabled()) {
-                LOG.info("The source answered {}{}; attempt {} is sent in {} ms: {}", status,
-                        told != null ? " with Retry-After" : "", attempt + 1, wait.toMillis(),
+                LOG.info("The source answered {}{}; attempt {} is sent {}: {}", status,
+                        told != null ? " with Retry-After" : "", attempt + 1,
+                        told != null ? "when the host's pause ends" : "in " + wait.toMillis() + " ms",
                         Masking.url(request.url()));
             }
             return wait;
         }
 
-        // the first wait, doubled for each attempt before this one, at most the longest; then between half and all
+        // the first wait, doubled for each attempt before this one, at most the longest; then between none and all of
+        // it (full jitter), so the requests a busy source refused at once do not come back at once
         private Duration backoff() {
             Duration wait = settings.backoffFirst();
             for (int doubled = 1; doubled < attempt && wait.compareTo(settings.backoffMax()) < 0; doubled++) {
                 wait = wait.multipliedBy(2);
             }
             long nanos = (wait.compareTo(settings.backoffMax()) > 0 ? settings.backoffMax() : wait).toNanos();
-            return Duration.ofNanos(nanos / 2 + ThreadLocalRandom.current().nextLong(nanos - nanos / 2 + 1));
+            return Duration.ofNanos(ThreadLocalRandom.current().nextLong(nanos + 1));
         }
 
         // tells that an attempt failed, and that it is tried again when attempts are left
@@ -702,16 +731,76 @@ final class RequestSender {
         }
 
         // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
-        // wait's. A signer signs each attempt once it has its place, so that a signature made with the time is fresh
+        // wait's. A signer signs each attempt once it has its place, so that a signature made with the time is fresh.
+        // The answer, or the failure of the fetch, is told to the limiter as the place is given back; an attempt given
+        // up by an interrupt, or one whose signer failed, tells nothing
         private Response answer() {
-            try (var _ = limits.enter(request.url())) {
-                if (prepared.signer != null && shown == null) {
-                    signed();
-                }
-                return answerInPlace();
+            RunLimits.Pass pass;
+            try {
+                pass = limits.enter(request.url());
+                lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new ExecutionException(e);
+            } catch (HostBlockedException e) {
+                noMoreAttempts = true;
+                throw e;
+            }
+            try (pass) {
+                if (prepared.signer != null && shown == null) {
+                    signed();
+                }
+                Response response;
+                try {
+                    response = answerInPlace();
+                } catch (RuntimeException e) {
+                    if (!Thread.currentThread().isInterrupted()) {
+                        pass.answered(Outcomes.ofFailure(e));
+                    }
+                    throw e;
+                }
+                if (shown != null) {
+                    // a dry run's saved response is no host's word on dc
+                    return response;
+                }
+                Answer answer = outcome(response);
+                pass.answered(answer);
+                if (answer.outcome() == Outcome.BLOCKED) {
+                    // a block page is not the source's content: the request fails, and is not tried again
+                    noMoreAttempts = true;
+                    throw new HostBlockedException(RunLimits.host(request.url()), answer.why(), false);
+                }
+                return response;
+            }
+        }
+
+        // the answer as the limiter reads it: its status, headers, content type and first bytes, and what the request
+        // accepts
+        private Answer outcome(Response response) {
+            OptionalInt status = statusless ? OptionalInt.empty() : OptionalInt.of(response.statusCode());
+            String type = contentType != null ? contentType
+                    : response.headers().firstValue(CONTENT_TYPE).orElse(null);
+            List<String> accepts = request.headers().asMap().entrySet().stream()
+                    .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
+                    .flatMap(header -> header.getValue().stream()).toList();
+            boolean renews = !statusless && isUnauthorized(response);
+            return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), accepts, renews,
+                    Instant.now());
+        }
+
+        // the first bytes of an answer: of its body, or of the file of an item stream it was written to
+        private byte[] firstBytes(Response response) {
+            byte[] body = response.body();
+            if (body != null && body.length > 0) {
+                return body;
+            }
+            if (file == null || file.getFile() == null) {
+                return new byte[0];
+            }
+            try (InputStream in = Files.newInputStream(file.getFile())) {
+                return in.readNBytes(FIRST_BYTES);
+            } catch (IOException _) {
+                return new byte[0];
             }
         }
 

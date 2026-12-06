@@ -124,9 +124,12 @@ final class CaseShrinker {
         List<CaseShape> plainer = new ArrayList<>();
         Requests requests = shape.requests();
         plainer.add(CaseFaults.withRequests(shape, new Requests(false, false, false, requests.retry(), requests.accept(),
-                requests.atOnce(), requests.perSecond())));
+                requests.atOnce(), requests.perSecond(), requests.busy(), requests.slow())));
         plainer.add(CaseFaults.withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
-                requests.baseVariable(), requests.retry(), requests.accept(), 0, 0)));
+                requests.baseVariable(), requests.retry(), requests.accept(), 0, 0, requests.busy(), requests.slow())));
+        plainer.add(CaseFaults.withRequests(shape, new Requests(requests.specificationHeader(), requests.functionHeader(),
+                requests.baseVariable(), requests.retry(), requests.accept(), requests.atOnce(), requests.perSecond(),
+                0, 0)));
         plainer.add(CaseFaults.withRequests(shape, requests.withRules(Retry.NONE, requests.accept())));
         plainer.add(CaseFaults.withRequests(shape, requests.withRules(requests.retry(), Accept.NONE)));
         plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), shape.paging(), shape.pages(),
