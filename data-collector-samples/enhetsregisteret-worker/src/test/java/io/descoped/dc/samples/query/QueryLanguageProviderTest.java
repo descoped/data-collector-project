@@ -60,7 +60,7 @@ class QueryLanguageProviderTest {
         assertEquals(1, unknown.size(), unknown::toString);
         assertEquals("spec.unknown-feature", unknown.getFirst().code());
         assertEquals("The feature words is not one dc has: it has api 1, auth 1, css 1, jq 1, lines 1.2, regex 1,"
-                + " xpath 1, sign 1, hmac 1, files 1, scripted 1", unknown.getFirst().message());
+                + " xpath 1, sign 1, hmac 1, jws 1, files 1, scripted 1", unknown.getFirst().message());
     }
 
     // a name on the uses line of the other kind is not one the text may use as this kind: the check says what it is

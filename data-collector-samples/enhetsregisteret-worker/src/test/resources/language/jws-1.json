@@ -1,0 +1,54 @@
+{
+  "feature": "jws",
+  "version": "1",
+  "kind": "signers",
+  "title": "The signers of jws",
+  "meaning": "Signs a request with a private key of the worker's secrets provider, as a sample of a deployment's own signers.",
+  "blocks": [],
+  "slots": [],
+  "words": [
+    {
+      "word": "jws",
+      "in": "signer",
+      "group": "signers",
+      "order": 0,
+      "follows": [
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of jws"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument by its name"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Signs a request with a private key of the worker's secrets provider, as a sample of a deployment's own signers.",
+      "codes": ["signer.unknown", "signer.arguments"]
+    }
+  ],
+  "reserved": [],
+  "signers": [
+    {
+      "name": "sign",
+      "meaning": "Signs the method, the path with its query and the body with the key's algorithm.",
+      "arguments": [
+        {"name": "key", "type": "key", "meaning": "the private key that signs"}
+      ],
+      "headers": ["X-Key-Id", "X-Alg", "X-Jws-Signature"]
+    }
+  ],
+  "codes": [
+    {"code": "signer.unknown", "meaning": "A signed by that names a signer the provider does not give."},
+    {"code": "signer.arguments", "meaning": "A signed by that misses an argument of the signer, or gives one it does not take."}
+  ]
+}
