@@ -87,12 +87,12 @@ public final class Rehearsal implements Page.Listener {
         urls.put(request, url);
     }
 
-    // what the steps did, once they have ended
     // what the text says of each host, as the engine filled it in, or why it could not
     void hostRules(Map<String, HostRules> rules, String why) {
         limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
     }
 
+    // what the steps did, once they have ended
     Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
         Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
