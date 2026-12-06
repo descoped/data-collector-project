@@ -33,7 +33,8 @@ class LanguageTest {
     private static final Version ONE = Version.of(1);
 
     private static Feature language(String name) {
-        return Feature.queryLanguage(name, ONE, name + " query", "A query.", "A value.", false, List.of());
+        return Feature.queryLanguage(name, ONE, name + " query", "A query.", new Feature.Queries("A value.", false,
+                false, true), List.of());
     }
 
     private static Feature functions(String name) {

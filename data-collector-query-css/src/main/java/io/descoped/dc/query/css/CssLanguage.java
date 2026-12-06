@@ -95,6 +95,11 @@ public final class CssLanguage implements QueryLanguage {
     }
 
     @Override
+    public boolean splits() {
+        return true;
+    }
+
+    @Override
     public CompiledQuery compile(String text) {
         String selector = text;
         String attribute = null;

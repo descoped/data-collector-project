@@ -74,6 +74,11 @@ class TextTableTest {
         }
 
         @Override
+        public boolean splits() {
+            return false;
+        }
+
+        @Override
         public CompiledQuery compile(String text) {
             throw new IllegalStateException("a message that may hold anything: secret");
         }

@@ -63,6 +63,11 @@ public final class RegexLanguage implements QueryLanguage {
     }
 
     @Override
+    public boolean splits() {
+        return false;
+    }
+
+    @Override
     public CompiledQuery compile(String text) {
         try {
             return new Query(Pattern.compile(text));

@@ -164,7 +164,8 @@ public final class LanguageFeatures {
                     + " takes none."));
         }
         return Feature.queryLanguage(language.name(), version(language.version()), language.title(),
-                language.meaning(), language.gives(), language.takesBindings(), codes);
+                language.meaning(), new Feature.Queries(language.gives(), language.readsInput(),
+                        language.takesBindings(), language.splits()), codes);
     }
 
     private static Feature functions(String name, FunctionProviders functions) {

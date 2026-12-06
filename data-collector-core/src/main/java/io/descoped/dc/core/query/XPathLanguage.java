@@ -85,6 +85,11 @@ public final class XPathLanguage implements QueryLanguage {
         return true;
     }
 
+    @Override
+    public boolean splits() {
+        return true;
+    }
+
     // checked with any prefix and any variable taken as declared: the document an expression is evaluated on declares
     // its prefixes, and its bindings give its variables
     @Override

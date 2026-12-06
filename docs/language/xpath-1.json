@@ -1,0 +1,50 @@
+{
+  "feature": "xpath",
+  "version": "1",
+  "kind": "query-language",
+  "title": "XPath query",
+  "meaning": "An XPath 1.0 expression that reads the XML document at hand, parsed without namespaces; a document with a DOCTYPE is refused.",
+  "blocks": [],
+  "slots": [],
+  "words": [
+    {
+      "word": "xpath",
+      "in": "query",
+      "group": "query language",
+      "order": 0,
+      "follows": [
+        {"slot": "raw", "role": "the text of the XPath query"},
+        {
+          "option": [
+            {"keyword": "with"},
+            {"sign": "{"},
+            {
+              "repeat": [
+                {"slot": "binding", "role": "a value of the run the query reads as $name"}
+              ],
+              "separator": ","
+            },
+            {"sign": "}"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "An XPath 1.0 expression that reads the XML document at hand, parsed without namespaces; a document with a DOCTYPE is refused.",
+      "codes": ["query.syntax", "query.not-a-split", "query.template", "lower.input-not-taken", "query.binding-name", "query.binding-out-of-scope", "model.duplicate-binding"]
+    }
+  ],
+  "reserved": [],
+  "queries": {"gives": "As a split, each node found is an item, a document of its own whose root is that node. As a value, text: the text of an element, or the value of an attribute or a text node; a query that finds nothing fails.", "readsInput": false, "takesBindings": true, "splits": true},
+  "codes": [
+    {"code": "query.syntax", "meaning": "A query the language does not read."},
+    {"code": "query.not-a-split", "meaning": "The split of items or each that gives one value."},
+    {"code": "query.template", "meaning": "A ${ in the text of a query, which is never a template."},
+    {"code": "lower.input-not-taken", "meaning": "A query after another in a pipeline: it reads the document at hand."},
+    {"code": "query.binding-name", "meaning": "A binding whose name the query cannot read as $name."},
+    {"code": "query.binding-out-of-scope", "meaning": "A binding on the split of an each, or on a query under it."},
+    {"code": "model.duplicate-binding", "meaning": "Two bindings of a query with the same name."}
+  ]
+}

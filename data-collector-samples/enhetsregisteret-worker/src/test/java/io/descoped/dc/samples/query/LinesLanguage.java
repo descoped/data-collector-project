@@ -53,6 +53,11 @@ public final class LinesLanguage implements QueryLanguage {
     }
 
     @Override
+    public boolean splits() {
+        return true;
+    }
+
+    @Override
     public CompiledQuery compile(String text) {
         if (text.isEmpty()) {
             throw new QuerySyntaxException("the start of a line is empty", null, null);

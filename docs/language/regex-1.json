@@ -1,0 +1,34 @@
+{
+  "feature": "regex",
+  "version": "1",
+  "kind": "query-language",
+  "title": "regular expression",
+  "meaning": "A Java regular expression that reads the text of the query before it in a pipeline, which it must have.",
+  "blocks": [],
+  "slots": [],
+  "words": [
+    {
+      "word": "regex",
+      "in": "query",
+      "group": "query language",
+      "order": 0,
+      "follows": [
+        {"slot": "raw", "role": "the text of the regular expression"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A Java regular expression that reads the text of the query before it in a pipeline, which it must have.",
+      "codes": ["query.syntax", "query.not-a-split", "lower.input-missing", "lower.bindings-not-taken"]
+    }
+  ],
+  "reserved": [],
+  "queries": {"gives": "Text: the whole first match, or nothing when nothing matches. It splits nothing.", "readsInput": true, "takesBindings": false, "splits": false},
+  "codes": [
+    {"code": "query.syntax", "meaning": "A query the language does not read."},
+    {"code": "query.not-a-split", "meaning": "The split of items or each that gives one value."},
+    {"code": "lower.input-missing", "meaning": "A query with no query before it in a pipeline, which it reads."},
+    {"code": "lower.bindings-not-taken", "meaning": "A binding on a query of the language, which takes none."}
+  ]
+}
