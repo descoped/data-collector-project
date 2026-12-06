@@ -1,6 +1,11 @@
 Specification
   id "SKE-FREG-BRSV-UTTREKK-BATCH"
   name "Collect FREG BRSV Bulk Uttrekk"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
   topic
     Template "freg-brsv-uttrekk-komplett"
   parameters

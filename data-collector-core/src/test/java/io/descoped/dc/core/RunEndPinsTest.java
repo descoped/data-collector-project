@@ -253,6 +253,7 @@ class RunEndPinsTest {
     static Status download(EngineCase engineCase, String run, int fail) throws InterruptedException {
         return engineCase.run("""
                 specification RUN-END "download" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "run-end-%2$d"
 
                   get download "https://source.test/array?run=%s&fail=%d" {

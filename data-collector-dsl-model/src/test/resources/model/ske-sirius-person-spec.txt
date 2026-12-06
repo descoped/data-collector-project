@@ -1,6 +1,11 @@
 Specification
   id "SKE-SIRIUS-PERSON"
   name "Collect Sirius"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "xpath"
+      FeatureVersion 1.0
   topic
     Template "sirius-person-${event}"
   parameters

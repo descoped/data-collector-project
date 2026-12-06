@@ -1,6 +1,7 @@
 package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.handler.QueryException;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -54,6 +55,24 @@ public final class XPathLanguage implements QueryLanguage {
     @Override
     public String title() {
         return "XPath query";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "An XPath 1.0 expression that reads the XML document at hand, parsed without namespaces; a"
+                + " document with a DOCTYPE is refused.";
+    }
+
+    @Override
+    public String gives() {
+        return "As a split, each node found is an item, a document of its own whose root is that node. As"
+                + " a value, text: the text of an element, or the value of an attribute or a text node; a"
+                + " query that finds nothing fails.";
     }
 
     @Override

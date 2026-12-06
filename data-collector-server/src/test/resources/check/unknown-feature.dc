@@ -1,0 +1,7 @@
+specification unknown-feature "A call of a provider of functions dc does not have: refused at the uses line" {
+  uses api 1, sign 1
+  topic "unknown-feature"
+
+  get list "http://localhost/list?from=${sign.hmac()}" {
+  }
+}

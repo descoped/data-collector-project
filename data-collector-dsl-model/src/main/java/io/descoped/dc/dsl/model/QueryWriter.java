@@ -99,6 +99,7 @@ final class QueryWriter {
             language = Printing.STAND_IN_NAME;
         } else {
             language = name(printing, query.language(), place, LANGUAGE, "the query language");
+            printing.uses(query.language(), place::address, LANGUAGE);
         }
         Optional<RawLiteral> written = Tokens.raw(query.text());
         RawLiteral text = written.isPresent() ? written.get()

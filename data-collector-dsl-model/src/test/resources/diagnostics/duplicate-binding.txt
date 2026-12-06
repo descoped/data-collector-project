@@ -1,1 +1,1 @@
-6:80 [178-182] model.duplicate-binding: the binding 'root' is written twice; the first is at 6:74
+7:80 [197-201] model.duplicate-binding: the binding 'root' is written twice; the first is at 7:74

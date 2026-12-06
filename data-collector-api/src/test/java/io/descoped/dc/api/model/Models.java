@@ -36,7 +36,7 @@ final class Models {
                         List.of(store("enhet")))),
                 new Next("page", jq(".page.number"), 1L), null);
 
-        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new Template("enhetsregister"),
+        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1))), new Template("enhetsregister"),
                 Map.of(), new Source(new Template("https://data.brreg.no/enhetsregisteret/api"),
                 ordered(entry("accept", List.of(new Template("application/json")))), null), List.of(), List.of(),
                 functions(enheter), "enheter");
@@ -89,7 +89,8 @@ final class Models {
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
-        return new Specification("ALTINN-TEST", "Altinn 3", new Template("altinn-test"), parameters,
+        return new Specification("ALTINN-TEST", "Altinn 3", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
+                new Template("altinn-test"), parameters,
                 new Source(new Template("https://platform.tt02.altinn.no"), Map.of(), null),
                 List.of(maskinporten), List.of(altinn), functions(page, downloadFile), "page");
     }
@@ -170,7 +171,7 @@ final class Models {
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery(XPATH, "/entry/id", null, Map.of()),
                         Map.of(), List.of(store(ENTRY)))));
 
-        return new Specification("EVERY-KIND", "Every kind", new Template("every-kind-${host}"),
+        return new Specification("EVERY-KIND", "Every kind", new java.util.TreeMap<>(Map.of("api", new FeatureVersion(1, 2), "jq", FeatureVersion.of(1))), new Template("every-kind-${host}"),
                 parameters,
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),

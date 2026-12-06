@@ -20,6 +20,8 @@ class SecretsTest {
     void noMessageShowsTheTextOfAStringARawLiteralOrAPlaceholder() {
         String text = """
                 specification S "s" {
+                  uses api 1, jq 1, sign 1
+                  topic "t"
                   parameter token = "Bearer s3cr3t-1" "s3cr3t-2"
                   parameter key = "${s3cr3t.three}" "${s3cr3t-four + 1}"
                   source "u" {
@@ -52,8 +54,9 @@ class SecretsTest {
     @Test
     void aTokenIsNamedByItsKind() {
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("secrets.dc",
-                "specification S \"s\" {\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n  get f \"u\" {}\n}").diagnostics();
-        assertEquals("expected a header (topic, parameter, source, identity, auth) or a function (get,"
-                + " post, put, delete, feed), found a string", diagnostics.getFirst().message());
+                "specification S \"s\" {\n  uses api 1\n  topic \"t\"\n  \"s3cr3t\" 's3cr3t' ${s3cr3t}\n"
+                        + "  get f \"u\" {}\n}").diagnostics();
+        assertEquals("expected a header (parameter, source, identity, auth), a function (get, post, put,"
+                + " delete, feed) or '}', found a string", diagnostics.getFirst().message());
     }
 }

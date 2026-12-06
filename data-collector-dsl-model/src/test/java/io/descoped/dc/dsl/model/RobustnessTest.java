@@ -50,7 +50,7 @@ class RobustnessTest {
     @Test
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     void aValidTextOfTwoMegabytesReads() {
-        StringBuilder text = new StringBuilder("specification LARGE \"large\" {\n  topic \"large\"\n");
+        StringBuilder text = new StringBuilder("specification LARGE \"large\" {\n  uses api 1, jq 1, regex 1\n  topic \"large\"\n");
         int functions = 0;
         while (text.length() < 2 * 1024 * 1024) {
             text.append("\n  get f").append(functions).append(" \"https://example.org/").append(functions)

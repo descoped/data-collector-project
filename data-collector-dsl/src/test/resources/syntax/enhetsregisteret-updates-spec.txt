@@ -1,124 +1,132 @@
-SpecificationFile 0-757 1:1
-  specification Specification 0-756 1:1
+SpecificationFile 0-776 1:1
+  specification Specification 0-775 1:1
     id Name 14-37 1:15 text="ENHETSREGISTERET-UPDATE" written="ENHETSREGISTERET-UPDATE"
     name StringLiteral 38-71 1:39 written="\"Collect Enhetsregiseret Updates\""
       parts
         TextPart 39-70 1:40 written="Collect Enhetsregiseret Updates" text="Collect Enhetsregiseret Updates"
+    uses Uses 76-92 2:3
+      features
+        FeatureUse 81-86 2:8
+          feature Name 81-84 2:8 text="api" written="api"
+          version VersionLiteral 85-86 2:12 written="1" major=1 minor=0
+        FeatureUse 88-92 2:15
+          feature Name 88-90 2:15 text="jq" written="jq"
+          version VersionLiteral 91-92 2:18 written="1" major=1 minor=0
     headers
-      Topic 76-105 2:3
-        topic StringLiteral 82-105 2:9 written="\"enhetsregister-update\""
+      Topic 95-124 3:3
+        topic StringLiteral 101-124 3:9 written="\"enhetsregister-update\""
           parts
-            TextPart 83-104 2:10 written="enhetsregister-update" text="enhetsregister-update"
-      Parameter 108-152 3:3
-        name Name 118-123 3:13 text="since" written="since"
-        value StringLiteral 126-152 3:21 written="\"2021-03-11T00:00:00.000Z\""
+            TextPart 102-123 3:10 written="enhetsregister-update" text="enhetsregister-update"
+      Parameter 127-171 4:3
+        name Name 137-142 4:13 text="since" written="since"
+        value StringLiteral 145-171 4:21 written="\"2021-03-11T00:00:00.000Z\""
           parts
-            TextPart 127-151 3:22 written="2021-03-11T00:00:00.000Z" text="2021-03-11T00:00:00.000Z"
-      Source 156-252 5:3
+            TextPart 146-170 4:22 written="2021-03-11T00:00:00.000Z" text="2021-03-11T00:00:00.000Z"
+      Source 175-271 6:3
         trivia blankLines=1
-        url StringLiteral 163-207 5:10 written="\"https://data.brreg.no/enhetsregisteret/api\""
+        url StringLiteral 182-226 6:10 written="\"https://data.brreg.no/enhetsregisteret/api\""
           parts
-            TextPart 164-206 5:11 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
+            TextPart 183-225 6:11 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
         lines
-          HeaderLine 214-248 6:5
-            name Name 221-227 6:12 text="accept" written="accept"
-            value StringLiteral 230-248 6:21 written="\"application/json\""
+          HeaderLine 233-267 7:5
+            name Name 240-246 7:12 text="accept" written="accept"
+            value StringLiteral 249-267 7:21 written="\"application/json\""
               parts
-                TextPart 231-247 6:22 written="application/json" text="application/json"
+                TextPart 250-266 7:22 written="application/json" text="application/json"
     functions
-      Feed 256-685 9:3
+      Feed 275-704 10:3
         trivia blankLines=1
-        name Name 261-268 9:8 text="updates" written="updates"
+        name Name 280-287 10:8 text="updates" written="updates"
         parameters []
-        url StringLiteral 269-330 9:16 written="\"/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20\""
+        url StringLiteral 288-349 10:16 written="\"/oppdateringer/enheter?oppdateringsid=${id}&page=0&&size=20\""
           parts
-            TextPart 270-308 9:17 written="/oppdateringer/enheter?oppdateringsid=" text="/oppdateringer/enheter?oppdateringsid="
-            Placeholder 308-313 9:55 written="${id}"
-              name Name 310-312 9:57 text="id" written="id"
+            TextPart 289-327 10:17 written="/oppdateringer/enheter?oppdateringsid=" text="/oppdateringer/enheter?oppdateringsid="
+            Placeholder 327-332 10:55 written="${id}"
+              name Name 329-331 10:57 text="id" written="id"
               call null
-            TextPart 313-329 9:60 written="&page=0&&size=20" text="&page=0&&size=20"
+            TextPart 332-348 10:60 written="&page=0&&size=20" text="&page=0&&size=20"
         lines []
         paging
-          Start 337-457 10:5
-            name Name 343-345 10:11 text="id" written="id"
+          Start 356-476 11:5
+            name Name 362-364 11:11 text="id" written="id"
             value null
-            url StringLiteral 352-404 10:20 written="\"/oppdateringer/enheter?dato=${since}&page=0&size=1\""
+            url StringLiteral 371-423 11:20 written="\"/oppdateringer/enheter?dato=${since}&page=0&size=1\""
               parts
-                TextPart 353-381 10:21 written="/oppdateringer/enheter?dato=" text="/oppdateringer/enheter?dato="
-                Placeholder 381-389 10:49 written="${since}"
-                  name Name 383-388 10:51 text="since" written="since"
+                TextPart 372-400 11:21 written="/oppdateringer/enheter?dato=" text="/oppdateringer/enheter?dato="
+                Placeholder 400-408 11:49 written="${since}"
+                  name Name 402-407 11:51 text="since" written="since"
                   call null
-                TextPart 389-403 10:57 written="&page=0&size=1" text="&page=0&size=1"
-            query Query 405-457 10:73
+                TextPart 408-422 11:57 written="&page=0&size=1" text="&page=0&size=1"
+            query Query 424-476 11:73
               terms
-                LanguageTerm 405-457 10:73
-                  language Name 405-407 10:73 text="jq" written="jq"
-                  text RawLiteral 408-457 10:76 written="'._embedded.oppdaterteEnheter[0]?.oppdateringsid'" text="._embedded.oppdaterteEnheter[0]?.oppdateringsid"
+                LanguageTerm 424-476 11:73
+                  language Name 424-426 11:73 text="jq" written="jq"
+                  text RawLiteral 427-476 11:76 written="'._embedded.oppdaterteEnheter[0]?.oppdateringsid'" text="._embedded.oppdaterteEnheter[0]?.oppdateringsid"
                   bindings []
-          Next 608-681 15:5
-            name Name 613-615 15:10 text="id" written="id"
-            query Query 618-677 15:15
+          Next 627-700 16:5
+            name Name 632-634 16:10 text="id" written="id"
+            query Query 637-696 16:15
               terms
-                LanguageTerm 618-677 15:15
-                  language Name 618-620 15:15 text="jq" written="jq"
-                  text RawLiteral 621-677 15:18 written="'._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid'" text="._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
+                LanguageTerm 637-696 16:15
+                  language Name 637-639 16:15 text="jq" written="jq"
+                  text RawLiteral 640-696 16:18 written="'._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid'" text="._embedded | .oppdaterteEnheter[-1]? | .oppdateringsid"
                   bindings []
-            offset Offset 678-681 15:75 minus=false
-              amount IntegerLiteral 680-681 15:77 written="1" value=1
+            offset Offset 697-700 16:75 minus=false
+              amount IntegerLiteral 699-700 16:77 written="1" value=1
         steps
-          Items 462-603 11:5
-            split Query 468-504 11:11
+          Items 481-622 12:5
+            split Query 487-523 12:11
               terms
-                LanguageTerm 468-504 11:11
-                  language Name 468-470 11:11 text="jq" written="jq"
-                  text RawLiteral 471-504 11:14 written="'._embedded.oppdaterteEnheter[]?'" text="._embedded.oppdaterteEnheter[]?"
+                LanguageTerm 487-523 12:11
+                  language Name 487-489 12:11 text="jq" written="jq"
+                  text RawLiteral 490-523 12:14 written="'._embedded.oppdaterteEnheter[]?'" text="._embedded.oppdaterteEnheter[]?"
                   bindings []
-            key Query 509-529 11:52
+            key Query 528-548 12:52
               terms
-                LanguageTerm 509-529 11:52
-                  language Name 509-511 11:52 text="jq" written="jq"
-                  text RawLiteral 512-529 11:55 written="'.oppdateringsid'" text=".oppdateringsid"
+                LanguageTerm 528-548 12:52
+                  language Name 528-530 12:52 text="jq" written="jq"
+                  text RawLiteral 531-548 12:55 written="'.oppdateringsid'" text=".oppdateringsid"
                   bindings []
             variables []
             steps
-              Store 538-549 12:7
-                name Name 544-549 12:13 text="entry" written="entry"
+              Store 557-568 13:7
+                name Name 563-568 13:13 text="entry" written="entry"
                 value null
                 state null
-              Call 556-597 13:7
-                function Name 561-566 13:12 text="event" written="event"
+              Call 575-616 14:7
+                function Name 580-585 14:12 text="event" written="event"
                 arguments
-                  Argument 567-596 13:18
-                    name Name 567-570 13:18 text="url" written="url"
-                    query Query 573-596 13:24
+                  Argument 586-615 14:18
+                    name Name 586-589 14:18 text="url" written="url"
+                    query Query 592-615 14:24
                       terms
-                        LanguageTerm 573-596 13:24
-                          language Name 573-575 13:24 text="jq" written="jq"
-                          text RawLiteral 576-596 13:27 written="'._links.enhet.href'" text="._links.enhet.href"
+                        LanguageTerm 592-615 14:24
+                          language Name 592-594 14:24 text="jq" written="jq"
+                          text RawLiteral 595-615 14:27 written="'._links.enhet.href'" text="._links.enhet.href"
                           bindings []
-      Request 689-754 18:3 method=GET
+      Request 708-773 19:3 method=GET
         trivia blankLines=1
-        name Name 693-698 18:7 text="event" written="event"
+        name Name 712-717 19:7 text="event" written="event"
         parameters
-          Name 699-702 18:13 text="url" written="url"
-        url StringLiteral 704-712 18:18 written="\"${url}\""
+          Name 718-721 19:13 text="url" written="url"
+        url StringLiteral 723-731 19:18 written="\"${url}\""
           parts
-            Placeholder 705-711 18:19 written="${url}"
-              name Name 707-710 18:21 text="url" written="url"
+            Placeholder 724-730 19:19 written="${url}"
+              name Name 726-729 19:21 text="url" written="url"
               call null
         lines
-          Accept 719-734 19:5
+          Accept 738-753 20:5
             codes
-              Code 726-729 19:12
-                from IntegerLiteral 726-729 19:12 written="200" value=200
+              Code 745-748 20:12
+                from IntegerLiteral 745-748 20:12 written="200" value=200
                 to null
-              Code 731-734 19:17
-                from IntegerLiteral 731-734 19:17 written="410" value=410
+              Code 750-753 20:17
+                from IntegerLiteral 750-753 20:17 written="410" value=410
                 to null
             when null
             values []
         steps
-          Store 739-750 20:5
-            name Name 745-750 20:11 text="event" written="event"
+          Store 758-769 21:5
+            name Name 764-769 21:11 text="event" written="event"
             value null
             state null

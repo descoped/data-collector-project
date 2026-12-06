@@ -1,4 +1,5 @@
 specification ALTINN-TEST "Altinn 3" {
+  uses api 1, jq 1, regex 1
   topic "altinn-test"
   parameter appId = setting 'ssb.altinn.appId'
 

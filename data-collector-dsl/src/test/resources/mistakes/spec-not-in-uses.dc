@@ -1,0 +1,11 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+  parameter baseURL = "https://example.org/api"
+
+  get page "${baseURL}/items" {
+    items xpath '/items/item' key xpath '/item/@id' {
+      store entry
+    }
+  }
+}

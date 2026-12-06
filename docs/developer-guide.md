@@ -69,7 +69,7 @@ and release tags, it adds the `coverage` profile and a SonarCloud analysis (proj
 `descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
 analysed. It also builds the three
 server images (regular, distroless, debug), checks in each a valid example and the wrong specification
-`data-collector-server/src/test/resources/check/wrong-function.dc` with the image's check command, and starts each
+`data-collector-server/src/test/resources/check/unknown-feature.dc` with the image's check command, and starts each
 until it is ready; it pushes none. Nothing in this repository publishes to Maven Central.
 
 After a green build, the job `snapshot` publishes SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at
@@ -489,6 +489,7 @@ void thatAPageIsPublishedInOrder() throws Exception {
                 {"items": [{"id": "1"}, {"id": "2"}]}"""));
         Ending ending = engineCase.run("""
                 specification example "one page" {
+                  uses api 1, jq 1
                   topic "example"
 
                   get list "https://source.test/items" {
@@ -635,6 +636,7 @@ public class Collect {
     public static void main(String[] args) throws Exception {
         ReadResult read = SpecificationReader.read("events.dc", """
                 specification events "Collect events" {
+                  uses api 1, xpath 1, regex 1
                   topic "events"
                   parameter base = "https://api.example.com"
 
@@ -779,9 +781,13 @@ The metric names are listed in [Architecture](architecture.md#metrics-and-monito
 ### Functions
 
 A deployment gives specifications functions of its own, for example to sign a request for a service with a security
-scheme of its own, as a provider of `io.descoped.dc.api.function.FunctionProvider` (data-collector-api). `name()` is
-the name of the provider, and `functions()` maps the name of each function to a `ValueFunction`, whose one method,
-`apply(List<Object> arguments)`, gives the value for the values of the arguments. A specification calls one as
+scheme of its own, as a provider of `io.descoped.dc.api.function.FunctionProvider` (data-collector-api). A provider
+is a feature of the language ([Specification language](specification-language.md#core-and-features)): `name()` is
+its name, `version()` its version, `meaning()` what its functions are for, and `functions()` maps the name of each
+function to a `ProvidedFunction`: what it means, its arguments (each a name, an `ArgumentType` (`TEXT`,
+`WHOLE_NUMBER`, `BOOLEAN` or `ANY`) and what it is), what it gives,
+and the `ValueFunction`, whose one method, `apply(List<Object> arguments)`, gives the value for the values of the
+arguments. A specification names the provider on its `uses` line, `uses api 1, sign 1`, and calls one as
 `provider.function(argument, ...)`, as a value or in a string as `${sign.hmac(body)}` (see
 [Specification language](specification-language.md#values)). dc calls only these functions, by their names: it loads
 no class by a name of a specification and calls nothing by reflection.
@@ -794,11 +800,25 @@ public final class SigningFunctions implements FunctionProvider {
     }
 
     @Override
-    public Map<String, ValueFunction> functions() {
-        return Map.of("hmac", arguments -> hmac(String.valueOf(arguments.getFirst()))); // thread-safe
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "Signs a text with the deployment's key.";
+    }
+
+    @Override
+    public Map<String, ProvidedFunction> functions() {
+        return Map.of("hmac", new ProvidedFunction("The HMAC of the text.",
+                List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "the text to sign")), "text",
+                arguments -> hmac(String.valueOf(arguments.getFirst())))); // thread-safe
     }
 }
 ```
+
+A new function is a new minor version; a function that goes, or whose arguments or meaning change, is a new major.
 
 The arguments come in order, each with its type: a text in quotes is a `String`, a whole number a `Long`, `true` or
 `false` a `Boolean`, a name the value it holds (as a query gave it), and a setting its text, or `null` when it is not
@@ -811,11 +831,17 @@ in the deployment's `module-info.java`, and its name in
 without parameters. The engine in data-collector-core (`uses` the service) loads the providers once, with the
 `ServiceLoader`, and shares their functions among every worker, so a function must be thread-safe. The names of a
 provider and of its functions are names of the language (an ASCII letter or `_`, then ASCII letters, digits, `_` and
-`-`); two providers of one name, or a name that is not a name, stop every worker from being built, with an error
-that names it.
+`-`); two providers of one name, a name that is not a name, a name that is a word of the core or of `api`, a word kept
+for later, `core` or `api`, or the name of a query language, stop every worker from being built, with an error that
+names it.
 
-A call of a provider dc does not have, or of a function its provider does not give, is an error of the check at its
-place (`function.unknown`), and the message names the providers, or the functions, dc has. A function that throws
+A specification that names a provider dc does not have is refused at its `uses` line (`spec.unknown-feature`); a call
+of a provider the line does not name is an error at its place (`spec.not-in-uses`), a call of a function its provider
+does not give too (`function.unknown`, the message names the functions the provider has), and so is a call with
+another number of arguments than the function takes (`function.arguments`). A name used as a feature of the other
+kind is an error at its place too, which says what it is: `sign is a provider of functions, not a query language`
+for a query `sign '…'`, the reverse for a call `jq.f()`; and the hint to name a feature the line lacks gives the
+version dc has, `name it with its version, sign 1.2`. A function that throws
 fails the step it is in, with the message `The call sign.hmac in url failed with java.lang.IllegalStateException`:
 the provider, the function, the field and the class of what was thrown, never its message or a value, since they may
 hold a secret. A test of a provider runs on the class path (`FunctionsTest` in the enhetsregisteret sample, with
@@ -829,8 +855,10 @@ A query language is one class and one service line: a provider of `io.descoped.d
 (data-collector-api) with a public constructor without parameters, registered with `provides
 io.descoped.dc.api.query.QueryLanguage with ...` in its `module-info.java` and in
 `META-INF/services/io.descoped.dc.api.query.QueryLanguage` for the class path. A specification then writes a query in
-it as its name and a raw literal, `lines 'book '`, and nothing else changes: the reader, the printer and the formatter
-take any name. `data-collector-query-css` is a provider in a module of its own; core's `JqLanguage`, `XPathLanguage`
+it as its name and a raw literal, `lines 'book '`, after naming it with its version on its `uses` line,
+`uses api 1, lines 1`; nothing else changes: the reader, the printer and the formatter take any name. A language is a
+feature of the language ([Specification language](specification-language.md#core-and-features)) and says what it is:
+its version, what a query of it reads, and what it gives. `data-collector-query-css` is a provider in a module of its own; core's `JqLanguage`, `XPathLanguage`
 and `RegexLanguage` are the others. What each method does is in [Architecture](architecture.md#query-languages); in
 short:
 
@@ -838,6 +866,9 @@ short:
 public final class LinesLanguage implements QueryLanguage {
     public String name() { return "lines"; }               // as the text writes it
     public String title() { return "lines query"; }        // "The lines query ... does not compile"
+    public FeatureVersion version() { return FeatureVersion.of(1); } // the text writes uses lines 1
+    public String meaning() { return "Reads a text as its lines."; }
+    public String gives() { return "As a split, each line; as a value, text."; }
     public boolean readsInput() { return false; }          // it reads the document, not the query before it
     public boolean takesBindings() { return false; }       // no with { ... }
     public CompiledQuery compile(String text) { ... }      // or throw QuerySyntaxException(problem, range, cause)
@@ -855,8 +886,9 @@ A compile that fails with anything but a `QuerySyntaxException` is reported as `
 class alone. `CompiledQuery.value(document, bindings)` gives one value with its type
 (`String`, `Long`, `BigDecimal`, `Boolean` or `null`). One provider serves every run, so it and the queries it
 compiles are safe for threads; a document is input from outside, so a provider runs and fetches nothing it names, and
-its failure messages never show it. A name two providers give, a name the text cannot write as a name, or `body`,
-`json-items` and `xml-items`, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the
+its failure messages never show it. A name two providers give, a name the text cannot write as a name, a word of the
+core or of `api` (such as `body`, `json-items`, `xml-items` or `items`), a word kept for later, `core` or `api`, or
+the name of a provider of functions, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the
 enhetsregisteret sample are the test of it: registered in the sample's test resources, on the class path, found by
 its name, used in a text and run.
 

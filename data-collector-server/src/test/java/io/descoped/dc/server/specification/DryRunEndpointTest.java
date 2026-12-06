@@ -161,9 +161,9 @@ class DryRunEndpointTest {
         JsonNode answer = json(response.body());
         assertEquals(List.of("diagnostics"), SpecificationAnswerTest.names(answer));
         JsonNode diagnostic = answer.get("diagnostics").get(0);
-        assertEquals("function.unknown", diagnostic.get("code").textValue());
-        assertEquals(4, diagnostic.get("line").intValue());
-        assertEquals(12, diagnostic.get("column").intValue());
+        assertEquals("spec.unknown-feature", diagnostic.get("code").textValue());
+        assertEquals(2, diagnostic.get("line").intValue(), "sign 1 on the uses line");
+        assertEquals(39, diagnostic.get("column").intValue());
     }
 
     // a parameter of the specification is given to the dry run as a task gives it, and the check reads it as the
@@ -173,6 +173,7 @@ class DryRunEndpointTest {
     void thatAParameterGivenToTheDryRunIsChecked() {
         String specification = """
                 specification GIVEN "a parameter given to the dry run" {
+                  uses api 1, jq 1
                   topic "given"
                   parameter account = "none"
 

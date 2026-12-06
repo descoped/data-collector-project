@@ -2,7 +2,9 @@ package io.descoped.dc.core.value;
 
 import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.function.FunctionProvider;
+import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.function.ValueFunction;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
@@ -56,8 +58,22 @@ class ValuesTest {
             }
 
             @Override
-            public Map<String, ValueFunction> functions() {
-                return functions;
+            public FeatureVersion version() {
+                return FeatureVersion.of(1);
+            }
+
+            @Override
+            public String meaning() {
+                return "Functions of the tests.";
+            }
+
+            // the evaluation of a value does not count the arguments; the compile does
+            @Override
+            public Map<String, ProvidedFunction> functions() {
+                Map<String, ProvidedFunction> provided = new LinkedHashMap<>();
+                functions.forEach((function, code) -> provided.put(function, new ProvidedFunction("A function of"
+                        + " the tests.", List.of(), "text", code)));
+                return provided;
             }
         };
     }
@@ -207,7 +223,7 @@ class ValuesTest {
                 assertThrows(IllegalArgumentException.class, () -> Values.add(Long.MAX_VALUE, 1)).getMessage());
     }
 
-    // two providers of one name, and a name that is not one, are refused
+    // two providers of one name, a name that is not one, and a name the language takes, are refused
     @Test
     void thatTheProvidersAreChecked() {
         FunctionProvider sign = provider("sign", Map.of("hmac", arguments -> "x"));
@@ -216,6 +232,12 @@ class ValuesTest {
         assertThrows(IllegalStateException.class, () -> FunctionProviders.of(List.of(provider("a.b", Map.of()))));
         assertThrows(IllegalStateException.class,
                 () -> FunctionProviders.of(List.of(provider("a", Map.of("x y", arguments -> "x")))));
+        // no feature takes a word of the core or of another feature, or the name of one dc builds in
+        for (String taken : List.of("items", "topic", "uses", "body", "api", "core", "fetch")) {
+            IllegalStateException refused = assertThrows(IllegalStateException.class,
+                    () -> FunctionProviders.of(List.of(provider(taken, Map.of()))), taken);
+            assertTrue(refused.getMessage().contains("is a word of the language"), refused.getMessage());
+        }
 
         FunctionProviders providers = functions();
         assertEquals(List.of("sign"), providers.providers());

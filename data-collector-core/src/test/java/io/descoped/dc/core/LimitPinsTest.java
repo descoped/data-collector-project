@@ -36,6 +36,7 @@ class LimitPinsTest {
     // a GET of a page; each item asks for its document by its number on the page, then is stored at its id
     static final String SPECIFICATION = """
             specification limits "limits" {
+              uses api 1, jq 1
               topic "limits"
 
               get list "https://source.test/items" {

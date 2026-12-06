@@ -75,6 +75,7 @@ class EngineEventsPinTest {
 
     static final String SPECIFICATION = """
             specification EVENTS "events" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "events"
               source "https://source.test" {
                 header accept = "application/json"

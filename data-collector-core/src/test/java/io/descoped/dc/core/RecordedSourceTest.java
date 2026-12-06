@@ -41,6 +41,7 @@ class RecordedSourceTest {
     // blank: the query that splits a page into its items
     static final String SPECIFICATION = """
             specification SAMPLE-ITEMS "items" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "sample-items"
               source "https://api.example.test" {
                 header accept = "application/json"

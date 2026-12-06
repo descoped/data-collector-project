@@ -1,6 +1,7 @@
 package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -33,6 +34,22 @@ public final class RegexLanguage implements QueryLanguage {
     @Override
     public String title() {
         return "regular expression";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "A Java regular expression that reads the text of the query before it in a pipeline, which"
+                + " it must have.";
+    }
+
+    @Override
+    public String gives() {
+        return "Text: the whole first match, or nothing when nothing matches. It splits nothing.";
     }
 
     @Override

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.value;
 
 import io.descoped.dc.api.ConfigurationMap;
+import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.function.ValueFunction;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
@@ -214,7 +215,8 @@ public final class Values {
 
     // what a function gives for the values of the call's arguments
     private Object call(FunctionCall call, Map<String, ?> names, String field) {
-        ValueFunction function = functions.find(call.provider(), call.function());
+        ProvidedFunction provided = functions.find(call.provider(), call.function());
+        ValueFunction function = provided == null ? null : provided.code();
         if (function == null) {
             throw new EvaluationException("The call " + called(call) + " in " + field + " names a function no"
                     + " provider gives");

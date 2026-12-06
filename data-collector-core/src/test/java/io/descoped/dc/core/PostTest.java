@@ -37,6 +37,7 @@ public class PostTest {
             engineCase.settings().configure("spec.ns_username", "user").configure("spec.ns_password", "pass");
             Ending ending = engineCase.run("""
                     specification AUTHORIZE "Authorize" {
+                      uses api 1, jq 1, xpath 1, regex 1
                       topic "topic"
                       parameter nextPosition = "1"
                       parameter username     = setting 'ns_username'

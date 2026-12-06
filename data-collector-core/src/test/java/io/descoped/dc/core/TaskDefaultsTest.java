@@ -26,6 +26,7 @@ class TaskDefaultsTest {
 
     static final String TEXT = """
             specification DEFAULTS "task defaults" {
+              uses api 1, jq 1
               topic "defaults"
 
               get list "https://source.test/items" {

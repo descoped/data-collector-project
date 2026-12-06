@@ -1,0 +1,11 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+  parameter baseURL = "https://example.org/api"
+
+  post upload "${baseURL}/upload" {
+    body text "content"
+    part data file "data.txt" = "content"
+    store receipt
+  }
+}

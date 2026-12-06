@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -36,7 +37,7 @@ final class Models {
         for (Function function : functions) {
             byId.put(function.id(), function);
         }
-        return new Specification("S", "s", new Template("t"), Map.of(), null, identities, List.of(), byId,
+        return new Specification("S", "s", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "xpath", FeatureVersion.of(1), "regex", FeatureVersion.of(1))), new Template("t"), Map.of(), null, identities, List.of(), byId,
                 functions[0].id());
     }
 

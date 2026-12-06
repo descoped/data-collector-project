@@ -1,1 +1,1 @@
-28:1 [605-605] syntax.unclosed-block: expected '}' to close the specification opened at 1:34, found the end of the file
+32:1 [689-689] syntax.unclosed-block: expected '}' to close the specification opened at 1:34, found the end of the file

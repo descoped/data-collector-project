@@ -1,1 +1,1 @@
-2:9 [43-52] syntax.unclosed-string: unclosed string: the " that ends the string started here is missing before the end of the line
+3:9 [62-71] syntax.unclosed-string: unclosed string: the " that ends the string started here is missing before the end of the line

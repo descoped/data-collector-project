@@ -14,9 +14,11 @@ import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Offset;
+import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.StringPart;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +67,11 @@ final class ValueWriter {
                                   String what) {
         Optional<StringLiteral> string = Tokens.template(template.text());
         if (string.isPresent()) {
+            for (StringPart part : string.get().parts()) {
+                if (part instanceof Placeholder placeholder && placeholder.call() != null) {
+                    printing.uses(placeholder.call().provider().text(), () -> address, field);
+                }
+            }
             return string.get();
         }
         // a line break in the text of a template is an escape; one in a text argument of a call in it is not
@@ -82,6 +89,7 @@ final class ValueWriter {
     private static CallValue call(Printing printing, FunctionCall call, StepAddress address, String field,
                                   String what) {
         Name provider = printing.name(call.provider(), address, field, "the provider of the call in " + what);
+        printing.uses(call.provider(), () -> address, field);
         Name function = printing.name(call.function(), address, field, "the function of the call in " + what);
         List<CallArgument> arguments = new ArrayList<>(call.arguments().size());
         for (FunctionArgument argument : call.arguments()) {

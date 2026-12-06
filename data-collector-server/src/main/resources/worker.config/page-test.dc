@@ -1,4 +1,5 @@
 specification TEST "paging" {
+  uses api 1, xpath 1, regex 1
   topic "topic"
   parameter base = "http://0.0.0.0:PORT"
 

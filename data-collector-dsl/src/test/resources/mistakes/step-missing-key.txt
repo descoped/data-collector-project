@@ -1,1 +1,1 @@
-14:25 [344-346] syntax.expected: expected 'key' after the query of 'items', found 'jq'
+18:25 [428-430] syntax.expected: expected 'key' after the query of 'items', found 'jq'

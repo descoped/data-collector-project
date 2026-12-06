@@ -73,6 +73,7 @@ final class CaseText {
 
     private String write(String title) {
         line(0, "specification CASE \"" + title + "\" {");
+        line(1, "uses api 1, jq 1, xpath 1, regex 1");
         line(1, "topic \"" + TOPIC + "\"");
         if (shape.requests().baseVariable()) {
             line(1, "parameter base = \"" + EngineCase.ORIGIN + "\"");

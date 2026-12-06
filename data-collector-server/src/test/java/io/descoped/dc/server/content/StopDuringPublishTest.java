@@ -56,6 +56,7 @@ class StopDuringPublishTest {
     Specification specification() {
         return SpecificationTexts.read("""
                 specification stop-during-publish "pages" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "stop-during-publish"
                   source "http://localhost" {
                     header accept = "application/xml"

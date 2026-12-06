@@ -1,10 +1,13 @@
 package io.descoped.dc.core.query;
 
+import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.compile.CompiledModel;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -19,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The query languages are found by their names among the providers: core's jq, xpath and regex, and css from
- * data-collector-query-css, which the tests have. A name two providers give, or one that is not a name of the text or
- * is a term of a query, is refused; a query whose language no provider has is an error at its place.
+ * data-collector-query-css, which the tests have. A name two providers give, one that is not a name of the text, or
+ * one the language takes (a word, such as a term of a query, a word kept for later, core or api) is refused; a query
+ * whose language no provider has is an error at its place.
  */
 class QueryLanguagesTest {
 
@@ -38,6 +42,21 @@ class QueryLanguagesTest {
         @Override
         public String title() {
             return name + " query";
+        }
+
+        @Override
+        public FeatureVersion version() {
+            return FeatureVersion.of(1);
+        }
+
+        @Override
+        public String meaning() {
+            return "A language of the tests.";
+        }
+
+        @Override
+        public String gives() {
+            return "Nothing a run reads.";
         }
 
         @Override
@@ -94,7 +113,7 @@ class QueryLanguagesTest {
 
     @Test
     void thatANameTheTextCannotWriteIsRefused() {
-        for (String name : List.of("", "1st", "a b", "a.b", "body", "json-items", "xml-items")) {
+        for (String name : List.of("", "1st", "a b", "a.b")) {
             IllegalStateException failure = assertThrows(IllegalStateException.class,
                     () -> QueryLanguages.of(List.of(new Named(name))), name);
             assertTrue(failure.getMessage().contains(": " + name + " ("), failure.getMessage());
@@ -119,6 +138,7 @@ class QueryLanguagesTest {
     void thatASplitThatSplitsNothingIsAnErrorAtTheStep() {
         List<Diagnostic> diagnostics = CompiledModel.compile(TextModels.read("""
                 specification QUERIES "queries" {
+                  uses api 1, jq 1, regex 1, css 1
                   topic "queries"
 
                   get start "https://api.example.test/items" {
@@ -159,11 +179,23 @@ class QueryLanguagesTest {
         assertEquals("A whole number or a boolean is one value" + why, diagnostics.get(3).message());
     }
 
-    // the language is named in the message, which says which languages dc has; the query's text is not
     @Test
-    void thatAQueryWhoseLanguageNoProviderHasIsAnErrorAtItsPlace() {
+    void thatANameTheLanguageTakesIsRefused() {
+        for (String name : List.of("items", "topic", "uses", "get", "api", "core", "fetch", "body", "json-items",
+                "xml-items")) {
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                    () -> QueryLanguages.of(List.of(new Named(name))), name);
+            assertTrue(failure.getMessage().contains("is a word of the language"), failure.getMessage());
+        }
+    }
+
+    // a language the uses line names and no provider has is refused with the features dc has; the query's text is
+    // not shown
+    @Test
+    void thatAQueryWhoseLanguageNoProviderHasIsAnErrorAtTheUsesLine() {
         List<Diagnostic> diagnostics = CompiledModel.compile(TextModels.read("""
                 specification QUERIES "queries" {
+                  uses api 1, jq 1, jsonpath 1
                   topic "queries"
 
                   get start "https://api.example.test/items" {
@@ -176,9 +208,34 @@ class QueryLanguagesTest {
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         Diagnostic diagnostic = diagnostics.getFirst();
-        assertEquals("query.unknown-language", diagnostic.code());
-        assertEquals("start#0:key", diagnostic.address().toString());
-        assertEquals("language", diagnostic.field());
-        assertEquals("The query language jsonpath is not one dc has: css, jq, regex, xpath", diagnostic.message());
+        assertEquals("spec.unknown-feature", diagnostic.code());
+        assertNull(diagnostic.address());
+        assertEquals("uses[jsonpath]", diagnostic.field());
+        assertEquals("The feature jsonpath is not one dc has: it has api 1, css 1, jq 1, regex 1, xpath 1",
+                diagnostic.message());
+    }
+
+    // a model whose uses does not name a language of its queries is an error at the query; a text never reads so,
+    // since the parser refuses it at the word
+    @Test
+    void thatAQueryWhoseLanguageTheUsesDoesNotNameIsAnErrorAtItsPlace() {
+        Specification read = TextModels.read("""
+                specification QUERIES "queries" {
+                  uses api 1, jq 1, xpath 1
+                  topic "queries"
+
+                  get start "https://api.example.test/items" {
+                    items jq '.items[]' key xpath '/id' {
+                      store entry
+                    }
+                  }
+                }
+                """);
+        Specification model = new Specification(read.id(), read.name(), Map.of("api", FeatureVersion.of(1), "jq",
+                FeatureVersion.of(1)), read.topic(), read.parameters(), read.source(), read.identities(),
+                read.logins(), read.functions(), read.start());
+        List<Diagnostic> diagnostics = CompiledModel.compile(model).diagnostics();
+        assertEquals(List.of("spec.not-in-uses start#0:key language"), diagnostics.stream().map(diagnostic ->
+                diagnostic.code() + " " + diagnostic.address() + " " + diagnostic.field()).toList());
     }
 }

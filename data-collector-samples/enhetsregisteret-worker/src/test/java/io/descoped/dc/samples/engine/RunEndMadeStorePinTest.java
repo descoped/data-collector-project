@@ -40,6 +40,7 @@ class RunEndMadeStorePinTest {
     // once every entry of a page is published (the worker reads ahead 1). The blank is the path
     static final String PAGES = """
             specification EVENTS "events" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "events"
 
               feed loop "https://api.example.test%s?page=${fromPage}" {

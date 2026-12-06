@@ -1,4 +1,4 @@
 1:20 [19-26] model.not-plain-text: the name of the specification is plain text and cannot hold a ${...}
-4:18 [102-111] model.not-plain-text: the certificate is plain text and cannot hold a ${...}
-8:41 [195-199] model.not-plain-text: a value of an accept line is plain text and cannot hold a ${...}
-9:14 [214-226] model.not-plain-text: the processor is plain text and cannot hold a ${...}
+5:18 [121-130] model.not-plain-text: the certificate is plain text and cannot hold a ${...}
+9:41 [214-218] model.not-plain-text: a value of an accept line is plain text and cannot hold a ${...}
+10:14 [233-245] model.not-plain-text: the processor is plain text and cannot hold a ${...}

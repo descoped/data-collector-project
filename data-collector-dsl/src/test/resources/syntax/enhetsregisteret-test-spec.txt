@@ -1,71 +1,79 @@
-SpecificationFile 0-390 1:1
-  specification Specification 0-389 1:1
+SpecificationFile 0-409 1:1
+  specification Specification 0-408 1:1
     id Name 14-30 1:15 text="Enhetsregisteret" written="Enhetsregisteret"
     name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
       parts
         TextPart 32-55 1:33 written="Collect enhetsregiseret" text="Collect enhetsregiseret"
+    uses Uses 61-77 2:3
+      features
+        FeatureUse 66-71 2:8
+          feature Name 66-69 2:8 text="api" written="api"
+          version VersionLiteral 70-71 2:12 written="1" major=1 minor=0
+        FeatureUse 73-77 2:15
+          feature Name 73-75 2:15 text="jq" written="jq"
+          version VersionLiteral 76-77 2:18 written="1" major=1 minor=0
     headers
-      Topic 61-83 2:3
-        topic StringLiteral 67-83 2:9 written="\"enhetsregister\""
+      Topic 80-102 3:3
+        topic StringLiteral 86-102 3:9 written="\"enhetsregister\""
           parts
-            TextPart 68-82 2:10 written="enhetsregister" text="enhetsregister"
-      Source 87-183 4:3
+            TextPart 87-101 3:10 written="enhetsregister" text="enhetsregister"
+      Source 106-202 5:3
         trivia blankLines=1
-        url StringLiteral 94-138 4:10 written="\"https://data.brreg.no/enhetsregisteret/api\""
+        url StringLiteral 113-157 5:10 written="\"https://data.brreg.no/enhetsregisteret/api\""
           parts
-            TextPart 95-137 4:11 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
+            TextPart 114-156 5:11 written="https://data.brreg.no/enhetsregisteret/api" text="https://data.brreg.no/enhetsregisteret/api"
         lines
-          HeaderLine 145-179 5:5
-            name Name 152-158 5:12 text="accept" written="accept"
-            value StringLiteral 161-179 5:21 written="\"application/json\""
+          HeaderLine 164-198 6:5
+            name Name 171-177 6:12 text="accept" written="accept"
+            value StringLiteral 180-198 6:21 written="\"application/json\""
               parts
-                TextPart 162-178 5:22 written="application/json" text="application/json"
+                TextPart 181-197 6:22 written="application/json" text="application/json"
     functions
-      Feed 187-387 8:3
+      Feed 206-406 9:3
         trivia blankLines=1
-        name Name 192-199 8:8 text="enheter" written="enheter"
+        name Name 211-218 9:8 text="enheter" written="enheter"
         parameters []
-        url StringLiteral 200-232 8:16 written="\"/enheter/?page=${page}&size=20\""
+        url StringLiteral 219-251 9:16 written="\"/enheter/?page=${page}&size=20\""
           parts
-            TextPart 201-216 8:17 written="/enheter/?page=" text="/enheter/?page="
-            Placeholder 216-223 8:32 written="${page}"
-              name Name 218-222 8:34 text="page" written="page"
+            TextPart 220-235 9:17 written="/enheter/?page=" text="/enheter/?page="
+            Placeholder 235-242 9:32 written="${page}"
+              name Name 237-241 9:34 text="page" written="page"
               call null
-            TextPart 223-231 8:39 written="&size=20" text="&size=20"
+            TextPart 242-250 9:39 written="&size=20" text="&size=20"
         lines []
         paging
-          Start 239-253 9:5
-            name Name 245-249 9:11 text="page" written="page"
-            value IntegerLiteral 252-253 9:18 written="0" value=0
+          Start 258-272 10:5
+            name Name 264-268 10:11 text="page" written="page"
+            value IntegerLiteral 271-272 10:18 written="0" value=0
             url null
             query null
-          Next 350-383 13:5
-            name Name 355-359 13:10 text="page" written="page"
-            query Query 362-379 13:17
+          Next 369-402 14:5
+            name Name 374-378 14:10 text="page" written="page"
+            query Query 381-398 14:17
               terms
-                LanguageTerm 362-379 13:17
-                  language Name 362-364 13:17 text="jq" written="jq"
-                  text RawLiteral 365-379 13:20 written="'.page.number'" text=".page.number"
+                LanguageTerm 381-398 14:17
+                  language Name 381-383 14:17 text="jq" written="jq"
+                  text RawLiteral 384-398 14:20 written="'.page.number'" text=".page.number"
                   bindings []
-            offset Offset 380-383 13:35 minus=false
-              amount IntegerLiteral 382-383 13:37 written="1" value=1
+            offset Offset 399-402 14:35 minus=false
+              amount IntegerLiteral 401-402 14:37 written="1" value=1
         steps
-          Items 258-345 10:5
-            split Query 264-289 10:11
+          Items 277-364 11:5
+            split Query 283-308 11:11
               terms
-                LanguageTerm 264-289 10:11
-                  language Name 264-266 10:11 text="jq" written="jq"
-                  text RawLiteral 267-289 10:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
+                LanguageTerm 283-308 11:11
+                  language Name 283-285 11:11 text="jq" written="jq"
+                  text RawLiteral 286-308 11:14 written="'._embedded.enheter[]'" text="._embedded.enheter[]"
                   bindings []
-            key Query 294-319 10:41
+            key Query 313-338 11:41
               terms
-                LanguageTerm 294-319 10:41
-                  language Name 294-296 10:41 text="jq" written="jq"
-                  text RawLiteral 297-319 10:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
+                LanguageTerm 313-338 11:41
+                  language Name 313-315 11:41 text="jq" written="jq"
+                  text RawLiteral 316-338 11:44 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
             variables []
             steps
-              Store 328-339 11:7
-                name Name 334-339 11:13 text="enhet" written="enhet"
+              Store 347-358 12:7
+                name Name 353-358 12:13 text="enhet" written="enhet"
                 value null
                 state null

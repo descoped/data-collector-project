@@ -35,6 +35,7 @@ class WorkManagerTest {
     Worker worker(String specificationId, int stopAt) {
         String text = """
                 specification %s "pages" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "%s"
                   source "%s" {
                     header accept = "application/xml"

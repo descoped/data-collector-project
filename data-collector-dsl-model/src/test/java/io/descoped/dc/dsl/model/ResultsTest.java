@@ -19,6 +19,7 @@ class ResultsTest {
 
     private static final String TEXT = """
             specification S "s" {
+              uses api 1
               topic "t"
 
               get f "u" {

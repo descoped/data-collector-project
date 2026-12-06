@@ -83,6 +83,7 @@ class RunPinsTest {
             engineCase.settings().header(ACCEPT, "application/xml");
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification test "page" {
+                      uses api 1, xpath 1
                       topic "topic"
 
                       get page "https://source.test/events?position=1&pageSize=3" {
@@ -118,6 +119,7 @@ class RunPinsTest {
             engineCase.settings().header(ACCEPT, JSON);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification test "page" {
+                      uses api 1, jq 1
                       topic "topic"
 
                       get page "https://source.test/events?position=1&pageSize=10" {
@@ -160,6 +162,7 @@ class RunPinsTest {
                     .configure("data.collector.http.request.napOnRetryInMillis", "10");
             Ending ending = engineCase.run("""
                     specification test "page" {
+                      uses api 1
                       topic "topic"
 
                       get page "http://127.0.0.1:1/" {
@@ -183,6 +186,7 @@ class RunPinsTest {
             engineCase.settings().header(ACCEPT, JSON).parameter("fromPosition", 1);
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification test "getPage" {
+                      uses api 1, jq 1
                       topic "topic"
                       parameter fromPosition = 0
 
@@ -216,6 +220,7 @@ class RunPinsTest {
                     .configure("data.collector.http.request.timeout.seconds", "3600");
             EngineCase.Run run = engineCase.start("""
                     specification test "getPage" {
+                      uses api 1, jq 1
                       topic "topic"
 
                       get page "https://data.brreg.no/enhetsregisteret/api/enheter/lastned" {
@@ -239,6 +244,7 @@ class RunPinsTest {
     void thatTheClientAsksForHttp2UnlessHeldToHttp11() throws Exception {
         String text = """
                 specification test "page" {
+                  uses api 1
                   topic "topic"
 
                   get page "https://source.test/page" {

@@ -48,6 +48,7 @@ class SpecificationHeadersTest {
     // headers of the source are put in at the mark.
     static final String TWO_ITEMS = """
             specification HEADERS "the specification's headers" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "headers"
               parameter kind   = "spec"
               parameter token  = setting 'token'
@@ -167,6 +168,7 @@ class SpecificationHeadersTest {
         try (EngineCase engineCase = headersCase()) {
             Ending ending = engineCase.run("""
                     specification HEADERS "the specification's headers" {
+                      uses api 1
                       topic "headers"
                       parameter token = setting 'token'
                       source "https://source.test" {

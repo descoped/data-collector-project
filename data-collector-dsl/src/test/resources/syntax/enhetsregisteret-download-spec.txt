@@ -1,37 +1,45 @@
-SpecificationFile 0-254 1:1
-  specification Specification 0-253 1:1
+SpecificationFile 0-273 1:1
+  specification Specification 0-272 1:1
     id Name 14-30 1:15 text="Enhetsregisteret" written="Enhetsregisteret"
     name StringLiteral 31-56 1:32 written="\"Collect enhetsregiseret\""
       parts
         TextPart 32-55 1:33 written="Collect enhetsregiseret" text="Collect enhetsregiseret"
+    uses Uses 61-77 2:3
+      features
+        FeatureUse 66-71 2:8
+          feature Name 66-69 2:8 text="api" written="api"
+          version VersionLiteral 70-71 2:12 written="1" major=1 minor=0
+        FeatureUse 73-77 2:15
+          feature Name 73-75 2:15 text="jq" written="jq"
+          version VersionLiteral 76-77 2:18 written="1" major=1 minor=0
     headers
-      Topic 61-83 2:3
-        topic StringLiteral 67-83 2:9 written="\"enhetsregister\""
+      Topic 80-102 3:3
+        topic StringLiteral 86-102 3:9 written="\"enhetsregister\""
           parts
-            TextPart 68-82 2:10 written="enhetsregister" text="enhetsregister"
+            TextPart 87-101 3:10 written="enhetsregister" text="enhetsregister"
     functions
-      Request 87-251 4:3 method=GET
+      Request 106-270 5:3 method=GET
         trivia blankLines=1
-        name Name 91-107 4:7 text="enheter-download" written="enheter-download"
+        name Name 110-126 5:7 text="enheter-download" written="enheter-download"
         parameters []
-        url StringLiteral 108-168 4:24 written="\"https://data.brreg.no/enhetsregisteret/api/enheter/lastned\""
+        url StringLiteral 127-187 5:24 written="\"https://data.brreg.no/enhetsregisteret/api/enheter/lastned\""
           parts
-            TextPart 109-167 4:25 written="https://data.brreg.no/enhetsregisteret/api/enheter/lastned" text="https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
+            TextPart 128-186 5:25 written="https://data.brreg.no/enhetsregisteret/api/enheter/lastned" text="https://data.brreg.no/enhetsregisteret/api/enheter/lastned"
         lines []
         steps
-          Items 175-247 5:5
-            split Query 181-191 5:11
+          Items 194-266 6:5
+            split Query 200-210 6:11
               terms
-                JsonItemsTerm 181-191 5:11
-            key Query 196-221 5:26
+                JsonItemsTerm 200-210 6:11
+            key Query 215-240 6:26
               terms
-                LanguageTerm 196-221 5:26
-                  language Name 196-198 5:26 text="jq" written="jq"
-                  text RawLiteral 199-221 5:29 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
+                LanguageTerm 215-240 6:26
+                  language Name 215-217 6:26 text="jq" written="jq"
+                  text RawLiteral 218-240 6:29 written="'.organisasjonsnummer'" text=".organisasjonsnummer"
                   bindings []
             variables []
             steps
-              Store 230-241 6:7
-                name Name 236-241 6:13 text="enhet" written="enhet"
+              Store 249-260 7:7
+                name Name 255-260 7:13 text="enhet" written="enhet"
                 value null
                 state null

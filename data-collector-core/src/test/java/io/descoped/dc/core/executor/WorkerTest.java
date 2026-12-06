@@ -31,6 +31,7 @@ class WorkerTest {
     Specification specification(String path) {
         return TextModels.read("""
                 specification test "page" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "topic"
 
                   get page "%s" {

@@ -81,6 +81,7 @@ class TaskControllerTest {
             int port = ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
             byte[] body = """
                     specification s2 "a body that comes late" {
+                      uses api 1
                       topic "s2"
 
                       get list "http://localhost/list" {
@@ -130,6 +131,7 @@ class TaskControllerTest {
             String base = "http://localhost:" + ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
             String wrongCall = """
                     specification refused "a wrong call" {
+                      uses api 1, sign 1
                       topic "refused"
 
                       get list "http://localhost/list?from=${sign.hmac()}" {

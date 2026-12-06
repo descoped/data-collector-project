@@ -45,6 +45,7 @@ class DurableStreamTest {
     // blanks, in order: the first position, more steps of an entry, the stop of the feed, and more functions
     static final String SPECIFICATION = """
             specification durable "pages" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "durable"
               source "https://source.test" {
                 header accept = "application/xml"

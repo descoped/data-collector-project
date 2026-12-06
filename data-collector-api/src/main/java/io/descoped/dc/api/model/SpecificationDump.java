@@ -72,6 +72,7 @@ public final class SpecificationDump {
         line(0, "Specification");
         property(1, ID, specification.id());
         property(1, NAME, specification.name());
+        map(1, "uses", specification.uses(), this::version);
         node(1, "topic", specification.topic(), this::value);
         map(1, "parameters", specification.parameters(), this::value);
         node(1, "source", specification.source(), this::source);
@@ -79,6 +80,10 @@ public final class SpecificationDump {
         list(1, "logins", specification.logins(), this::login);
         list(1, "functions", specification.functions().values(), this::function);
         property(1, "start", specification.start());
+    }
+
+    private void version(FeatureVersion version, int depth) {
+        line(depth, "FeatureVersion " + version.major() + "." + version.minor());
     }
 
     private void source(Source source, int depth) {

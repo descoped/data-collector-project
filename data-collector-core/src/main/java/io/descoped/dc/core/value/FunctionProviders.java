@@ -1,8 +1,10 @@
 package io.descoped.dc.core.value;
 
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.api.function.ValueFunction;
+import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.core.language.LanguageWords;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,16 +18,21 @@ import java.util.TreeMap;
 /**
  * The functions deployments give specifications: the providers of {@link FunctionProvider}, loaded once with the
  * {@link ServiceLoader}, each function found by its provider's name and its own. A call is looked up among them only,
- * so a specification never names a class and nothing is called by reflection. Two providers of one name, and a name
- * of a provider or of a function that the text cannot write as a name, are refused: {@link #installed()} throws, with
- * an error that names it, every time it is asked, so no specification is checked or run with the providers in that
- * state.
+ * so a specification never names a class and nothing is called by reflection. Each provider is a feature of the
+ * language, with its version. Two providers of one name, a name of a provider or of a function that the text cannot
+ * write as a name, and a provider's name that is a word of the language or the name of one of its features
+ * ({@link LanguageWords}), are refused: {@link #installed()} throws, with an error that names it, every time it is
+ * asked, so no specification is checked or run with the providers in that state.
  */
 public final class FunctionProviders {
 
-    private final Map<String, Map<String, ValueFunction>> byName;
+    private final Map<String, Provider> byName;
 
-    private FunctionProviders(Map<String, Map<String, ValueFunction>> byName) {
+    /** A provider as it was read once: its version, what it is for, and its functions. */
+    private record Provider(FeatureVersion version, String meaning, Map<String, ProvidedFunction> functions) {
+    }
+
+    private FunctionProviders(Map<String, Provider> byName) {
         this.byName = Collections.unmodifiableMap(byName);
     }
 
@@ -63,7 +70,7 @@ public final class FunctionProviders {
      *
      * @return the functions
      * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or
-     *                               fails to give its name or its functions
+     *                               that the language takes, or fails to give its name, its version or its functions
      */
     public static FunctionProviders installed() {
         if (Installed.FAILURE != null) {
@@ -78,15 +85,19 @@ public final class FunctionProviders {
      * @param providers the providers
      * @return the functions
      * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or
-     *                               fails to give its name or its functions
+     *                               that the language takes, or fails to give its name, its version or its functions
      */
     public static FunctionProviders of(List<FunctionProvider> providers) {
-        Map<String, Map<String, ValueFunction>> byName = new TreeMap<>();
+        Map<String, Provider> byName = new TreeMap<>();
         for (FunctionProvider provider : providers) {
             String name;
-            Map<String, ValueFunction> functions;
+            FeatureVersion version;
+            String meaning;
+            Map<String, ProvidedFunction> functions;
             try {
                 name = provider.name();
+                version = provider.version();
+                meaning = provider.meaning();
                 functions = provider.functions();
             } catch (RuntimeException e) {
                 // the provider's message is not shown: the class of the failure says what went wrong
@@ -97,11 +108,20 @@ public final class FunctionProviders {
                 throw new IllegalStateException("A function provider's name is not a name: "
                         + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
             }
+            if (LanguageWords.taken(name)) {
+                throw new IllegalStateException("A function provider's name is a word of the language or the name of"
+                        + " one of its features, which no feature may take: '" + name + "' ("
+                        + provider.getClass().getName() + ")");
+            }
+            if (version == null || meaning == null) {
+                throw new IllegalStateException("The function provider '" + name + "' gives no version or no"
+                        + " meaning");
+            }
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("Two function providers give the name '" + name + "'");
             }
-            Map<String, ValueFunction> copy = new LinkedHashMap<>();
-            (functions == null ? Map.<String, ValueFunction>of() : functions).forEach((function, code) -> {
+            Map<String, ProvidedFunction> copy = new LinkedHashMap<>();
+            (functions == null ? Map.<String, ProvidedFunction>of() : functions).forEach((function, code) -> {
                 if (!Template.isName(function) || code == null) {
                     throw new IllegalStateException("The function provider '" + name + "' gives a function whose"
                             + " name is not a name, or no function: " + (function == null ? "none" : "'" + function
@@ -109,7 +129,7 @@ public final class FunctionProviders {
                 }
                 copy.put(function, code);
             });
-            byName.put(name, Collections.unmodifiableMap(copy));
+            byName.put(name, new Provider(version, meaning, Collections.unmodifiableMap(copy)));
         }
         return new FunctionProviders(byName);
     }
@@ -121,9 +141,9 @@ public final class FunctionProviders {
      * @param function the name of the function
      * @return the function, or {@code null} when no provider of that name has it
      */
-    public ValueFunction find(String provider, String function) {
-        Map<String, ValueFunction> functions = byName.get(provider);
-        return functions == null ? null : functions.get(function);
+    public ProvidedFunction find(String provider, String function) {
+        Provider found = byName.get(provider);
+        return found == null ? null : found.functions().get(function);
     }
 
     /**
@@ -134,6 +154,28 @@ public final class FunctionProviders {
      */
     public boolean hasProvider(String provider) {
         return byName.containsKey(provider);
+    }
+
+    /**
+     * The version of a provider, as a feature of the language.
+     *
+     * @param provider the name of the provider
+     * @return the version, or {@code null} when there is no such provider
+     */
+    public FeatureVersion version(String provider) {
+        Provider found = byName.get(provider);
+        return found == null ? null : found.version();
+    }
+
+    /**
+     * What a provider's functions are for.
+     *
+     * @param provider the name of the provider
+     * @return the text, or {@code null} when there is no such provider
+     */
+    public String meaning(String provider) {
+        Provider found = byName.get(provider);
+        return found == null ? null : found.meaning();
     }
 
     /**
@@ -152,6 +194,18 @@ public final class FunctionProviders {
      * @return the names; empty when there is no such provider
      */
     public List<String> functions(String provider) {
-        return List.copyOf(byName.getOrDefault(provider, Map.of()).keySet());
+        Provider found = byName.get(provider);
+        return found == null ? List.of() : List.copyOf(found.functions().keySet());
+    }
+
+    /**
+     * The functions of a provider, by their names, in the order it gave them.
+     *
+     * @param provider the name of the provider
+     * @return the functions; empty when there is no such provider
+     */
+    public Map<String, ProvidedFunction> schema(String provider) {
+        Provider found = byName.get(provider);
+        return found == null ? Map.of() : found.functions();
     }
 }

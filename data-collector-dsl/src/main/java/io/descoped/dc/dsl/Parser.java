@@ -1,98 +1,64 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.Token.Kind;
-import io.descoped.dc.dsl.syntax.Accept;
-import io.descoped.dc.dsl.syntax.Argument;
-import io.descoped.dc.dsl.syntax.Audience;
-import io.descoped.dc.dsl.syntax.Auth;
-import io.descoped.dc.dsl.syntax.AuthRequest;
-import io.descoped.dc.dsl.syntax.AuthStep;
-import io.descoped.dc.dsl.syntax.Binding;
-import io.descoped.dc.dsl.syntax.Body;
-import io.descoped.dc.dsl.syntax.BodyEncoding;
-import io.descoped.dc.dsl.syntax.BodyTerm;
+import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.Block;
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.Language;
+import io.descoped.dc.dsl.language.SpecCodes;
+import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
-import io.descoped.dc.dsl.syntax.Bundle;
-import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
-import io.descoped.dc.dsl.syntax.Certificate;
-import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
-import io.descoped.dc.dsl.syntax.Comparison;
-import io.descoped.dc.dsl.syntax.DurationLiteral;
-import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.Expires;
-import io.descoped.dc.dsl.syntax.Feed;
-import io.descoped.dc.dsl.syntax.FeedLine;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Identity;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Issuer;
-import io.descoped.dc.dsl.syntax.ItemVariable;
-import io.descoped.dc.dsl.syntax.Items;
-import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.JwtLine;
-import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.LiteralTerm;
-import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.NameTerm;
-import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Offset;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Placeholder;
-import io.descoped.dc.dsl.syntax.Process;
-import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.Request;
-import io.descoped.dc.dsl.syntax.RequestAuth;
-import io.descoped.dc.dsl.syntax.RequestLine;
-import io.descoped.dc.dsl.syntax.Retry;
-import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SettingValue;
-import io.descoped.dc.dsl.syntax.Sign;
-import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
-import io.descoped.dc.dsl.syntax.Start;
-import io.descoped.dc.dsl.syntax.State;
-import io.descoped.dc.dsl.syntax.StateEntry;
-import io.descoped.dc.dsl.syntax.Step;
-import io.descoped.dc.dsl.syntax.Stop;
-import io.descoped.dc.dsl.syntax.Store;
+import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
-import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.TextPart;
-import io.descoped.dc.dsl.syntax.TimeToLive;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
-import io.descoped.dc.dsl.syntax.XmlItemsTerm;
+import io.descoped.dc.dsl.syntax.VersionLiteral;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
- * Recursive descent over the tokens of the {@link Lexer}, one method for each production of the grammar. A word is a
- * keyword only where the grammar expects it, so every word can also be a name.
+ * The parser of the core: recursive descent over the tokens of the {@link Lexer}. It reads the file, the
+ * specification, its {@code uses} line, the core's words and values, and gives every other line of a block to the
+ * grammar of the feature that owns its word, as the tables of the features ({@link Language}) say: where a word
+ * stands, its section of the block, whether it repeats, what it excludes, and whether the block must have it. A word
+ * is a keyword only where the grammar expects it, so every word can also be a name.
+ * <p>
+ * Conformance: the first line of the specification names the features the text uses; a word, a query language or a
+ * provider of functions of a feature it does not name is reported, once for each feature. Without a {@code uses} line
+ * that is reported once, and no word is reported for it.
  * <p>
  * Recovery: a statement that fails is reported once and skipped to the next statement of its block (a word that
  * starts one, first on its line) or to the block's <code>}</code>; a function word first on its line, and not
@@ -107,69 +73,32 @@ import java.util.stream.Stream;
  */
 final class Parser {
 
-    private static final String SPECIFICATION = "specification";
-    private static final String HEADER = "header";
-    private static final String IDENTITY = "identity";
-    private static final String AUTH = "auth";
-    private static final String FEED = "feed";
-    private static final String SOURCE = "source";
-    private static final String CERTIFICATE = "certificate";
-    private static final String START = "start";
-    private static final String NEXT = "next";
-    private static final String STOP = "stop";
-    private static final String FOUND = ", found ";
+    static final Language LANGUAGE = Language.BUILT_IN;
 
-    private static final Set<String> HEADERS = Set.of("topic", "parameter", SOURCE, IDENTITY, AUTH);
-    private static final Set<String> SOURCE_LINES = Set.of(HEADER, CERTIFICATE);
-    private static final Set<String> METHODS = Set.of("get", "post", "put", "delete");
-    private static final Set<String> FUNCTIONS = Set.of("get", "post", "put", "delete", FEED);
-    private static final Set<String> JWT_LINES = Set.of("bundle", "issuer", "audience", "scope", "ttl", "claim");
-    private static final Set<String> REQUEST_LINES = Set.of(HEADER, AUTH, "body", "part", "retry", "accept");
-    private static final Set<String> AUTH_REQUEST_LINES = Set.of(HEADER, "body", "part", "retry", "accept");
-    private static final Set<String> FEED_LINES = Set.of(HEADER, AUTH, "retry", "accept");
-    private static final Set<String> AUTH_STEPS = Set.of(NEXT, "expires");
-    private static final Set<String> STEPS = Set.of("call", "items", "each", "store", "process");
-    private static final Set<String> PAGING = Set.of(START, NEXT, STOP);
-    private static final Set<String> KEYWORD_TERMS = Set.of("body", "json-items", "xml-items");
-    private static final Set<String> LATER = Set.of("fetch", "delay", "backoff", "if", "else", "poll", "fragment",
-            "use", "crawl");
+    static final String TRUE = "true";
+    static final String FALSE = "false";
+    static final String SETTING = "setting";
+    static final String FOUND = ", found ";
+    static final String OR_CLOSE = " or '}'";
+    static final String AFTER_EQUALS = " after '='";
+    static final String EQUALS_AFTER = "'=' after the name of the ";
+    static final String TO_OPEN = "'{' to open the ";
+    static final String A_VALUE = "a value (a string, a whole number, true, false, setting '...' or a call)";
+    static final String THE_SPECIFICATION = "the specification";
 
-    private static final Set<String> SPECIFICATION_STARTS = union(HEADERS, FUNCTIONS);
-    private static final Set<String> REQUEST_STARTS = union(REQUEST_LINES, STEPS);
-    private static final Set<String> FEED_STARTS = union(union(FEED_LINES, PAGING), STEPS);
-    private static final Set<String> ITEMS_STARTS = union(STEPS, Set.of("var"));
-    private static final Set<String> AUTH_STARTS = Set.of(HEADER);
-    private static final Set<String> AUTH_REQUEST_STARTS = union(AUTH_REQUEST_LINES, AUTH_STEPS);
-    private static final Set<String> ALL_STARTS = Stream.of(HEADERS, SOURCE_LINES, FUNCTIONS, JWT_LINES, REQUEST_LINES,
-            STEPS, PAGING, AUTH_STEPS, LATER).flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
+    /** The words that start a function: first on its line, one closes the blocks open before it. */
+    static final Set<String> FUNCTIONS = Set.copyOf(LANGUAGE.group(CoreFeature.SPECIFICATION,
+            CoreFeature.FUNCTION_GROUP));
+    /** The words kept for a later version. */
+    static final Set<String> LATER = Set.copyOf(LANGUAGE.reserved());
+    /** Every word that starts a line of a block, but the specification itself, and the words kept for later. */
+    static final Set<String> ALL_STARTS = allStarts();
     // the words a name alone in a query cannot be: each starts a statement somewhere, so a query that is missing does
     // not take the word of the next statement
-    private static final Set<String> NOT_A_NAME_TERM = union(ALL_STARTS, ITEMS_STARTS);
-
-    private static final String A_FUNCTION = "a function (get, post, put, delete, feed)";
-    private static final String A_STEP = "a step (call, items, each, store, process)";
-    private static final String A_VALUE = "a value (a string, a whole number, true, false, setting '...' or a call)";
-    private static final String TRUE = "true";
-    private static final String FALSE = "false";
-    private static final String OR_CLOSE = " or '}'";
-    private static final String AFTER_EQUALS = " after '='";
-    private static final String EQUALS_SIGN = "'='";
-    private static final String EQUALS_AFTER = "'=' after the name of the ";
-    private static final String TO_OPEN = "'{' to open the ";
-    private static final String A_VARIABLE_AFTER = "a variable after '";
-    private static final String THE_SPECIFICATION = "the specification";
-    private static final String THE_LOGIN_REQUEST = "the request of the login";
-    private static final String A_URL = "the URL (a string, a whole number, true, false, setting '...' or a call)";
-    private static final String SETTING = "setting";
-    // the stages of the lines of a feed, in the order the grammar gives them
-    private static final int REQUEST_LINES_STAGE = 0;
-    private static final int START_STAGE = 1;
-    private static final int STEPS_STAGE = 2;
-    private static final int NEXT_STAGE = 3;
-    private static final int STOP_STAGE = 4;
+    private static final Set<String> NOT_A_NAME_TERM = ALL_STARTS;
 
     /** Thrown after a mistake is reported; the block loop that catches it skips the statement. */
-    private static final class Failure extends RuntimeException {
+    static final class Failure extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         Failure() {
@@ -178,7 +107,7 @@ final class Parser {
     }
 
     /** Takes the tokens of one statement, and so its comments. */
-    private static final class Sink {
+    static final class Sink {
         private Leading leading = Leading.NONE;
         private boolean started;
         private int count;
@@ -218,20 +147,106 @@ final class Parser {
 
     /** The body of a statement, given its sink and its first token, which is taken. */
     @FunctionalInterface
-    private interface StatementBody<T> {
+    interface StatementBody<T> {
         T parse(Sink sink, Token first);
     }
 
     /** The parse of one line of a block; it adds what it reads to the block's lists. */
     @FunctionalInterface
-    private interface Line {
+    interface Line {
         void parse();
+    }
+
+    /** The grammar of a feature: it parses the statement a word of the feature starts, the current token. */
+    @FunctionalInterface
+    interface Grammar {
+        Statement statement(Word word);
+    }
+
+    /** What the lines of one block of words have shown so far: the section reached, the words seen, a failure. */
+    final class BlockLines {
+        private final Block block;
+        private final String what;
+        private final Map<String, Token> seen = new LinkedHashMap<>();
+        private final Set<String> groups = new HashSet<>();
+        private int section;
+        private boolean failed;
+
+        BlockLines(String block, String what) {
+            this.block = LANGUAGE.block(block);
+            this.what = what;
+        }
+
+        /** Checks a word's place against the lines before it: its section, a repeat, an excluded word. */
+        void see(Word word, Token at) {
+            if (word.order() < section) {
+                report(SyntaxCodes.OUT_OF_ORDER, at, "'" + word.word() + "' belongs before "
+                        + block.sections().get(word.order() + 1) + " of " + block.noun());
+            } else {
+                section = word.order();
+            }
+            Token before = seen.get(word.word());
+            if (before != null && !word.repeats()) {
+                report(SyntaxCodes.REPEATED, at, "a second '" + word.word() + "' in " + what + ", which has one at"
+                        + " most; the first is at " + before.line() + ":" + before.column());
+            }
+            for (String excluded : word.excludes()) {
+                Token other = seen.get(excluded);
+                if (other != null) {
+                    report(SyntaxCodes.EXCLUDED, at, "'" + word.word() + "' cannot stand with '" + excluded
+                            + "' in " + what + "; '" + excluded + "' is at " + other.line() + ":" + other.column());
+                }
+            }
+            seen.putIfAbsent(word.word(), at);
+            groups.add(word.group());
+        }
+
+        /** What may stand next, from the section reached: the words grouped, then the block's '}'. */
+        String expected() {
+            List<String> parts = new ArrayList<>();
+            Map<String, List<String>> bySectionAndGroup = new LinkedHashMap<>();
+            // a word that stands once and is written is not offered again
+            LANGUAGE.words(block.name()).stream().filter(word -> word.order() >= section)
+                    .filter(word -> word.repeats() || !seen.containsKey(word.word()))
+                    .sorted((a, b) -> Integer.compare(a.order(), b.order()))
+                    .forEach(word -> bySectionAndGroup.computeIfAbsent(word.order() + " " + word.group(),
+                            key -> new ArrayList<>()).add(word.word()));
+            bySectionAndGroup.forEach((key, words) -> {
+                String group = key.substring(key.indexOf(' ') + 1);
+                parts.add(words.size() == 1 ? words.getFirst()
+                        : article(group) + " " + group + " (" + String.join(", ", words) + ")");
+            });
+            return String.join(", ", parts) + OR_CLOSE;
+        }
+
+        /** At the end of the block: what it must have and does not, unless a line of it failed. */
+        void finish(Token first) {
+            if (failed || first == null) {
+                return;
+            }
+            List<String> missing = new ArrayList<>();
+            for (Word word : LANGUAGE.words(block.name())) {
+                // a text without its uses line is told so by its own code
+                if (word.required() && !seen.containsKey(word.word()) && !word.word().equals(CoreFeature.USES)) {
+                    missing.add("'" + word.word() + "'");
+                }
+            }
+            if (block.atLeastOne() != null && !groups.contains(block.atLeastOne())) {
+                missing.add(block.atLeastOne() + " ("
+                        + String.join(", ", LANGUAGE.group(block.name(), block.atLeastOne())) + ")");
+            }
+            if (!missing.isEmpty()) {
+                report(SyntaxCodes.MISSING, first, what + " has no " + joined(missing) + ", which it must have");
+            }
+        }
     }
 
     private final Lexer lexer;
     private final Reporter reporter;
     private final int length;
     private final Deque<Sink> sinks = new ArrayDeque<>();
+    private final Map<String, Grammar> grammars = new LinkedHashMap<>();
+    private final ApiGrammar api;
     private Token current;
     private Token ahead;
     private Token previous;
@@ -239,12 +254,10 @@ final class Parser {
     // the braces taken and not yet closed. Parentheses are not counted: a '(' that a statement leaves open must not
     // make the recovery take the '}' of the block around it
     private int unclosed;
-    private int nesting;
-    // the blocks of logins open around the parser: in one, a method word that a URL follows starts a request
-    private int logins;
-    // the '{' of the feed the parser is in, or null: in a block inside it, its next and stop lines close the block
-    private Token feedOpen;
     private int lastReported = -1;
+    // conformance: the features the uses line names, once it is read; null without one, which is reported once
+    private Set<String> used;
+    private final Set<String> reportedFeatures = new HashSet<>();
 
     Parser(Lexer lexer, Reporter reporter, int length) {
         this.lexer = lexer;
@@ -252,11 +265,38 @@ final class Parser {
         this.length = length;
         this.current = lexer.next();
         this.sinks.push(new Sink());
+        this.api = new ApiGrammar(this);
+        grammars.put(CoreFeature.NAME, this::coreStatement);
+        grammars.put(ApiFeature.NAME, api::statement);
+    }
+
+    private static Set<String> allStarts() {
+        Set<String> words = new LinkedHashSet<>();
+        for (Feature feature : LANGUAGE.features()) {
+            for (Word word : feature.words()) {
+                if (LANGUAGE.block(word.in()) != null && !word.in().equals(CoreFeature.FILE)) {
+                    words.add(word.word());
+                }
+            }
+        }
+        words.addAll(LANGUAGE.reserved());
+        return Set.copyOf(words);
+    }
+
+    static String article(String noun) {
+        return "aeiou".indexOf(noun.charAt(0)) >= 0 ? "an" : "a";
+    }
+
+    private static String joined(List<String> items) {
+        if (items.size() == 1) {
+            return items.getFirst();
+        }
+        return String.join(", ", items.subList(0, items.size() - 1)) + " and " + items.getLast();
     }
 
     // ---- tokens
 
-    private Token peek() {
+    Token peek() {
         if (reporter.full() && !current.is(Kind.END)) {
             // the limit of diagnostics is reached: the rest of the text is not read
             current = new Token(Kind.END, current.start(), current.start(), current.line(), current.column(), "",
@@ -266,7 +306,7 @@ final class Parser {
         return current;
     }
 
-    private Token peekSecond() {
+    Token peekSecond() {
         if (peek().is(Kind.END)) {
             return current;
         }
@@ -276,11 +316,11 @@ final class Parser {
         return ahead;
     }
 
-    private Token advance() {
+    Token advance() {
         return advance(true);
     }
 
-    private Token advance(boolean withLeading) {
+    Token advance(boolean withLeading) {
         Token token = peek();
         if (token.is(Kind.END)) {
             return token;
@@ -298,26 +338,30 @@ final class Parser {
         return token;
     }
 
-    private boolean isWord(String word) {
+    Token previous() {
+        return previous;
+    }
+
+    boolean isWord(String word) {
         return peek().isWord(word);
     }
 
-    private boolean isWordIn(Set<String> words) {
+    boolean isWordIn(Set<String> words) {
         return peek().is(Kind.WORD) && words.contains(current.text());
     }
 
-    private boolean is(Kind kind) {
+    boolean is(Kind kind) {
         return peek().is(kind);
     }
 
-    private Span span(Token first) {
+    Span span(Token first) {
         int end = previous == null ? first.end() : Math.max(first.end(), previous.end());
         return new Span(first.start(), end, first.line(), first.column());
     }
 
     // ---- statements and their comments
 
-    private <T> T statement(StatementBody<T> body) {
+    <T> T statement(StatementBody<T> body) {
         Sink parent = sinks.element();
         parent.flush();
         Sink sink = new Sink();
@@ -331,7 +375,7 @@ final class Parser {
 
     // ---- mistakes
 
-    private static String describe(Token token) {
+    static String describe(Token token) {
         return switch (token.kind()) {
             case WORD -> "'" + Reporter.shown(token.text()) + "'";
             case NUMBER -> "the number " + Reporter.shown(token.text());
@@ -343,7 +387,7 @@ final class Parser {
         };
     }
 
-    private void report(String code, Token at, String message) {
+    void report(String code, Token at, String message) {
         // one mistake at one place; a mistake in or right after a token the lexer reported is its consequence
         boolean afterBroken = at == current && previous != null && previous.broken();
         if (at.start() == lastReported || at.broken() || afterBroken) {
@@ -353,33 +397,55 @@ final class Parser {
         reporter.error(code, at.start(), at.end(), at.line(), at.column(), message);
     }
 
-    private Failure fail(String expected) {
+    private void report(String code, Span at, String message) {
+        if (at.start() == lastReported) {
+            return;
+        }
+        lastReported = at.start();
+        reporter.error(code, at.start(), at.end(), at.line(), at.column(), message);
+    }
+
+    Failure fail(String expected) {
         report(SyntaxCodes.EXPECTED, peek(), "expected " + expected + FOUND + describe(peek()));
         return new Failure();
     }
 
-    private void outOfOrder(String belongs) {
-        report(SyntaxCodes.OUT_OF_ORDER, peek(), "'" + peek().text() + "' belongs " + belongs);
-    }
-
-    private Token expect(Kind kind, String expected) {
+    Token expect(Kind kind, String expected) {
         if (!is(kind)) {
             throw fail(expected);
         }
         return advance();
     }
 
-    private void expectWord(String word, String after) {
+    void expectWord(String word, String after) {
         if (!isWord(word)) {
             throw fail("'" + word + "' " + after);
         }
         advance();
     }
 
+    // ---- conformance
+
+    /**
+     * Whether a feature is named on the uses line: a word of a feature it does not name is reported, once for each
+     * feature. The core is always used; without a uses line, which is reported, nothing is.
+     */
+    void conform(String feature, Span at, String what) {
+        if (feature.equals(CoreFeature.NAME) || used == null || used.contains(feature)
+                || !reportedFeatures.add(feature)) {
+            return;
+        }
+        // a feature of the language's tables is named in its version; a plug-in's version is dc's to say
+        String use = LANGUAGE.features().stream().filter(known -> known.name().equals(feature)).findFirst()
+                .map(Feature::use).orElse(Reporter.shown(feature) + " 1");
+        report(SpecCodes.NOT_IN_USES, at, what + " of the feature " + Reporter.shown(feature) + ", which the uses"
+                + " line does not name: a text names every feature it uses there, such as uses " + use);
+    }
+
     // ---- blocks and recovery
 
     /** Opens a block; a missing '{' before a token first on its line is reported and taken as written. */
-    private Token openBlock(String expected) {
+    Token openBlock(String expected) {
         if (is(Kind.OPEN_BRACE)) {
             return advance();
         }
@@ -391,7 +457,7 @@ final class Parser {
     }
 
     /** After a mistake before a block: skips to its '{', unless a statement or the end of a block comes first. */
-    private Token skipToOpen(Failure failure) {
+    Token skipToOpen(Failure failure) {
         while (true) {
             Token token = peek();
             if (token.is(Kind.OPEN_BRACE)) {
@@ -406,10 +472,31 @@ final class Parser {
     }
 
     /**
+     * The lines of a block of words, up to its '}': each line's word is looked up where it stands, checked against
+     * the uses line and the lines before it, and given to the grammar of its feature; what that gives is added. At
+     * the end, what the block must have and does not is reported. first is the token that started the statement of
+     * the block, where that is reported.
+     */
+    void wordLines(Token open, Token first, String in, String what, Consumer<Statement> add) {
+        BlockLines block = new BlockLines(in, what);
+        lines(open, what, startsWith(in), true, block, () -> {
+            Word word = is(Kind.WORD) ? LANGUAGE.word(in, peek().text()) : null;
+            if (word == null) {
+                throw fail(block.expected());
+            }
+            Token at = peek();
+            conform(LANGUAGE.owner(word).name(), at.span(), "'" + word.word() + "' is a word");
+            block.see(word, at);
+            add.accept(grammars.get(LANGUAGE.owner(word).name()).statement(word));
+        });
+        block.finish(first);
+    }
+
+    /**
      * The lines of a block, up to its '}', each parsed by line; a line that fails is skipped to the next line that
      * starts with a word of starts, or a function word, first on its line, or to the block's '}'.
      */
-    private void lines(Token open, String what, Predicate<Token> starts, boolean statements, Line line) {
+    void lines(Token open, String what, Predicate<Token> starts, boolean statements, BlockLines block, Line line) {
         while (!blockEnds(open, what)) {
             long start = consumed;
             int depth = unclosed;
@@ -421,12 +508,20 @@ final class Parser {
                 }
                 line.parse();
             } catch (Failure failure) {
+                if (block != null) {
+                    block.failed = true;
+                }
                 synchronize(start, Math.max(0, unclosed - depth), starts);
             }
         }
     }
 
-    private static Predicate<Token> startsWith(Set<String> words) {
+    Predicate<Token> startsWith(String in) {
+        Set<String> words = LANGUAGE.words(in).stream().map(Word::word).collect(Collectors.toUnmodifiableSet());
+        return startsWith(words);
+    }
+
+    static Predicate<Token> startsWith(Set<String> words) {
         return token -> token.is(Kind.WORD) && (words.contains(token.text()) || FUNCTIONS.contains(token.text())
                 || LATER.contains(token.text()));
     }
@@ -459,9 +554,7 @@ final class Parser {
     /**
      * At the end of a block: its '}', or a missing '}', reported when a function or the end of the file starts. A
      * function starts with a function word first on its line that '=' does not follow: <code>get = ...</code> is an
-     * entry of a store's state. In a login, a method word that a value follows starts a request of
-     * the login, which has no name, and closes a request of the login before it that misses its '}'. In a block inside
-     * a feed, a <code>next</code> or <code>stop</code> line, which belongs to the feed, closes the block.
+     * entry of a store's state. The grammar of api says where else a block ends ({@link ApiGrammar#closes}).
      */
     private boolean blockEnds(Token open, String what) {
         Token token = peek();
@@ -470,10 +563,8 @@ final class Parser {
         }
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && FUNCTIONS.contains(token.text())
                 && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS)
-                && !(startsAuthRequest(token) && !THE_LOGIN_REQUEST.equals(what));
-        boolean paging = feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
-                && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !peekSecond().is(Kind.EQUALS);
-        if (token.is(Kind.END) || function || paging) {
+                && !api.startsLoginRequestIn(token, what);
+        if (token.is(Kind.END) || function || api.closes(open, token)) {
             report(SyntaxCodes.UNCLOSED_BLOCK, token, "expected '}' to close " + what + " opened at " + open.line()
                     + ":" + open.column() + FOUND + describe(token));
             return true;
@@ -482,7 +573,7 @@ final class Parser {
     }
 
     /** Takes the block's '}' and gives the comments before it; nothing when it is missing. */
-    private Leading closeBlock(Sink sink) {
+    Leading closeBlock(Sink sink) {
         if (!is(Kind.CLOSE_BRACE)) {
             return Leading.NONE;
         }
@@ -492,17 +583,7 @@ final class Parser {
         return leading;
     }
 
-    // in a login: a method word that a value, its URL, follows; a function has a name there
-    private boolean startsAuthRequest(Token token) {
-        if (logins == 0 || !METHODS.contains(token.text())) {
-            return false;
-        }
-        Token second = peekSecond();
-        return second.is(Kind.STRING) || second.is(Kind.NUMBER) || second.isWord(TRUE) || second.isWord(FALSE)
-                || second.isWord(SETTING);
-    }
-
-    private static String named(String kind, Name name) {
+    static String named(String kind, Name name) {
         return name == null ? "the " + kind : "the " + kind + " '" + Reporter.shown(name.text()) + "'";
     }
 
@@ -510,7 +591,7 @@ final class Parser {
 
     SpecificationFile file() {
         Specification specification = null;
-        if (isWord(SPECIFICATION)) {
+        if (isWord(CoreFeature.SPECIFICATION)) {
             try {
                 specification = specification();
             } catch (Failure failure) {
@@ -528,7 +609,7 @@ final class Parser {
     }
 
     private void afterTheEnd() {
-        if (isWord(SPECIFICATION)) {
+        if (isWord(CoreFeature.SPECIFICATION)) {
             report(SyntaxCodes.SECOND_SPECIFICATION, peek(), "a file holds one specification; a second one starts"
                     + " here");
         } else {
@@ -545,42 +626,39 @@ final class Parser {
             try {
                 id = name("the id of the specification after 'specification'");
                 name = string("the name of the specification (a string) after its id");
-                open = openBlock(TO_OPEN + SPECIFICATION);
+                open = openBlock(TO_OPEN + CoreFeature.SPECIFICATION);
             } catch (Failure failure) {
                 open = skipToOpen(failure);
             }
+            if (!isWord(CoreFeature.USES) && !is(Kind.CLOSE_BRACE) && !is(Kind.END)) {
+                report(SpecCodes.MISSING_USES, peek(), "expected the uses line first in the specification, such as"
+                        + " uses api 1, jq 1: a text names the features it uses, found " + describe(peek()));
+            }
+            Uses[] uses = new Uses[1];
             List<Header> headers = new ArrayList<>();
             List<Function> functions = new ArrayList<>();
-            lines(open, THE_SPECIFICATION, startsWith(SPECIFICATION_STARTS), true,
-                    () -> specificationLine(headers, functions));
-            if (functions.isEmpty()) {
-                report(SyntaxCodes.EXPECTED, peek(), "expected " + A_FUNCTION + FOUND + describe(peek())
-                        + ": a specification has at least one function");
-            }
+            wordLines(open, first, CoreFeature.SPECIFICATION, THE_SPECIFICATION, statement -> {
+                switch (statement) {
+                    case Uses line -> {
+                        if (uses[0] == null) {
+                            uses[0] = line;
+                        }
+                    }
+                    case Header header -> headers.add(header);
+                    case Function function -> functions.add(function);
+                    default -> throw new IllegalStateException("not a line of the specification: " + statement);
+                }
+            });
             Leading close = closeBlock(sink);
-            return new Specification(span(first), sink.trivia(), id, name, headers, functions, close);
+            return new Specification(span(first), sink.trivia(), id, name, uses[0], headers, functions, close);
         });
     }
 
-    private void specificationLine(List<Header> headers, List<Function> functions) {
-        if (isWordIn(HEADERS)) {
-            if (!functions.isEmpty()) {
-                outOfOrder("before the first function");
-            }
-            headers.add(header());
-        } else if (isWordIn(FUNCTIONS)) {
-            functions.add(isWord(FEED) ? feed() : request());
-        } else if (functions.isEmpty()) {
-            throw fail("a header (topic, parameter, source, identity, auth) or " + A_FUNCTION);
-        } else {
-            throw fail(A_FUNCTION + OR_CLOSE);
-        }
-    }
+    // ---- the words of the core
 
-    // ---- headers
-
-    private Header header() {
-        return switch (peek().text()) {
+    private Statement coreStatement(Word word) {
+        return switch (word.word()) {
+            case CoreFeature.USES -> uses();
             case "topic" -> statement((sink, first) -> {
                 StringLiteral topic = string("the topic (a string) after 'topic'");
                 return new Topic(span(first), sink.trivia(), topic);
@@ -591,742 +669,80 @@ final class Parser {
                 Value value = value(A_VALUE + AFTER_EQUALS);
                 return new Parameter(span(first), sink.trivia(), name, value);
             });
-            case SOURCE -> source();
-            case AUTH -> auth();
-            default -> identity();
+            default -> throw new IllegalStateException("not a statement of the core: " + word.word());
         };
     }
 
-    // the source: its URL, and its block when it has one
-    private Source source() {
+    // uses feature version, ...: read once, as the first line; the features it names are those the text uses
+    private Uses uses() {
+        boolean firstLine = previous != null && previous.is(Kind.OPEN_BRACE) && used == null;
         return statement((sink, first) -> {
-            Value url = value(A_URL + " after 'source'");
-            if (!is(Kind.OPEN_BRACE)) {
-                return new Source(span(first), sink.trivia(), url, List.of(), null);
+            List<FeatureUse> features = new ArrayList<>();
+            Set<String> names = new LinkedHashSet<>();
+            features.add(featureUse("a feature and its version after 'uses', such as api 1", names));
+            while (is(Kind.COMMA)) {
+                advance();
+                features.add(featureUse("a feature and its version after ','", names));
             }
-            Token open = advance();
-            List<SourceLine> lines = new ArrayList<>();
-            lines(open, "the source", startsWith(SOURCE_LINES), true, () -> {
-                if (isWord(HEADER)) {
-                    lines.add(headerLine());
-                } else if (isWord(CERTIFICATE)) {
-                    lines.add(certificate());
-                } else {
-                    throw fail("header, certificate" + OR_CLOSE);
-                }
-            });
-            Leading close = closeBlock(sink);
-            return new Source(span(first), sink.trivia(), url, lines, close);
+            if (firstLine) {
+                used = names;
+            }
+            return new Uses(span(first), sink.trivia(), features);
         });
     }
 
-    private Certificate certificate() {
-        return statement((sink, first) -> {
-            StringLiteral bundle = string("the name of a certificate bundle (a string) after 'certificate'");
-            return new Certificate(span(first), sink.trivia(), bundle);
-        });
-    }
-
-    private HeaderLine headerLine() {
-        return statement((sink, first) -> {
-            Name name = stringOrName("the name of the header (a name or a string) after 'header'");
-            expect(Kind.EQUALS, EQUALS_AFTER + HEADER);
-            Value value = value(A_VALUE + AFTER_EQUALS);
-            return new HeaderLine(span(first), sink.trivia(), name, value);
-        });
-    }
-
-    private Identity identity() {
-        return statement((sink, first) -> {
-            Name name = null;
-            Token open;
-            try {
-                name = name("the name of the identity after 'identity'");
-                expectWord("jwt", "after the name of the identity");
-                open = openBlock(TO_OPEN + IDENTITY);
-            } catch (Failure failure) {
-                open = skipToOpen(failure);
-            }
-            List<JwtLine> lines = new ArrayList<>();
-            lines(open, named(IDENTITY, name), startsWith(JWT_LINES), true, () -> {
-                if (!isWordIn(JWT_LINES)) {
-                    throw fail("bundle, issuer, audience, scope, ttl, claim" + OR_CLOSE);
-                }
-                lines.add(jwtLine());
-            });
-            Leading close = closeBlock(sink);
-            return new Identity(span(first), sink.trivia(), name, lines, close);
-        });
-    }
-
-    private JwtLine jwtLine() {
-        return statement((sink, first) -> switch (first.text()) {
-            case "bundle" -> {
-                StringLiteral bundle = string("the name of a certificate bundle (a string) after 'bundle'");
-                yield new Bundle(span(first), sink.trivia(), bundle);
-            }
-            case "issuer" -> {
-                Value value = value(A_VALUE + " after 'issuer'");
-                yield new Issuer(span(first), sink.trivia(), value);
-            }
-            case "audience" -> {
-                Value value = value(A_VALUE + " after 'audience'");
-                yield new Audience(span(first), sink.trivia(), value);
-            }
-            case "scope" -> {
-                Value value = value(A_VALUE + " after 'scope'");
-                yield new Scope(span(first), sink.trivia(), value);
-            }
-            case "ttl" -> {
-                Value value = value(A_VALUE + " after 'ttl'");
-                yield new TimeToLive(span(first), sink.trivia(), value);
-            }
-            default -> {
-                Name name = stringOrName("the name of the claim (a name or a string) after 'claim'");
-                expect(Kind.EQUALS, EQUALS_AFTER + "claim");
-                Value value = value(A_VALUE + AFTER_EQUALS);
-                yield new Claim(span(first), sink.trivia(), name, value);
-            }
-        });
-    }
-
-    // ---- logins
-
-    private Auth auth() {
-        return statement((sink, first) -> {
-            Name name = null;
-            Token open;
-            try {
-                name = name("the name of the login after 'auth'");
-                open = openBlock(TO_OPEN + "login");
-            } catch (Failure failure) {
-                open = skipToOpen(failure);
-            }
-            List<AuthRequest> requests = new ArrayList<>();
-            List<HeaderLine> headers = new ArrayList<>();
-            logins++;
-            try {
-                lines(open, named("login", name), startsWith(AUTH_STARTS), true, () -> authLine(requests, headers));
-            } finally {
-                logins--;
-            }
-            if (requests.isEmpty()) {
-                report(SyntaxCodes.EXPECTED, peek(), "expected a request (get, post, put, delete) and its URL" + FOUND
-                        + describe(peek()) + ": a login has at least one request");
-            }
-            Leading close = closeBlock(sink);
-            return new Auth(span(first), sink.trivia(), name, requests, headers, close);
-        });
-    }
-
-    private void authLine(List<AuthRequest> requests, List<HeaderLine> headers) {
-        if (isWordIn(METHODS)) {
-            if (!headers.isEmpty()) {
-                outOfOrder("before the headers of the login");
-            }
-            requests.add(authRequest());
-        } else if (isWord(HEADER)) {
-            headers.add(headerLine());
-        } else if (requests.isEmpty()) {
-            throw fail("a request (get, post, put, delete) and its URL");
-        } else {
-            throw fail("a request (get, post, put, delete), header" + OR_CLOSE);
+    private FeatureUse featureUse(String expected, Set<String> names) {
+        Token first = peek();
+        Name feature = name(expected);
+        VersionLiteral version = version("the version of " + Reporter.shown(feature.text()) + ", such as 1 or"
+                + " 1.2");
+        if (feature.text().equals(CoreFeature.NAME)) {
+            report(SpecCodes.CORE_NAMED, first, "the core is not named on the uses line: every text is the core");
+        } else if (!names.add(feature.text())) {
+            report(SpecCodes.DUPLICATE_FEATURE, first, "the feature " + Reporter.shown(feature.text()) + " is named"
+                    + " twice on the uses line");
         }
+        return new FeatureUse(span(first), feature, version);
     }
 
-    private AuthRequest authRequest() {
-        return statement((sink, first) -> {
-            Method method = Method.valueOf(first.text().toUpperCase(Locale.ROOT));
-            Value url = null;
-            Token open;
-            try {
-                url = value(A_URL + " after '" + first.text() + "'");
-                open = openBlock(TO_OPEN + "request");
-            } catch (Failure failure) {
-                open = skipToOpen(failure);
-            }
-            List<RequestLine> lines = new ArrayList<>();
-            List<AuthStep> steps = new ArrayList<>();
-            lines(open, THE_LOGIN_REQUEST, startsWith(AUTH_REQUEST_STARTS), true,
-                    () -> authRequestLine(lines, steps));
-            Leading close = closeBlock(sink);
-            return new AuthRequest(span(first), sink.trivia(), method, url, lines, steps, close);
-        });
-    }
-
-    private void authRequestLine(List<RequestLine> lines, List<AuthStep> steps) {
-        if (isWordIn(AUTH_REQUEST_LINES)) {
-            if (!steps.isEmpty()) {
-                outOfOrder("before the next and expires lines of the request");
-            }
-            lines.add(requestLine());
-        } else if (isWord(NEXT)) {
-            steps.add(next());
-        } else if (isWord("expires")) {
-            steps.add(expires());
-        } else if (steps.isEmpty()) {
-            throw fail("a request line (header, body, part, retry, accept), next, expires" + OR_CLOSE);
-        } else {
-            throw fail("next, expires" + OR_CLOSE);
-        }
-    }
-
-    private Expires expires() {
-        return statement((sink, first) -> {
-            expectWord("after", "after 'expires'");
-            Query seconds = query("'after'");
-            expectWord("seconds", "after the query of 'expires'");
-            return new Expires(span(first), sink.trivia(), seconds);
-        });
-    }
-
-    // ---- functions
-
-    private Request request() {
-        return statement((sink, first) -> {
-            Method method = Method.valueOf(first.text().toUpperCase(Locale.ROOT));
-            Name name = null;
-            List<Name> parameters = List.of();
-            Value url = null;
-            Token open;
-            try {
-                name = name("the name of the function after '" + first.text() + "'");
-                parameters = parameters();
-                url = value(A_URL + afterName(parameters));
-                open = openBlock(TO_OPEN + "request");
-            } catch (Failure failure) {
-                open = skipToOpen(failure);
-            }
-            List<RequestLine> lines = new ArrayList<>();
-            List<Step> steps = new ArrayList<>();
-            lines(open, named("request", name), startsWith(REQUEST_STARTS), true,
-                    () -> requestBlockLine(lines, steps));
-            Leading close = closeBlock(sink);
-            return new Request(span(first), sink.trivia(), method, name, parameters, url, lines, steps, close);
-        });
-    }
-
-    // the parameters of a function, in parentheses after its name: one or more names; none without parentheses
-    private List<Name> parameters() {
-        List<Name> parameters = new ArrayList<>();
-        if (!is(Kind.OPEN_PAREN)) {
-            return parameters;
+    // a major, and a '.' and a minor written right after it; each a whole number from 1 (a major) or 0 (a minor)
+    private VersionLiteral version(String expected) {
+        Token major = peek();
+        if (!major.is(Kind.NUMBER) || major.text().startsWith("-")) {
+            throw fail(expected);
         }
         advance();
-        parameters.add(name("the name of a parameter after '('"));
-        while (is(Kind.COMMA)) {
+        Token minor = null;
+        if (is(Kind.DOT) && peek().start() == major.end() && peekSecond().is(Kind.NUMBER)
+                && peekSecond().start() == peek().end() && !peekSecond().text().startsWith("-")) {
             advance();
-            parameters.add(name("the name of a parameter after ','"));
+            minor = advance();
         }
-        expect(Kind.CLOSE_PAREN, "',' or ')' after a parameter");
-        return parameters;
-    }
-
-    private static String afterName(List<Name> parameters) {
-        return parameters.isEmpty() ? " after the name of the function" : " after the parameters of the function";
-    }
-
-    private void requestBlockLine(List<RequestLine> lines, List<Step> steps) {
-        if (isWordIn(REQUEST_LINES)) {
-            if (!steps.isEmpty()) {
-                outOfOrder("before the steps of the request");
-            }
-            lines.add(requestLine());
-        } else if (isWordIn(STEPS)) {
-            steps.add(step());
-        } else if (steps.isEmpty()) {
-            throw fail("a request line (header, auth, body, part, retry, accept), " + A_STEP + OR_CLOSE);
-        } else {
-            throw fail(A_STEP + OR_CLOSE);
+        long majorNumber = ((IntegerLiteral) major.value()).value();
+        long minorNumber = minor == null ? 0 : ((IntegerLiteral) minor.value()).value();
+        if (majorNumber < 1 || majorNumber > Integer.MAX_VALUE || minorNumber > Integer.MAX_VALUE) {
+            report(SyntaxCodes.EXPECTED, major, "expected " + expected + ": a major is a whole number from 1"
+                    + FOUND + describe(major));
+            majorNumber = 1;
+            minorNumber = 0;
         }
-    }
-
-    private RequestLine requestLine() {
-        return switch (peek().text()) {
-            case HEADER -> headerLine();
-            case AUTH -> statement((sink, first) -> {
-                Name name = name("the name of a login after 'auth'");
-                return new RequestAuth(span(first), sink.trivia(), name);
-            });
-            case "body" -> body();
-            case "part" -> part();
-            case "retry" -> retry();
-            default -> accept();
-        };
-    }
-
-    private Body body() {
-        return statement((sink, first) -> {
-            if (!isWord("form") && !isWord("text")) {
-                throw fail("'form' or 'text' after 'body'");
-            }
-            BodyEncoding encoding = advance().text().equals("form") ? BodyEncoding.FORM : BodyEncoding.TEXT;
-            Sign sign = null;
-            // 'sign' and a '.' is a call of a function of the provider sign, not the signing of the body
-            if (isWord("sign") && !peekSecond().is(Kind.DOT)) {
-                Token signWord = advance();
-                Name identity = name("the name of an identity after 'sign'");
-                expectWord("as", "after the name of the identity");
-                Name variable = name("the name of a variable after 'as'");
-                sign = new Sign(span(signWord), identity, variable);
-            }
-            Value value = value("the body (" + A_VALUE.substring("a value (".length()));
-            return new Body(span(first), sink.trivia(), encoding, sign, value);
-        });
-    }
-
-    private Part part() {
-        return statement((sink, first) -> {
-            Name name = stringOrName("the name of the part (a name or a string) after 'part'");
-            Value file = null;
-            if (isWord("file")) {
-                advance();
-                file = value("the name of the file (" + A_VALUE.substring("a value (".length()) + " after 'file'");
-            }
-            expect(Kind.EQUALS, file == null ? EQUALS_AFTER + "part" : "'=' after the name of the file");
-            Value value = value(A_VALUE + AFTER_EQUALS);
-            StringLiteral charset = null;
-            if (isWord("charset")) {
-                advance();
-                charset = string("the charset (a string) after 'charset'");
-            }
-            return new Part(span(first), sink.trivia(), name, file, value, charset);
-        });
-    }
-
-    private Retry retry() {
-        return statement((sink, first) -> {
-            expectWord("while", "after 'retry'");
-            IntegerLiteral status = number("a status code after 'while'");
-            expectWord("every", "after the status code");
-            Token every = expect(Kind.DURATION, "a duration, such as 15s, after 'every'");
-            return new Retry(span(first), sink.trivia(), status, (DurationLiteral) every.value());
-        });
-    }
-
-    private Accept accept() {
-        return statement((sink, first) -> {
-            List<Code> codes = new ArrayList<>();
-            codes.add(code("a status code after 'accept'"));
-            while (is(Kind.COMMA)) {
-                advance();
-                codes.add(code("a status code after ','"));
-            }
-            Query when = null;
-            List<StringLiteral> values = new ArrayList<>();
-            if (isWord("when")) {
-                advance();
-                when = query("'when'");
-                expectWord("is", "after the query");
-                values.add(string("a string after 'is'"));
-                while (is(Kind.COMMA)) {
-                    advance();
-                    values.add(string("a string after ','"));
-                }
-            }
-            return new Accept(span(first), sink.trivia(), codes, when, values);
-        });
-    }
-
-    private Code code(String expected) {
-        Token first = peek();
-        IntegerLiteral from = number(expected);
-        IntegerLiteral to = null;
-        if (is(Kind.RANGE)) {
-            advance();
-            to = number("a status code after '..'");
-        }
-        return new Code(span(first), from, to);
-    }
-
-    private Feed feed() {
-        return statement((sink, first) -> {
-            Name name = null;
-            List<Name> parameters = List.of();
-            Value url = null;
-            Token open;
-            try {
-                name = name("the name of the function after 'feed'");
-                parameters = parameters();
-                url = value(A_URL + afterName(parameters));
-                open = openBlock(TO_OPEN + FEED);
-            } catch (Failure failure) {
-                open = skipToOpen(failure);
-            }
-            List<RequestLine> lines = new ArrayList<>();
-            List<FeedLine> paging = new ArrayList<>();
-            List<Step> steps = new ArrayList<>();
-            int[] stage = {REQUEST_LINES_STAGE};
-            Token outer = feedOpen;
-            feedOpen = open;
-            try {
-                lines(open, named(FEED, name), startsWith(FEED_STARTS), true,
-                        () -> feedBlockLine(lines, paging, steps, stage));
-            } finally {
-                feedOpen = outer;
-            }
-            Leading close = closeBlock(sink);
-            return new Feed(span(first), sink.trivia(), name, parameters, url, lines, paging, steps, close);
-        });
-    }
-
-    // a line of a feed: its request lines, its start, its steps, its next and its stop, in that order; a line out of
-    // order is reported and read all the same
-    private void feedBlockLine(List<RequestLine> lines, List<FeedLine> paging, List<Step> steps, int[] stage) {
-        if (isWordIn(FEED_LINES)) {
-            inStage(stage, REQUEST_LINES_STAGE, "before the start of the feed");
-            lines.add(requestLine());
-        } else if (isWord(START)) {
-            inStage(stage, START_STAGE, "before the steps of the feed");
-            paging.add(start());
-        } else if (isWordIn(STEPS)) {
-            inStage(stage, STEPS_STAGE, "before the next line of the feed");
-            steps.add(step());
-        } else if (isWord(NEXT)) {
-            inStage(stage, NEXT_STAGE, "before the stop line of the feed");
-            paging.add(next());
-        } else if (isWord(STOP)) {
-            inStage(stage, STOP_STAGE, "last in the feed");
-            paging.add(stop());
-        } else {
-            throw fail(switch (stage[0]) {
-                case REQUEST_LINES_STAGE -> "a request line (header, auth, retry, accept) or start";
-                case START_STAGE, STEPS_STAGE -> A_STEP + ", next" + OR_CLOSE;
-                case NEXT_STAGE -> "stop" + OR_CLOSE;
-                default -> "'}' after the stop line, the last line of a feed";
-            });
-        }
-    }
-
-    // a line of a stage: out of order when a line of a later stage came before it
-    private void inStage(int[] stage, int line, String belongs) {
-        if (stage[0] > line) {
-            outOfOrder(belongs);
-        } else {
-            stage[0] = line;
-        }
-    }
-
-    private Start start() {
-        return statement((sink, first) -> {
-            Name name = name("the name of the paging value after 'start'");
-            expect(Kind.EQUALS, EQUALS_AFTER + "paging value");
-            // 'get' and a '.' is a call of a function of the provider get, not a request
-            if (isWord("get") && !peekSecond().is(Kind.DOT)) {
-                advance();
-                Value url = value(A_URL + " after 'get'");
-                Query query = query("the URL of the start");
-                return new Start(span(first), sink.trivia(), name, null, url, query);
-            }
-            Value value = value(A_VALUE + " or get after '='");
-            return new Start(span(first), sink.trivia(), name, value, null, null);
-        });
-    }
-
-    private Stop stop() {
-        return statement((sink, first) -> {
-            expectWord("when", "after 'stop'");
-            Query left = query("'when'");
-            Comparison comparison = (is(Kind.EQUALS) || is(Kind.COMPARISON)) ? Comparison.of(peek().text()) : null;
-            if (comparison == null) {
-                throw fail("a comparison (=, !=, <, <=, >, >=) after the query");
-            }
-            advance();
-            Query right = query("'" + comparison.sign() + "'");
-            return new Stop(span(first), sink.trivia(), left, comparison, right);
-        });
-    }
-
-    // ---- steps
-
-    private Step step() {
-        return switch (peek().text()) {
-            case "call" -> call();
-            case "items" -> items();
-            case "each" -> each();
-            case "store" -> store();
-            default -> process();
-        };
-    }
-
-    private Call call() {
-        return statement((sink, first) -> {
-            Name function = name("the name of the function after 'call'");
-            expect(Kind.OPEN_PAREN, "'(' after the name of the function");
-            List<Argument> arguments = new ArrayList<>();
-            if (!is(Kind.CLOSE_PAREN)) {
-                arguments.add(argument("an argument (name = query, or a name) or ')'"));
-                while (is(Kind.COMMA)) {
-                    advance();
-                    arguments.add(argument("an argument (name = query, or a name) after ','"));
-                }
-            }
-            expect(Kind.CLOSE_PAREN, "',' or ')' after an argument");
-            return new Call(span(first), sink.trivia(), function, arguments);
-        });
-    }
-
-    private Argument argument(String expected) {
-        Token first = peek();
-        Name name = name(expected);
-        Query query = null;
-        if (is(Kind.EQUALS)) {
-            advance();
-            query = query(EQUALS_SIGN);
-        }
-        return new Argument(span(first), name, query);
-    }
-
-    private Items items() {
-        return statement((sink, first) -> nested(first, () -> itemsBlock(sink, first)));
-    }
-
-    /** A block of items or each, nested one more level; refused when it would nest deeper than the limit. */
-    private <T> T nested(Token first, Supplier<T> block) {
-        if (nesting == SpecificationParser.MAX_NESTING) {
-            report(SyntaxCodes.TOO_DEEP, first, "blocks nest too deep here: at most "
-                    + SpecificationParser.MAX_NESTING + " items and each blocks can be nested in one another");
-            throw new Failure();
-        }
-        nesting++;
-        try {
-            return block.get();
-        } finally {
-            nesting--;
-        }
-    }
-
-    private Items itemsBlock(Sink sink, Token first) {
-        Query split = null;
-        Query key = null;
-        Token open;
-        try {
-            split = query("'items'");
-            expectWord("key", "after the query of 'items'");
-            key = query("'key'");
-            open = openBlock(TO_OPEN + "items block");
-        } catch (Failure failure) {
-            open = skipToOpen(failure);
-        }
-        List<ItemVariable> variables = new ArrayList<>();
-        List<Step> steps = new ArrayList<>();
-        lines(open, "the items block", startsWith(ITEMS_STARTS), true, () -> itemsBlockLine(variables, steps));
-        Leading close = closeBlock(sink);
-        return new Items(span(first), sink.trivia(), split, key, variables, steps, close);
-    }
-
-    private void itemsBlockLine(List<ItemVariable> variables, List<Step> steps) {
-        if (isWord("var")) {
-            if (!steps.isEmpty()) {
-                outOfOrder("before the steps of the items block");
-            }
-            variables.add(itemVariable());
-        } else if (isWordIn(STEPS)) {
-            steps.add(step());
-        } else if (steps.isEmpty()) {
-            throw fail("var, " + A_STEP + OR_CLOSE);
-        } else {
-            throw fail(A_STEP + OR_CLOSE);
-        }
-    }
-
-    private ItemVariable itemVariable() {
-        return statement((sink, first) -> {
-            Name name = name("the name of the variable after 'var'");
-            expect(Kind.EQUALS, EQUALS_AFTER + "variable");
-            Query query = query(EQUALS_SIGN);
-            return new ItemVariable(span(first), sink.trivia(), name, query);
-        });
-    }
-
-    private Each each() {
-        return statement((sink, first) -> nested(first, () -> eachBlock(sink, first)));
-    }
-
-    private Each eachBlock(Sink sink, Token first) {
-        Query query = null;
-        Token open;
-        try {
-            query = query("'each'");
-            open = openBlock(TO_OPEN + "each block");
-        } catch (Failure failure) {
-            open = skipToOpen(failure);
-        }
-        List<Step> steps = new ArrayList<>();
-        lines(open, "the each block", startsWith(STEPS), true, () -> {
-            if (!isWordIn(STEPS)) {
-                throw fail(A_STEP + OR_CLOSE);
-            }
-            steps.add(step());
-        });
-        Leading close = closeBlock(sink);
-        return new Each(span(first), sink.trivia(), query, steps, close);
-    }
-
-    private Store store() {
-        return statement((sink, first) -> {
-            Name name = null;
-            Value value = null;
-            if (is(Kind.WORD) && !isWord(TRUE) && !isWord(FALSE) && !(isWord(SETTING) && peekSecond().is(Kind.RAW))
-                    && !peekSecond().is(Kind.DOT)) {
-                name = name("a content key");
-            } else {
-                value = value("a content key (a name, a string, a whole number, setting '...' or a call) after"
-                        + " 'store'");
-            }
-            State state = isWord("with") ? state(sink) : null;
-            return new Store(span(first), sink.trivia(), name, value, state);
-        });
-    }
-
-    private State state(Sink sink) {
-        Token with = advance();
-        Token open = openBlock("'{' after 'with'");
-        List<StateEntry> entries = new ArrayList<>();
-        lines(open, "the with block", Parser::startsEntry, false, () -> {
-            if (!startsEntry(peek())) {
-                throw fail("the name of an entry (a name or a string)" + OR_CLOSE);
-            }
-            entries.add(stateEntry());
-        });
-        Leading close = closeBlock(sink);
-        return new State(span(with), entries, close);
-    }
-
-    private static boolean startsEntry(Token token) {
-        return token.is(Kind.WORD) || token.is(Kind.STRING);
-    }
-
-    private StateEntry stateEntry() {
-        return statement((sink, first) -> {
-            Name name = first.is(Kind.STRING) ? stringName(first) : nameOf(first);
-            expect(Kind.EQUALS, "'=' after the name");
-            Value value = value(A_VALUE + AFTER_EQUALS);
-            return new StateEntry(span(first), sink.trivia(), name, value);
-        });
-    }
-
-    private Next next() {
-        return statement((sink, first) -> {
-            Name name = name("the name of the value after 'next'");
-            expect(Kind.EQUALS, EQUALS_AFTER + "value");
-            Query query = query(EQUALS_SIGN);
-            Offset offset = null;
-            if (is(Kind.PLUS) || is(Kind.MINUS)) {
-                Token sign = advance();
-                if (is(Kind.NUMBER) && peek().text().startsWith("-")) {
-                    throw fail("a whole number of 0 or more after '" + sign.text() + "'");
-                }
-                IntegerLiteral amount = number("a whole number after '" + sign.text() + "'");
-                offset = new Offset(span(sign), sign.is(Kind.MINUS), amount);
-            } else if (is(Kind.NUMBER) && peek().text().startsWith("-")) {
-                throw fail("'+' or '-', a space and a whole number after the query");
-            }
-            return new Next(span(first), sink.trivia(), name, query, offset);
-        });
-    }
-
-    private Process process() {
-        return statement((sink, first) -> {
-            StringLiteral processor = string("the name of a processor (a string) after 'process'");
-            List<Name> yields = new ArrayList<>();
-            if (isWord("yields")) {
-                advance();
-                yields.add(name(A_VARIABLE_AFTER + "yields'"));
-                while (is(Kind.COMMA)) {
-                    advance();
-                    yields.add(name(A_VARIABLE_AFTER + ",'"));
-                }
-            }
-            return new Process(span(first), sink.trivia(), processor, yields);
-        });
-    }
-
-    // ---- queries
-
-    private Query query(String after) {
-        Token first = peek();
-        if (first.is(Kind.NUMBER) || first.isWord(TRUE) || first.isWord(FALSE)) {
-            // a whole number or a boolean is a query of its own, which gives itself
-            Value literal = value(after);
-            return new Query(span(first), List.of(new LiteralTerm(span(first), literal)));
-        }
-        List<Term> terms = new ArrayList<>();
-        terms.add(term(after));
-        while (is(Kind.PIPE)) {
-            advance();
-            terms.add(term("'|'"));
-        }
-        return new Query(span(first), terms);
-    }
-
-    private Term term(String after) {
-        Token first = peek();
-        if (isWordIn(KEYWORD_TERMS)) {
-            advance();
-            return switch (first.text()) {
-                case "body" -> new BodyTerm(span(first));
-                case "json-items" -> new JsonItemsTerm(span(first));
-                default -> new XmlItemsTerm(span(first));
-            };
-        }
-        if (first.is(Kind.WORD) && peekSecond().is(Kind.RAW)) {
-            return languageTerm(first);
-        }
-        if (first.is(Kind.WORD) && !NOT_A_NAME_TERM.contains(first.text()) && !first.isWord(TRUE)
-                && !first.isWord(FALSE)) {
-            return new NameTerm(span(first), nameOf(advance()));
-        }
-        throw fail("a query after " + after + " (jq '...', xpath '...', regex '...', body, json-items, xml-items,"
-                + " a name, a whole number, true or false)");
-    }
-
-    // whether a word is read alone in a query as a name: not a keyword term, and not a word that starts a statement
-    static boolean isNameTerm(String word) {
-        return !KEYWORD_TERMS.contains(word) && !NOT_A_NAME_TERM.contains(word) && !TRUE.equals(word)
-                && !FALSE.equals(word);
-    }
-
-    private LanguageTerm languageTerm(Token first) {
-        Name language = nameOf(advance());
-        RawLiteral text = (RawLiteral) advance().value();
-        List<Binding> bindings = new ArrayList<>();
-        if (isWord("with")) {
-            advance();
-            expect(Kind.OPEN_BRACE, "'{' after 'with'");
-            bindings.add(binding("the name of a variable to bind after '{'"));
-            while (is(Kind.COMMA)) {
-                advance();
-                bindings.add(binding("the name of a variable to bind after ','"));
-            }
-            expect(Kind.CLOSE_BRACE, "',' or '}' after a binding");
-        }
-        return new LanguageTerm(span(first), language, text, bindings);
-    }
-
-    private Binding binding(String expected) {
-        Token first = peek();
-        Name name = name(expected);
-        Name variable = null;
-        if (is(Kind.EQUALS)) {
-            advance();
-            variable = name("a variable after '='");
-        }
-        return new Binding(span(first), name, variable);
+        Span span = span(major);
+        return new VersionLiteral(span, minor == null ? major.text() : major.text() + "." + minor.text(),
+                (int) majorNumber, (int) minorNumber);
     }
 
     // ---- leaves
 
-    private static Name nameOf(Token token) {
+    static Name nameOf(Token token) {
         return new Name(token.span(), token.text());
     }
 
-    private Name name(String expected) {
+    Name name(String expected) {
         return nameOf(expect(Kind.WORD, expected));
     }
 
     /** A name that another system reads (of a header, a claim, a part): a word, or a string of plain text. */
-    private Name stringOrName(String expected) {
+    Name stringOrName(String expected) {
         return is(Kind.STRING) ? stringName(advance()) : name(expected);
     }
 
@@ -1334,7 +750,7 @@ final class Parser {
      * A name written as a string: plain text, which holds no placeholder, is not empty and holds no control character.
      * Its text is the text of the string, each placeholder in it as written.
      */
-    private Name stringName(Token token) {
+    Name stringName(Token token) {
         StringLiteral string = (StringLiteral) token.value();
         StringBuilder text = new StringBuilder();
         boolean placeholder = false;
@@ -1357,17 +773,32 @@ final class Parser {
         return new Name(token.span(), text.toString(), token.text());
     }
 
-    private IntegerLiteral number(String expected) {
+    IntegerLiteral number(String expected) {
         return (IntegerLiteral) expect(Kind.NUMBER, expected).value();
     }
 
-    private StringLiteral string(String expected) {
-        return (StringLiteral) expect(Kind.STRING, expected).value();
+    StringLiteral string(String expected) {
+        return calls((StringLiteral) expect(Kind.STRING, expected).value());
+    }
+
+    // the calls in the placeholders of a string are calls of a provider of functions, a feature of its own
+    private StringLiteral calls(StringLiteral string) {
+        for (StringPart part : string.parts()) {
+            if (part instanceof Placeholder placeholder && placeholder.call() != null) {
+                conform(placeholder.call().provider().text(), placeholder.span(), "the call "
+                        + Reporter.shown(placeholder.call().provider().text()) + "."
+                        + Reporter.shown(placeholder.call().function().text()) + " is a call");
+            }
+        }
+        return string;
     }
 
     // a string, a whole number, true or false, a setting, or a call of a function
-    private Value value(String expected) {
-        if (is(Kind.STRING) || is(Kind.NUMBER)) {
+    Value value(String expected) {
+        if (is(Kind.STRING)) {
+            return calls((StringLiteral) advance().value());
+        }
+        if (is(Kind.NUMBER)) {
             return (Value) advance().value();
         }
         if (isWord(TRUE) || isWord(FALSE)) {
@@ -1393,6 +824,8 @@ final class Parser {
     private CallValue callValue() {
         Token first = peek();
         Name provider = nameOf(advance());
+        conform(provider.text(), provider.span(), "the call " + Reporter.shown(provider.text()) + "."
+                + Reporter.shown(peekSecond().text()) + " is a call");
         advance();
         Name function = name("the name of the function after '" + provider.text() + ".'");
         expect(Kind.OPEN_PAREN, "'(' after the name of the function");
@@ -1428,7 +861,14 @@ final class Parser {
         throw fail("an argument of the call (a name, '...', a whole number, true, false or setting '...')");
     }
 
-    private static Set<String> union(Set<String> first, Set<String> second) {
-        return Stream.concat(first.stream(), second.stream()).collect(Collectors.toUnmodifiableSet());
+    // whether a word is read alone in a query as a name: not a term of a feature, and not a word that starts a
+    // statement
+    static boolean isNameTerm(String word) {
+        return LANGUAGE.word(ApiFeature.QUERY, word) == null && !NOT_A_NAME_TERM.contains(word)
+                && !TRUE.equals(word) && !FALSE.equals(word);
+    }
+
+    static boolean notANameTerm(String word) {
+        return NOT_A_NAME_TERM.contains(word);
     }
 }

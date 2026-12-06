@@ -1,4 +1,5 @@
 specification FUNCTIONS "Blank lines between functions" {
+  uses api 1
   topic "t"
   feed loop "u" {
     start a = 1

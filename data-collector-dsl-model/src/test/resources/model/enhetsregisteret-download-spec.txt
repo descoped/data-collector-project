@@ -1,6 +1,11 @@
 Specification
   id "Enhetsregisteret"
   name "Collect enhetsregiseret"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
   topic
     Template "enhetsregister"
   parameters {}

@@ -11,6 +11,7 @@ module io.descoped.dc.core {
     requires io.descoped.service.provider.api;
     requires io.descoped.rawdata.api; // the tests, compiled into this module, use it
     requires transitive io.descoped.dc.api;
+    requires transitive io.descoped.dc.dsl; // the tables of the language: its features, words and codes
     requires io.descoped.secrets.api;
 
     requires java.logging;
@@ -51,6 +52,7 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.content;
     exports io.descoped.dc.core.executor;
     exports io.descoped.dc.core.http;
+    exports io.descoped.dc.core.language;
     exports io.descoped.dc.core.health;
     exports io.descoped.dc.core.metrics;
     exports io.descoped.dc.core.observer;

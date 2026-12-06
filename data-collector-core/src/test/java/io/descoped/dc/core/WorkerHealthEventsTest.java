@@ -52,6 +52,7 @@ class WorkerHealthEventsTest {
     // position while entries remain
     static final String EVENTS = """
             specification %1$s "%1$s" {
+              uses api 1, jq 1
               topic "%1$s"
               parameter nextPosition = "1"
 

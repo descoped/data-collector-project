@@ -1,4 +1,5 @@
 specification HTML-LIST "Collect the books of an HTML list" {
+  uses api 1, regex 1, css 1
   topic "books"
 
   source "https://books.example.test" {

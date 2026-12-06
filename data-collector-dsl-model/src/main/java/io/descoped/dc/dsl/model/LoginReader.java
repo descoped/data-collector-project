@@ -4,7 +4,6 @@ import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -30,7 +29,7 @@ import java.util.Map;
 final class LoginReader {
 
     // what a login without a header takes, so that the reading goes on
-    private static final String STAND_IN = "-";
+
 
     private final Reading reading;
 
@@ -56,11 +55,7 @@ final class LoginReader {
             reading.put(at.part("headers").key(name).index(values.size()), header.value().span());
             values.add(ValueReader.value(reading, header.value()));
         }
-        if (headers.isEmpty()) {
-            reading.report(ModelCodes.MISSING_LINE, auth.name().span(), block + " has no 'header' line: a login"
-                    + " gives its headers to the requests that name it");
-            headers.put(STAND_IN, List.of(new Template(STAND_IN)));
-        }
+        // the parser refuses a login without a header
         return new Login(id, requests, headers);
     }
 

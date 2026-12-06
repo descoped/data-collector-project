@@ -62,6 +62,7 @@ public final class SpecificationTexts {
     public static String eventFeed(String baseURL, String pageQuery, String eventPath) {
         return """
                 specification WORKER-TEST "feed of the mock service" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "topic"
                   source "%s" {
                     header accept = "application/xml"

@@ -32,6 +32,7 @@ class IterationLimitPinsTest {
 
     static final String SPECIFICATION = """
             specification LIMIT "limit" {
+              uses api 1, jq 1
               topic "limit"
               parameter nextPage = "0"
 

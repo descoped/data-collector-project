@@ -1,0 +1,1 @@
+6:3 [124-132] syntax.missing: the identity 'grant' has no 'scope', which it must have

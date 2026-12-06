@@ -1,1 +1,1 @@
-26:19 [602-606] syntax.placeholder: a ${ in a string holds one name, or one call of a function, and its }: ${name} or ${provider.function(...)}
+30:19 [686-690] syntax.placeholder: a ${ in a string holds one name, or one call of a function, and its }: ${name} or ${provider.function(...)}

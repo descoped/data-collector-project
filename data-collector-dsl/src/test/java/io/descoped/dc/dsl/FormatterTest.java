@@ -153,12 +153,14 @@ class FormatterTest {
 
     @Test
     void aTreeThatLacksAPartIsRefused() {
-        Specification specification = Texts.valid("specification S \"s\" { get f \"u\" {} }").tree().specification();
+        Specification specification = Texts.valid("specification S \"s\" { uses api 1 topic \"t\" get f \"u\" {} }")
+                .tree().specification();
         Request request = (Request) specification.functions().getFirst();
         Request withoutUrl = new Request(request.span(), request.trivia(), request.method(), request.name(),
                 request.parameters(), null, request.lines(), request.steps(), request.close());
         Specification broken = new Specification(specification.span(), specification.trivia(), specification.id(),
-                specification.name(), specification.headers(), List.of(withoutUrl), specification.close());
+                specification.name(), specification.uses(), specification.headers(), List.of(withoutUrl),
+                specification.close());
         SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), broken, Leading.NONE);
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> SpecificationFormatter.format(file));
@@ -170,8 +172,8 @@ class FormatterTest {
 
     @Test
     void aTreeNestedDeeperThanTheParserAllowsIsRefused() {
-        Specification specification = Texts.valid("specification S \"s\" { get f \"u\" { each body {} } }").tree()
-                .specification();
+        Specification specification = Texts.valid("specification S \"s\" { uses api 1 topic \"t\""
+                + " get f \"u\" { each body {} } }").tree().specification();
         Request request = (Request) specification.functions().getFirst();
         Each each = (Each) request.steps().getFirst();
         Step step = each;
@@ -181,8 +183,8 @@ class FormatterTest {
         Request deep = new Request(request.span(), request.trivia(), request.method(), request.name(),
                 request.parameters(), request.url(), request.lines(), List.of(step), request.close());
         SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), new Specification(specification.span(),
-                specification.trivia(), specification.id(), specification.name(), specification.headers(),
-                List.of(deep), specification.close()), Leading.NONE);
+                specification.trivia(), specification.id(), specification.name(), specification.uses(),
+                specification.headers(), List.of(deep), specification.close()), Leading.NONE);
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> SpecificationFormatter.format(file));
         assertEquals("the tree nests items and each blocks deeper than 64", refused.getMessage());
@@ -193,7 +195,8 @@ class FormatterTest {
     @Test
     @Timeout(60)
     void aTwoMegabyteTextFormats() {
-        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  topic \"large\"\n\n");
+        StringBuilder text = new StringBuilder("specification LARGE \"Large\" {\n  uses api 1, jq 1, regex 1\n"
+                + "  topic \"large\"\n\n");
         for (int i = 0; text.length() < 2 * 1024 * 1024; i++) {
             text.append("  // function ").append(i).append('\n')
                     .append("  feed f").append(i).append(" \"https://example.org/items/").append(i)
@@ -213,7 +216,8 @@ class FormatterTest {
 
     @Test
     void sixtyFourNestedBlocksFormat() {
-        StringBuilder text = new StringBuilder("specification S \"s\" {\n  get f \"u\" {\n");
+        StringBuilder text = new StringBuilder("specification S \"s\" {\n  uses api 1, jq 1\n  topic \"t\"\n\n"
+                + "  get f \"u\" {\n");
         int depth = SpecificationParser.MAX_NESTING;
         for (int i = 0; i < depth; i++) {
             text.append("  ".repeat(i + 2)).append(i % 2 == 0 ? "items body key body {\n" : "each jq '.a' {\n");

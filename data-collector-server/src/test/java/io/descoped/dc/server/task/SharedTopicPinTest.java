@@ -62,6 +62,7 @@ class SharedTopicPinTest {
     Specification slow() {
         return SpecificationTexts.read("""
                 specification K2-SLOW "held back at its document" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "k2"
 
                   get list "%s" {
@@ -81,6 +82,7 @@ class SharedTopicPinTest {
     Specification quick() {
         return SpecificationTexts.read("""
                 specification K2-QUICK "from start to end at once" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "k2"
 
                   get list "%s" {
@@ -96,6 +98,7 @@ class SharedTopicPinTest {
     Specification named() {
         return SpecificationTexts.read("""
                 specification K2-NAMED "its topic a parameter" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "${name}"
                   parameter name = "k2"
 
@@ -109,6 +112,7 @@ class SharedTopicPinTest {
     Specification onThePageTopic() {
         return SpecificationTexts.read("""
                 specification K2-PAGES "on the page topic" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "k2-pages"
 
                   get list "%s" {

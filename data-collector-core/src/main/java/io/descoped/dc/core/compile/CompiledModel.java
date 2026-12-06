@@ -3,6 +3,7 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
@@ -14,16 +15,19 @@ import java.util.Objects;
 
 /**
  * The compile of the model of a specification: what a run needs of it, compiled
- * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has four
+ * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has five
  * steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
  * find; the warnings of an earlier step come first:
  * <ol>
+ *   <li>the conformance of the specification: each feature its {@code uses} names is one dc has, in a version it
+ *       reads, and {@code api} is named ({@code ModelFeatures}, codes {@code spec.*});</li>
  *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*});</li>
- *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes}, and {@code query.unknown-language} for a
- *       query whose language no provider has);</li>
+ *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes}, and {@code spec.not-in-uses} for a
+ *       query whose language the uses line does not name);</li>
  *   <li>the queries a run evaluates and the calls of functions its values make ({@code ModelTexts}, codes
- *       {@code query.*} and {@link FunctionCodes#UNKNOWN}): the table of queries ({@link CompiledQueries}), each
- *       query compiled by its language, and each call checked against the function providers;</li>
+ *       {@code query.*}, {@code function.*} and {@code spec.not-in-uses} for a call of a provider the uses line does
+ *       not name): the table of queries ({@link CompiledQueries}), each query compiled by its language, and each call
+ *       checked against the function providers;</li>
  *   <li>the names the values, the bindings and the queries read, each seen where it is read, and the paging value
  *       each feed's URL reads ({@code ModelVariables}, codes of {@link VariableCodes}).</li>
  * </ol>
@@ -74,15 +78,21 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(parameters, "parameters");
         QueryLanguages languages = QueryLanguages.installed();
-        List<Diagnostic> diagnostics = new ArrayList<>(ModelChecks.check(model));
+        FunctionProviders functions = FunctionProviders.installed();
+        LanguageFeatures features = LanguageFeatures.installed();
+        List<Diagnostic> diagnostics = new ArrayList<>(ModelFeatures.check(model, features));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        diagnostics.addAll(ModelLimits.check(model, languages));
+        diagnostics.addAll(ModelChecks.check(model));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
-        TextTable table = ModelTexts.compile(model, languages, FunctionProviders.installed());
+        diagnostics.addAll(ModelLimits.check(model, languages, features));
+        if (hasErrors(diagnostics)) {
+            return failed(languages, diagnostics);
+        }
+        TextTable table = ModelTexts.compile(model, languages, functions, features);
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));

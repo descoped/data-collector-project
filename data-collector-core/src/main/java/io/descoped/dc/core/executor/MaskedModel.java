@@ -57,7 +57,8 @@ final class MaskedModel {
         Source source = model.source() == null ? null
                 : new Source(url(model.source().url()), headers(model.source().headers()),
                 model.source().certificate());
-        return new Specification(model.id(), model.name(), model.topic(), values(model.parameters()), source,
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), values(model.parameters()),
+                source,
                 model.identities().stream().map(this::identity).toList(),
                 model.logins().stream().map(this::login).toList(), functions, model.start());
     }

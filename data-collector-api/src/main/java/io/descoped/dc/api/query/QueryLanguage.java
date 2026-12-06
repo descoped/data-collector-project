@@ -1,10 +1,17 @@
 package io.descoped.dc.api.query;
 
+import io.descoped.dc.api.model.FeatureVersion;
+
 /**
  * A query language of specifications, found by its name: a query is written as the language's name and its text, such
  * as <code>jq '.id'</code> or <code>css 'a.next::attr(href)'</code>, and the name is looked up among the providers of
  * this interface only; a specification never names a class. dc has {@code jq}, {@code xpath} and {@code regex} in
  * data-collector-core and {@code css} in data-collector-query-css.
+ *
+ * <p>A query language is a feature of the language of its own: a specification names it, with the version it is
+ * written for, on its {@code uses} line ({@code uses api 1, jq 1}), and dc refuses one that names a version the
+ * provider does not read ({@link #version()}). The provider says what a query of it is and what it gives
+ * ({@link #meaning()}, {@link #gives()}).
  *
  * <p>A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
  * {@code META-INF/services}, and it has a public constructor without parameters. Providers are loaded once, and one
@@ -31,6 +38,28 @@ public interface QueryLanguage {
      * @return the name
      */
     String name();
+
+    /**
+     * The version of the language as a feature: a later minor only adds to what a query of it may be and give, and a
+     * new major may change it.
+     *
+     * @return the version
+     */
+    FeatureVersion version();
+
+    /**
+     * What a query of the language is and what it reads, in a sentence or two, for people.
+     *
+     * @return the text
+     */
+    String meaning();
+
+    /**
+     * What a query of the language gives, and with which type, as a split and as a value, in a sentence or two.
+     *
+     * @return the text
+     */
+    String gives();
 
     /**
      * How a message names a query of the language, such as {@code jq query} or {@code regular expression}: "The jq

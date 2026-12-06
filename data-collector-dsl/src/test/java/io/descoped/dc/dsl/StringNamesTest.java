@@ -26,6 +26,7 @@ class StringNamesTest {
 
     private static final String TEXT = """
             specification S "s" {
+              uses api 1
               topic "t"
               source "https://example.org" {
                 header "X-Api.Version" = "1"
@@ -33,6 +34,11 @@ class StringNamesTest {
               identity grant jwt {
                 claim "https://example.org/role" = "reader"
                 claim plain = "p"
+                bundle   "b"
+                issuer   "i"
+                audience "a"
+                scope    "s"
+                ttl      30
               }
 
               post f "u" {
@@ -77,6 +83,7 @@ class StringNamesTest {
     void theFunctionWordsAreEntriesOfAWithBlock() {
         String text = """
                 specification S "s" {
+                  uses api 1
                   topic "t"
 
                   get f "u" {
@@ -105,29 +112,29 @@ class StringNamesTest {
 
     @Test
     void aStringWhereANameMustBeAWordIsAMistake() {
-        assertEquals("4:13 syntax.expected: expected the name of the parameter after 'parameter', found a string",
+        assertEquals("5:13 syntax.expected: expected the name of the parameter after 'parameter', found a string",
                 mistake("  parameter \"a b\" = \"1\"\n"));
-        assertEquals("5:7 syntax.expected: expected the name of the function after 'get', found a string",
+        assertEquals("6:7 syntax.expected: expected the name of the function after 'get', found a string",
                 mistake("\n  get \"g h\" \"u\" {}\n"));
-        assertEquals("6:11 syntax.expected: expected the name of the paging value after 'start', found a string",
+        assertEquals("7:11 syntax.expected: expected the name of the paging value after 'start', found a string",
                 mistake("\n  feed p \"u\" {\n    start \"a\" = 1\n    next a = body\n  }\n"));
     }
 
     @Test
     void aStringNameWithAPlaceholderIsAMistakeThatDoesNotShowTheString() {
-        assertEquals("5:12 syntax.placeholder-in-name: a name written as a string is plain text and cannot hold a"
+        assertEquals("6:12 syntax.placeholder-in-name: a name written as a string is plain text and cannot hold a"
                 + " ${name}: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
     }
 
     @Test
     void anEmptyStringNameIsAMistake() {
-        assertEquals("5:12 syntax.invalid-name: a name written as a string cannot be empty",
+        assertEquals("6:12 syntax.invalid-name: a name written as a string cannot be empty",
                 mistake(source("header \"\" = \"1\"")));
     }
 
     @Test
     void aStringNameWithAControlCharacterIsAMistakeAlsoWhenEscaped() {
-        String expected = "5:12 syntax.invalid-name: a name written as a string cannot hold a control character,"
+        String expected = "6:12 syntax.invalid-name: a name written as a string cannot hold a control character,"
                 + " also not as an escape";
         assertEquals(expected, mistake(source("header \"a\\tb\" = \"1\"")));
         assertEquals(expected, mistake(source("header \"a\\nb\" = \"1\"")));
@@ -142,14 +149,14 @@ class StringNamesTest {
         assertEquals(!written.equals(text), name.isString());
     }
 
-    // a source with one line in its block, which starts on the fourth line of the text of mistake, the line on the fifth
+    // a source with one line in its block, which starts on the fifth line of the text of mistake, the line on the sixth
     private static String source(String line) {
         return "  source \"u\" {\n    " + line + "\n  }\n";
     }
 
     // the one diagnostic of a specification with the lines added after its topic, as line:column code: message
     private static String mistake(String lines) {
-        String text = "specification S \"s\" {\n  topic \"t\"\n\n" + lines + "\n  get f \"u\" {}\n}\n";
+        String text = "specification S \"s\" {\n  uses api 1\n  topic \"t\"\n\n" + lines + "\n  get f \"u\" {}\n}\n";
         List<SyntaxDiagnostic> diagnostics = SpecificationParser.parse("test.dc", text).diagnostics();
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         SyntaxDiagnostic diagnostic = diagnostics.getFirst();

@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -16,12 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The mistakes, with their exact messages and positions: every {@code src/test/resources/mistakes/<name>.dc} gives
  * the diagnostics of {@code <name>.txt}, one per line, {@code line:column [start-end] code: message}. The files are
- * the ten mistakes of the parser trial ({@code trial-*}), each lexical mistake ({@code lex-*}), the places a reader is
- * likely to get wrong at each level ({@code file-*}, {@code header-*}, {@code identity-*}, {@code function-*},
- * {@code request-*}, {@code feed-*}, {@code step-*}), and every word kept for later ({@code later-words}), which
- * elsewhere are names ({@code later-words-as-names}, no mistake).
+ * the ten mistakes of the parser trial ({@code trial-*}), each lexical mistake ({@code lex-*}), the mistakes of the
+ * uses line and of a word of a feature it does not name ({@code spec-*}), the places a reader is likely to get wrong
+ * at each level ({@code file-*}, {@code header-*}, {@code identity-*}, {@code auth-*}, {@code function-*},
+ * {@code request-*}, {@code feed-*}, {@code step-*}), the rules a block holds of its lines: a line it must have, a
+ * line that stands once and lines that do not stand together ({@code block-*}), and every word kept for later
+ * ({@code later-words}), which elsewhere are names ({@code later-words-as-names}, no mistake).
  */
 class MistakesTest {
+
+    /** The codes of conformance the parser gives, about the text alone. */
+    private static final List<String> SPEC_CODES = List.of(SpecCodes.MISSING_USES, SpecCodes.DUPLICATE_FEATURE,
+            SpecCodes.CORE_NAMED, SpecCodes.NOT_IN_USES);
 
     static List<Path> mistakes() {
         return Texts.files(Texts.MISTAKES, ".dc");
@@ -43,7 +50,8 @@ class MistakesTest {
             String name = file.getFileName().toString();
             String text = Texts.read(file);
             for (SyntaxDiagnostic diagnostic : SpecificationParser.parse(name, text).diagnostics()) {
-                assertTrue(SyntaxCodes.ALL.contains(diagnostic.code()), diagnostic.code());
+                assertTrue(SyntaxCodes.ALL.contains(diagnostic.code()) || SPEC_CODES.contains(diagnostic.code()),
+                        diagnostic.code());
                 assertEquals(name, diagnostic.file());
                 assertTrue(diagnostic.span().start() <= diagnostic.span().end());
                 assertTrue(diagnostic.span().end() <= text.length());
@@ -69,6 +77,7 @@ class MistakesTest {
         Set<String> expected = new TreeSet<>(SyntaxCodes.ALL);
         expected.remove(SyntaxCodes.TOO_DEEP);
         expected.remove(SyntaxCodes.TOO_MANY_MISTAKES);
+        expected.addAll(SPEC_CODES);
         assertEquals(expected, codes);
     }
 

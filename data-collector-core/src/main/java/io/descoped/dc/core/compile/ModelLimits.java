@@ -23,8 +23,10 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
-import io.descoped.dc.core.query.QueryCodes;
+import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.nio.charset.Charset;
 import java.time.Duration;
@@ -36,9 +38,10 @@ import java.util.Set;
 /**
  * The limits of dc that a model of a specification can go past although its records fit together: what the engine
  * cannot run. Each finding is an error with a code of {@link LimitCodes}, but the first, whose code is
- * {@link QueryCodes#UNKNOWN_LANGUAGE}:
+ * {@link SpecCodes#NOT_IN_USES}:
  * <ul>
- *   <li>a query names a language no provider has ({@link QueryLanguages}); a query of a language that reads the
+ *   <li>a query names a language the uses line does not name (the features it names are those dc has,
+ *       {@link QueryLanguages}); a query of a language that reads the
  *       document has an input; a query of a language that reads its input, such as a regular expression, has none; a
  *       query of a language that takes no bindings has some;</li>
  *   <li>a get or a delete has a body; a request that is not a get has a retry; the time between the tries of a retry
@@ -69,10 +72,14 @@ final class ModelLimits {
             ChronoUnit.MILLIS, ChronoUnit.MICROS, ChronoUnit.NANOS);
 
     private final QueryLanguages languages;
+    private final Set<String> uses;
+    private final LanguageFeatures features;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
 
-    private ModelLimits(QueryLanguages languages) {
+    private ModelLimits(QueryLanguages languages, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
+        this.uses = uses;
+        this.features = features;
     }
 
     /**
@@ -80,10 +87,11 @@ final class ModelLimits {
      *
      * @param model     the model, which the checks on the model found no error in
      * @param languages the query languages dc has
+     * @param features  the features dc has, which say what a name of the wrong kind is
      * @return the errors, in the order the type's description gives; empty when there is none
      */
-    static List<Diagnostic> check(Specification model, QueryLanguages languages) {
-        ModelLimits limits = new ModelLimits(languages);
+    static List<Diagnostic> check(Specification model, QueryLanguages languages, LanguageFeatures features) {
+        ModelLimits limits = new ModelLimits(languages, model.uses().keySet(), features);
         model.identities().forEach(limits::identity);
         model.logins().forEach(limits::login);
         for (Function function : model.functions().values()) {
@@ -217,10 +225,11 @@ final class ModelLimits {
     // a language that reads the document takes no input, one that reads its input must have one; a language that
     // takes no bindings has none
     private void language(LanguageQuery query, StepAddress address) {
-        QueryLanguage language = languages.find(query.language());
+        // the features of the uses line are those dc has: a language it names is one dc has
+        QueryLanguage language = uses.contains(query.language()) ? languages.find(query.language()) : null;
         if (language == null) {
-            error(QueryCodes.UNKNOWN_LANGUAGE, address, "language", "The query language " + query.language()
-                    + " is not one dc has: " + String.join(", ", languages.names()));
+            error(SpecCodes.NOT_IN_USES, address, "language", "A query in " + query.language() + ": "
+                    + features.whyNot(query.language(), Feature.Kind.QUERY_LANGUAGE, uses));
             return;
         }
         if (!language.readsInput() && query.input() != null) {

@@ -37,6 +37,7 @@ class TextQueryPinsTest {
                     {"link": "http://example.com/events", "items": [{"id": "42"}]}"""));
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification QUERIES "regex" {
+                      uses api 1, jq 1, regex 1
                       topic "queries"
                       parameter nextPage = "1"
 
@@ -71,6 +72,7 @@ class TextQueryPinsTest {
                     : Answer.json("{}"));
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification QUERIES "namespace" {
+                      uses api 1, xpath 1
                       topic "queries"
 
                       get error "https://source.test/feil" {

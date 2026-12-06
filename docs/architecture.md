@@ -161,10 +161,17 @@ model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not export
 parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
-has four steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+has five steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
-1. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
+1. **The conformance of the specification** (`ModelFeatures`, codes `spec.*` of `SpecCodes`, data-collector-dsl): each
+   feature the model's `uses` names is one dc has (`spec.unknown-feature`, whose message names the features dc has),
+   in a version dc reads (`spec.unknown-version`), the core is not named (`spec.core-named`), and `api` is named
+   (`spec.not-in-uses`). The features dc has are `LanguageFeatures` (`io.descoped.dc.core.language`): the core and
+   `api` of the tables of data-collector-dsl, each query language and each provider of functions. The field is
+   `uses[feature]`, or `uses`, which the server places at the `uses` line. See
+   [Specification language](specification-language.md#core-and-features).
+2. **The checks on the model** (`ModelChecks.check`, data-collector-api, `io.descoped.dc.api.plan`, codes `check.*` of
    `ModelCheckCodes`): whether the records of the model fit together, as far as its structure decides it (the start
    function and the target of each call are functions of the specification, no cycle of calls, a signed body names an
    identity of the specification, a request's `auth` names a login of it, at most one `items` in a function and none inside `items` or `each`, a `next`
@@ -173,8 +180,8 @@ find; the warnings of an earlier step come first:
    function takes none, no name is two values, `key` and the settings of a task are no parameter's name, and a URL
    written with `/` first has a source). A function nothing reaches and header names that differ only in case are
    warnings. See [Specification language](specification-language.md#checks-on-the-model).
-2. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
-   although the records fit together. A query language no provider has (`query.unknown-language`, the one code of
+3. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
+   although the records fit together. A query of a language the `uses` does not name (`spec.not-in-uses`, the one code of
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
    input (`lower.input-not-taken`); a query of a language that reads its input (a regular expression) without one
    (`lower.input-missing`); bindings on a language that takes none (regex, CSS: `lower.bindings-not-taken`); a body on a `get` or a `delete`
@@ -185,14 +192,15 @@ find; the warnings of an earlier step come first:
    fields (`lower.reserved-name`). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
-3. **The values and queries a run evaluates** (`ModelTexts`, codes `function.unknown` and `query.*`): each call of
-   a function in a value is looked up among the functions the deployment gives (`FunctionProviders`), and each query
+4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `query.*` and `spec.not-in-uses`):
+   each call of a function in a value is looked up among the functions the deployment gives (`FunctionProviders`), of a
+   provider the `uses` names, with as many arguments as the function takes, and each query
    is compiled into the table a run reads, `CompiledQueries` (`io.descoped.dc.core.query`), by its language
    ([Query languages](#query-languages)). The functions looked at are those the start function reaches, each once,
    then the logins they use, then the topic, the source's URL and headers, and the parameters' defaults. A value is
    not compiled: it is a text with names and calls in it, a whole number, a boolean, a setting or a call.
 
-4. **The names a run reads** (`ModelVariables`, codes of `VariableCodes`): the values a task gives, each a parameter
+5. **The names a run reads** (`ModelVariables`, codes of `VariableCodes`): the values a task gives, each a parameter
    of the specification (`variable.unknown-parameter`) read as the type of its default (`variable.parameter-type`);
    the topic, the source and each parameter's default, against the parameters (a default against those written before
    it); then each function the start function reaches, once, on its own: every name of a value (in a string or as an
@@ -205,8 +213,9 @@ find; the warnings of an earlier step come first:
 
 | Code | When |
 |---|---|
-| `function.unknown` | a value a run fills in, or the topic, the source or a parameter's default, calls a provider dc does not have, or a function its provider does not give; the message names the call and the providers, or the functions, dc has |
-| `query.unknown-language` | a query names a language no provider has (found with the limits of dc, step 2); the field is `language`, and the message names the languages dc has |
+| `spec.not-in-uses` | a value a run fills in, or the topic, the source or a parameter's default, calls a provider the `uses` does not name, or one of another kind (`jq is a query language, not a provider of functions`); or a query names a language the `uses` does not name, or a provider of functions (found with the limits of dc, step 3, the field `language`); the message names the version dc has to write on the line |
+| `function.unknown` | a value a run fills in, or the topic, the source or a parameter's default, calls a function its provider does not give; the message names the call and the functions the provider has |
+| `function.arguments` | a call gives another number of arguments than its function takes, as its provider says |
 | `query.syntax` | a query its language does not compile: a jq query, an XPath expression, a regular expression or a CSS selector; the field is `text`, the range the character the language names (none when it does not say, as XPath and jsoup do not), and the message names the language and shows the query's text and the language's problem |
 | `query.not-a-split` | the split of an `items` or an `each` step gives one value, not a list (a query whose compiled query does not split, `CompiledQuery.splits()`: a regular expression, a CSS query that gives an attribute; `body`; a name alone; a whole number or a boolean); the address is the step's, the field `split` |
 | `query.template` | the text of a query that reads the document (jq, XPath, CSS) holds a `${`: a query's text is not a template, and a value reaches a jq or XPath query through a binding; the range is the `${...}`, and the text is not compiled |
@@ -388,8 +397,11 @@ fails when the run has not set it; a name alone in a query (`Reference`) is the 
 A query language is a provider of `io.descoped.dc.api.query.QueryLanguage`, found by its name: the name a
 specification writes before the query's text (`jq '.id'`). `QueryLanguages` (`io.descoped.dc.core.query`) loads the
 providers once with `ServiceLoader` (core declares `uses`), and looks a name up among them only, so a specification
-never names a class. A name two providers give, a name the text cannot write as a name, or `body`, `json-items` and
-`xml-items` (terms of a query) refuse every check, with an error that names it. Core provides `jq`, `xpath` and
+never names a class. A name two providers give, a name the text cannot write as a name, a word of the core or of
+`api` (`body`, `json-items` and `xml-items`, the terms of a query, among them; `LanguageWords`), a word kept for later,
+`core`, `api`, or the name of a provider of functions, refuse every check, with an error that names it. A language is
+a feature of the language, which a specification names on its `uses` line with its version
+([Specification language](specification-language.md#core-and-features)). Core provides `jq`, `xpath` and
 `regex` (`JqLanguage`, `XPathLanguage`, `RegexLanguage`, with `provides` in its `module-info.java` and in
 `META-INF/services`); `data-collector-query-css` provides `css`.
 
@@ -398,6 +410,7 @@ A language has the roles the engine needs, and no more:
 | Role | Method | jq | xpath | regex | css |
 |---|---|---|---|---|---|
 | its name, and how a message names a query | `name()`, `title()` | `jq query` | `XPath query` | `regular expression` | `CSS query` |
+| its version as a feature, what a query reads and what it gives | `version()`, `meaning()`, `gives()` | 1 | 1 | 1 | 1 |
 | what it reads | `readsInput()` | the document | the document | the text of the query before it | the document |
 | whether it takes bindings | `takesBindings()` | yes | yes | no | no |
 | compile a text, or say what is wrong and where | `compile(text)`, `QuerySyntaxException` | a `JsonQuery` | checked; compiled at each evaluation | a `Pattern` | jsoup's `Evaluator` and the attribute of `::attr(name)` |

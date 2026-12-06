@@ -30,6 +30,7 @@ class FunctionsTest {
     // one request, the blank a call in its path
     static final String SPECIFICATION = """
             specification FUNCTIONS "functions" {
+              uses api 1, jq 1, sign 1
               topic "functions"
 
               get page "https://api.example.test/${%s}/items?page=2" {
@@ -62,6 +63,20 @@ class FunctionsTest {
             PlanException failure = assertThrows(PlanException.class, () -> worker(source, "sign.getClass()"));
             assertEquals(List.of("function.unknown"),
                     failure.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList());
+            assertEquals(List.of(), source.requests());
+        }
+    }
+
+    // a call with another number of arguments than its function takes, as its provider says, is an error of the check
+    @Test
+    @Timeout(60)
+    void thatACallWithTheWrongNumberOfArgumentsIsAnErrorOfTheCheck() {
+        try (PinSource source = new PinSource()) {
+            PlanException failure = assertThrows(PlanException.class, () -> worker(source, "sign.hmac('x', 'y')"));
+            assertEquals(List.of("function.arguments"),
+                    failure.diagnostics().stream().map(diagnostic -> diagnostic.code()).toList());
+            assertEquals("The call sign.hmac gives 2 arguments; the function takes 1",
+                    failure.diagnostics().getFirst().message());
             assertEquals(List.of(), source.requests());
         }
     }

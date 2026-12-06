@@ -1,1 +1,1 @@
-29:1 [607-612] syntax.after-end: expected the end of the file after the '}' that closes the specification, found 'store'
+33:1 [691-696] syntax.after-end: expected the end of the file after the '}' that closes the specification, found 'store'

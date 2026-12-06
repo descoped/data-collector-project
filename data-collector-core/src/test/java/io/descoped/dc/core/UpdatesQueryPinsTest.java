@@ -45,6 +45,7 @@ class UpdatesQueryPinsTest {
     // position, the query of the items and the query of the next position
     static final String FEED = """
             specification UPDATES "updates" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "updates"
 
               feed loop "https://source.test/updates?oppdateringsid=${fromPosition}" {

@@ -51,6 +51,7 @@ class GetTest {
     // a feed from position 1, its pages kept, each entry stored with its event document. The blank: the page size
     static final String PAGES_SPECIFICATION = """
             specification test "getPage" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "get"
               source "https://source.test" {
                 header accept = "application/xml"
@@ -122,6 +123,7 @@ class GetTest {
             engineCase.settings().processor(ReturnNextPagePosition.class).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getList" {
+                      uses api 1
                       topic "get"
                       parameter fromPosition = 0
 
@@ -147,6 +149,7 @@ class GetTest {
     void thatAProcessThatLacksANameItYieldsFailsTheRun() throws Exception {
         String text = """
                 specification test "yields" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "get"
 
                   get list "https://source.test/events?position=1&pageSize=1&json" {
@@ -181,6 +184,7 @@ class GetTest {
             engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
+                      uses api 1, xpath 1
                       topic "get"
                       parameter fromPosition = 0
 
@@ -219,6 +223,7 @@ class GetTest {
     // feed ends after it: nothing is published, no page kept
     static final String EMPTY_FEED = """
             specification test "getPage" {
+              uses api 1, xpath 1, regex 1
               topic "get"
               parameter nextPosition = 0
 
@@ -279,6 +284,7 @@ class GetTest {
             engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
+                      uses api 1, xpath 1
                       topic "get"
                       parameter fromPosition = 0
 
@@ -314,6 +320,7 @@ class GetTest {
             engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
                     specification test "getPage" {
+                      uses api 1, xpath 1
                       topic "get"
                       parameter fromPosition = 0
 

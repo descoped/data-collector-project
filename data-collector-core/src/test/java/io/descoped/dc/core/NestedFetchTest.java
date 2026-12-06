@@ -31,6 +31,7 @@ class NestedFetchTest {
 
     static final String FEED = """
             specification NESTED "nested fetches" {
+              uses api 1, jq 1
               topic "nested"
               parameter nextPage = "0"
 

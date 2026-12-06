@@ -32,6 +32,7 @@ class RunStartEventTest {
     private static final String JSON = "application/json";
     private static final String TEXT = """
             specification start-event "the event of a run's start" {
+              uses api 1, jq 1
               topic "start-topic"
               source "https://source.test" {
                 header Authorization = "Bearer not-shown"
@@ -97,6 +98,7 @@ class RunStartEventTest {
 
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification start-event "a run without a feed" {
+                      uses api 1, jq 1
                       topic "start-topic"
                       source "https://source.test" {
                         header Accept = "application/json"

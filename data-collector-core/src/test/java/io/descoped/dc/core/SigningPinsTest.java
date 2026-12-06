@@ -54,6 +54,7 @@ class SigningPinsTest {
     // the blank is the body's encoding, form or text
     static final String SPECIFICATION = """
             specification signing "a signed grant" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "signing"
               parameter clientId = "client one"
               parameter aud      = "https://audience.example/"

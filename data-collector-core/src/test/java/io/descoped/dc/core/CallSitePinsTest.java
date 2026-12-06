@@ -58,6 +58,7 @@ class CallSitePinsTest {
         try (EngineCase engineCase = pinsCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification PINS "call sites" {
+                      uses api 1, jq 1
                       topic "pins"
                       source "https://source.test" {
                         header x-pin = "${a}-${a}"
@@ -101,6 +102,7 @@ class CallSitePinsTest {
         try (EngineCase engineCase = pinsCase(testServer)) {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.run("""
                     specification PINS "join" {
+                      uses api 1, jq 1
                       topic "pins"
                       parameter v = "spec"
 
@@ -126,6 +128,7 @@ class CallSitePinsTest {
         try (EngineCase engineCase = pinsCase(testServer)) {
             assertEquals(Status.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
+                      uses api 1, jq 1
                       topic "pins"
                       parameter start = "0"
 

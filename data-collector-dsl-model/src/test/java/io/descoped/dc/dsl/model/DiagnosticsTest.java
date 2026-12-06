@@ -104,8 +104,10 @@ class DiagnosticsTest {
     void aTextWithASyntaxMistakeIsNotReadFurther() {
         ReadResult result = SpecificationReader.read(TEST_FILE, """
                 specification S "s" {
+                  uses api 1
                   topic "t"
-                  topic "u"
+                  parameter a = "1"
+                  parameter a = "2"
                   get page "https://example.org" {
                     sotre a
                   }

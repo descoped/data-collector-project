@@ -1,209 +1,217 @@
-SpecificationFile 0-1178 1:1
-  specification Specification 0-1177 1:1
+SpecificationFile 0-1197 1:1
+  specification Specification 0-1196 1:1
     id Name 14-25 1:15 text="MOVEIT-TEST" written="MOVEIT-TEST"
     name StringLiteral 26-39 1:27 written="\"MoveIt Test\""
       parts
         TextPart 27-38 1:28 written="MoveIt Test" text="MoveIt Test"
+    uses Uses 44-60 2:3
+      features
+        FeatureUse 49-54 2:8
+          feature Name 49-52 2:8 text="api" written="api"
+          version VersionLiteral 53-54 2:12 written="1" major=1 minor=0
+        FeatureUse 56-60 2:15
+          feature Name 56-58 2:15 text="jq" written="jq"
+          version VersionLiteral 59-60 2:18 written="1" major=1 minor=0
     headers
-      Topic 44-63 2:3
-        topic StringLiteral 50-63 2:9 written="\"moveit-test\""
+      Topic 63-82 3:3
+        topic StringLiteral 69-82 3:9 written="\"moveit-test\""
           parts
-            TextPart 51-62 2:10 written="moveit-test" text="moveit-test"
-      Parameter 66-106 3:3
-        name Name 76-86 3:13 text="rootFolder" written="rootFolder"
-        value StringLiteral 89-106 3:26 written="\"/Home/moveitapi\""
+            TextPart 70-81 3:10 written="moveit-test" text="moveit-test"
+      Parameter 85-125 4:3
+        name Name 95-105 4:13 text="rootFolder" written="rootFolder"
+        value StringLiteral 108-125 4:26 written="\"/Home/moveitapi\""
           parts
-            TextPart 90-105 3:27 written="/Home/moveitapi" text="/Home/moveitapi"
-      Parameter 109-164 4:3
-        name Name 119-127 4:13 text="username" written="username"
-        value SettingValue 132-164 4:26
-          name RawLiteral 140-164 4:34 written="'moveIt.server.username'" text="moveIt.server.username"
-      Parameter 167-222 5:3
-        name Name 177-185 5:13 text="password" written="password"
-        value SettingValue 190-222 5:26
-          name RawLiteral 198-222 5:34 written="'moveIt.server.password'" text="moveIt.server.password"
-      Source 226-263 7:3
+            TextPart 109-124 4:27 written="/Home/moveitapi" text="/Home/moveitapi"
+      Parameter 128-183 5:3
+        name Name 138-146 5:13 text="username" written="username"
+        value SettingValue 151-183 5:26
+          name RawLiteral 159-183 5:34 written="'moveIt.server.username'" text="moveIt.server.username"
+      Parameter 186-241 6:3
+        name Name 196-204 6:13 text="password" written="password"
+        value SettingValue 209-241 6:26
+          name RawLiteral 217-241 6:34 written="'moveIt.server.password'" text="moveIt.server.password"
+      Source 245-282 8:3
         trivia blankLines=1
-        url StringLiteral 233-263 7:10 written="\"https://moveitapitest.ssb.no\""
+        url StringLiteral 252-282 8:10 written="\"https://moveitapitest.ssb.no\""
           parts
-            TextPart 234-262 7:11 written="https://moveitapitest.ssb.no" text="https://moveitapitest.ssb.no"
+            TextPart 253-281 8:11 written="https://moveitapitest.ssb.no" text="https://moveitapitest.ssb.no"
         lines []
         close null
-      Auth 267-525 9:3
+      Auth 286-544 10:3
         trivia blankLines=1
-        name Name 272-278 9:8 text="moveit" written="moveit"
+        name Name 291-297 10:8 text="moveit" written="moveit"
         requests
-          AuthRequest 285-476 10:5 method=POST
-            url StringLiteral 290-305 10:10 written="\"/api/v1/token\""
+          AuthRequest 304-495 11:5 method=POST
+            url StringLiteral 309-324 11:10 written="\"/api/v1/token\""
               parts
-                TextPart 291-304 10:11 written="/api/v1/token" text="/api/v1/token"
+                TextPart 310-323 11:11 written="/api/v1/token" text="/api/v1/token"
             lines
-              Body 314-387 11:7 encoding=TEXT
+              Body 333-406 12:7 encoding=TEXT
                 sign null
-                value StringLiteral 324-387 11:17 written="\"grant_type=password&username=${username}&password=${password}\""
+                value StringLiteral 343-406 12:17 written="\"grant_type=password&username=${username}&password=${password}\""
                   parts
-                    TextPart 325-354 11:18 written="grant_type=password&username=" text="grant_type=password&username="
-                    Placeholder 354-365 11:47 written="${username}"
-                      name Name 356-364 11:49 text="username" written="username"
+                    TextPart 344-373 12:18 written="grant_type=password&username=" text="grant_type=password&username="
+                    Placeholder 373-384 12:47 written="${username}"
+                      name Name 375-383 12:49 text="username" written="username"
                       call null
-                    TextPart 365-375 11:58 written="&password=" text="&password="
-                    Placeholder 375-386 11:68 written="${password}"
-                      name Name 377-385 11:70 text="password" written="password"
+                    TextPart 384-394 12:58 written="&password=" text="&password="
+                    Placeholder 394-405 12:68 written="${password}"
+                      name Name 396-404 12:70 text="password" written="password"
                       call null
             steps
-              Next 394-425 12:7
-                name Name 399-404 12:12 text="token" written="token"
-                query Query 407-425 12:20
+              Next 413-444 13:7
+                name Name 418-423 13:12 text="token" written="token"
+                query Query 426-444 13:20
                   terms
-                    LanguageTerm 407-425 12:20
-                      language Name 407-409 12:20 text="jq" written="jq"
-                      text RawLiteral 410-425 12:23 written="'.access_token'" text=".access_token"
+                    LanguageTerm 426-444 13:20
+                      language Name 426-428 13:20 text="jq" written="jq"
+                      text RawLiteral 429-444 13:23 written="'.access_token'" text=".access_token"
                       bindings []
                 offset null
-              Expires 432-470 13:7
-                seconds Query 446-462 13:21
+              Expires 451-489 14:7
+                seconds Query 465-481 14:21
                   terms
-                    LanguageTerm 446-462 13:21
-                      language Name 446-448 13:21 text="jq" written="jq"
-                      text RawLiteral 449-462 13:24 written="'.expires_in'" text=".expires_in"
+                    LanguageTerm 465-481 14:21
+                      language Name 465-467 14:21 text="jq" written="jq"
+                      text RawLiteral 468-481 14:24 written="'.expires_in'" text=".expires_in"
                       bindings []
         headers
-          HeaderLine 481-521 15:5
-            name Name 488-501 15:12 text="Authorization" written="Authorization"
-            value StringLiteral 504-521 15:28 written="\"Bearer ${token}\""
+          HeaderLine 500-540 16:5
+            name Name 507-520 16:12 text="Authorization" written="Authorization"
+            value StringLiteral 523-540 16:28 written="\"Bearer ${token}\""
               parts
-                TextPart 505-512 15:29 written="Bearer " text="Bearer "
-                Placeholder 512-520 15:36 written="${token}"
-                  name Name 514-519 15:38 text="token" written="token"
+                TextPart 524-531 16:29 written="Bearer " text="Bearer "
+                Placeholder 531-539 16:36 written="${token}"
+                  name Name 533-538 16:38 text="token" written="token"
                   call null
     functions
-      Request 529-687 18:3 method=GET
+      Request 548-706 19:3 method=GET
         trivia blankLines=1
-        name Name 533-549 18:7 text="find-root-folder" written="find-root-folder"
+        name Name 552-568 19:7 text="find-root-folder" written="find-root-folder"
         parameters []
-        url StringLiteral 550-567 18:24 written="\"/api/v1/folders\""
+        url StringLiteral 569-586 19:24 written="\"/api/v1/folders\""
           parts
-            TextPart 551-566 18:25 written="/api/v1/folders" text="/api/v1/folders"
+            TextPart 570-585 19:25 written="/api/v1/folders" text="/api/v1/folders"
         lines
-          RequestAuth 574-585 19:5
-            name Name 579-585 19:10 text="moveit" written="moveit"
+          RequestAuth 593-604 20:5
+            name Name 598-604 20:10 text="moveit" written="moveit"
         steps
-          Call 590-683 20:5
-            function Name 595-600 20:10 text="files" written="files"
+          Call 609-702 21:5
+            function Name 614-619 21:10 text="files" written="files"
             arguments
-              Argument 601-682 20:16
-                name Name 601-609 20:16 text="folderId" written="folderId"
-                query Query 612-682 20:27
+              Argument 620-701 21:16
+                name Name 620-628 21:16 text="folderId" written="folderId"
+                query Query 631-701 21:27
                   terms
-                    LanguageTerm 612-682 20:27
-                      language Name 612-614 20:27 text="jq" written="jq"
-                      text RawLiteral 615-662 20:30 written="'.items[] | select(.path == $rootFolder) | .id'" text=".items[] | select(.path == $rootFolder) | .id"
+                    LanguageTerm 631-701 21:27
+                      language Name 631-633 21:27 text="jq" written="jq"
+                      text RawLiteral 634-681 21:30 written="'.items[] | select(.path == $rootFolder) | .id'" text=".items[] | select(.path == $rootFolder) | .id"
                       bindings
-                        Binding 670-680 20:85
-                          name Name 670-680 20:85 text="rootFolder" written="rootFolder"
+                        Binding 689-699 21:85
+                          name Name 689-699 21:85 text="rootFolder" written="rootFolder"
                           variable null
-      Feed 691-1053 23:3
+      Feed 710-1072 24:3
         trivia blankLines=1
-        name Name 696-701 23:8 text="files" written="files"
+        name Name 715-720 24:8 text="files" written="files"
         parameters
-          Name 702-710 23:14 text="folderId" written="folderId"
-        url StringLiteral 712-810 23:24 written="\"/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp\""
+          Name 721-729 24:14 text="folderId" written="folderId"
+        url StringLiteral 731-829 24:24 written="\"/api/v1/folders/${folderId}/files?page=${page}&perPage=5&sortDirection=asc&sortField=uploadStamp\""
           parts
-            TextPart 713-729 23:25 written="/api/v1/folders/" text="/api/v1/folders/"
-            Placeholder 729-740 23:41 written="${folderId}"
-              name Name 731-739 23:43 text="folderId" written="folderId"
+            TextPart 732-748 24:25 written="/api/v1/folders/" text="/api/v1/folders/"
+            Placeholder 748-759 24:41 written="${folderId}"
+              name Name 750-758 24:43 text="folderId" written="folderId"
               call null
-            TextPart 740-752 23:52 written="/files?page=" text="/files?page="
-            Placeholder 752-759 23:64 written="${page}"
-              name Name 754-758 23:66 text="page" written="page"
+            TextPart 759-771 24:52 written="/files?page=" text="/files?page="
+            Placeholder 771-778 24:64 written="${page}"
+              name Name 773-777 24:66 text="page" written="page"
               call null
-            TextPart 759-809 23:71 written="&perPage=5&sortDirection=asc&sortField=uploadStamp" text="&perPage=5&sortDirection=asc&sortField=uploadStamp"
+            TextPart 778-828 24:71 written="&perPage=5&sortDirection=asc&sortField=uploadStamp" text="&perPage=5&sortDirection=asc&sortField=uploadStamp"
         lines
-          RequestAuth 817-828 24:5
-            name Name 822-828 24:10 text="moveit" written="moveit"
+          RequestAuth 836-847 25:5
+            name Name 841-847 25:10 text="moveit" written="moveit"
         paging
-          Start 833-847 25:5
-            name Name 839-843 25:11 text="page" written="page"
-            value IntegerLiteral 846-847 25:18 written="1" value=1
+          Start 852-866 26:5
+            name Name 858-862 26:11 text="page" written="page"
+            value IntegerLiteral 865-866 26:18 written="1" value=1
             url null
             query null
-          Next 957-990 30:5
-            name Name 962-966 30:10 text="page" written="page"
-            query Query 969-986 30:17
+          Next 976-1009 31:5
+            name Name 981-985 31:10 text="page" written="page"
+            query Query 988-1005 31:17
               terms
-                LanguageTerm 969-986 30:17
-                  language Name 969-971 30:17 text="jq" written="jq"
-                  text RawLiteral 972-986 30:20 written="'.paging.page'" text=".paging.page"
+                LanguageTerm 988-1005 31:17
+                  language Name 988-990 31:17 text="jq" written="jq"
+                  text RawLiteral 991-1005 31:20 written="'.paging.page'" text=".paging.page"
                   bindings []
-            offset Offset 987-990 30:35 minus=false
-              amount IntegerLiteral 989-990 30:37 written="1" value=1
-          Stop 995-1049 31:5 comparison=GREATER_OR_EQUAL
-            left Query 1005-1022 31:15
+            offset Offset 1006-1009 31:35 minus=false
+              amount IntegerLiteral 1008-1009 31:37 written="1" value=1
+          Stop 1014-1068 32:5 comparison=GREATER_OR_EQUAL
+            left Query 1024-1041 32:15
               terms
-                LanguageTerm 1005-1022 31:15
-                  language Name 1005-1007 31:15 text="jq" written="jq"
-                  text RawLiteral 1008-1022 31:18 written="'.paging.page'" text=".paging.page"
+                LanguageTerm 1024-1041 32:15
+                  language Name 1024-1026 32:15 text="jq" written="jq"
+                  text RawLiteral 1027-1041 32:18 written="'.paging.page'" text=".paging.page"
                   bindings []
-            right Query 1026-1049 31:36
+            right Query 1045-1068 32:36
               terms
-                LanguageTerm 1026-1049 31:36
-                  language Name 1026-1028 31:36 text="jq" written="jq"
-                  text RawLiteral 1029-1049 31:39 written="'.paging.totalPages'" text=".paging.totalPages"
+                LanguageTerm 1045-1068 32:36
+                  language Name 1045-1047 32:36 text="jq" written="jq"
+                  text RawLiteral 1048-1068 32:39 written="'.paging.totalPages'" text=".paging.totalPages"
                   bindings []
         steps
-          Items 852-952 26:5
-            split Query 858-871 26:11
+          Items 871-971 27:5
+            split Query 877-890 27:11
               terms
-                LanguageTerm 858-871 26:11
-                  language Name 858-860 26:11 text="jq" written="jq"
-                  text RawLiteral 861-871 26:14 written="'.items[]'" text=".items[]"
+                LanguageTerm 877-890 27:11
+                  language Name 877-879 27:11 text="jq" written="jq"
+                  text RawLiteral 880-890 27:14 written="'.items[]'" text=".items[]"
                   bindings []
-            key Query 876-884 26:29
+            key Query 895-903 27:29
               terms
-                LanguageTerm 876-884 26:29
-                  language Name 876-878 26:29 text="jq" written="jq"
-                  text RawLiteral 879-884 26:32 written="'.id'" text=".id"
+                LanguageTerm 895-903 27:29
+                  language Name 895-897 27:29 text="jq" written="jq"
+                  text RawLiteral 898-903 27:32 written="'.id'" text=".id"
                   bindings []
             variables []
             steps
-              Store 893-904 27:7
-                name Name 899-904 27:13 text="entry" written="entry"
+              Store 912-923 28:7
+                name Name 918-923 28:13 text="entry" written="entry"
                 value null
                 state null
-              Call 911-946 28:7
-                function Name 916-924 28:12 text="download" written="download"
+              Call 930-965 29:7
+                function Name 935-943 29:12 text="download" written="download"
                 arguments
-                  Argument 925-933 28:21
-                    name Name 925-933 28:21 text="folderId" written="folderId"
+                  Argument 944-952 29:21
+                    name Name 944-952 29:21 text="folderId" written="folderId"
                     query null
-                  Argument 935-945 28:31
-                    name Name 935-939 28:31 text="file" written="file"
-                    query Query 942-945 28:38
+                  Argument 954-964 29:31
+                    name Name 954-958 29:31 text="file" written="file"
+                    query Query 961-964 29:38
                       terms
-                        NameTerm 942-945 28:38
-                          name Name 942-945 28:38 text="key" written="key"
-      Request 1057-1175 34:3 method=GET
+                        NameTerm 961-964 29:38
+                          name Name 961-964 29:38 text="key" written="key"
+      Request 1076-1194 35:3 method=GET
         trivia blankLines=1
-        name Name 1061-1069 34:7 text="download" written="download"
+        name Name 1080-1088 35:7 text="download" written="download"
         parameters
-          Name 1070-1078 34:16 text="folderId" written="folderId"
-          Name 1080-1084 34:26 text="file" written="file"
-        url StringLiteral 1086-1138 34:32 written="\"/api/v1/folders/${folderId}/files/${file}/download\""
+          Name 1089-1097 35:16 text="folderId" written="folderId"
+          Name 1099-1103 35:26 text="file" written="file"
+        url StringLiteral 1105-1157 35:32 written="\"/api/v1/folders/${folderId}/files/${file}/download\""
           parts
-            TextPart 1087-1103 34:33 written="/api/v1/folders/" text="/api/v1/folders/"
-            Placeholder 1103-1114 34:49 written="${folderId}"
-              name Name 1105-1113 34:51 text="folderId" written="folderId"
+            TextPart 1106-1122 35:33 written="/api/v1/folders/" text="/api/v1/folders/"
+            Placeholder 1122-1133 35:49 written="${folderId}"
+              name Name 1124-1132 35:51 text="folderId" written="folderId"
               call null
-            TextPart 1114-1121 34:60 written="/files/" text="/files/"
-            Placeholder 1121-1128 34:67 written="${file}"
-              name Name 1123-1127 34:69 text="file" written="file"
+            TextPart 1133-1140 35:60 written="/files/" text="/files/"
+            Placeholder 1140-1147 35:67 written="${file}"
+              name Name 1142-1146 35:69 text="file" written="file"
               call null
-            TextPart 1128-1137 34:74 written="/download" text="/download"
+            TextPart 1147-1156 35:74 written="/download" text="/download"
         lines
-          RequestAuth 1145-1156 35:5
-            name Name 1150-1156 35:10 text="moveit" written="moveit"
+          RequestAuth 1164-1175 36:5
+            name Name 1169-1175 36:10 text="moveit" written="moveit"
         steps
-          Store 1161-1171 36:5
-            name Name 1167-1171 36:11 text="file" written="file"
+          Store 1180-1190 37:5
+            name Name 1186-1190 37:11 text="file" written="file"
             value null
             state null

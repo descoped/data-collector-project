@@ -60,6 +60,7 @@ class BaselineTest {
         Map<String, String> configuration = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
         Specification specification = TextModels.read("""
                 specification baseline-durable "pages" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "baseline-durable"
                   source "http://localhost" {
                     header accept = "application/xml"
@@ -93,6 +94,7 @@ class BaselineTest {
         Map<String, String> configuration = Map.of("content.stream.connector", "discarding");
         Specification specification = TextModels.read("""
                 specification baseline-token "large array" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "baseline-token"
 
                   get download "%s" {

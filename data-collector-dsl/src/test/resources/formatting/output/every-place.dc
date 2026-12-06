@@ -3,13 +3,14 @@
 
 // After a blank line, before the specification.
 specification COMMENTS "Comments" { // after the opening brace of the specification
+  uses api 1, jq 1
   // before the topic
   topic "comments" // at the end of the topic
   source "https://example.org/api" { // after the opening brace of the source
-    // after a word on a line of its own
-    certificate "bundle"
     // after the equals sign
     header accept = "application/json"
+    // after a word on a line of its own
+    certificate "bundle"
     // before the closing brace of the source
   } // after the closing brace of the source
 
@@ -48,7 +49,6 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
     // after the sign, before the value on the next line
     body form sign grant as JWT
       "assertion=${JWT}"
-    part data file "data.txt" = "content" charset "UTF-8" // after a part
     retry while 404 every 15s // after a retry
     accept 200, 202..206 when jq '.status' is "ok", "done" // after an accept
     // after the opening parenthesis
@@ -98,6 +98,10 @@ specification COMMENTS "Comments" { // after the opening brace of the specificat
   }
 
   put nothing "${url}/nothing" {
+  }
+
+  post upload "${url}/upload" {
+    part data file "data.txt" = "content" charset "UTF-8" // after a part
   }
   // before the closing brace of the specification
 } // after the closing brace of the specification

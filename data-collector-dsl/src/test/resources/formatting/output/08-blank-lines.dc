@@ -1,4 +1,6 @@
 specification BLANK "Blank lines" {
+  uses api 1
+
   topic "t"
 
   parameter a = "1"

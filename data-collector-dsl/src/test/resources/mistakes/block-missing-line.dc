@@ -1,0 +1,24 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+  parameter baseURL = "https://example.org/api"
+
+  identity grant jwt {
+    bundle "certs"
+    issuer "me"
+    audience "https://example.org/"
+    ttl 120
+  }
+
+  post token "${baseURL}/token" {
+    body form sign grant as JWT "assertion=${JWT}"
+    call page(accessToken = jq '.access_token')
+  }
+
+  get page "${baseURL}/items" {
+    header Authorization = "Bearer ${accessToken}"
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

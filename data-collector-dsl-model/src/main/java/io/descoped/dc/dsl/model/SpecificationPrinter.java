@@ -3,7 +3,12 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.SpecificationFormatter;
+import io.descoped.dc.dsl.syntax.Function;
+import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 
 import java.util.List;
@@ -46,12 +51,15 @@ public final class SpecificationPrinter {
     public static PrintResult print(Specification specification) {
         Objects.requireNonNull(specification, "specification");
         Printing printing = new Printing();
+        Name id = printing.name(specification.id(), null, "id", "the id of the specification");
+        StringLiteral name = ValueWriter.plain(printing, specification.name(), null, "name",
+                "the name of the specification");
+        List<Header> headers = new HeaderWriter(printing).headers(specification);
+        List<Function> functions = new FunctionWriter(printing).functions(specification);
+        // the uses line last: the writers have told what the text uses
+        Uses uses = printing.usesLine(specification.uses());
         io.descoped.dc.dsl.syntax.Specification tree = new io.descoped.dc.dsl.syntax.Specification(
-                Printing.NO_SPAN, Printing.NO_TRIVIA,
-                printing.name(specification.id(), null, "id", "the id of the specification"),
-                ValueWriter.plain(printing, specification.name(), null, "name", "the name of the specification"),
-                new HeaderWriter(printing).headers(specification),
-                new FunctionWriter(printing).functions(specification), Leading.NONE);
+                Printing.NO_SPAN, Printing.NO_TRIVIA, id, name, uses, headers, functions, Leading.NONE);
         List<Diagnostic> diagnostics = printing.diagnostics();
         if (!diagnostics.isEmpty()) {
             return new PrintResult(null, diagnostics);

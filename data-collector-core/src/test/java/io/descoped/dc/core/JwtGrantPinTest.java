@@ -113,6 +113,7 @@ class JwtGrantPinTest {
     static String specification(String parameters, String issuer, String timeToLive, String token) {
         return """
                 specification JWT-GRANT "JWT grant" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "jwt-grant"
                   %s
 
@@ -126,6 +127,7 @@ class JwtGrantPinTest {
     static String grantThenGrant(String argument, String argumentQuery) {
         return """
                 specification JWT-GRANT "JWT grant" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "jwt-grant"
                   parameter clientId = "%s"
                   parameter clientSecret = "s3cr3t"

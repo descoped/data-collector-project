@@ -1,6 +1,0 @@
-specification wrong-function "A call of a function no provider gives in the URL" {
-  topic "wrong-function"
-
-  get list "http://localhost/list?from=${sign.hmac()}" {
-  }
-}

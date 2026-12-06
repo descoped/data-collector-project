@@ -46,6 +46,7 @@ class BackgroundRunTest {
         Worker worker = Worker.newBuilder()
                 .specification(EngineCase.read("""
                         specification test "page" {
+                          uses api 1, xpath 1
                           topic "topic"
 
                           get page "https://source.test/events" {

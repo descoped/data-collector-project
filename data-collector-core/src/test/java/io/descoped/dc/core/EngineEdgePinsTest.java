@@ -66,6 +66,7 @@ class EngineEdgePinsTest {
     // 1, a setting of the case)
     static final String SPECIFICATION = """
             specification EDGES "pages" {
+              uses api 1, jq 1
               topic "edges"
 
               feed loop "https://source.test/items?page=${fromPage}" {
@@ -254,6 +255,7 @@ class EngineEdgePinsTest {
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/c");
             EngineCase.Run run = engineCase.start("""
                     specification EDGES "a position twice" {
+                      uses api 1, jq 1
                       topic "edges"
 
                       get list "https://source.test/duplicates" {

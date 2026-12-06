@@ -23,10 +23,11 @@ class SecretsTest {
     void noMessageShowsTheTextOfAStringARawLiteralOrACall() {
         String text = """
                 specification S "s3cr3t-0 ${f.g('s3cr3t-one')}" {
+                  uses api 1, jq 1, regex 1, f 1
                   topic "s3cr3t-2 ${f.g('s3cr3t-three')}"
                   source "https://example.org/s3cr3t-1" {
-                    certificate "${f.g('s3cr3t-four')}"
                     header Authorization = "Bearer \\${s3cr3t-5}"
+                    certificate "${f.g('s3cr3t-four')}"
                   }
                   parameter token = "s3cr3t-6"
                   parameter token = f.g('s3cr3t-seven')
@@ -34,13 +35,18 @@ class SecretsTest {
                   identity grant jwt {
                     bundle "${f.g('s3cr3t-eight')}"
                     issuer f.g('s3cr3t-nine')
-                    issuer "s3cr3t-10"
+                    audience "s3cr3t-10"
+                    scope "s3cr3t-10"
+                    ttl "s3cr3t-10"
                     claim c = "s3cr3t-11"
                     claim c = f.g('s3cr3t-twelve')
                   }
 
-                  post f "https://example.org/s3cr3t-13" {
+                  post e "https://example.org/s3cr3t-13" {
                     body text "s3cr3t-14"
+                  }
+
+                  post f "https://example.org/s3cr3t-13" {
                     part p = "s3cr3t-15" charset "${f.g('s3cr3t-sixteen')}"
                     accept 200 when jq 's3cr3t-17' is "${f.g('s3cr3t-eighteen')}"
                     items jq 's3cr3t-19' | json-items key jq 's3cr3t-20' | regex 's3cr3t-21' {
@@ -62,8 +68,7 @@ class SecretsTest {
             assertFalse(diagnostic.toString().contains(SECRET), diagnostic.toString());
         }
         assertEquals(new TreeSet<>(List.of(ModelCodes.NOT_PLAIN_TEXT, ModelCodes.ESCAPED_PLACEHOLDER,
-                ModelCodes.DUPLICATE_PARAMETER, ModelCodes.REPEATED_LINE, ModelCodes.DUPLICATE_CLAIM,
-                ModelCodes.MISSING_LINE, ModelCodes.BODY_WITH_PARTS, ModelCodes.MISPLACED_TERM,
+                ModelCodes.DUPLICATE_PARAMETER, ModelCodes.DUPLICATE_CLAIM, ModelCodes.MISPLACED_TERM,
                 ModelCodes.DUPLICATE_STATE, ModelCodes.DUPLICATE_ARGUMENT)), codes,
                 () -> Texts.diagnostics(diagnostics));
     }
@@ -72,6 +77,7 @@ class SecretsTest {
     void aStringIsNamedByWhatItIs() {
         List<Diagnostic> diagnostics = SpecificationReader.read("secrets.dc", """
                 specification S "s" {
+                  uses api 1
                   topic "t"
                   source "https://example.org" {
                     certificate "${s3cr3t}"
@@ -88,10 +94,10 @@ class SecretsTest {
     @Test
     void aLongNameIsShownToFortyCharacters() {
         String name = "n".repeat(50);
-        List<Diagnostic> diagnostics = SpecificationReader.read("names.dc", "specification S \"s\" {\n  topic \"t\"\n"
+        List<Diagnostic> diagnostics = SpecificationReader.read("names.dc", "specification S \"s\" {\n  uses api 1\n  topic \"t\"\n"
                 + "  parameter " + name + " = \"a\"\n  parameter " + name + " = \"b\"\n  get f \"u\" {\n    store a\n"
                 + "  }\n}\n").diagnostics();
-        assertEquals("the parameter '" + "n".repeat(40) + "...' is written twice; the first is at 3:13",
+        assertEquals("the parameter '" + "n".repeat(40) + "...' is written twice; the first is at 4:13",
                 diagnostics.getFirst().message());
     }
 }

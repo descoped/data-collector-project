@@ -116,8 +116,8 @@ jobs:
               || { echo "::error::The $target image has no libssl.so.3"; exit 1; }
             docker rm "$container" > /dev/null
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
-            check "$target" data-collector-server/src/test/resources/check/wrong-function.dc 1 \
-              '/spec.dc: ERROR function.unknown list (url) \[27-41\] at /spec.dc:4:12: *'
+            check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
+              '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 \
               --env "DC_http.authentication.bearer.token=$token" --ulimit memlock=8388608 \

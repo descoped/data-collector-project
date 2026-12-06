@@ -71,6 +71,7 @@ class RunHealthPinsTest {
 
             Ending ending = startWithHealth(engineCase, """
                     specification test "page" {
+                      uses api 1
                       topic "topic"
 
                       get page "https://source.test/events?position=1&pageSize=1" {
@@ -95,6 +96,7 @@ class RunHealthPinsTest {
 
             Ending ending = startWithHealth(engineCase, """
                     specification test "loop" {
+                      uses api 1, jq 1
                       topic "topic"
                       parameter first = "1"
 
@@ -120,6 +122,7 @@ class RunHealthPinsTest {
         Worker worker = Worker.newBuilder()
                 .specification(EngineCase.read("""
                         specification test "page" {
+                          uses api 1, jq 1, xpath 1, regex 1
                           topic "topic"
 
                           get page "%s" {
@@ -153,6 +156,7 @@ class RunHealthPinsTest {
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
             Run run = startWithHealth(engineCase, """
                     specification test "page" {
+                      uses api 1
                       topic "topic"
 
                       get page "https://source.test/page" {

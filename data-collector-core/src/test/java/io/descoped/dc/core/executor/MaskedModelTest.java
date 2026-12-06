@@ -23,6 +23,7 @@ class MaskedModelTest {
     private static io.descoped.dc.api.model.Specification model() {
         ReadResult read = SpecificationReader.read("masked.dc", """
                 specification masked "secrets in the text" {
+                  uses api 1, jq 1
                   topic "masked"
                   source "http://localhost" {
                     header Authorization = "Bearer %1$s"
@@ -62,6 +63,7 @@ class MaskedModelTest {
     void theHeadersOfALoginAreMaskedWhateverTheirName() {
         ReadResult read = SpecificationReader.read("login.dc", """
                 specification login "a login" {
+                  uses api 1, jq 1
                   topic "login"
 
                   auth api {
@@ -90,6 +92,7 @@ class MaskedModelTest {
     void withoutASecretTheTextIsTheCanonicalText() {
         io.descoped.dc.api.model.Specification model = SpecificationReader.read("plain.dc", """
                 specification plain "nothing secret" {
+                  uses api 1
                   topic "plain"
 
                   get list "http://localhost/list?size=10" {

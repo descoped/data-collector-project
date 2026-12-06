@@ -1,1 +1,1 @@
-22:10 [528-530] syntax.expected: expected 'when' after 'stop', found 'jq'
+26:10 [612-614] syntax.expected: expected 'when' after 'stop', found 'jq'

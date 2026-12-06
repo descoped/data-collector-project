@@ -2,6 +2,7 @@ package io.descoped.dc.query.css;
 
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -61,6 +62,26 @@ public final class CssLanguage implements QueryLanguage {
     @Override
     public String title() {
         return "CSS query";
+    }
+
+    @Override
+    public FeatureVersion version() {
+        return FeatureVersion.of(1);
+    }
+
+    @Override
+    public String meaning() {
+        return "A CSS selector, as jsoup reads it, that reads the HTML document at hand, parsed as a"
+                + " browser parses it; nothing in it is run or fetched. A selector that ends in ::attr(name)"
+                + " reads an attribute.";
+    }
+
+    @Override
+    public String gives() {
+        return "As a split, each element found is an item, stored as its HTML. As a value, text: the text"
+                + " of the first element found, its white space joined as a browser shows it, or with"
+                + " ::attr(name) the attribute; an element or an attribute that is not there gives nothing. A"
+                + " query that gives an attribute splits nothing.";
     }
 
     @Override

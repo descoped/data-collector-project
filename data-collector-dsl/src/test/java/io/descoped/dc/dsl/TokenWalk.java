@@ -53,6 +53,8 @@ import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
+import io.descoped.dc.dsl.syntax.Uses;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 import io.descoped.dc.dsl.syntax.Start;
 import io.descoped.dc.dsl.syntax.StateEntry;
@@ -149,9 +151,31 @@ final class TokenWalk {
     private void specification(Specification specification) {
         Own own = new Own(specification.trivia()).token("specification").name(specification.id())
                 .token(specification.name().written()).token("{");
+        if (specification.uses() != null) {
+            uses(specification.uses());
+        }
         specification.headers().forEach(this::header);
         specification.functions().forEach(this::function);
         close(own, specification.close());
+    }
+
+    private void uses(Uses uses) {
+        Own own = new Own(uses.trivia()).token("uses");
+        for (int i = 0; i < uses.features().size(); i++) {
+            if (i > 0) {
+                own.token(",");
+            }
+            FeatureUse feature = uses.features().get(i);
+            own.name(feature.feature());
+            String version = feature.version().written();
+            int dot = version.indexOf('.');
+            if (dot < 0) {
+                own.token(version);
+            } else {
+                own.token(version.substring(0, dot)).token(".").token(version.substring(dot + 1));
+            }
+        }
+        own.end();
     }
 
     private void close(Own own, Leading close) {

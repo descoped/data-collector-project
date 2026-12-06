@@ -90,6 +90,7 @@ class EngineShapePinsTest {
         try (EngineCase engineCase = shapesCase()) {
             Ending ending = engineCase.run("""
                     specification SHAPES "nested retry while" {
+                      uses api 1, jq 1
                       topic "n2"
 
                       get list "https://source.test/n2/list" {
@@ -135,6 +136,7 @@ class EngineShapePinsTest {
         try (EngineCase engineCase = shapesCase()) {
             Ending ending = engineCase.run("""
                     specification SHAPES "end of stream" {
+                      uses api 1, jq 1
                       topic "eos"
 
                       get empty "https://source.test/c11/items?from=1002" {
@@ -164,6 +166,7 @@ class EngineShapePinsTest {
         try (EngineCase engineCase = shapesCase()) {
             Ending ending = engineCase.run("""
                     specification SHAPES "list in a feed" {
+                      uses api 1, jq 1
                       topic "n5-feed"
 
                       feed loop "https://source.test/n5/list?page=${fromPage}" {
@@ -198,6 +201,7 @@ class EngineShapePinsTest {
             engineCase.settings().topic("c11-feed-worker");
             String specification = """
                     specification SHAPES "worker topic, feed" {
+                      uses api 1, jq 1
                       topic "c11-feed-specification"
 
                       feed loop "https://source.test/c11/items?from=${fromPosition}" {

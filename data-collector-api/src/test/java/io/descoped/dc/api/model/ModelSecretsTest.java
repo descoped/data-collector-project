@@ -65,7 +65,8 @@ class ModelSecretsTest {
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE, SIGN), multipart,
                 multipart.parts().getFirst(), SIGN, TEMPLATE, SETTING, CALL, QUERY,
-                new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(), new Reference("argument")));
+                new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(), new Reference("argument"),
+                specification.uses().get("api")));
         records.addAll(request.steps());
         return records;
     }
@@ -96,7 +97,7 @@ class ModelSecretsTest {
                 List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
                 new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)));
-        return new Specification("secrets", "Secrets", new Template("secrets"),
+        return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates"), List.of(identity),
                 List.of(login),

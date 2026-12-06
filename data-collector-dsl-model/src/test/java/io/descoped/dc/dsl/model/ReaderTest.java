@@ -60,7 +60,7 @@ class ReaderTest {
 
     // a specification with one get function holding the lines, and a second function the steps may call
     private static Request request(String method, String lines) {
-        Specification specification = read("specification S \"s\" {\n  topic \"t\"\n  " + method + " f \"" + URL
+        Specification specification = read("specification S \"s\" {\n  uses api 1, jq 1, xpath 1, regex 1\n  topic \"t\"\n  " + method + " f \"" + URL
                 + "\" {\n" + lines + "\n  }\n\n  get g \"" + URL + "\" {\n    store g\n  }\n}\n");
         return (Request) specification.functions().get("f");
     }
@@ -74,6 +74,7 @@ class ReaderTest {
     void theStartFunctionIsTheFirstFunction() {
         Specification specification = read("""
                 specification S "s" {
+                  uses api 1
                   topic "t"
 
                   get second "https://example.org" {
@@ -126,6 +127,7 @@ class ReaderTest {
     void aStringIsATemplateASettingIsASettingAndACallIsACall() {
         Specification specification = read("""
                 specification S "s" {
+                  uses api 1, sign 1
                   topic "t"
                   parameter plain = "a \\"quoted\\" \\\\ and \\$5"
                   parameter template = "${base}/x?y=${sign.hmac('}', base, 2, false, setting 'k')}"
@@ -153,6 +155,7 @@ class ReaderTest {
     void aNumberAndABooleanAreLiterals() {
         Specification specification = read("""
                 specification S "s" {
+                  uses api 1, jq 1
                   topic "t"
                   parameter size = 5
                   parameter below = -9223372036854775808
@@ -251,6 +254,7 @@ class ReaderTest {
     void aFeedHasItsStartItsStepsItsNextAndItsStop() {
         Specification specification = read("""
                 specification S "s" {
+                  uses api 1, jq 1
                   topic "t"
                   source "https://example.org" {
                     certificate "certs"
@@ -292,6 +296,7 @@ class ReaderTest {
     void aNameWrittenAsAStringIsItsTextInTheModelAndTheSourceMapFindsIt() {
         String text = """
                 specification S "s" {
+                  uses api 1
                   topic "t"
                   source "https://example.org" {
                     header "X-Api.Version" = "1"
@@ -338,6 +343,7 @@ class ReaderTest {
     void aBlankNameWrittenAsAStringIsBlankText() {
         ReadResult result = SpecificationReader.read("test.dc", """
                 specification S "s" {
+                  uses api 1
                   topic "t"
                   source "u" { header " " = "1" }
 
@@ -350,8 +356,8 @@ class ReaderTest {
                 """);
         assertNull(result.specification());
         assertEquals("""
-                3:23 [56-59] model.blank-text: the name of the header is blank
-                7:7 [130-133] model.blank-text: the name of the state entry is blank""",
+                4:23 [69-72] model.blank-text: the name of the header is blank
+                8:7 [143-146] model.blank-text: the name of the state entry is blank""",
                 Texts.diagnostics(result.diagnostics()));
     }
 

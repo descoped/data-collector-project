@@ -59,31 +59,6 @@ public final class ModelCodes {
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
-     * A second line of a kind a block has at most one of: <code>topic</code> and <code>source</code> in the
-     * specification, <code>certificate</code> in the source, <code>auth</code>, <code>body</code> and
-     * <code>retry</code> in a request or a feed, <code>expires</code> in a request of a login, <code>start</code>,
-     * <code>next</code> and <code>stop</code> in a feed, and each line but <code>claim</code> in an identity.
-     */
-    public static final String REPEATED_LINE = "model.repeated-line";
-
-    /**
-     * A request with both a <code>body</code> and <code>part</code> lines.
-     */
-    public static final String BODY_WITH_PARTS = "model.body-with-parts";
-
-    /**
-     * A specification without a <code>topic</code>.
-     */
-    public static final String MISSING_TOPIC = "model.missing-topic";
-
-    /**
-     * A feed without <code>start</code> or <code>next</code>, an identity without one of
-     * <code>bundle</code>, <code>issuer</code>, <code>audience</code>, <code>scope</code> and <code>ttl</code>, or a
-     * login without a <code>header</code> line.
-     */
-    public static final String MISSING_LINE = "model.missing-line";
-
-    /**
      * A number outside its range: a status code that is not from 100 to 599, or a duration of zero or one too long to
      * hold.
      */
@@ -123,10 +98,9 @@ public final class ModelCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER, DUPLICATE_IDENTITY,
-            DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE, DUPLICATE_BINDING,
-            DUPLICATE_NEXT, REPEATED_LINE, BODY_WITH_PARTS, MISSING_TOPIC, MISSING_LINE, OUT_OF_RANGE, REVERSED_RANGE,
-            MISPLACED_TERM, ESCAPED_PLACEHOLDER, NOT_PLAIN_TEXT,
-            BLANK_TEXT);
+            DUPLICATE_AUTH, DUPLICATE_CLAIM, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
+            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, MISPLACED_TERM, ESCAPED_PLACEHOLDER,
+            NOT_PLAIN_TEXT, BLANK_TEXT);
 
     private ModelCodes() {
     }

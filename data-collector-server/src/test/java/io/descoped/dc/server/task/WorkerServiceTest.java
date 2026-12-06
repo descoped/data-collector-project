@@ -81,7 +81,8 @@ class WorkerServiceTest {
                 ContentStoreComponent.create(testServer.getConfiguration()));
         Specification specification = specification(testServer.testURL(""), "");
         Specification namesABundle = SpecificationTexts.read(SpecificationTexts.eventFeed(testServer.testURL(""), "",
-                "?type=event").replace("    header accept = ", "    certificate \"a-bundle\"\n    header accept = "));
+                "?type=event").replace("    header origin = \"http://localhost\"\n",
+                "    header origin = \"http://localhost\"\n    certificate \"a-bundle\"\n"));
         assertEquals("a-bundle", namesABundle.certificate());
 
         String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
@@ -116,6 +117,7 @@ class WorkerServiceTest {
                 ContentStoreComponent.create(testServer.getConfiguration()));
         Specification specification = SpecificationTexts.read("""
                 specification S8 "names a bundle" {
+                  uses api 1, jq 1, xpath 1, regex 1
                   topic "s8"
                   source "http://localhost" {
                     certificate "a-bundle"

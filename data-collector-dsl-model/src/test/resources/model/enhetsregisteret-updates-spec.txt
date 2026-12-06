@@ -1,6 +1,11 @@
 Specification
   id "ENHETSREGISTERET-UPDATE"
   name "Collect Enhetsregiseret Updates"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
   topic
     Template "enhetsregister-update"
   parameters

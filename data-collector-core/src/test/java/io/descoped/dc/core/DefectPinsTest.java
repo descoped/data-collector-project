@@ -82,6 +82,7 @@ class DefectPinsTest {
     // the pages of RecordedSourceTest, without its read-ahead
     static final String WITHOUT_READ_AHEAD = """
             specification C3 "no read-ahead" {
+              uses api 1, jq 1
               topic "c3"
 
               feed loop "https://source.test/items?page=${fromPage}" {
@@ -118,6 +119,7 @@ class DefectPinsTest {
             engineCase.source().script(DefectPinsTest::parts);
             Ending ending = engineCase.run("""
                     specification C5 "a position without content" {
+                      uses api 1, jq 1
                       topic "c5"
 
                       get list "https://source.test/list" {
@@ -158,6 +160,7 @@ class DefectPinsTest {
             engineCase.source().script(DefectPinsTest::parts);
             Ending ending = engineCase.run("""
                     specification C9 "a step after a failed step" {
+                      uses api 1, jq 1
                       topic "c9"
 
                       get list "https://source.test/list" {
@@ -193,6 +196,7 @@ class DefectPinsTest {
 
     static final String ONE_REQUEST = """
             specification %s "an observer that throws" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "c10"
 
               get list "https://source.test/list" {

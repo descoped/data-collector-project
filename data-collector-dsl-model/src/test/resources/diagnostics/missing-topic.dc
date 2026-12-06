@@ -1,7 +1,0 @@
-specification S "s" {
-  parameter baseURL = "https://example.org"
-
-  get page "${baseURL}/a" {
-    store a
-  }
-}

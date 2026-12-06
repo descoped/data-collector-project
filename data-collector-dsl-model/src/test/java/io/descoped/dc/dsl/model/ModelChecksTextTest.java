@@ -31,6 +31,7 @@ class ModelChecksTextTest {
     private static final String ITEMS = "items";
     private static final String TEXT = """
             specification S "s" {
+              uses api 1, jq 1
               topic "t"
               source "https://example.org" {
                 header Accept = "a"

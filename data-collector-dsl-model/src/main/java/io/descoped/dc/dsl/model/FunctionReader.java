@@ -2,10 +2,8 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Stop;
-import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Name;
@@ -26,7 +24,7 @@ import java.util.Map;
 final class FunctionReader {
 
     // what a feed without a start or a next takes, so that the reading goes on
-    private static final String STAND_IN = "-";
+
     private static final String START = "start";
     private static final String NEXT = "next";
     private static final String STOP = "stop";
@@ -92,14 +90,7 @@ final class FunctionReader {
                 }
             }
         }
-        if (start == null) {
-            missing(feed, START);
-            start = Start.of(STAND_IN, new Template(STAND_IN));
-        }
-        if (next == null) {
-            missing(feed, NEXT);
-            next = new Next(STAND_IN, new ResponseBody());
-        }
+        // the parser refuses a feed without its start or its next
         return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.headers(), lines.retry(),
                 lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
     }
@@ -155,11 +146,6 @@ final class FunctionReader {
         io.descoped.dc.api.model.Query left = QueryReader.query(reading, stop.left(), at.part("left"));
         io.descoped.dc.api.model.Query right = QueryReader.query(reading, stop.right(), at.part("right"));
         return new Stop(left, comparison(stop.comparison()), right);
-    }
-
-    private void missing(io.descoped.dc.dsl.syntax.Feed feed, String word) {
-        reading.report(ModelCodes.MISSING_LINE, feed.name().span(), Reading.block("feed", feed.name())
-                + " has no '" + word + "' line");
     }
 
     // the function's places: the whole of it, and its name

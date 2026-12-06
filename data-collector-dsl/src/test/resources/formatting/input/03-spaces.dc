@@ -1,4 +1,4 @@
-specification SPACES "Spaces"{topic"t"
+specification SPACES "Spaces"{uses api 1, jq 1 topic"t"
   parameter a="1"
   source"u"{header accept="a"}
   get page ( x ,y )"u"{

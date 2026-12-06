@@ -1,2 +1,2 @@
-8:5 [185-190] syntax.expected: expected a value (a string, a whole number, true, false, setting '...' or a call) after '=', found 'start'
-12:5 [271-275] syntax.expected: expected a step (call, items, each, store, process), next or '}', found 'nxet'
+9:5 [204-209] syntax.expected: expected a value (a string, a whole number, true, false, setting '...' or a call) after '=', found 'start'
+13:5 [290-294] syntax.expected: expected a step (call, items, each, store, process), next, stop or '}', found 'nxet'

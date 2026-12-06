@@ -257,10 +257,11 @@ A specification is refused for:
 |---|---|
 | `specification.empty` | The body is empty or holds only white space. |
 | `syntax.*` | The text does not parse: [the parser's mistakes](specification-language.md#mistakes). |
-| `model.*` | The text parses, but the model cannot hold it, for example a specification without a `topic` or a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
+| `spec.*` | The text does not conform to its `uses` line: no `uses` line first, a word of a feature the line does not name, or a feature or a version the server does not have (`spec.unknown-feature`, `spec.unknown-version`, whose messages name the features the server has): [core and features](specification-language.md#core-and-features). |
+| `model.*` | The text parses, but the model cannot hold it, for example a name written twice: [what the model cannot hold](specification-language.md#what-the-model-cannot-hold). |
 | `check.*` | The records of the model do not fit together: a call of a function the specification does not have, a cycle of calls, a `store` outside `items`, and the others of [the checks on the model](specification-language.md#checks-on-the-model). A function no call reaches and two header names that differ only in case are warnings. |
 | `lower.*` | The engine cannot run what the model says, for example a regular expression without the query before it, or a body on a `get` ([the limits of dc](architecture.md#the-check-of-a-specification)). |
-| `function.unknown`, `query.*` | A value or a query a run evaluates is wrong: a call of a provider or a function of functions the server does not have, a query in a language the server does not have (`query.unknown-language`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
+| `function.*`, `query.*` | A value or a query a run evaluates is wrong: a call of a function its provider does not give (`function.unknown`) or with another number of arguments than it takes (`function.arguments`), a query that does not compile, a `${` in a query, a split of `items` or `each` that gives one value (`query.not-a-split`) ([the check of a specification](architecture.md#the-check-of-a-specification)). |
 | `variable.*` | A name is read where it is not seen: `variable.unset`, at the text, the binding, the name, or the `start`, `next` or `stop` of a feed that reads it; a feed whose URL does not read its paging value: `variable.paging-unread`; a value given for a name the specification has no parameter of: `variable.unknown-parameter`; a value its parameter's type does not take: `variable.parameter-type` ([a variable that is not set](specification-language.md#a-variable-that-is-not-set)). |
 | `process.unknown-processor` | A `process` step names a processor that no provider on the server gives. |
 | `security.unknown-bundle` | The specification names a certificate bundle the server has not loaded, or the server has no `data.collector.certs.directory` and no `data.collector.sslBundle.secrets.provider`. A bundle in the directory that the server could not load is skipped with a warning in its log, and is not loaded either: the code does not tell the two apart. |
@@ -283,6 +284,7 @@ reader stops there, and the text is not checked:
 
 ```text
 specification Enhetsregisteret "Collect enhetsregisteret" {
+  uses api 1, jq 1
   topic "enhetsregister"
 
   get enheter-page "https://data.brreg.no/enhetsregisteret/api/enheter/?page=${page}" {
@@ -304,10 +306,10 @@ Content-Type: application/json
     "address" : null,
     "field" : null,
     "range" : {
-      "start" : 242,
-      "end" : 243
+      "start" : 261,
+      "end" : 262
     },
-    "line" : 6,
+    "line" : 7,
     "column" : 3,
     "message" : "expected '{' to open the items block, found '}'"
   }, {
@@ -316,10 +318,10 @@ Content-Type: application/json
     "address" : null,
     "field" : null,
     "range" : {
-      "start" : 246,
-      "end" : 246
+      "start" : 265,
+      "end" : 265
     },
-    "line" : 8,
+    "line" : 9,
     "column" : 1,
     "message" : "expected '}' to close the specification opened at 1:59, found the end of the file"
   } ]
@@ -327,7 +329,7 @@ Content-Type: application/json
 ```
 
 A diagnostic of the checks on the model: the `items` block calls `enhet()`, a function the specification does not
-have. The place is the name after `call`, on line 7:
+have. The place is the name after `call`, on line 8:
 
 ```json
 {
@@ -337,16 +339,18 @@ have. The place is the name after `call`, on line 7:
     "address" : "enheter-page#0.1",
     "field" : "target",
     "range" : null,
-    "line" : 7,
+    "line" : 8,
     "column" : 12,
     "message" : "The call names the function enhet, which the specification does not have"
   } ]
 }
 ```
 
-A diagnostic of the compile, with a warning of the checks: the function `unused` on line 10 is never called, and the
-URL of `enheter-page`, the function on line 4, `"https://data.brreg.no/enhetsregisteret/api/enheter/?page=${page}&sig=${sign.hmac(page)}"`,
-calls a function no provider on the server gives. The compile names the part of the model that holds the value (the
+A diagnostic of the compile, with a warning of the checks, in a server whose provider of functions `sign` gives the
+function `hmac` only, and a text whose `uses` line is `uses api 1, jq 1, sign 1`: the function `unused` on line 11 is
+never called, and the URL of `enheter-page`, the function on line 5,
+`"https://data.brreg.no/enhetsregisteret/api/enheter/?page=${page}&sig=${sign.md5(page)}"`, calls a function the
+provider does not give. The compile names the part of the model that holds the value (the
 function's `url`); the place is that of the URL, and the range that of the call's `${...}` in the URL's text:
 
 ```http
@@ -362,7 +366,7 @@ Content-Type: application/json
     "address" : "unused",
     "field" : null,
     "range" : null,
-    "line" : 10,
+    "line" : 11,
     "column" : 3,
     "message" : "No call path from the start function enheter-page reaches the function unused, so it never runs"
   }, {
@@ -371,12 +375,12 @@ Content-Type: application/json
     "address" : "enheter-page",
     "field" : "url",
     "range" : {
-      "start" : 69,
-      "end" : 87
+      "start" : 96,
+      "end" : 113
     },
-    "line" : 4,
+    "line" : 5,
     "column" : 20,
-    "message" : "The call sign.hmac names a provider of functions dc does not have: it has no provider"
+    "message" : "The call sign.md5 names a function the provider sign does not give: it has hmac"
   } ]
 }
 ```

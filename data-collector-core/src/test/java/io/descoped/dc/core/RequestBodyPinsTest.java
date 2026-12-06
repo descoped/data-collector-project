@@ -69,6 +69,7 @@ class RequestBodyPinsTest {
     // a GET of a page, split by the first blank and keyed by the second; each item is stored
     static final String SPECIFICATION = """
             specification bodies "bodies" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "bodies"
 
               get list "https://source.test/items" {
@@ -329,6 +330,7 @@ class RequestBodyPinsTest {
             engineCase.source().script(request -> new Answer(200, JSON, body, Duration.ZERO));
             Ending ending = engineCase.run("""
                     specification bodies "a POST" {
+                      uses api 1, jq 1
                       topic "bodies"
 
                       post list "https://source.test/items" {

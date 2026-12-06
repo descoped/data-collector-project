@@ -1,8 +1,12 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
@@ -10,10 +14,15 @@ import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.Uses;
+import io.descoped.dc.dsl.syntax.VersionLiteral;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * The state of one printing of a model: the diagnostics found so far. The writers of the productions share it, and
@@ -40,6 +49,45 @@ final class Printing {
             + " ASCII letters, digits, '_' and '-'";
 
     private final List<Diagnostic> diagnostics = new ArrayList<>();
+    // the features the text uses, each with the place of its first use
+    private final Map<String, StepAddress> used = new LinkedHashMap<>();
+    private final Map<String, String> usedField = new LinkedHashMap<>();
+
+    /**
+     * A feature the text uses at a place: a query language, or a provider of a call. The place is found only for the
+     * first use, since finding the place of a term deep in a pipeline takes as long as the pipeline.
+     */
+    void uses(String feature, Supplier<StepAddress> address, String field) {
+        if (!used.containsKey(feature)) {
+            used.put(feature, address.get());
+            usedField.put(feature, field);
+        }
+    }
+
+    /**
+     * The uses line of a model: each feature, with its version; what the text uses and the model does not name, and
+     * the core named, are reported.
+     */
+    Uses usesLine(Map<String, FeatureVersion> uses) {
+        uses(ApiFeature.NAME, () -> null, "functions");
+        used.forEach((feature, address) -> {
+            if (!uses.containsKey(feature)) {
+                report(PrintCodes.NOT_IN_USES, address, usedField.get(feature), "the model uses the feature "
+                        + shown(feature) + ", which its uses does not name: the text names every feature it uses");
+            }
+        });
+        List<FeatureUse> features = new ArrayList<>();
+        uses.forEach((feature, version) -> {
+            if (feature.equals(CoreFeature.NAME)) {
+                report(PrintCodes.NOT_IN_USES, null, "uses", "the uses of the model names the core, which the text"
+                        + " never names: every text is the core");
+            }
+            Name name = name(feature, null, "uses", "the feature");
+            features.add(new FeatureUse(NO_SPAN, name, new VersionLiteral(NO_SPAN, version.written(),
+                    version.major(), version.minor())));
+        });
+        return new Uses(NO_SPAN, NO_TRIVIA, features);
+    }
 
     void report(String code, StepAddress address, String field, String message) {
         diagnostics.add(Diagnostic.error(code, address, field, message));

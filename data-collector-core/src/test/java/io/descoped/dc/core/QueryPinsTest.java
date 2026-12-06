@@ -40,6 +40,7 @@ class QueryPinsTest {
     // a page of one JSON item; each item sends the value of the query to the source as the body of a POST
     static final String JSON_SPECIFICATION = """
             specification queries "queries" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "queries"
               parameter want = "b"
               parameter none = setting 'none'
@@ -64,6 +65,7 @@ class QueryPinsTest {
     // the same with a page of one XML item
     static final String XML_SPECIFICATION = """
             specification queries "queries" {
+              uses api 1, jq 1, xpath 1, regex 1
               topic "queries"
               parameter want = "b"
               parameter none = setting 'none'

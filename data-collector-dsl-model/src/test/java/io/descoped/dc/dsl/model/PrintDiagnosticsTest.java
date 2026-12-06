@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.JwtIdentity;
 import io.descoped.dc.api.model.LanguageQuery;
@@ -91,7 +92,7 @@ class PrintDiagnosticsTest {
                 new Case(PrintCodes.EMPTY_MULTIPART, Models.specification(body(new Multipart(List.of()))),
                         "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
                                 + " writes a multipart body as its part lines"),
-                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", new Template("t"), Map.of(), null,
+                new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", Map.of("api", FeatureVersion.of(1)), new Template("t"), Map.of(), null,
                         List.of(), List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
                         + " function; the text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
@@ -105,7 +106,19 @@ class PrintDiagnosticsTest {
                         + " once, by its id"),
                 new Case(PrintCodes.TOO_DEEP, Models.specification(Models.get(F, nested(65))), "print.too-deep f#0"
                         + ".0".repeat(64) + " (null): items and each blocks nest deeper than 64 here; the text holds"
-                        + " at most 64 in one another"));
+                        + " at most 64 in one another"),
+                new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F, new Items(DOT, DOT,
+                        Map.of(), List.of()))), Map.of("api", FeatureVersion.of(1))), "print.not-in-uses f#0:split"
+                        + " (language): the model uses the feature jq, which its uses does not name: the text names"
+                        + " every feature it uses"),
+                new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F)),
+                        new java.util.TreeMap<>(Map.of("core", FeatureVersion.of(1), "api", FeatureVersion.of(1)))),
+                        "print.not-in-uses - (uses): the uses of the model names the core, which the text never"
+                        + " names: every text is the core"),
+                new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F)),
+                        new java.util.TreeMap<>(Map.of("jq", FeatureVersion.of(1)))), "print.not-in-uses -"
+                        + " (functions): the model uses the feature api, which its uses does not name: the text names"
+                        + " every feature it uses"));
     }
 
     @TestFactory
@@ -234,7 +247,7 @@ class PrintDiagnosticsTest {
 
     private static Specification withLogins(List<Login> logins) {
         Specification model = Models.specification(Models.get(F));
-        return new Specification(model.id(), model.name(), model.topic(), model.parameters(), model.source(), model.identities(), logins, model.functions(), model.start());
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), model.source(), model.identities(), logins, model.functions(), model.start());
     }
 
     private static JwtIdentity identity() {
@@ -250,7 +263,12 @@ class PrintDiagnosticsTest {
         return step;
     }
 
+    private static Specification withUses(Specification model, Map<String, FeatureVersion> uses) {
+        return new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(), model.source(),
+                model.identities(), model.logins(), model.functions(), model.start());
+    }
+
     private static Specification withStart(Specification model, String start) {
-        return new Specification(model.id(), model.name(), model.topic(), model.parameters(), model.source(), model.identities(), model.logins(), model.functions(), start);
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(), model.source(), model.identities(), model.logins(), model.functions(), start);
     }
 }

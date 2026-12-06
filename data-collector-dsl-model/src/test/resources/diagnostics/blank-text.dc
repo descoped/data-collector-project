@@ -1,4 +1,5 @@
 specification S "" {
+  uses api 1
   topic " "
 
   post page "https://example.org/a" {

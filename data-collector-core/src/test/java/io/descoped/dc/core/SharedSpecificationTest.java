@@ -149,6 +149,7 @@ class SharedSpecificationTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             PlanException refusal = refusal(engineCase, """
                     specification UNKNOWN "an unknown function" {
+                      uses api 1
                       topic "unknown"
 
                       get list "https://source.test/list" {
@@ -171,6 +172,7 @@ class SharedSpecificationTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             PlanException cycle = refusal(engineCase, """
                     specification CYCLE "a cycle" {
+                      uses api 1, jq 1
                       topic "cycle"
                       parameter first = "1"
 
@@ -191,6 +193,7 @@ class SharedSpecificationTest {
 
             PlanException itself = refusal(engineCase, """
                     specification ITSELF "a function that calls itself" {
+                      uses api 1
                       topic "itself"
 
                       get self "https://source.test/self" {

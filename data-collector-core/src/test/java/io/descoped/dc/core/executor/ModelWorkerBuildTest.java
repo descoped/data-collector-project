@@ -25,6 +25,7 @@ class ModelWorkerBuildTest {
     void aProcessorNoProviderGivesIsRefusedWithTheSameMessage() {
         Specification model = TextModels.read("""
                 specification processing "an unknown processor" {
+                  uses api 1
                   topic "processing"
 
                   get list "http://localhost/list" {
