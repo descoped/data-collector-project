@@ -188,6 +188,17 @@ public final class FunctionProviders {
     }
 
     /**
+     * The version of each provider, by its name, sorted by name: every provider has one.
+     *
+     * @return the versions
+     */
+    public Map<String, FeatureVersion> versions() {
+        Map<String, FeatureVersion> versions = new LinkedHashMap<>();
+        byName.forEach((name, provider) -> versions.put(name, provider.version()));
+        return Collections.unmodifiableMap(versions);
+    }
+
+    /**
      * The names of the functions of a provider, in the order it gave them.
      *
      * @param provider the name of the provider

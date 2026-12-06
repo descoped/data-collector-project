@@ -74,19 +74,21 @@ public final class LanguageFeatures {
         for (String name : languages.names()) {
             byName.put(name, queryLanguage(languages.find(name)));
         }
-        for (String name : functions.providers()) {
+        for (Map.Entry<String, FeatureVersion> provider : functions.versions().entrySet()) {
+            String name = provider.getKey();
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("A query language and a function provider give the name '" + name
                         + "': a feature has one name");
             }
-            byName.put(name, functions(name, functions));
+            byName.put(name, functions(name, provider.getValue(), functions));
         }
-        for (String name : signers.providers()) {
+        for (Map.Entry<String, FeatureVersion> provider : signers.versions().entrySet()) {
+            String name = provider.getKey();
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("A signer provider and a query language or a function provider give"
                         + " the name '" + name + "': a feature has one name");
             }
-            byName.put(name, signers(name, signers));
+            byName.put(name, signers(name, provider.getValue(), signers));
         }
         return new LanguageFeatures(byName);
     }
@@ -176,14 +178,6 @@ public final class LanguageFeatures {
         return new Version(version.major(), version.minor());
     }
 
-    // the version of a provider the caller took from the providers' own names; none is a mistake of dc's
-    private static Version installed(FeatureVersion version, String kind, String name) {
-        if (version == null) {
-            throw new IllegalArgumentException("No " + kind + " provider gives the name '" + name + "'");
-        }
-        return version(version);
-    }
-
     private static Feature queryLanguage(QueryLanguage language) {
         List<DiagnosticCode> codes = new ArrayList<>();
         codes.add(new DiagnosticCode("query.syntax", "A query the language does not read."));
@@ -212,25 +206,25 @@ public final class LanguageFeatures {
                         language.takesBindings(), language.splits()), codes);
     }
 
-    private static Feature functions(String name, FunctionProviders functions) {
+    private static Feature functions(String name, FeatureVersion version, FunctionProviders functions) {
         List<FeatureFunction> schema = new ArrayList<>();
         functions.schema(name).forEach((function, provided) -> schema.add(function(function, provided)));
         List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
                 new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
                         + " function takes."));
-        return Feature.functions(name, installed(functions.version(name), "function", name), functions.meaning(name),
+        return Feature.functions(name, version(version), functions.meaning(name),
                 schema, codes);
     }
 
-    private static Feature signers(String name, SignerProviders signers) {
+    private static Feature signers(String name, FeatureVersion version, SignerProviders signers) {
         List<FeatureSigner> schema = new ArrayList<>();
         signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
         List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
                 new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
                         + " one it does not take."));
-        return Feature.signers(name, installed(signers.version(name), "signer", name), signers.meaning(name), schema,
+        return Feature.signers(name, version(version), signers.meaning(name), schema,
                 codes);
     }
 

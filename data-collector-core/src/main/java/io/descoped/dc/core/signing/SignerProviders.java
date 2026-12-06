@@ -218,6 +218,17 @@ public final class SignerProviders {
     }
 
     /**
+     * The version of each provider, by its name, sorted by name: every provider has one.
+     *
+     * @return the versions
+     */
+    public Map<String, FeatureVersion> versions() {
+        Map<String, FeatureVersion> versions = new LinkedHashMap<>();
+        byName.forEach((name, provider) -> versions.put(name, provider.version()));
+        return Collections.unmodifiableMap(versions);
+    }
+
+    /**
      * The signers of a provider, by their names, in the order it gave them.
      *
      * @param provider the name of the provider
