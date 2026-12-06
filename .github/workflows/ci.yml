@@ -78,6 +78,17 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Djacoco.skip=true
           -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
 
+      # the reports of any of the Maven steps above say which test failed and why, also when the step's log is cut
+      # short or the job times out
+      - name: Keep the test reports of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-reports-${{ github.run_attempt }}
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+          if-no-files-found: ignore
+
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example with encryption until it is ready: a Dockerfile or a runtime that
       # misses a module is found here, not at a release. The example writes rawdata under /target, which the
@@ -89,6 +100,7 @@ jobs:
       # Before it is started, each image checks two specification files with its second command (/opt/dc/check.args):
       # a valid example, which must print its valid line and end with 0, and one with a call of a function no provider
       # gives, which must print the call's diagnostic and end with 1. Each prints one line, standard error included.
+
       - name: Images
         run: |
           token="$(openssl rand -hex 32)"
