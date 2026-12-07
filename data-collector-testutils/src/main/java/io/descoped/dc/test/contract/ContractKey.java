@@ -22,6 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 final class ContractKey implements SigningKey {
 
+    // the size of a number of P-256
+    private static final int SCALAR_BYTES = 32;
+
     private final KeyPair pair;
     private final String marker;
     private final AtomicInteger signatures = new AtomicInteger();
@@ -84,16 +87,26 @@ final class ContractKey implements SigningKey {
     }
 
     /**
-     * What a signer must never show of the key: its text, and its private key as bytes in Base64 and hex.
+     * What a signer must never show of the key: its text, its PKCS#8 encoding in Base64, and its private scalar
+     * {@code d} as JOSE writes it, 32 bytes big-endian, in hex and in Base64url with and without padding.
      *
      * @return the texts
      */
     List<String> secrets() {
         byte[] encoded = pair.getPrivate().getEncoded();
-        byte[] scalar = ((ECPrivateKey) pair.getPrivate()).getS().toByteArray();
+        byte[] d = scalar(((ECPrivateKey) pair.getPrivate()).getS().toByteArray());
         return List.of(marker, Base64.getEncoder().encodeToString(encoded),
-                Base64.getUrlEncoder().withoutPadding().encodeToString(encoded),
-                Base64.getUrlEncoder().withoutPadding().encodeToString(scalar), HexFormat.of().formatHex(scalar));
+                Base64.getUrlEncoder().withoutPadding().encodeToString(encoded), HexFormat.of().formatHex(d),
+                Base64.getUrlEncoder().encodeToString(d), Base64.getUrlEncoder().withoutPadding().encodeToString(d));
+    }
+
+    // a number of P-256 as exactly 32 bytes, big-endian: the sign byte dropped, and zeros in front of a short one
+    static byte[] scalar(byte[] signed) {
+        byte[] d = new byte[SCALAR_BYTES];
+        int from = Math.max(0, signed.length - SCALAR_BYTES);
+        int length = signed.length - from;
+        System.arraycopy(signed, from, d, SCALAR_BYTES - length, length);
+        return d;
     }
 
     /**
