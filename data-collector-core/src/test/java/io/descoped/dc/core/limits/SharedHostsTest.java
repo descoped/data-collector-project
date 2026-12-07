@@ -3,6 +3,7 @@ package io.descoped.dc.core.limits;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
+import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.test.simulator.CapacityModel;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -134,8 +136,12 @@ class SharedHostsTest {
         final AtomicInteger sent = new AtomicInteger();
 
         Instance(HostLimiters registry, HostRules rules) {
+            this(registry, rules, HostEvents.NONE);
+        }
+
+        Instance(HostLimiters registry, HostRules rules, HostEvents events) {
             this.registry = registry;
-            this.run = RunLimits.of(registry, Map.of(HOST, rules), 8, SETTINGS, HostEvents.NONE);
+            this.run = RunLimits.of(registry, Map.of(HOST, rules), 8, SETTINGS, events);
         }
 
         // eight attempts at a time, each in flight as long as the host takes at its load
@@ -360,6 +366,44 @@ class SharedHostsTest {
         } finally {
             before.stop();
             meets.stop();
+        }
+    }
+
+    // a window that ends while the lease is renewed (the renewal gives the controller new caps, and the window has
+    // lasted its longest) has no run to be told to: it waits in the controller, and is told once, through the run,
+    // with its next answer
+    @Test
+    @Timeout(30)
+    void thatAWindowThatEndsDuringARenewalIsToldWithTheNextAnswer() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        List<LimitWindow> told = new CopyOnWriteArrayList<>();
+        HostLimiters registry = new HostLimiters(time.clocks, new MemoryHostStateStore());
+        registry.shareWithoutRenewer(store, FORGET, new Sharing("", Duration.ofSeconds(10)));
+        Instance one = new Instance(registry, CAPPED, new HostEvents() {
+            @Override
+            public void limitWindowEnded(String host, LimitWindow window) {
+                told.add(window);
+            }
+        });
+        try {
+            RunLimits.Pass first = one.run.enter(URL);
+            first.answered(Answer.of(Outcome.OK, "status 200"));
+            first.close();
+            assertEquals(List.of(), told, "one answer does not end a window");
+
+            time.advance(Duration.ofSeconds(11));
+            registry.renewDue();
+            assertEquals(List.of(), told, "the renewal ended the window, and has no run to tell it to");
+
+            RunLimits.Pass next = one.run.enter(URL);
+            next.answered(Answer.of(Outcome.OK, "status 200"));
+            next.close();
+            assertEquals(1, told.size(), "told once, with the next attempt: " + told);
+            assertEquals(1, told.getFirst().answers(), "the window of the first answer");
+            assertTrue(told.getFirst().lasted().compareTo(Duration.ofSeconds(10)) >= 0, told::toString);
+        } finally {
+            one.stop();
         }
     }
 

@@ -496,8 +496,11 @@ probe the host after the cool-down. What a gate decides is told as engine events
 pause at INFO, a change of the limit at DEBUG; a change of the limit that the caps of the runs make is only logged,
 never told, so `dc_host_limit_cut` counts the cuts an answer made. Each window of the controller that ends by its
 answers or its time is told too (`limitWindowEnded`, a `LimitWindow`: the limit in it and after it, its answers, the
-most in flight, its p50 and p90 latency, the baseline it was judged against and the spacing after), and not logged:
-the controller keeps the windows it ended until the gate takes them, which changes no decision. A run counts the places it
+most in flight, its p50 and p90 latency, the baseline it was judged against, as `NORMAL`, `HOLD` or `CUT`, and the
+spacing the limiter decided when it ended), and not logged: the controller keeps the windows it ended until the gate
+takes them, which changes no decision. The gate takes them only on a path with a run to tell: an attempt, its answer,
+a run that joins or leaves; a window that a renewal of a lease ended waits in the controller (the last 16 are kept)
+and is told with the next, so a window may be told later than it ended, never twice. A run counts the places it
 holds; every one is given back by the time it ends (the tests assert it after every case).
 
 **The host limiter's controller.** `Controller` holds the decisions of the limiter for one host. It is a pure state

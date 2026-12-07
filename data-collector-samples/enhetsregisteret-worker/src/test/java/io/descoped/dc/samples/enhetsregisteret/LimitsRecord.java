@@ -72,7 +72,7 @@ final class LimitsRecord implements EngineObserver, AutoCloseable {
                     .put("p50Ms", millis(window.p50()))
                     .put("p90Ms", millis(window.p90()))
                     .put("baselineMs", millis(window.baseline()))
-                    .put("latency", window.latency())
+                    .put("latency", window.latency().name())
                     .put("measuring", window.measuring())
                     .put("lastedMs", millis(window.lasted()))
                     .put("spacingMs", millis(window.spacing())));

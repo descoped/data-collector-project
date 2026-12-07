@@ -128,8 +128,10 @@ public final class Controller {
     private final SlidingCount retries;
     // the retries on top of the budget's share that the places of the runs on the host allow
     private int allowance;
-    // the windows that ended and were not yet taken, for the events: what was seen, never what decides
+    // the windows that ended and were not yet taken, for the events: what was seen, never what decides; those that
+    // ended since the last decision wait for its spacing
     private final ArrayDeque<WindowEnded> ended = new ArrayDeque<>();
+    private final List<WindowEnded> unspaced = new ArrayList<>(2);
 
     private Controller(int start, int ssthresh, Phase phase, int ceiling, Caps caps, Defaults defaults,
                        RandomGenerator random, long now) {
@@ -583,11 +585,9 @@ public final class Controller {
             // the next window is as long as the limit it starts with
             window = newWindow(now);
         }
-        if (ended.size() == ENDED_KEPT) {
-            ended.pollFirst();
-        }
-        ended.addLast(new WindowEnded(was, limit, over.answers(), over.inUse(), median, p90, base, latency, quiet,
-                now - over.startNanos()));
+        // its spacing is that of the decision this call ends with
+        unspaced.add(new WindowEnded(was, limit, over.answers(), over.inUse(), median, p90, base, latency, quiet,
+                now - over.startNanos(), -1));
     }
 
     private void grow() {
@@ -605,7 +605,8 @@ public final class Controller {
 
     /**
      * Takes the windows that ended since they were last taken, oldest first: what the window saw and what it decided,
-     * for the events. Taking them changes no decision; when they are not taken, only the last few are kept.
+     * with the spacing of the decision made when it ended, for the events. Taking them changes no decision; when they
+     * are not taken, only the last few are kept.
      *
      * @return the windows, possibly none
      */
@@ -632,9 +633,15 @@ public final class Controller {
      * @param latency       the class of its p90 against the baseline
      * @param measuring     whether the baseline was measured again in it, or it was the climb back after
      * @param lastedNanos   how long it lasted
+     * @param spacingNanos  the spacing between two starts of the decision made when it ended
      */
     record WindowEnded(int limit, int next, int answers, int inUse, long p50Nanos, long p90Nanos, long baselineNanos,
-                       Latency latency, boolean measuring, long lastedNanos) {
+                       Latency latency, boolean measuring, long lastedNanos, long spacingNanos) {
+
+        WindowEnded spaced(long spacing) {
+            return new WindowEnded(limit, next, answers, inUse, p50Nanos, p90Nanos, baselineNanos, latency, measuring,
+                    lastedNanos, spacing);
+        }
     }
 
     private Decision decide(long now) {
@@ -644,6 +651,13 @@ public final class Controller {
         double spread = 1 + defaults.jitter() * (2 * random.nextDouble() - 1);
         long spacing = Math.max(least, Math.round(drip * spread));
         long pause = pauseUntilNanos - now > 0 ? pauseUntilNanos : now;
+        for (WindowEnded over : unspaced) {
+            if (ended.size() == ENDED_KEPT) {
+                ended.pollFirst();
+            }
+            ended.addLast(over.spaced(spacing));
+        }
+        unspaced.clear();
         return new Decision(most, Duration.ofNanos(spacing), pause, block, generation);
     }
 

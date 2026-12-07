@@ -97,7 +97,7 @@ class ControllerTest {
     void thatEachWindowThatEndsIsKeptWithWhatItSaw() {
         probing(Caps.NONE);
         assertEquals(List.of(), c.windowsEnded());
-        window(100, 1);
+        Decision ending = window(100, 1);
         List<Controller.WindowEnded> first = c.windowsEnded();
         assertEquals(1, first.size());
         Controller.WindowEnded one = first.getFirst();
@@ -110,6 +110,7 @@ class ControllerTest {
         assertEquals(-1, one.baselineNanos(), "no baseline before the first window");
         assertEquals(Latency.NORMAL, one.latency());
         assertFalse(one.measuring());
+        assertEquals(ending.spacing().toNanos(), one.spacingNanos(), "the spacing of the decision it ended with");
         assertEquals(List.of(), c.windowsEnded(), "taken once");
 
         window(100, 1);
@@ -125,6 +126,28 @@ class ControllerTest {
 
         answer(Outcome.BUSY, c.generation());
         assertEquals(List.of(), c.windowsEnded(), "a cut ends its window early, and it is not one");
+    }
+
+    // the spacing a window keeps is that of the decision made when it ended, not of a later one: a window that ends
+    // by its time keeps the spacing of that idle decision, whatever answers come after it is taken
+    @Test
+    void thatAWindowKeepsTheSpacingDecidedWhenItEnded() {
+        probing(Caps.NONE);
+        window(100, 1);
+        window(100, 2);
+        c.windowsEnded();
+        ok(100, 1);
+        Decision ended = idle(D.windows().longest().toNanos());
+        for (int i = 0; i < 3; i++) {
+            ok(20, 1);
+        }
+        List<Controller.WindowEnded> windows = c.windowsEnded();
+        assertEquals(1, windows.size());
+        assertEquals(ended.spacing().toNanos(), windows.getFirst().spacingNanos());
+        assertEquals(100 * MS / 4, ended.spacing().toNanos(), 100 * MS / 4 / 10 + 1,
+                "the median of the window over L, within the jitter");
+        assertTrue(windows.getFirst().spacingNanos() != c.onIdle(now).spacing().toNanos(),
+                "a later decision draws another jitter");
     }
 
     @Test

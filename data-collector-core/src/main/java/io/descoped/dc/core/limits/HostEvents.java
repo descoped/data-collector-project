@@ -31,7 +31,8 @@ public interface HostEvents {
 
     /**
      * A window of the host's controller ended: what it saw (its answers, their latency, the baseline) and the limit
-     * and spacing from its end.
+     * and spacing from its end. Told once, through the run whose attempt, answer, join or leave ended it, or, when a
+     * renewal of a lease ended it, through the next of them: a window may be told later than it ended.
      *
      * @param host   the host
      * @param window the window

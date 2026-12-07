@@ -870,7 +870,7 @@ public final class HostLimiters {
                         pause.lasts().toMillis(), pause.why());
                 case Gate.Change.Blocked blocked -> LOG.info("The host {} blocked dc: {}", host, blocked.why());
                 case Gate.Change.Window _ -> {
-                    // a window is told to a run, and a renewal has none
+                    // never on a renewal: the windows it ends wait in the controller for a run to tell them to
                 }
             }
         }

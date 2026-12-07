@@ -17,13 +17,33 @@ import java.time.Duration;
  * @param p90       the 90th percentile of those latencies, or {@code null} when it had none
  * @param baseline  the host's baseline the window was judged against (the lowest median of the last minutes), or
  *                  {@code null} when there was none yet
- * @param latency   how the window's p90 compared with the baseline: {@code NORMAL}, {@code HOLD} (the limit holds) or
- *                  {@code CUT} (the limit is cut)
+ * @param latency   how the window's p90 compared with the baseline
  * @param measuring whether the baseline was measured again in it, or it was the climb back after that measure: such a
  *                  window does not grow the limit
  * @param lasted    how long the window lasted
- * @param spacing   the time between two starts to the host from its end
+ * @param spacing   the time between two starts to the host that the limiter decided when the window ended
  */
 public record LimitWindow(int limit, int next, int answers, int inUse, Duration p50, Duration p90, Duration baseline,
-                          String latency, boolean measuring, Duration lasted, Duration spacing) {
+                          Latency latency, boolean measuring, Duration lasted, Duration spacing) {
+
+    /**
+     * How a window's 90th percentile latency compared with the host's baseline.
+     */
+    public enum Latency {
+
+        /**
+         * At most 1.5 times the baseline, or within the noise of the machine: the window may be clean.
+         */
+        NORMAL,
+
+        /**
+         * Over 1.5 times the baseline: the limit holds, it does not grow.
+         */
+        HOLD,
+
+        /**
+         * Over 2 times the baseline: the limit is cut.
+         */
+        CUT
+    }
 }

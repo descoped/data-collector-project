@@ -159,7 +159,7 @@ has `at`, `event` and `host`, and no URL, header or body:
 
 | `event` | Fields | What it is |
 |---|---|---|
-| `window` | `limit`, `next`, `answers`, `inUse`, `p50Ms`, `p90Ms`, `baselineMs`, `latency`, `measuring`, `lastedMs`, `spacingMs` | a window of the controller ended: the limit in it and after it, its answers, the most in flight at once, the median and 90th percentile latency of its OK answers and the baseline they were judged against (`null` when not measured), the class of its p90 (`NORMAL`, `HOLD` over 1.5 x the baseline, `CUT` over 2 x), whether the baseline was measured again in it, and the spacing of starts after it |
+| `window` | `limit`, `next`, `answers`, `inUse`, `p50Ms`, `p90Ms`, `baselineMs`, `latency`, `measuring`, `lastedMs`, `spacingMs` | a window of the controller ended: the limit in it and after it, its answers, the most in flight at once, the median and 90th percentile latency of its OK answers and the baseline they were judged against (`null` when not measured), the class of its p90 (`NORMAL`, `HOLD` over 1.5 x the baseline, `CUT` over 2 x), whether the baseline was measured again in it, and the spacing of starts the limiter decided when it ended |
 | `limit` | `from`, `to`, `why` | an answer of the host changed the limit: a cut, or a rise after a clean window |
 | `pause` | `forMs`, `why` | the host asked dc to wait (`Retry-After`) |
 | `block` | `why`, `last` | the host blocked dc; the test fails |

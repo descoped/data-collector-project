@@ -229,7 +229,9 @@ public interface EngineObserver {
 
     /**
      * A window of the host limiter ended: the answers it judged, their latency against the host's baseline, and the
-     * limit and spacing from its end. Told once per window, through the run whose answer or start ended it.
+     * limit and spacing from its end. Told once per window, through a run on the host: the run whose attempt, answer,
+     * join or leave ended it, or, for a window that ended while no run was there to tell (a renewal of the lease of
+     * instances that share a host), the run of the next of them, so a window may be told later than it ended.
      *
      * @param host   the host
      * @param window the window

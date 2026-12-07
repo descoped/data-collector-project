@@ -126,6 +126,8 @@ class HostLimiterSoakTest {
                         run.get(2, TimeUnit.MINUTES);
                     } catch (ExecutionException _) {
                         // stopped: how it ended is the run's status
+                    } catch (TimeoutException stuck) {
+                        throw new AssertionError("the run did not stop within 2 minutes of its terminate", stuck);
                     }
                 } catch (ExecutionException _) {
                     // ended before its time: how is the run's status

@@ -165,6 +165,7 @@ final class Gate {
         try {
             runs.put(run, new RunOnHost(caps, Math.max(1, places), settings));
             applyCaps(tell);
+            windows(tell);
         } finally {
             lock.unlock();
         }
@@ -182,6 +183,7 @@ final class Gate {
             if (runs.remove(run) != null) {
                 applyCaps(tell);
             }
+            windows(tell);
             if (runs.isEmpty() && inFlight == 0) {
                 idleSinceNanos = clocks.now();
             }
@@ -210,6 +212,7 @@ final class Gate {
                 long now = clocks.now();
                 apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now,
                         null, false, tell);
+                windows(tell);
                 if (mine != null && mine.ended()) {
                     throw new HostBlockedException(host, blockWhy, true, null);
                 }
@@ -293,6 +296,7 @@ final class Gate {
                 }
                 apply(next, answer.why(), now, run, true, tell);
             }
+            windows(tell);
             if (runs.isEmpty() && inFlight == 0) {
                 idleSinceNanos = now;
             }
@@ -704,18 +708,11 @@ final class Gate {
         }
     }
 
-    // takes a decision, and notes what changed for the events: the windows that ended, a limit, a pause that starts
-    // or grows, a new block, which every run registered counts; the block is the last of the run whose answer made it
-    // when it met its last
+    // takes a decision, and notes what changed for the events: a limit, a pause that starts or grows, a new block,
+    // which every run registered counts; the block is the last of the run whose answer made it when it met its last
     private void apply(Decision next, String why, long now, Object teller, boolean answer, List<Change> tell) {
         Decision before = decision;
         decision = next;
-        for (Controller.WindowEnded ended : controller.windowsEnded()) {
-            tell.add(new Change.Window(new LimitWindow(ended.limit(), ended.next(), ended.answers(), ended.inUse(),
-                    nanos(ended.p50Nanos()), nanos(ended.p90Nanos()), nanos(ended.baselineNanos()),
-                    ended.latency().name(), ended.measuring(), Duration.ofNanos(ended.lastedNanos()),
-                    next.spacing())));
-        }
         if (next.limit() != before.limit()) {
             tell.add(new Change.Limit(before.limit(), next.limit(), why, answer));
         }
@@ -729,6 +726,21 @@ final class Gate {
             tell.add(new Change.Blocked(blockWhy.isEmpty() ? why : blockWhy, told != null && told.ended()));
             // every attempt waiting looks again: each fails at once, or waits out the block
             waiting.forEach(waiter -> waiter.condition.signal());
+        }
+    }
+
+    // notes the windows the controller ended for the events, on a path that has a run to tell them to (an attempt, its
+    // answer, a run that joins or leaves); a renewal has none, and leaves them in the controller, told with the next
+    private void windows(List<Change> tell) {
+        for (Controller.WindowEnded ended : controller.windowsEnded()) {
+            tell.add(new Change.Window(new LimitWindow(ended.limit(), ended.next(), ended.answers(), ended.inUse(),
+                    nanos(ended.p50Nanos()), nanos(ended.p90Nanos()), nanos(ended.baselineNanos()),
+                    switch (ended.latency()) {
+                        case NORMAL -> LimitWindow.Latency.NORMAL;
+                        case HOLD -> LimitWindow.Latency.HOLD;
+                        case CUT -> LimitWindow.Latency.CUT;
+                    }, ended.measuring(), Duration.ofNanos(ended.lastedNanos()),
+                    Duration.ofNanos(ended.spacingNanos()))));
         }
     }
 
