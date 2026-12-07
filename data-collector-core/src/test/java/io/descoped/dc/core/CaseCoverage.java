@@ -22,6 +22,44 @@ final class CaseCoverage {
     static final int AT_LEAST = 3;
 
     private final Map<String, Integer> counts = new TreeMap<>();
+    private final List<String> required;
+
+    /**
+     * The count of the made-up cases of feeds.
+     */
+    CaseCoverage() {
+        this(required());
+    }
+
+    private CaseCoverage(List<String> required) {
+        this.required = List.copyOf(required);
+    }
+
+    /**
+     * The count of the made-up crawls: each must come at least {@link #AT_LEAST} times with each line of a crawl, each
+     * number of places, each kind of fault, and, as the reference says a run without the fault gives it, each outcome
+     * of an entry, each fate of a link, and each outcome and form of a sitemap ({@link GeneratedCrawl#features()}).
+     *
+     * @return the count
+     */
+    static CaseCoverage ofCrawls() {
+        List<String> required = new ArrayList<>(List.of(
+                "sitemaps", "links", "sitemaps and links", "two origins", "except", "region", "keep",
+                "pages at most", "override", "places 1", "places 4", "places 16",
+                "robots overridden", "a redirect's final URL seen", "more than two batches", "a whole batch", "more than two batches of entries", "a stop in the seeding",
+                "redirect crawl.left-scope", "redirect crawl.disallowed", "redirect redirect.loop",
+                "redirect redirect.https-to-http", "too-large response.too-large"));
+        Stream.of("stored", "not-kept", "noindex", "gone", "refused", "failed")
+                .forEach(outcome -> required.add("outcome " + outcome));
+        Stream.of("followed", "seen", "out-of-scope", "excepted", "disallowed", "too-deep", "nofollow", "cut",
+                "not-a-url").forEach(fate -> required.add("fate " + fate));
+        Stream.of("read", "gone", "out-of-scope", "disallowed", "too-deep", "cut", "urlset", "index", "text", "gzip")
+                .forEach(sitemap -> required.add("sitemap " + sitemap));
+        Stream.of(CrawlFault.Kind.values()).forEach(kind -> required.add("fault "
+                + kind.name().toLowerCase(Locale.ROOT).replace('_', ' ')));
+        return new CaseCoverage(required.stream().map(feature -> feature.startsWith("redirect ")
+                || feature.startsWith("too-large") ? "outcome " + feature : feature).toList());
+    }
 
     /**
      * Counts a case.
@@ -29,7 +67,20 @@ final class CaseCoverage {
      * @param generated the case
      */
     void count(GeneratedCase generated) {
-        generated.features().forEach(feature -> counts.merge(feature, 1, Integer::sum));
+        count(generated.features());
+    }
+
+    /**
+     * Counts a made-up crawl.
+     *
+     * @param generated the crawl
+     */
+    void count(GeneratedCrawl generated) {
+        count(generated.features());
+    }
+
+    private void count(List<String> features) {
+        features.forEach(feature -> counts.merge(feature, 1, Integer::sum));
     }
 
     /**
@@ -39,7 +90,7 @@ final class CaseCoverage {
      */
     List<String> missing() {
         List<String> missing = new ArrayList<>();
-        for (String feature : required()) {
+        for (String feature : required) {
             int count = counts.getOrDefault(feature, 0);
             if (count < AT_LEAST) {
                 missing.add(feature + " (" + count + ")");

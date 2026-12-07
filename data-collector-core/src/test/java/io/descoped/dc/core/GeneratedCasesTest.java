@@ -20,6 +20,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * ({@link StreamGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
  * failure shows its seed and number, the text of its specification, the script of its source and its outcome;
  * {@code -Dcomparison.seed=... -Dcomparison.case=...} runs it again alone.
+ * <p>
+ * Made-up crawls ({@link CaseGenerator#crawl}) run the same way: each run's stream and page topic must be those of the
+ * reference ({@link CrawlOracle}), also after its fault and its resume, whatever its places; a crawl that breaks a
+ * guarantee is made smaller, and {@code -Dcomparison.seed=... -Dcomparison.crawl=...} runs it again alone.
  */
 @ExtendWith(TestServerExtension.class)
 class GeneratedCasesTest {
@@ -60,6 +64,51 @@ class GeneratedCasesTest {
         }
         if (CaseGenerator.coversTheDefault()) {
             assertEquals(List.of(), coverage.missing(), "the cases cover every shape and every kind of fault: " + coverage.counts());
+        }
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.MINUTES)
+    void thatEveryCrawlKeepsTheGuaranteesOfTheStream() throws InterruptedException {
+        CrawlRunner runner = new CrawlRunner(testServer);
+        CaseCoverage coverage = CaseCoverage.ofCrawls();
+        List<Integer> broken = new ArrayList<>();
+        GeneratedCrawl first = null;
+        String firstMessage = null;
+        for (int number : CaseGenerator.crawlNumbers()) {
+            GeneratedCrawl generated = CaseGenerator.crawl(CaseGenerator.seed(), number);
+            coverage.count(generated);
+            CrawlRunner.CrawlOutcome outcome = runner.run(generated);
+            List<String> guarantees = StreamGuarantees.broken(generated, outcome);            if (!guarantees.isEmpty()) {
+                broken.add(number);
+                if (first == null) {
+                    first = generated;
+                    firstMessage = StreamGuarantees.message(generated, guarantees, outcome);
+                }
+            }
+        }
+        if (first != null) {
+            GeneratedCrawl smallest = CaseShrinker.shrink(first, candidate -> breaks(runner, candidate));
+            CrawlRunner.CrawlOutcome outcome = runner.run(smallest);
+            List<String> guarantees = StreamGuarantees.broken(smallest, outcome);
+            // a crawl that breaks by timing may not break again: then what it broke the first time is all there is
+            fail(broken.size() + " crawls break the guarantees: " + broken + "\nthe first, made smaller:\n"
+                    + (guarantees.isEmpty()
+                    ? "it did not break again (it depends on timing); as it broke the first time:\n" + firstMessage
+                    : StreamGuarantees.message(smallest, guarantees, outcome)));
+        }
+        if (CaseGenerator.coversTheDefaultCrawls()) {
+            assertEquals(List.of(), coverage.missing(), "the crawls cover every line, outcome, fate, sitemap and"
+                    + " kind of fault: " + coverage.counts());
+        }
+    }
+
+    private static boolean breaks(CrawlRunner runner, GeneratedCrawl generated) {
+        try {
+            return !StreamGuarantees.broken(generated, runner.run(generated)).isEmpty();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
