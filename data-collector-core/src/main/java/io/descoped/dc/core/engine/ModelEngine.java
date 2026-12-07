@@ -14,6 +14,7 @@ import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
@@ -487,6 +488,11 @@ public final class ModelEngine {
         @Override
         public void limitChanged(String host, int from, int to, String why) {
             events.limitChanged(host, from, to, why);
+        }
+
+        @Override
+        public void limitWindowEnded(String host, LimitWindow window) {
+            events.limitWindowEnded(host, window);
         }
 
         @Override

@@ -3,6 +3,7 @@ package io.descoped.dc.core.limits;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
@@ -88,6 +89,74 @@ class ControllerTest {
         assertEquals(8, window(100, 2).limit());
         assertEquals(16, window(100, 4).limit());
         assertEquals(Controller.Phase.SLOW_START, c.phase());
+    }
+
+    // what each window saw and decided is kept for the events, once, oldest first: a window a cut ends early is not
+    // one; taking them changes no decision
+    @Test
+    void thatEachWindowThatEndsIsKeptWithWhatItSaw() {
+        probing(Caps.NONE);
+        assertEquals(List.of(), c.windowsEnded());
+        Decision ending = window(100, 1);
+        List<Controller.WindowEnded> first = c.windowsEnded();
+        assertEquals(1, first.size());
+        Controller.WindowEnded one = first.getFirst();
+        assertEquals(1, one.limit());
+        assertEquals(2, one.next(), "slow start doubles");
+        assertEquals(5, one.answers());
+        assertEquals(1, one.inUse());
+        assertEquals(100 * MS, one.p50Nanos());
+        assertEquals(100 * MS, one.p90Nanos());
+        assertEquals(-1, one.baselineNanos(), "no baseline before the first window");
+        assertEquals(Latency.NORMAL, one.latency());
+        assertFalse(one.measuring());
+        assertEquals(ending.spacing().toNanos(), one.spacingNanos(), "the spacing of the decision it ended with");
+        assertEquals(List.of(), c.windowsEnded(), "taken once");
+
+        window(100, 1);
+        window(250, 4);
+        List<Controller.WindowEnded> two = c.windowsEnded();
+        assertEquals(2, two.size());
+        assertEquals(2, two.get(0).limit());
+        assertEquals(100 * MS, two.get(0).baselineNanos());
+        Controller.WindowEnded slow = two.get(1);
+        assertEquals(Latency.CUT, slow.latency(), "p90 250 ms over 2 x 100 ms");
+        assertEquals(4, slow.limit());
+        assertEquals(3, slow.next(), "4 x 0.9, rounded down");
+
+        answer(Outcome.BUSY, c.generation());
+        assertEquals(List.of(), c.windowsEnded(), "a cut ends its window early, and it is not one");
+    }
+
+    // the spacing a window keeps is that of the decision made when it ended, not of a later one: a window that ends
+    // by its time keeps the spacing of that idle decision, whatever answers come after it is taken
+    @Test
+    void thatAWindowKeepsTheSpacingDecidedWhenItEnded() {
+        probing(Caps.NONE);
+        window(100, 1);
+        window(100, 2);
+        c.windowsEnded();
+        ok(100, 1);
+        Decision ended = idle(D.windows().longest().toNanos());
+        for (int i = 0; i < 3; i++) {
+            ok(20, 1);
+        }
+        List<Controller.WindowEnded> windows = c.windowsEnded();
+        assertEquals(1, windows.size());
+        assertEquals(ended.spacing().toNanos(), windows.getFirst().spacingNanos());
+        assertEquals(100 * MS / 4, ended.spacing().toNanos(), 100 * MS / 4 / 10 + 1,
+                "the median of the window over L, within the jitter");
+        assertTrue(windows.getFirst().spacingNanos() != c.onIdle(now).spacing().toNanos(),
+                "a later decision draws another jitter");
+    }
+
+    @Test
+    void thatTheWindowsKeptAreBounded() {
+        startingAt(1);
+        for (int i = 0; i < 40; i++) {
+            window(100, 1);
+        }
+        assertEquals(16, c.windowsEnded().size(), "the last ones only, when none is taken");
     }
 
     @Test

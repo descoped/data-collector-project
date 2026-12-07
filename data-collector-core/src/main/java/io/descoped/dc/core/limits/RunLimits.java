@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * What a gate decides is told through the run's {@link HostEvents} and logged: a block and a pause at INFO, a change
  * of the limit at DEBUG, by the host's name alone. A change of the limit is told only when an answer of the host made
- * it; one the caps of the runs made is only logged.
+ * it; one the caps of the runs made is only logged. Each window of the controller that ends is told once, not logged;
+ * one that a renewal of a lease ended is told with the run's next attempt or answer.
  */
 public final class RunLimits implements AutoCloseable {
 
@@ -218,6 +219,7 @@ public final class RunLimits implements AutoCloseable {
                             blocked.last() ? "; it ends the run's work on the host" : "");
                     events.hostBlocked(host, blocked.why(), blocked.last());
                 }
+                case Gate.Change.Window window -> events.limitWindowEnded(host, window.window());
             }
         }
     }

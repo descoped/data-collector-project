@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.limits.StoredHost;
+import io.descoped.dc.api.observer.LimitWindow;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -164,6 +165,7 @@ final class Gate {
         try {
             runs.put(run, new RunOnHost(caps, Math.max(1, places), settings));
             applyCaps(tell);
+            windows(tell);
         } finally {
             lock.unlock();
         }
@@ -181,6 +183,7 @@ final class Gate {
             if (runs.remove(run) != null) {
                 applyCaps(tell);
             }
+            windows(tell);
             if (runs.isEmpty() && inFlight == 0) {
                 idleSinceNanos = clocks.now();
             }
@@ -209,6 +212,7 @@ final class Gate {
                 long now = clocks.now();
                 apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now,
                         null, false, tell);
+                windows(tell);
                 if (mine != null && mine.ended()) {
                     throw new HostBlockedException(host, blockWhy, true, null);
                 }
@@ -292,6 +296,7 @@ final class Gate {
                 }
                 apply(next, answer.why(), now, run, true, tell);
             }
+            windows(tell);
             if (runs.isEmpty() && inFlight == 0) {
                 idleSinceNanos = now;
             }
@@ -724,6 +729,26 @@ final class Gate {
         }
     }
 
+    // notes the windows the controller ended for the events, on a path that has a run to tell them to (an attempt, its
+    // answer, a run that joins or leaves); a renewal has none, and leaves them in the controller, told with the next
+    private void windows(List<Change> tell) {
+        for (Controller.WindowEnded ended : controller.windowsEnded()) {
+            tell.add(new Change.Window(new LimitWindow(ended.limit(), ended.next(), ended.answers(), ended.inUse(),
+                    nanos(ended.p50Nanos()), nanos(ended.p90Nanos()), nanos(ended.baselineNanos()),
+                    switch (ended.latency()) {
+                        case NORMAL -> LimitWindow.Latency.NORMAL;
+                        case HOLD -> LimitWindow.Latency.HOLD;
+                        case CUT -> LimitWindow.Latency.CUT;
+                    }, ended.measuring(), Duration.ofNanos(ended.lastedNanos()),
+                    Duration.ofNanos(ended.spacingNanos()))));
+        }
+    }
+
+    // a time the controller measured, or null for none (-1)
+    private static Duration nanos(long nanos) {
+        return nanos < 0 ? null : Duration.ofNanos(nanos);
+    }
+
     private void signalFirst() {
         Waiter first = waiting.peekFirst();
         if (first != null) {
@@ -775,6 +800,14 @@ final class Gate {
          * @param last whether the block ends the work on the host of the run it is told to
          */
         record Blocked(String why, boolean last) implements Change {
+        }
+
+        /**
+         * A window of the controller ended.
+         *
+         * @param window what it saw and decided
+         */
+        record Window(LimitWindow window) implements Change {
         }
     }
 

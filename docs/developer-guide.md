@@ -127,7 +127,8 @@ explains every skipped test.
 A test tagged `@Tag("live")` calls a real public API. The default build leaves these tests out, so an outage at the
 source never fails a pull request; `./mvnw verify -P live` runs only them. The workflow `live.yml` runs them weekly
 and on demand. Today they are the brreg (Enhetsregisteret) tests: the feed and page tests in `enhetsregisteret-worker`,
-the bulk download, and the JSON token parser in core that reads the bulk file. The bulk download takes over an hour
+the bulk download, the soak run of the host limiter (below), and the JSON token parser in core that reads the bulk
+file. The bulk download takes over an hour
 and logs some 150 MB. To run one live test, keep `-P live`, or the tag filter leaves it out and the build passes
 without running it:
 
@@ -138,6 +139,41 @@ without running it:
 The tag filter is set by the properties `surefire.groups` and `surefire.excludedGroups` (the profile `live` sets both);
 Surefire's own `-Dgroups` and `-DexcludedGroups` do not override it. `-Dsurefire.excludedGroups=` runs every test,
 live ones included.
+
+#### The host limiter's soak run
+
+`HostLimiterSoakTest` (`enhetsregisteret-worker`) runs a feed of Enhetsregisteret's units, each fetched by its own
+link, against `data.brreg.no` for 20 minutes, then stops it. Its text declares low caps (at most 4 at once, at most
+5 a second, starting at 1), and the run reads ahead, so the limiter has room to decide. It asserts only what a real
+host cannot make flaky: no block, the limit within the caps, every place given back. A short run, as when a change
+of the limiter is tried by hand (`-Dsoak.duration` takes an ISO-8601 time, at most `PT30M`):
+
+```sh
+./mvnw verify -P live -pl data-collector-samples/enhetsregisteret-worker -am -Dtest=HostLimiterSoakTest \
+    -Dsurefire.failIfNoSpecifiedTests=false -Dsoak.duration=PT2M
+```
+
+Every decision of the limiter is written to `target/limits-soak/<host>.jsonl`, one JSON object a line, and `live.yml`
+keeps the directory as the artifact `limits-soak` for 30 days, after every run. Times are in milliseconds; each line
+has `at`, `event` and `host`, and no URL, header or body:
+
+| `event` | Fields | What it is |
+|---|---|---|
+| `window` | `limit`, `next`, `answers`, `inUse`, `p50Ms`, `p90Ms`, `baselineMs`, `latency`, `measuring`, `lastedMs`, `spacingMs` | a window of the controller ended: the limit in it and after it, its answers, the most in flight at once, the median and 90th percentile latency of its OK answers and the baseline they were judged against (`null` when not measured), the class of its p90 (`NORMAL`, `HOLD` over 1.5 x the baseline, `CUT` over 2 x), whether the baseline was measured again in it, and the spacing of starts the limiter decided when it ended |
+| `limit` | `from`, `to`, `why` | an answer of the host changed the limit: a cut, or a rise after a clean window |
+| `pause` | `forMs`, `why` | the host asked dc to wait (`Retry-After`) |
+| `block` | `why`, `last` | the host blocked dc; the test fails |
+| `retry-refused` | | a failed attempt was not tried again: the retry budget was spent |
+| `end` | `status`, `ranMs`, `windows` | how the run ended, the last line |
+
+To read it: the windows show how the limit climbs from 1 (doubling while clean, then one at a time) and whether it
+stays at the caps; a `HOLD` or `CUT` window shows the 1.5 x and 2 x rules met on a real host, and how often; the
+`baselineMs` of the windows shows the baseline following the host, and a `measuring` window about once a minute
+shows it measured again at 2 at once. The windows as rows:
+
+```sh
+jq -c 'select(.event == "window") | [.limit, .next, .p50Ms, .p90Ms, .baselineMs, .latency]' data.brreg.no.jsonl
+```
 
 ### The test harness (data-collector-testutils)
 

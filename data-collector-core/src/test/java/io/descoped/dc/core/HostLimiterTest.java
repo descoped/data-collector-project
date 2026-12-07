@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
+import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Run;
 import io.descoped.dc.core.EngineCase.Status;
@@ -95,6 +96,14 @@ class HostLimiterTest {
         final List<String> paused = Collections.synchronizedList(new ArrayList<>());
         final List<String> blocked = Collections.synchronizedList(new ArrayList<>());
         final List<String> refused = Collections.synchronizedList(new ArrayList<>());
+        final List<LimitWindow> windows = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void limitWindowEnded(HostEvent host, LimitWindow window) {
+            if (host.host().equals("source.test")) {
+                windows.add(window);
+            }
+        }
 
         @Override
         public void retryRefused(HostEvent host) {
@@ -151,12 +160,15 @@ class HostLimiterTest {
     }
 
     // at most 3 at once and 20 per second: thirty documents with 8 threads, each answered in 30 ms; the source never
-    // has more than three in flight, and no second has more than twenty starts, with a margin of two
+    // has more than three in flight, and no second has more than twenty starts, with a margin of two. Each window the
+    // limiter ended is told, within the caps: its limit, the limit after and its spacing, its answers and latencies
     @Test
     @Timeout(120)
     void thatTheDeclaredCapsAreNeverPassed() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure("data.collector.worker.threads", "8");
+            Limits limits = new Limits();
+            engineCase.listen(limits);
             engineCase.source().script(request -> listOrDocument(request, 30, Duration.ofMillis(30)));
 
             Ending ending = engineCase.run(documents("caps", limits("""
@@ -172,6 +184,13 @@ class HostLimiterTest {
                 assertTrue(inASecond <= 20 + 2, "in the second from " + from + ": " + inASecond);
             }
             assertEquals(positions(30), engineCase.positions("caps"));
+            assertFalse(limits.windows.isEmpty(), "the windows that ended are told");
+            for (LimitWindow window : limits.windows) {
+                assertTrue(window.limit() <= 3 && window.next() <= 3, "within the caps: " + window);
+                assertTrue(window.spacing().compareTo(Duration.ofMillis(50)) >= 0, "20 per second: " + window);
+                assertTrue(window.answers() >= 1 && window.inUse() <= 3, window::toString);
+                assertTrue(window.p50() == null || window.p50().compareTo(window.p90()) <= 0, window::toString);
+            }
         }
     }
 
