@@ -59,6 +59,8 @@
         <native-access.argLine>--enable-native-access=io.descoped.secrets.api</native-access.argLine>
         <!-- Tests tagged "live" call real public APIs (brreg). The default build leaves them out; -P live runs only
              them. -->
+        <test.timeout>5 m</test.timeout>
+        <test.fork.timeout>900</test.fork.timeout>
         <surefire.groups/>
         <surefire.excludedGroups>live</surefire.excludedGroups>
 
@@ -150,6 +152,8 @@
             <id>live</id>
             <properties>
                 <surefire.groups>live</surefire.groups>
+                <test.timeout>45 m</test.timeout>
+                <test.fork.timeout>3600</test.fork.timeout>
                 <surefire.excludedGroups/>
             </properties>
         </profile>
@@ -371,6 +375,15 @@
                         <argLine>@{argLine} ${preview.argLine} ${native-access.argLine}</argLine>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                        <!-- a hung test fails with its name and a thread dump instead of running until CI cancels the
+                             job without a log; the fork's limit catches a JVM that hangs outside a test -->
+                        <forkedProcessTimeoutInSeconds>${test.fork.timeout}</forkedProcessTimeoutInSeconds>
+                        <properties>
+                            <configurationParameters>
+                                junit.jupiter.execution.timeout.default=${test.timeout}
+                                junit.jupiter.execution.timeout.threaddump.enabled=true
+                            </configurationParameters>
+                        </properties>
                     </configuration>
                 </plugin>
 
