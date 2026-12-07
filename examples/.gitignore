@@ -12,3 +12,6 @@
 /profile/gcs/conf/application.properties
 /profile/s3/conf/application.properties
 **/application-override.properties
+
+# the token of the crawl setup (compose/crawl)
+/compose/crawl/.env

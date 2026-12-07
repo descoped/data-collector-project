@@ -1,10 +1,12 @@
 # Examples
 
 Ready-made setups for running the Data Collector server with Docker Compose, and real-world specifications to run on
-it. The `Makefile` drives both: it starts a setup, submits a specification, and checks the server.
+it. The `Makefile` drives the setups of APIs: it starts a setup, submits a specification, and checks the server. The
+[crawl through a browser](#a-crawl-through-a-browser) is run with Docker Compose alone.
 
 - [Requirements](#requirements)
 - [Setups](#setups)
+- [A crawl through a browser](#a-crawl-through-a-browser)
 - [Profiles](#profiles)
 - [Specifications](#specifications)
 - [Make targets](#make-targets)
@@ -51,6 +53,57 @@ encryption, which mounts `profile/filesystem-secrets/certs` as `/certs` and `pro
 `/secrets`, and raises the container's locked-memory limit (`ulimits: memlock`), as the secrets client locks the
 memory that holds the key and salt. The two filesystem setups also
 pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which logs at `INFO`.
+
+## A crawl through a browser
+
+[`compose/crawl`](compose/crawl/compose.yaml) crawls a small site of its own through a headless browser: dc built from
+this repository, two [Lightpanda](https://lightpanda.io) browsers of 5 pages each, the site in
+[`compose/crawl/site`](compose/crawl/site), and a one-time container that submits [`crawl.dc`](compose/crawl/crawl.dc)
+and shows what was collected. It needs JDK 27 and Docker with Compose v2; [the crawl guide](../docs/crawl-guide.md)
+says how to write a crawl.
+
+```sh
+# from the root of the repository: the jars of the server, which the image is made of
+./mvnw -pl data-collector-server -am clean package -DskipTests
+
+cd examples/compose/crawl
+(umask 077 && echo "DC_TOKEN=$(openssl rand -hex 32)" > .env)   # once: the token dc requires
+docker compose up --build
+```
+
+The crawl takes a few seconds. The container `crawl` then prints one line for each URL, and ends; the others run until
+Ctrl-C:
+
+```
+outcome  kind  found    url
+stored   html  start    http://site/
+stored   html  link     http://site/about.html
+stored   html  sitemap  http://site/archive.html
+stored   pdf   link     http://site/files/guide.pdf
+gone     -     link     http://site/gone.html
+stored   html  link     http://site/news/first.html
+stored   html  link     http://site/news/second.html
+```
+
+The two news pages are there only because the browser ran the front page's script, which makes their links. The site
+also links to a folder that its `robots.txt` closes and to another site, and neither is fetched.
+
+```sh
+docker compose run --rm --no-deps crawl show     # the list again
+docker compose exec dc ls -R /rawdata/files      # each message of the topic as files: record, document, manifest
+docker compose logs site                         # what the site was asked
+docker compose down -v                           # stop, and delete what was collected
+```
+
+The topics are kept in the volume `rawdata`, so `docker compose up` again collects nothing new: the crawl of the topic
+`demo-site` has ended. To crawl again, `docker compose down -v` first. A crawl of your own is submitted to
+`127.0.0.1:9990` with the token in `.env` ([Run it](../docs/crawl-guide.md#run-it-run-it-again)); `DC_PORT` sets
+another port, and `CRAWL_NET` another prefix than `10.231.77` for the network when that one is taken. To crawl a site
+on the internet, take `--block-cidrs` out of [`compose.yaml`](compose/crawl/compose.yaml)
+([why](../docs/crawl-guide.md#a-site-on-a-private-network)).
+
+Each browser is a service of its own, not a replica of one: dc counts the pages of each by its URL, and Lightpanda
+takes a connection only under the name it was started with.
 
 ## Profiles
 

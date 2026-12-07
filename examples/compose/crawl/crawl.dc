@@ -1,0 +1,22 @@
+// A crawl of the demo site that compose.yaml serves, its HTML pages rendered in a browser.
+specification demo-site "Crawl the demo site through a browser" {
+  uses api 1, crawl 1, browser 1
+  topic "demo-site"
+
+  // The text writes the host "site", the compose network's name of the site, so dc may reach it although its address
+  // is private.
+  source "http://site" {
+    limits {
+      at most 4 at once
+    }
+  }
+
+  crawl site "/" {
+    fetch with browser(wait = 'networkidle')
+    within "/"
+    sitemaps from robots
+    follow links to depth 2
+    keep html, pdf
+    pages at most 100
+  }
+}

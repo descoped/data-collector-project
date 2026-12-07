@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Demo site</title>
+</head>
+<body>
+  <h1>Demo site</h1>
+  <ul>
+    <li><a href="/about.html">About</a></li>
+    <li><a href="/files/guide.pdf">The guide, a PDF</a></li>
+    <li><a href="/gone.html">A page that is not there</a></li>
+    <li><a href="/private/notes.html">Notes that robots.txt keeps a crawler out of</a></li>
+    <li><a href="https://example.org/">Another site</a></li>
+  </ul>
+
+  <!-- The links to the news are not in this HTML: news.js adds them, so only a browser sees them. -->
+  <h2>News</h2>
+  <ul id="news"></ul>
+  <script src="/news.js"></script>
+</body>
+</html>
