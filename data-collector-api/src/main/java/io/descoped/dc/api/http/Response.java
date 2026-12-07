@@ -62,6 +62,15 @@ public interface Response {
     Optional<Response> previousResponse();
 
     /**
+     * The version of TLS the response came over, as the JDK names it ({@code TLSv1.3}).
+     *
+     * @return the version, or empty when it came over no TLS, or the client cannot tell
+     */
+    default Optional<String> tlsProtocol() {
+        return Optional.empty();
+    }
+
+    /**
      * A builder of a {@link Response}; a service the core module provides.
      */
     interface Builder {

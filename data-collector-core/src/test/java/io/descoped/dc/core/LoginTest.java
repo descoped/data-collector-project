@@ -605,4 +605,101 @@ class LoginTest {
         assertTrue(printed.contains("auth api (not run)"), printed);
         assertFalse(printed.contains(SECRET), printed);
     }
+
+    // a login by requests whose own answers set cookies: the session cookie for the whole origin, a cookie for the
+    // path /api; each runs for a time, which the source gives
+    static final String COOKIES = """
+            specification COOKIES "a login by requests that keeps its cookies" {
+              uses api 1, auth 1, jq 1
+              topic "cookies"
+              source "https://source.test"
+
+              auth web {
+                post "https://source.test/login" {
+                  body form "user=u"
+                  next first = body
+                }
+                get "https://source.test/login/check" {
+                  next second = body
+                }
+                header X-Web = "${second}"
+              }
+
+              get page "https://source.test/api/page" {
+                auth web
+                items jq '.items[]' key jq '.id' {
+                  store item
+                  call detail(id = jq '.id')
+                }
+              }
+
+              get detail(id) "https://source.test/detail/${id}" {
+                auth web
+                store detail
+              }
+            }
+            """;
+
+    // the cookies of a login by requests go with its later requests and with the requests that use it, each where
+    // its path allows: the session cookie to every path of the origin, the cookie of /api to /api alone; the source
+    // never sees a cookie it did not set, and the cookies never reach the stream
+    @Test
+    @Timeout(120)
+    void thatTheCookiesOfALoginGoWhereTheirPathsAllow() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/login" -> Answer.text(200, "one");
+                case "/login/check" -> Answer.text(200, "two");
+                case "/api/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}]}");
+                default -> Answer.json("{}");
+            });
+            engineCase.source().answerHeaders(request -> switch (request.path()) {
+                case "/login" -> Map.of("Set-Cookie", "session=s1; Path=/; Max-Age=600; HttpOnly");
+                case "/login/check" -> Map.of("Set-Cookie", "api=a1; Path=/api; Secure");
+                default -> Map.of();
+            });
+
+            Ending ending = engineCase.run(COOKIES);
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertNull(lines(engineCase, "POST /login").getFirst().header("Cookie"));
+            assertEquals("session=s1", lines(engineCase, "GET /login/check").getFirst().header("Cookie"));
+            assertEquals("api=a1; session=s1", lines(engineCase, "GET /api/page").getFirst().header("Cookie"));
+            List<Received> details = lines(engineCase, "GET /detail/");
+            assertEquals(2, details.size());
+            details.forEach(detail -> assertEquals("session=s1", detail.header("Cookie"), detail::toString));
+            for (EngineCase.Message message : engineCase.messages("cookies")) {
+                message.contents().values().forEach(content -> assertFalse(new String(content,
+                        StandardCharsets.UTF_8).contains("s1"), message::toString));
+            }
+        }
+    }
+
+    // a cookie that ends ends the login's session: a request after its end runs the login again, and carries the
+    // new cookie
+    @Test
+    @Timeout(120)
+    void thatACookieThatEndsRenewsTheLogin() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            AtomicInteger logins = new AtomicInteger();
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/login" -> {
+                    logins.incrementAndGet();
+                    yield Answer.text(200, "one");
+                }
+                case "/login/check" -> Answer.text(200, "two");
+                case "/api/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}]}").after(Duration.ofMillis(1500));
+                default -> Answer.json("{}");
+            });
+            engineCase.source().answerHeaders(request -> request.path().equals("/login")
+                    ? Map.of("Set-Cookie", "session=s" + logins.get() + "; Path=/; Max-Age=1") : Map.of());
+
+            Ending ending = engineCase.run(COOKIES);
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(2, lines(engineCase, "POST /login").size(), engineCase.source().lines()::toString);
+            assertEquals("session=s1", lines(engineCase, "GET /api/page").getFirst().header("Cookie"));
+            assertEquals("session=s2", lines(engineCase, "GET /detail/").getFirst().header("Cookie"));
+        }
+    }
 }

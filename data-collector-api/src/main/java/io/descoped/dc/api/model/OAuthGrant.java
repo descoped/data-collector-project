@@ -14,7 +14,15 @@ public enum OAuthGrant {
      * The client credentials grant of RFC 6749 4.4: the client proves itself with its {@link ClientProof}, a signed
      * assertion ({@code private_key_jwt}) for a certificate or a key, HTTP Basic for a secret, mutual TLS for a bundle.
      */
-    CLIENT_CREDENTIALS("client credentials");
+    CLIENT_CREDENTIALS("client credentials"),
+
+    /**
+     * The refresh token grant of RFC 6749 6: the refresh token is a secret the worker's secrets provider holds under
+     * the name the login gives ({@link OAuthLogin#refreshToken()}); the client proves itself as for client credentials,
+     * and a refresh token the issuer rotates is written back to the secrets provider before the new access token is
+     * used.
+     */
+    REFRESH_TOKEN("refresh token");
 
     private final String written;
 

@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
@@ -15,12 +16,14 @@ import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.GrantKind;
 import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RequestAuth;
@@ -65,6 +68,8 @@ final class AuthGrammar {
                 case AuthFeature.GRANT -> grant();
                 case AuthFeature.SCOPE -> scope();
                 case AuthFeature.RESOURCE -> resource();
+                case AuthFeature.BIND -> bind();
+                case AuthFeature.PROFILE -> profile();
                 default -> claim();
             };
             case AuthFeature.LOGIN_REQUEST -> AuthFeature.EXPIRES.equals(word.word()) ? expires() : requestAuth();
@@ -166,20 +171,52 @@ final class AuthGrammar {
         });
     }
 
-    // grant jwt bearer, or grant client credentials
+    // grant jwt bearer, grant client credentials, or grant refresh token "name"
     private Grant grant() {
         return p.statement((sink, first) -> {
             if (p.isWord("client")) {
                 p.advance();
                 p.expectWord("credentials", "after 'client'");
-                return new Grant(p.span(first), sink.trivia(), GrantKind.CLIENT_CREDENTIALS);
+                return new Grant(p.span(first), sink.trivia(), GrantKind.CLIENT_CREDENTIALS, null);
+            }
+            if (p.isWord("refresh")) {
+                p.advance();
+                p.expectWord("token", "after 'refresh'");
+                StringLiteral name = p.string("the name of the secret that holds the refresh token (a string) after"
+                        + " 'token'");
+                return new Grant(p.span(first), sink.trivia(), GrantKind.REFRESH_TOKEN, name);
             }
             if (!p.isWord("jwt")) {
-                throw p.fail("'jwt' or 'client' after 'grant'");
+                throw p.fail("'jwt', 'client' or 'refresh' after 'grant'");
             }
             p.advance();
             p.expectWord("bearer", "after 'jwt'");
-            return new Grant(p.span(first), sink.trivia(), GrantKind.JWT_BEARER);
+            return new Grant(p.span(first), sink.trivia(), GrantKind.JWT_BEARER, null);
+        });
+    }
+
+    // bind dpop, or bind tls
+    private Bind bind() {
+        return p.statement((sink, first) -> {
+            for (String kind : List.of(AuthFeature.DPOP, AuthFeature.TLS)) {
+                if (p.isWord(kind)) {
+                    p.advance();
+                    return new Bind(p.span(first), sink.trivia(), kind);
+                }
+            }
+            throw p.fail("'dpop' or 'tls' after 'bind'");
+        });
+    }
+
+    // profile fapi 2: the one profile, at its one version
+    private Profile profile() {
+        return p.statement((sink, first) -> {
+            p.expectWord(AuthFeature.FAPI, "after 'profile'");
+            if (!p.is(Kind.NUMBER) || ((IntegerLiteral) p.peek().value()).value() != AuthFeature.FAPI_VERSION) {
+                throw p.fail("2, the version of FAPI dc has, after 'fapi'");
+            }
+            p.advance();
+            return new Profile(p.span(first), sink.trivia(), AuthFeature.FAPI, AuthFeature.FAPI_VERSION);
         });
     }
 

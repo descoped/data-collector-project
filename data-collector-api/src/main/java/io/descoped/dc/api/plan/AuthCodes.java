@@ -4,8 +4,9 @@ import java.util.List;
 
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
- * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link #NOT_AN_ISSUER}, and
- * {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
+ * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
+ * the checks of the profile {@code fapi 2} ({@link #FAPI_GRANT}, {@link #FAPI_CLIENT_PROOF}, {@link #FAPI_UNBOUND}),
+ * and {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
  * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,
  * {@link #DUPLICATE_CLAIM}).
  */
@@ -45,6 +46,30 @@ public final class AuthCodes {
     public static final String NOT_AN_ISSUER = "auth.not-an-issuer";
 
     /**
+     * {@code bind tls} without {@code client tls}, or with a source whose {@code certificate} does not name the bundle
+     * of the login's {@code client tls}: the resource server would not see the certificate the token is bound to.
+     */
+    public static final String TLS_BUNDLE = "auth.tls-bundle";
+
+    /**
+     * A login under {@code profile fapi 2} whose grant FAPI 2.0 does not allow: only client credentials and refresh
+     * token (and the authorization code grant, later).
+     */
+    public static final String FAPI_GRANT = "auth.fapi-grant";
+
+    /**
+     * A login under {@code profile fapi 2} whose client proves itself with a shared secret: FAPI 2.0 takes a key, a
+     * certificate or mutual TLS.
+     */
+    public static final String FAPI_CLIENT_PROOF = "auth.fapi-client-proof";
+
+    /**
+     * A login under {@code profile fapi 2} whose token is not bound: FAPI 2.0 needs {@code bind dpop} or
+     * {@code bind tls}.
+     */
+    public static final String FAPI_UNBOUND = "auth.fapi-unbound";
+
+    /**
      * Logins that use each other in a ring, a login that uses itself among them.
      */
     public static final String CYCLE = "auth.cycle";
@@ -60,7 +85,7 @@ public final class AuthCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
-            CLAIM_NOT_HERE, NOT_AN_ISSUER, CYCLE);
+            CLAIM_NOT_HERE, NOT_AN_ISSUER, TLS_BUNDLE, FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND, CYCLE);
 
     private AuthCodes() {
     }

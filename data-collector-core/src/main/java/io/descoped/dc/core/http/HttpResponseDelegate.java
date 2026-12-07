@@ -5,6 +5,7 @@ import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.http.HttpStatus;
 import io.descoped.dc.api.http.Response;
 
+import javax.net.ssl.SSLSession;
 import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -13,8 +14,8 @@ import java.util.Optional;
 import static java.util.Optional.ofNullable;
 
 /**
- * The {@link Response} read from a {@code java.net.http} response: its URL, headers, status code, a copy of its body
- * and the previous response, if any.
+ * The {@link Response} read from a {@code java.net.http} response: its URL, headers, status code, a copy of its body,
+ * the previous response, if any, and the version of TLS it came over.
  */
 public class HttpResponseDelegate implements Response {
 
@@ -24,19 +25,22 @@ public class HttpResponseDelegate implements Response {
     final byte[] payload;
     final BodyHandler<?> bodyHandler;
     final Response previousResponse;
+    final String tlsProtocol;
 
     private HttpResponseDelegate(String url,
                                  Headers headers,
                                  int statusCode,
                                  byte[] payload,
                                  BodyHandler<?> bodyHandler,
-                                 Response previousResponse) {
+                                 Response previousResponse,
+                                 String tlsProtocol) {
         this.url = url;
         this.headers = headers;
         this.statusCode = statusCode;
         this.payload = payload;
         this.bodyHandler = bodyHandler;
         this.previousResponse = previousResponse;
+        this.tlsProtocol = tlsProtocol;
     }
 
     @Override
@@ -69,6 +73,11 @@ public class HttpResponseDelegate implements Response {
     @Override
     public Optional<Response> previousResponse() {
         return ofNullable(previousResponse);
+    }
+
+    @Override
+    public Optional<String> tlsProtocol() {
+        return ofNullable(tlsProtocol);
     }
 
     /**
@@ -116,7 +125,8 @@ public class HttpResponseDelegate implements Response {
                         HttpStatus.HTTP_NOT_ACCEPTABLE.code(),
                         new byte[0],
                         bodyHandler,
-                        previousResponse()
+                        previousResponse(),
+                        null
                 );
             }
             byte[] body = httpResponse.body() == null ? new byte[0] : Arrays.copyOf(httpResponse.body(), httpResponse.body().length);
@@ -126,7 +136,8 @@ public class HttpResponseDelegate implements Response {
                     httpResponse.statusCode(),
                     body,
                     bodyHandler,
-                    previousResponse()
+                    previousResponse(),
+                    httpResponse.sslSession().map(SSLSession::getProtocol).orElse(null)
             );
         }
     }

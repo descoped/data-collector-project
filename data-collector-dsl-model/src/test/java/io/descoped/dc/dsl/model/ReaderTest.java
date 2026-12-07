@@ -264,8 +264,8 @@ class ReaderTest {
         ReadResult result = Texts.valid(text);
         Specification specification = result.specification();
         assertEquals(new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
-                new Setting("client.id"), new ClientProof(ClientProof.Kind.CERTIFICATE, "certs"), OAuthGrant.JWT_BEARER, new Template("a:b"),
-                List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")),
+                new Setting("client.id"), new ClientProof(ClientProof.Kind.CERTIFICATE, "certs"), OAuthGrant.JWT_BEARER, null, new Template("a:b"),
+                List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")), null, null,
                 List.of(new Template("https://files.example.org"))), specification.logins().getFirst());
         RequestLogin exchange = assertInstanceOf(RequestLogin.class, specification.logins().get(1));
         LoginRequest request = exchange.requests().getFirst();

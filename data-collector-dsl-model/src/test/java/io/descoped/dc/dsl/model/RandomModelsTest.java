@@ -5,6 +5,8 @@ import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthProfile;
+import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.StreamFormat;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,7 @@ class RandomModelsTest {
             "Request.parameters",
             "Feed.parameters",
             "Specification.logins", "FeatureVersion.minor", "OAuthLogin.scope", "OAuthLogin.resources",
-            "OAuthLogin.claims", "OAuthLogin.origins", "LoginRequest.login", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
+            "OAuthLogin.claims", "OAuthLogin.origins", "OAuthLogin.refreshToken", "OAuthLogin.binding", "OAuthLogin.profile", "LoginRequest.login", "LoginRequest.headers", "LoginRequest.body", "LoginRequest.retry",
             "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
             "Feed.accept", "Feed.steps", "Feed.stop", "Start.value", "Start.url", "Start.query",
             "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
@@ -110,6 +112,8 @@ class RandomModelsTest {
         constants.addAll(Arrays.asList(Comparison.values()));
         constants.addAll(Arrays.asList(OAuthGrant.values()));
         constants.addAll(Arrays.asList(ClientProof.Kind.values()));
+        constants.addAll(Arrays.asList(TokenBinding.values()));
+        constants.addAll(Arrays.asList(OAuthProfile.values()));
         // the time of a rate: a second or a minute
         constants.addAll(List.of(ChronoUnit.SECONDS, ChronoUnit.MINUTES));
         assertEquals(constants, coverage.constants);

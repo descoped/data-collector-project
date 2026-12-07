@@ -36,11 +36,14 @@ Specification
           kind CERTIFICATE
           name "ssb-test-certs"
       grant JWT_BEARER
+      refreshToken null
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
       resources
         Template "https://tt02.altinn.no/maskinporten-api/"
       claims {}
+      binding null
+      profile null
       origins []
     RequestLogin
       id "altinn"

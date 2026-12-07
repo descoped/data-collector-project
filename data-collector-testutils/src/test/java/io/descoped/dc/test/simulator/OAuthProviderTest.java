@@ -213,6 +213,32 @@ class OAuthProviderTest {
                 "the client unknown is not known"), Simulator.oauth().refusals());
     }
 
+    // the refresh token grant rotates: each refresh token is good once, the answer gives the next, and one used again
+    // revokes the grant, its refresh tokens and the access tokens it gave; a client without a proof is refused
+    @Test
+    void thatARefreshTokenRotatesAndItsReuseRevokesTheGrant() throws Exception {
+        Simulator.oauth().client(Client.withSecret(CLIENT_ID, "pw"));
+        Simulator.oauth().refreshToken(CLIENT_ID, "rt-0");
+        assertEquals(401, token("grant_type=refresh_token&refresh_token=rt-0&client_id=" + CLIENT_ID, null)
+                .statusCode(), "never without the client's proof");
+
+        Map<?, ?> first = json(token("grant_type=refresh_token&refresh_token=rt-0", basic(CLIENT_ID, "pw")));
+        String next = (String) first.get("refresh_token");
+        String access = "Bearer " + first.get("access_token");
+        assertTrue(Simulator.oauth().issued(access));
+        Map<?, ?> second = json(token("grant_type=refresh_token&refresh_token=" + next, basic(CLIENT_ID, "pw")));
+        assertFalse(Simulator.oauth().revoked(next));
+
+        HttpResponse<String> reused = token("grant_type=refresh_token&refresh_token=rt-0", basic(CLIENT_ID, "pw"));
+        assertEquals(400, reused.statusCode());
+        assertEquals("invalid_grant", json(reused).get("error"));
+        assertTrue(Simulator.oauth().revoked(next));
+        assertFalse(Simulator.oauth().issued(access), "its access tokens too");
+        assertFalse(Simulator.oauth().issued("Bearer " + second.get("access_token")));
+        assertEquals(400, token("grant_type=refresh_token&refresh_token=" + second.get("refresh_token"),
+                basic(CLIENT_ID, "pw")).statusCode());
+    }
+
     // private_key_jwt with each algorithm of the allow-list's families
     @Test
     void thatAClientAssertionIsTakenWithEachAlgorithm() throws Exception {
@@ -311,7 +337,8 @@ class OAuthProviderTest {
         X509Certificate mine = certificate(pair, "mine");
         Simulator.oauth().client(Client.withCertificate(CLIENT_ID, mine));
         String base = Simulator.oauth().startTls();
-        assertTrue(OAuthProvider.hostMapping(testServer).endsWith(";" + OAuthProvider.MTLS + "=" + base));
+        assertTrue(OAuthProvider.hostMapping(testServer).endsWith(";" + OAuthProvider.MTLS + "=" + base + ";"
+                + OAuthProvider.RESOURCE + "=" + base));
         Map<?, ?> metadata = json(send(request("/.well-known/oauth-authorization-server").GET()));
         assertEquals(Map.of("token_endpoint", OAuthProvider.MTLS + "/token"), metadata.get("mtls_endpoint_aliases"));
 

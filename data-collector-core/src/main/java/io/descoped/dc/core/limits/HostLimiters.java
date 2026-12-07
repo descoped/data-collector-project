@@ -101,6 +101,8 @@ public final class HostLimiters {
     private final String instance = TimeOrderedIds.generate().toString();
     private final AtomicReference<Sharing> sharing = new AtomicReference<>();
     private final AtomicBoolean unreachable = new AtomicBoolean();
+    // the refresh tokens the runs of this registry use, and the locks of their renewals in a shared store
+    private final Renewals renewals = new Renewals(() -> sharing.get() == null ? null : store.get(), instance);
 
     // guarded by the registry's monitor
     private final Map<String, Gate> gates = new LinkedHashMap<>();
@@ -154,6 +156,16 @@ public final class HostLimiters {
      */
     public static HostLimiters shared() {
         return SHARED;
+    }
+
+    /**
+     * The refresh tokens the runs of this registry use, and the locks of their renewals across instances of dc on a
+     * shared store of host state.
+     *
+     * @return the renewals
+     */
+    public Renewals renewals() {
+        return renewals;
     }
 
     /**

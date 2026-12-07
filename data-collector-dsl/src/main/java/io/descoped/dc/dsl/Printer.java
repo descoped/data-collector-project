@@ -12,6 +12,7 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
@@ -54,6 +55,7 @@ import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SecretValue;
@@ -563,7 +565,16 @@ final class Printer {
                     .value(required(client.value(), "the client id")));
             case ClientProof client -> line(client.trivia(), new Line().word("client").word(client.kind().word())
                     .word(client.name().written()));
-            case Grant grant -> line(grant.trivia(), new Line().word("grant").word(grant.kind().words()));
+            case Grant grant -> {
+                Line written = new Line().word("grant").word(grant.kind().words());
+                if (grant.refreshToken() != null) {
+                    written.word(grant.refreshToken().written());
+                }
+                line(grant.trivia(), written);
+            }
+            case Bind bind -> line(bind.trivia(), new Line().word("bind").word(bind.kind()));
+            case Profile profile -> line(profile.trivia(), new Line().word("profile").word(profile.name())
+                    .word(Long.toString(profile.version())));
             case Scope scope -> line(scope.trivia(), new Line().word("scope")
                     .value(required(scope.value(), "the scope")));
             case Resource resource -> line(resource.trivia(), new Line().word("resource")

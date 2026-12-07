@@ -11,7 +11,11 @@ public enum GrantKind {
     /**
      * <code>client credentials</code>: the client credentials grant of RFC 6749.
      */
-    CLIENT_CREDENTIALS("client credentials");
+    CLIENT_CREDENTIALS("client credentials"),
+    /**
+     * <code>refresh token "name"</code>: the refresh token grant of RFC 6749, the refresh token a secret by its name.
+     */
+    REFRESH_TOKEN("refresh token");
 
     private final String words;
 
@@ -20,7 +24,7 @@ public enum GrantKind {
     }
 
     /**
-     * The words after <code>grant</code>, as written.
+     * The words after <code>grant</code>, as written, without the name of a refresh token.
      *
      * @return the words
      */

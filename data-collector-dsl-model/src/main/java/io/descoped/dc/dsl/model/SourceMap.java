@@ -43,7 +43,8 @@ import java.util.Set;
  *       <code>auth</code> line of a request, or of a request of a login, is its {@code .part("login")}, the name of
  *       the login; its <code>for</code> lines are {@code .part("origins").index(i)}. The lines of an
  *       <code>oauth</code> login are {@code .part(field)}, by the field of {@code OAuthLogin}: {@code issuer},
- *       {@code clientId}, {@code clientCertificate}, {@code grant} and {@code scope}; its <code>resource</code>
+ *       {@code clientId}, {@code client}, {@code grant}, {@code scope}, {@code binding} and {@code profile}, and the
+ *       name of a refresh token {@code .part("refreshToken")}; its <code>resource</code>
  *       lines {@code .part("resources").index(i)} and its <code>claim</code> lines
  *       {@code .part("claims").key(name)}.</li>
  *   <li>the <code>signed by</code> line of a request, a feed or a request of a login is its {@code .part("signer")},

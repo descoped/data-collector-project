@@ -9,6 +9,7 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
@@ -26,6 +27,7 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Value;
 import org.junit.jupiter.api.Test;
 
@@ -163,14 +165,65 @@ class ModelChecksTest {
                         Map.of("consumer_org", new Template("1")))), page("/page", GRANT, null), SOURCE)));
     }
 
+    // bind tls needs client tls and a source whose certificate is that bundle: the resource server sees the
+    // certificate the token is bound to
+    @Test
+    void bindTlsNeedsClientTlsAndTheSourcesCertificate() {
+        Source certified = Source.unlimited(new Template("https://example.test/api"), Map.of(), "credential");
+        Request page = page("/page", GRANT, null);
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(bound(ClientProof.Kind.TLS,
+                OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.TLS, null)), page, certified)));
+        assertError(AuthCodes.TLS_BUNDLE, StepAddress.login(GRANT), "binding", only(withLogins(List.of(
+                bound(ClientProof.Kind.KEY, OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.TLS, null)), page, certified)));
+        for (Source source : List.of(SOURCE, Source.unlimited(new Template("https://example.test/api"), Map.of(),
+                "other"))) {
+            assertError(AuthCodes.TLS_BUNDLE, StepAddress.login(GRANT), "binding", only(withLogins(List.of(
+                    bound(ClientProof.Kind.TLS, OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.TLS, null)), page,
+                    source)));
+        }
+        assertEquals(List.of(), ModelChecks.check(withLogins(List.of(bound(ClientProof.Kind.SECRET,
+                OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.DPOP, null)), page, SOURCE)));
+    }
+
+    // profile fapi 2: client credentials or refresh token, never a shared secret, and a bound token; the HelseID shape
+    // (client credentials, a key, DPoP) passes
+    @Test
+    void fapi2RefusesWhatFapi2DoesNotAllow() {
+        Request page = page("/page", GRANT, null);
+        for (OAuthGrant grant : List.of(OAuthGrant.CLIENT_CREDENTIALS, OAuthGrant.REFRESH_TOKEN)) {
+            assertEquals(List.of(), ModelChecks.check(withLogins(List.of(bound(ClientProof.Kind.KEY, grant,
+                    TokenBinding.DPOP, OAuthProfile.FAPI_2)), page, SOURCE)), grant::name);
+        }
+        assertError(AuthCodes.FAPI_GRANT, StepAddress.login(GRANT), "grant", only(withLogins(List.of(
+                bound(ClientProof.Kind.CERTIFICATE, OAuthGrant.JWT_BEARER, TokenBinding.DPOP, OAuthProfile.FAPI_2)),
+                page, SOURCE)));
+        assertError(AuthCodes.FAPI_CLIENT_PROOF, StepAddress.login(GRANT).part("client"), null, only(withLogins(
+                List.of(bound(ClientProof.Kind.SECRET, OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.DPOP,
+                        OAuthProfile.FAPI_2)), page, SOURCE)));
+        assertError(AuthCodes.FAPI_UNBOUND, StepAddress.login(GRANT), "profile", only(withLogins(List.of(
+                bound(ClientProof.Kind.KEY, OAuthGrant.CLIENT_CREDENTIALS, null, OAuthProfile.FAPI_2)), page,
+                SOURCE)));
+        // the Maskinporten shape: a JWT bearer grant, unbound
+        List<String> codes = ModelChecks.check(withLogins(List.of(bound(ClientProof.Kind.CERTIFICATE,
+                OAuthGrant.JWT_BEARER, null, OAuthProfile.FAPI_2)), page, SOURCE)).stream().map(Diagnostic::code)
+                .toList();
+        assertEquals(List.of(AuthCodes.FAPI_GRANT, AuthCodes.FAPI_UNBOUND), codes.stream().sorted().toList());
+    }
+
+    private static Login bound(ClientProof.Kind kind, OAuthGrant grant, TokenBinding binding, OAuthProfile profile) {
+        return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
+                new ClientProof(kind, "credential"), grant, grant == OAuthGrant.REFRESH_TOKEN ? "refresh" : null,
+                null, List.of(), Map.of(), binding, profile, List.of());
+    }
+
     private static Login oauth(ClientProof.Kind kind, OAuthGrant grant, Map<String, Value> claims) {
         return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
-                new ClientProof(kind, "credential"), grant, null, List.of(), claims, List.of());
+                new ClientProof(kind, "credential"), grant, null, null, List.of(), claims, null, null, List.of());
     }
 
     private static Login oauth(String issuer, Map<String, Value> claims) {
-        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER,
-                new Template("scope"), List.of(), claims, List.of());
+        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null,
+                new Template("scope"), List.of(), claims, null, null, List.of());
     }
 
     // a login whose one request uses the login named, or none

@@ -288,6 +288,34 @@ public abstract class HostStateStoreContract {
         }
     }
 
+    // the lock of a refresh token's renewal: a key of its own, with a space, which no host has, and one lease of no
+    // share; taken, it is no host (neither listed, counted nor swept), and given back it is gone
+    @Test
+    void thatALockOfLeasesAloneIsNoHostAndIsGoneWhenGivenBack() {
+        try (HostStateStore store = store(10)) {
+            String key = "refresh-token DrF2Q9TpJhFjeDpCCFnJLH0hL6liQQahK1EK--wmYSA";
+            Lease lock = new Lease("one", 0, 0, 0, null, null, null, T0.plusSeconds(120));
+            store.save("a.test", state(1, T0));
+            Budget taken = store.update(key, budget -> budget.leases().isEmpty()
+                    ? new Budget(null, List.of(lock)) : budget);
+            assertEquals(List.of(lock), taken.leases());
+            assertNull(taken.state());
+            assertEquals(List.of(lock), store.update(key, UnaryOperator.identity()).leases(), "kept");
+            assertEquals(List.of("a.test"), store.hosts(), "a lock is no host");
+            assertEquals(1, store.count());
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0), "the host only");
+            assertEquals(List.of(lock), store.update(key, UnaryOperator.identity()).leases(), "a lock is not swept");
+            Lease other = new Lease("two", 0, 0, 0, null, null, null, T0.plusSeconds(120));
+            assertEquals(List.of(lock), store.update(key, budget -> budget.leases().isEmpty()
+                    ? new Budget(null, List.of(other)) : budget).leases(), "held: another cannot take it");
+
+            store.update(key, budget -> new Budget(null, List.of()));
+            assertEquals(Budget.EMPTY, store.update(key, UnaryOperator.identity()), "given back, gone");
+            assertEquals(List.of(), store.hosts());
+            assertEquals(0, store.count());
+        }
+    }
+
     // expiry is the limiter's: a store gives back a lease past its time, every field as it was written
     @Test
     void thatALeasePastItsExpiryIsGivenBackAsItWasWritten() {

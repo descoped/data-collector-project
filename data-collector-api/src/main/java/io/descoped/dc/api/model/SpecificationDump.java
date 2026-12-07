@@ -168,9 +168,12 @@ public final class SpecificationDump {
         node(field, "clientId", login.clientId(), this::value);
         node(field, "client", login.client(), this::client);
         property(field, "grant", login.grant());
+        property(field, "refreshToken", login.refreshToken());
         node(field, "scope", login.scope(), this::value);
         list(field, "resources", login.resources(), this::value);
         map(field, "claims", login.claims(), this::value);
+        property(field, "binding", login.binding());
+        property(field, "profile", login.profile());
         list(field, "origins", login.origins(), this::value);
     }
 

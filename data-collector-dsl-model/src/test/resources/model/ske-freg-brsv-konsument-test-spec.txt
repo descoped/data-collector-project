@@ -36,10 +36,13 @@ Specification
           kind CERTIFICATE
           name "ssb-test-certs"
       grant JWT_BEARER
+      refreshToken null
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
       resources []
       claims {}
+      binding null
+      profile null
       origins []
   functions
     Feed

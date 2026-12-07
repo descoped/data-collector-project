@@ -271,6 +271,11 @@ lease on a share of it, renewed every `data.collector.limits.lease`.
   theirs, so instances that share a store need their clocks kept in step (NTP), with a difference well under
   `data.collector.limits.lease`; else a lease ends early for some (a share granted twice) or late (a crashed
   instance's share returns late).
+- **Refresh tokens** of `oauth` logins (`grant refresh token`) are renewed one at a time across the instances: each
+  renewal takes a lock in the store, a record of its own under the key `refresh-token ` and the SHA-256 of the secret's
+  name, which is no host and holds no part of the token, renews its lease every 40 seconds while it runs, and gives it
+  back once the rotated token is written; a lease not renewed ends after two minutes, and a renewal that lost its lock
+  sends nothing more ([The refresh token grant](language/auth.md#the-refresh-token-grant)).
 - **The budget key** is the host name and the egress, `host@egress` (never a URL). Leave
   `data.collector.limits.egress` unset when every instance sends from one address; give instances that send from
   different addresses each the name of theirs, so each address has a budget of its own.
@@ -449,21 +454,27 @@ See [Client certificates](#client-certificates).
 
 ### Secret and credential settings
 
-A specification reads a secret with `secret 'name'`, and an `oauth` login names its key or client secret with
-`client key "name"` or `client secret "name"` ([auth 1](language/auth.md#the-client)): each is read from the worker's
-secrets provider, into guarded memory, when a request is made with it, and closed when its text has been copied into
+A specification reads a secret with `secret 'name'`, and an `oauth` login names its key, client secret or refresh
+token with `client key "name"`, `client secret "name"` or `grant refresh token "name"`
+([auth 1](language/auth.md#the-client)): each is read from the worker's secrets provider, into guarded memory, when a request is made with it, and closed when its text has been copied into
 that request. Every named credential is bound by the operator, and fails closed without a binding: a secret to the
 origins of the requests it may go into (`.origins`), a signer's key to the origins of the requests it may sign
 (`.origins`), a login's credential to the issuers it may go to (`.issuers`). The text of a secret then lives in the request being sent (its URL, a header or its body) until that
 attempt is done with; it never reaches a variable of the run, the stream, a page mark, a query, a log or a dry run's
 answer (which shows `****`). A key is read again for each signature and closed when it is made. The secrets client is
-opened at a run's first read and closed when the run ends.
+opened at a run's first read and closed when the run ends. dc writes to the provider only the refresh token an issuer
+rotated, as a new version of its secret, before the new access token is used; a login with the refresh token grant
+needs a provider that can write (`safe-configuration`, `google-secret-manager`, `aws-secrets-manager`, with the right
+to add a version), and is refused on `mounted`. To prove the provider can write, dc writes the version it holds back
+once per server start, for each provider and refresh token, at the first run that holds it; a check in the secrets
+client of whether a provider can write would replace that write
+([The refresh token grant](language/auth.md#the-refresh-token-grant)).
 
 | Key | Code default | Meaning |
 |---|---|---|
 | `data.collector.secrets.provider` | not set | The secrets-client provider the secrets of specifications are read from: `mounted`, `google-secret-manager`, `aws-secrets-manager` or `safe-configuration`. Not set: a specification that names a secret fails when it reads it ("the worker has no secrets provider"). |
 | `data.collector.secrets.*` | not set | The provider's own keys, each given to it with `data.collector.` taken off: `data.collector.secrets.mounted.directory` is the provider's `secrets.mounted.directory`. See [Secret stores](#secret-stores). `mounted` holds a secret exactly, a PEM key with its line breaks too; `safe-configuration` holds one line each, so a key there is a JWK or a PEM on one line. |
-| `data.collector.credentials.<name>.issuers` | not set | The issuers, separated by commas or spaces and each written as a login writes it, that the credential of the name (a certificate bundle, a key or a client secret an `oauth` login names) may go to. A login whose issuer is not listed for its credential, or whose credential has no such key, fails its run before anything is sent ([Credentials bound to issuers](language/auth.md#credentials-bound-to-issuers)). A name bound to issuers only is no value: `secret` cannot read it. |
+| `data.collector.credentials.<name>.issuers` | not set | The issuers, separated by commas or spaces and each written as a login writes it, that the credential of the name (a certificate bundle, a key, a client secret or a refresh token an `oauth` login names) may go to. A login whose issuer is not listed for its credential, or whose credential has no such key, fails its run before anything is sent ([Credentials bound to issuers](language/auth.md#credentials-bound-to-issuers)). A name bound to issuers only is no value: `secret` cannot read it. |
 | `data.collector.credentials.<name>.origins` | not set | The origins (scheme, host and an optional port, `https://api.example.no:8443`), separated by commas or spaces, of the requests the secret of the name may go into as a value (`secret 'name'`): in their URL, a header or the body. A specification that names a secret without this key is refused when its run starts, naming where the secret is and its name; a request that reads the secret and goes to another origin fails before it is sent. The same key binds a key a signer's argument of the type `key` names to the origins of the requests it may sign: a key without it, or bound to issuers only, refuses the run, and a request to another origin fails before it is signed ([Signers](language/api.md#signers)). An entry that is not an origin fails the worker when it is made ([the core](language/core.md#values)). |
 
 ### Integrity check and recovery settings

@@ -3,10 +3,14 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.ClientProof.Kind;
 import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.language.AuthFeature;
+import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
@@ -15,6 +19,7 @@ import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Span;
@@ -28,12 +33,14 @@ import java.util.Map;
 /**
  * One <code>oauth</code> login: its <code>issuer</code>, its <code>client id</code> once and its proof of the client
  * once, <code>client certificate</code>, <code>key</code>, <code>secret</code> or <code>tls</code> (both required,
- * which the parser cannot hold, since the lines start with <code>client</code>), its <code>grant</code>, its <code>scope</code>, its <code>resource</code> lines in order, its
- * <code>claim</code> lines by a name of their own, and its <code>for</code> lines. A login is at
- * {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
- * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code client},
- * {@code grant} and {@code scope}, a resource at {@code .part("resources").index(i)}, a claim at
- * {@code .part("claims").key(name)} and an origin at {@code .part("origins").index(i)}.
+ * which the parser cannot hold, since the lines start with <code>client</code>), its <code>grant</code> (with the name
+ * of its refresh token), its <code>scope</code>, its <code>resource</code> lines in order, its <code>claim</code> lines
+ * by a name of their own, its <code>bind</code> and its <code>profile</code>, and its <code>for</code> lines. A login is
+ * at {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
+ * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code client}, {@code grant},
+ * {@code scope}, {@code binding} and {@code profile}, the name of a refresh token at {@code .part("refreshToken")}, a
+ * resource at {@code .part("resources").index(i)}, a claim at {@code .part("claims").key(name)} and an origin at
+ * {@code .part("origins").index(i)}.
  */
 final class OAuthReader {
 
@@ -54,6 +61,9 @@ final class OAuthReader {
     private io.descoped.dc.api.model.ClientProof proof;
     private OAuthGrant grant = OAuthGrant.JWT_BEARER;
     private Value scope;
+    private String refreshToken;
+    private TokenBinding binding;
+    private OAuthProfile profile;
 
     OAuthReader(Reading reading, OAuth oauth) {
         this.reading = reading;
@@ -78,7 +88,23 @@ final class OAuthReader {
                         grant = switch (written.kind()) {
                             case JWT_BEARER -> OAuthGrant.JWT_BEARER;
                             case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
+                            case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
                         };
+                        if (written.refreshToken() != null) {
+                            reading.put(at.part("refreshToken"), written.refreshToken().span());
+                            refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
+                                    + Reading.block("oauth login", oauth.name()));
+                        }
+                    }
+                }
+                case Bind written -> {
+                    if (first("binding", written.span())) {
+                        binding = AuthFeature.DPOP.equals(written.kind()) ? TokenBinding.DPOP : TokenBinding.TLS;
+                    }
+                }
+                case Profile written -> {
+                    if (first("profile", written.span())) {
+                        profile = OAuthProfile.FAPI_2;
                     }
                 }
                 case Scope written -> {
@@ -108,8 +134,9 @@ final class OAuthReader {
         }
         // the parser refuses a login without its issuer or its grant
         return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
-                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant, scope,
-                resources, claims, origins);
+                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
+                grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null, scope, resources, claims, binding,
+                profile, origins);
     }
 
     private void clientId(ClientId line) {
@@ -161,5 +188,9 @@ final class OAuthReader {
 
     private static Value orStandIn(Value value) {
         return value == null ? new Template(STAND_IN) : value;
+    }
+
+    private static String orStandIn(String name) {
+        return name == null ? STAND_IN : name;
     }
 }

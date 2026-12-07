@@ -22,6 +22,7 @@ import io.descoped.dc.api.model.Multipart;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.Part;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
@@ -48,6 +49,7 @@ import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.dsl.Tokens;
@@ -152,16 +154,21 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             origins.add(value());
         }
-        // a JWT bearer grant is signed with a certificate's key or a key; client credentials take any proof
-        OAuthGrant grant = random.nextInt(3) > 0 ? OAuthGrant.JWT_BEARER : OAuthGrant.CLIENT_CREDENTIALS;
+        // a JWT bearer grant is signed with a certificate's key or a key; client credentials and refresh token take
+        // any proof
+        OAuthGrant grant = random.nextInt(3) > 0 ? OAuthGrant.JWT_BEARER
+                : random.nextBoolean() ? OAuthGrant.CLIENT_CREDENTIALS : OAuthGrant.REFRESH_TOKEN;
         ClientProof.Kind kind = grant == OAuthGrant.JWT_BEARER
                 ? random.nextBoolean() ? ClientProof.Kind.CERTIFICATE : ClientProof.Kind.KEY
                 : ClientProof.Kind.values()[random.nextInt(ClientProof.Kind.values().length)];
         if (grant != OAuthGrant.JWT_BEARER) {
             claims.clear();
         }
+        TokenBinding binding = random.nextInt(3) == 0 ? null
+                : TokenBinding.values()[random.nextInt(TokenBinding.values().length)];
         return new OAuthLogin(id, value(), value(), new ClientProof(kind, plain(true)), grant,
-                optional(this::value), resources, claims, origins);
+                grant == OAuthGrant.REFRESH_TOKEN ? plain(true) : null, optional(this::value), resources, claims,
+                binding, random.nextBoolean() ? OAuthProfile.FAPI_2 : null, origins);
     }
 
     // the name of a login a request uses, which the text says with a word of auth

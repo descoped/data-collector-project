@@ -231,6 +231,7 @@ public final class ModelEngine {
             requireKeysBound(parts.signing());
             parts.logins().runVariables(setup.parameters());
             parts.logins().requireBoundCredentials();
+            parts.logins().holdRefreshTokens();
             parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
         } finally {
             parts.logins().close();
@@ -364,13 +365,15 @@ public final class ModelEngine {
         Secrets secrets = Secrets.of(setup.configuration(), setup.model());
         Settings settings = Settings.of(setup.configuration(), secrets.masking());
         QueryRunner queries = new QueryRunner(setup.queries());
-        Logins logins = new Logins(setup.model().logins(), queries, values,
-                new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
-                bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle), rehearsal != null);
-        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
-                control);
         String source = setup.model().source() == null ? null
                 : values.fillPublic(setup.model().source().url(), setup.parameters(), "source.url");
+        Origins origins = new Origins(source, setup.model().logins(), values, setup.parameters());
+        Logins logins = new Logins(setup.model().logins(), queries, values,
+                new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
+                bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle),
+                setup.limiters().renewals(), origins::forLogin, rehearsal != null);
+        StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
+                control);
         RequestBodies bodies = new RequestBodies(values);
         RequestSender.Shown shown = null;
         if (rehearsal != null) {
@@ -379,8 +382,7 @@ public final class ModelEngine {
             shown = new RequestSender.Shown(rehearsal, shownSource, secrets);
         }
         // the credentials go only to the origins they are for, and a signer signs the requests to the source's
-        RequestSender.Credentials credentials = new RequestSender.Credentials(
-                new Origins(source, setup.model().logins(), values, setup.parameters()),
+        RequestSender.Credentials credentials = new RequestSender.Credentials(origins,
                 setup.model().source() == null ? null : setup.model().source().signer(),
                 new RequestSigning(SignerProviders.installed(), values,
                         name -> SigningKeys.of(name, setup.credentials())), setup.credentials());

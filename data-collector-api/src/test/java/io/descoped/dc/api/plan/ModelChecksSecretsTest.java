@@ -108,8 +108,8 @@ class ModelChecksSecretsTest {
             functions.put(function.id(), function);
         }
         return new Specification("test", "test", Map.of(), new Template("topic"), Map.of("variable", CALL), Source.unlimited(new Template("https://example.org"), headers, null),
-                List.of(new OAuthLogin("oauth", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, TEMPLATE,
-                                List.of(TEMPLATE), Map.of("iss", TEMPLATE), List.of()),
+                List.of(new OAuthLogin("oauth", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, TEMPLATE,
+                                List.of(TEMPLATE), Map.of("iss", TEMPLATE), null, null, List.of()),
                         new RequestLogin("ring", List.of(new LoginRequest(Method.GET, TEMPLATE, "ring", headers, null,
                                 null, null, List.of(), List.of(), null)), headers, List.of())), functions, start);
     }

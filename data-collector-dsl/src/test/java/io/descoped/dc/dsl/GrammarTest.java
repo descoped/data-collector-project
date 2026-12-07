@@ -862,6 +862,34 @@ class GrammarTest {
         }
     }
 
+    // the refresh token grant names its secret; bind dpop or tls; profile fapi 2, the one profile at its one version;
+    // bind and profile once each, after what the grant asks for
+    @Test
+    void oauthRefreshTokenBindingAndProfile() {
+        OAuth oauth = (OAuth) specification(wrap("auth id oauth {\n issuer \"https://i.example/\"\n client id"
+                + " \"c\"\n client key \"k\"\n grant refresh token \"bank-refresh\"\n scope \"s\"\n bind dpop\n"
+                + " profile fapi 2\n}")).headers().getFirst();
+        Grant grant = assertInstanceOf(Grant.class, oauth.lines().get(3));
+        assertEquals(GrantKind.REFRESH_TOKEN, grant.kind());
+        assertEquals("\"bank-refresh\"", grant.refreshToken().written());
+        assertEquals("dpop", assertInstanceOf(io.descoped.dc.dsl.syntax.Bind.class, oauth.lines().get(5)).kind());
+        io.descoped.dc.dsl.syntax.Profile profile = assertInstanceOf(io.descoped.dc.dsl.syntax.Profile.class,
+                oauth.lines().get(6));
+        assertEquals(List.of("fapi", 2L), List.of(profile.name(), profile.version()));
+        OAuth tls = (OAuth) specification(wrap("auth id oauth {\n issuer \"https://i.example/\"\n client id"
+                + " \"c\"\n client tls \"b\"\n grant client credentials\n bind tls\n}")).headers().getFirst();
+        assertEquals("tls", assertInstanceOf(io.descoped.dc.dsl.syntax.Bind.class, tls.lines().get(4)).kind());
+
+        String head = "auth id oauth {\n issuer \"https://i.example/\"\n client id \"c\"\n client key \"k\"\n"
+                + " grant client credentials\n";
+        // the mistake is at the word that is wrong: the version, the binding, the second bind, the missing name
+        assertEquals(List.of("8:17 " + SyntaxCodes.EXPECTED), mistakes(wrap(head + " profile fapi 1\n}")));
+        assertEquals(List.of("8:9 " + SyntaxCodes.EXPECTED), mistakes(wrap(head + " bind bearer\n}")));
+        assertEquals(List.of("9:4 " + SyntaxCodes.REPEATED), mistakes(wrap(head + " bind dpop\n bind tls\n}")));
+        assertEquals(List.of("8:3 " + SyntaxCodes.EXPECTED), mistakes(wrap("auth id oauth {\n issuer"
+                + " \"https://i.example/\"\n client id \"c\"\n client key \"k\"\n grant refresh token\n}")));
+    }
+
     // a call of a function: its provider, its function and its arguments
     @Test
     void functionCall() {

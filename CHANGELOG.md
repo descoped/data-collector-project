@@ -50,6 +50,32 @@ may change. Every such change is listed here.
   metadata names no `token_endpoint_auth_signing_alg_values_supported`, an RSA key signs with `RS256`. New code:
   `auth.claim-not-here` (a `claim` in a login whose grant is not `jwt bearer`); `auth.client-proof` also refuses a
   JWT bearer grant with `client secret` or `client tls`. See [auth 1](docs/language/auth.md#oauth-logins).
+- **An `oauth` login renews with a refresh token, binds its token to a key, and may hold to FAPI 2.0.**
+  `grant refresh token "name"` (RFC 6749 6) reads the refresh token from the worker's secrets provider, bound to the
+  issuer by `.issuers` as a client credential is, and proves the client as for client credentials. A refresh token the
+  issuer rotates is written back as a new version of the secret as soon as the token endpoint answers `2xx` with JSON,
+  before the rest of the answer is checked and before the new access token is used; a write that fails fails the run
+  ("holds a used refresh token", no value). A refresh grant is tried again only after a `429` or a `503`, with waits
+  of at most 15 seconds; no answer or another `5xx` fails the login, as the refresh token may have been used. The
+  first run of a server start proves the provider can write by writing the held version back once; one that cannot
+  (`mounted`) refuses the run before anything is sent. A task whose refresh token another running task of the server
+  uses is refused at its start, and instances that share a store of host state renew one refresh token one at a time,
+  under a lock in the store (a record of its own, `refresh-token ` and the SHA-256 of the name), whose lease the holder
+  renews while it renews and checks before each attempt; a lease not renewed ends after two minutes. `bind dpop`
+  (RFC 9449) binds the token to an ES256 key dc makes in memory for the run: every request and every attempt carries a
+  new proof (`jti`, `iat`, `htm`, `htu` without query or fragment, `ath` at a resource), the nonces of the token
+  endpoint and of a resource are honoured (`use_dpop_nonce`, sent again once), a `token_type` other than `DPoP` fails
+  the login, the token goes as `Authorization: DPoP`, and `DPoP` is masked like `Authorization` (a dry run shows
+  `****`). `bind tls` (RFC 8705) binds the token to the certificate of `client tls`, requires the metadata's
+  `tls_client_certificate_bound_access_tokens`, and the source's `certificate` on the same bundle (`auth.tls-bundle`).
+  `profile fapi 2` refuses before the run a JWT bearer grant (`auth.fapi-grant`), a client secret
+  (`auth.fapi-client-proof`) and an unbound token (`auth.fapi-unbound`), and at the start of the run an issuer not on
+  TLS 1.2 or 1.3, a weak key, an algorithm other than `PS256`, `ES256` or `EdDSA`, and DPoP without `ES256`; HelseID's
+  shape passes, the shapes of the Maskinporten examples do not. The `Set-Cookie` of a login by requests' own answers
+  from its origins becomes part of its session, sent where both the cookie's rules (`Domain`, `Path`, `Secure`,
+  `Max-Age`, `Expires`) and the login's origins allow, never stored or logged, its earliest end renewing the login. dc
+  warns once a run when an issuer's `Date` is more than 10 seconds off its clock. `Response.tlsProtocol()` gives the
+  version of TLS an answer came over. See [auth 1](docs/language/auth.md#the-refresh-token-grant).
 - **Credentials are bound to issuers by the operator.** `data.collector.credentials.<name>.issuers` lists the issuers
   a bundle, a key or a client secret may go to; an `oauth` login whose issuer is not among those of its credential,
   or whose credential has no binding, fails its run before anything is sent. The example profiles that log in to
