@@ -344,24 +344,35 @@ go to ([Credentials bound to issuers](#credentials-bound-to-issuers)), never a v
   `resource`, and the client's proof as for the client credentials grant: a client assertion, Basic, or mutual TLS. A
   refresh token always goes with the client's proof, never without (a client without a proof cannot be written).
 - **Rotation.** An issuer that rotates refresh tokens (RFC 9700 4.14) answers with a new `refresh_token` and takes the
-  old one never again; one that sees a used refresh token again revokes the grant. So dc writes the new one to the
-  worker's secrets provider, as a new version of the secret (`addVersion`), **before** the new access token is used,
-  and a later renewal, of this run or another, reads it from there. A write that fails fails the login and the run,
-  and the new access token goes nowhere: the message says that the secret holds a used refresh token, which the issuer
-  may refuse, and names the secret, never a value. The operator then gives the client a new refresh token.
-- **A provider that can write.** At the start of the run, before anything is sent, dc reads the refresh token and
-  writes it back as a new version; a provider that cannot write (`mounted`) refuses the run. `safe-configuration`
-  writes its file, `google-secret-manager` and `aws-secrets-manager` add a version; the role dc runs under needs the
-  right to add one.
+  old one never again; one that sees a used refresh token again revokes the grant. So, as soon as the token endpoint
+  answers `2xx` with JSON, before anything else of the answer is checked, dc writes a `refresh_token` that differs
+  from the one it sent to the worker's secrets provider, as a new version of the secret (`addVersion`), and a later
+  renewal, of this run or another, reads it from there. Then the rest is checked: an answer that fails a check (a
+  `token_type` the login does not ask for, no `access_token`, a bad `expires_in`) fails the login, its access token
+  goes nowhere, and the new refresh token is kept. A write that fails fails the login and the run, and the new access
+  token goes nowhere: the message says that the secret holds a used refresh token, which the issuer may refuse, and
+  names the secret, never a value. The operator then gives the client a new refresh token.
+- **Tried again only when it was not taken.** A refresh grant is sent again only after a `429` or a `503`, which a
+  server gives before it processes a request, and waits at most 15 seconds between attempts; a `Retry-After` that asks
+  for longer fails the login. No answer (a timeout, a connection that broke) or another `5xx` fails the login at once,
+  since the issuer may have used the refresh token: the message says so and names the secret, never a value. When the
+  issuer did rotate it, the secret holds a used refresh token, and the operator gives the client a new one.
+- **A provider that can write.** Before anything is sent, the first run of a server that holds a refresh token reads
+  it and writes it back as a new version, which proves that the provider can write it; a provider that cannot
+  (`mounted`) refuses the run. It is proved once a server start for each provider and name: a later run writes no
+  version. `safe-configuration` writes its file, `google-secret-manager` and `aws-secrets-manager` add a version; the
+  role dc runs under needs the right to add one.
 - **One renewal at a time.** A run holds its refresh tokens for as long as it runs: a task whose refresh token another
   running task of the server uses is refused at its start, before it sends anything. Several instances of dc that
   share a store of host state ([Several instances of dc on one host](../administration.md#several-instances-of-dc-on-one-host)) renew one refresh token one at a time:
   each renewal takes a lock in the store before it reads the refresh token, and gives it back once the rotated one is
   written. The lock is a record of its own, under a key of its own (`refresh-token ` and the SHA-256 of the secret's
-  name), which holds no part of the token and is no host; it ends after two minutes unless it is given back, so an
-  instance that stops holds it no longer. A renewal that cannot take its lock, the store failing or another instance
-  holding it for three minutes, fails the login: it never goes ahead without it. On a store that is not shared, the
-  hold of the run is the lock.
+  name), which holds no part of the token and is no host; its lease ends two minutes after it was last renewed, and
+  the holder renews it every 40 seconds while its renewal runs, so an instance that stops holds it no longer than two
+  minutes. Before each attempt at the token endpoint the renewal checks that it still holds the lock: one whose lease
+  could not be renewed, or that another instance took, stops the renewal before it sends again, and fails the login.
+  A renewal that cannot take its lock, the store failing or another instance holding it for three minutes, fails the
+  login: it never goes ahead without it. On a store that is not shared, the hold of the run is the lock.
 
 ### Signed JWTs
 
@@ -396,7 +407,8 @@ dc's own requests of an `oauth` login, to the metadata and to the token endpoint
 tried again only after a `429`, a `5xx` other than `501`, or a failure without an answer (a timeout, a refused
 connection); it waits as every request to a busy host does, its `Retry-After` or else the back-off
 ([Limits](api.md#limits)), and needs the host's retry budget. Any other answer fails it at once: a refused grant (a
-`400`) is final. Each attempt at the token endpoint signs a grant or a client assertion of its own, with a new `jti`
+`400`) is final. A refresh grant is tried again only after a `429` or a `503` ([The refresh token
+grant](#the-refresh-token-grant)). Each attempt at the token endpoint signs a grant or a client assertion of its own, with a new `jti`
 and `iat`, so a token endpoint never gets the same one twice. When the attempts are spent the login has failed, for
 the rest of the run.
 

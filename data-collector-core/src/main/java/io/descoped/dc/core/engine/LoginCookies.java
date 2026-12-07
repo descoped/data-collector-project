@@ -71,6 +71,8 @@ final class LoginCookies {
     }
 
     private void take(HttpCookie cookie, String host, String requestPath, Instant now) {
+        // the login's origins are the real boundary: a cookie goes nowhere else, whatever its Domain says, so a
+        // Domain of a public suffix (Domain=no) is harmless here and needs no list of public suffixes
         String domain = cookie.getDomain() == null ? null : strip(cookie.getDomain().toLowerCase(Locale.ROOT));
         if (domain != null && !domainMatches(host, domain)) {
             return;

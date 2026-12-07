@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -36,7 +38,8 @@ import java.util.function.Function;
  *     the callback returns. Nothing here keeps a value.</li>
  *     <li>The one secret written is the refresh token an issuer rotated ({@link #write}), as a new version, copied
  *     into guarded memory before the provider is given it; a login whose refresh token may rotate needs a provider
- *     that can write, which {@link #requireWritable} checks at the start of the run.</li>
+ *     that can write, which {@link #requireWritable} checks once a process for each provider and name, at the start
+ *     of the first run that holds the refresh token.</li>
  *     <li>{@code data.collector.credentials.<name>.issuers} lists the issuers, separated by commas or spaces, that the
  *     credential of the name (a key, a client secret, a refresh token, or a certificate bundle a
  *     {@code client certificate} or {@code client tls} names) may go to. An {@code oauth} login whose issuer is not among those of its credential is
@@ -81,6 +84,9 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
 
     private static final String SECRETS_PREFIX = "data.collector.secrets.";
     private static final String STRIPPED = "data.collector.";
+
+    // the secrets this process proved it can write, by provider and name: each is written back once a process
+    private static final Set<String> WRITABLE = ConcurrentHashMap.newKeySet();
 
     private final Map<String, String> secretsConfiguration;
     private final Map<String, Set<String>> bindings;
@@ -292,17 +298,29 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     /**
      * Checks that the secrets provider can write a login's credential, a refresh token it will rotate: the version it
      * holds is written back as a new version, from guarded memory, so the value never reaches the heap. A provider that
-     * cannot write, or fails, refuses the run before anything is sent.
+     * cannot write, or fails, refuses the run before anything is sent. It is proved once a process for each provider
+     * and name, at the first run that holds the refresh token; a later run writes no version for it. A check in the
+     * secrets client of whether a provider can write would replace this write.
      *
      * @param name the name of the credential
      * @throws EvaluationException when it cannot be read or written; the message names it, never its value
      */
     public void requireWritable(String name) {
+        String proven = provider() + "\n" + name;
+        if (WRITABLE.contains(proven)) {
+            return;
+        }
         try {
             withSecret(name, secret -> client().addVersion(name, secret));
         } catch (UnsupportedOperationException _) {
             throw new EvaluationException("The worker's secrets provider cannot write the secret '" + name + "'");
         }
+        WRITABLE.add(proven);
+    }
+
+    // the provider and its keys, which say which store a secret is in; dc's configuration holds no secret value
+    private String provider() {
+        return new TreeMap<>(secretsConfiguration).toString();
     }
 
     /**

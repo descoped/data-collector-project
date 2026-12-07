@@ -2,10 +2,12 @@ package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -78,12 +80,74 @@ class RenewalsTest {
         }
     }
 
+    // a renewal that takes longer than its lock's hold keeps the lock: the holder renews its lease, so another instance
+    // never takes it, and so never sends the refresh token, while it runs
+    @Test
+    @Timeout(60)
+    void aLongRenewalKeepsItsLock() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore(10, true);
+        Duration hold = Duration.ofMillis(300);
+        Renewals first = new Renewals(() -> store, "instance-a", hold);
+        Renewals second = new Renewals(() -> store, "instance-b", hold);
+        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            Renewals.Held lock = first.renewal(NAME);
+            CompletableFuture<Renewals.Held> waiting = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return second.renewal(NAME);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+            }, executor);
+            for (int held = 0; held < 6; held++) {
+                Thread.sleep(hold.toMillis() / 2);
+                lock.requireHeld();
+                assertFalse(waiting.isDone(), "the other instance waits while the lock is renewed");
+            }
+            lock.close();
+            waiting.get(20, TimeUnit.SECONDS).close();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    // a lock whose lease another instance took (after it ended, as when the store could not be reached) is lost: the
+    // renewal checks it before each attempt, and stops before it sends again
+    @Test
+    @Timeout(60)
+    void aLostLeaseStopsTheRenewalBeforeItsNextAttempt() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore(10, true);
+        Duration hold = Duration.ofMillis(300);
+        String key = Renewals.key(NAME);
+        try (Renewals.Held lock = new Renewals(() -> store, "instance-a", hold).renewal(NAME)) {
+            lock.requireHeld();
+            store.update(key, _ -> new Budget(null, List.of(new Lease("instance-b", 0, 0, 0, null, null, null,
+                    Instant.now().plusSeconds(60)))));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            IllegalStateException lost = null;
+            while (lost == null && System.nanoTime() < deadline) {
+                try {
+                    lock.requireHeld();
+                    Thread.sleep(20);
+                } catch (IllegalStateException e) {
+                    lost = e;
+                }
+            }
+            assertTrue(lost != null && lost.getMessage().contains("lost its lock"), String.valueOf(lost));
+            assertTrue(store.update(key, UnaryOperator.identity()).lease("instance-b").isPresent(),
+                    "the other instance's lease is left as it is");
+        }
+        assertTrue(store.update(key, UnaryOperator.identity()).lease("instance-b").isPresent(),
+                "giving back a lost lock leaves the other's");
+    }
+
     // a lock past its time no longer counts: an instance that crashed holds it no longer than the hold
     @Test
     void aLockPastItsTimeIsTakenOver() throws Exception {
         MemoryHostStateStore store = new MemoryHostStateStore(10, true);
         String key = Renewals.key(NAME);
-        store.update(key, _ -> new Budget(null, List.of(new io.descoped.dc.api.limits.Lease("crashed", 0, 0, 0, null,
+        store.update(key, _ -> new Budget(null, List.of(new Lease("crashed", 0, 0, 0, null,
                 null, null, Instant.now().minusSeconds(1)))));
         try (Renewals.Held _ = new Renewals(() -> store, "instance-b").renewal(NAME)) {
             Budget kept = store.update(key, UnaryOperator.identity());

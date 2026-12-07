@@ -33,6 +33,7 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPrivateKey;
@@ -281,6 +282,110 @@ class OAuthBoundTest {
             assertTrue(ending.causes().toString().contains("its refresh token '" + REFRESH
                     + "' is not bound to its issuer"), ending.causes()::toString);
             assertEquals(List.of(), Simulator.oauth().requests());
+        }
+    }
+
+    // the issuer rotates the refresh token and its answer then fails the login (a Bearer token under bind dpop, a blank
+    // access_token): the new refresh token is written first all the same, the access token goes nowhere, and the next
+    // run renews with the new one, which the issuer takes without seeing a reuse
+    @Test
+    @Timeout(120)
+    void thatARotatedRefreshTokenIsWrittenWhenTheRestOfTheAnswerFailsTheLogin() throws Exception {
+        Simulator.oauth().tokenType("Bearer");
+        try (EngineCase engineCase = oauthCase()) {
+            refreshSecrets(engineCase);
+
+            Ending ending = engineCase.run(refreshSpecification("bind dpop"));
+
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().toString().contains("is not a DPoP token"), ending.causes()::toString);
+            assertEquals(List.of(), engineCase.source().requests());
+            assertFalse(secretsFile().contains(FIRST_REFRESH), "the rotated one is written");
+
+            Simulator.oauth().tokenType(null);
+            assertCompleted(engineCase.run(refreshSpecification("bind dpop")));
+            assertNotEquals(FIRST_REFRESH, tokenRequests().get(1).form("refresh_token"));
+        }
+
+        Simulator.oauth().reset();
+        Simulator.oauth().refreshToken(CLIENT_ID, "refresh-given-1");
+        AtomicInteger answers = new AtomicInteger();
+        Simulator.oauth().script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
+                ? OAuthProvider.Answer.json(200, "{\"access_token\": \" \", \"token_type\": \"Bearer\","
+                + " \"refresh_token\": \"refresh-given-1\"}") : null);
+        try (EngineCase engineCase = oauthCase()) {
+            refreshSecrets(engineCase);
+
+            Ending ending = engineCase.run(refreshSpecification(""));
+
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().toString().contains("has no access_token"), ending.causes()::toString);
+            assertTrue(secretsFile().contains(REFRESH + "=refresh-given-1"), "written before the access token's check");
+
+            assertCompleted(engineCase.run(refreshSpecification("")));
+            assertEquals("refresh-given-1", tokenRequests().get(1).form("refresh_token"));
+            assertFalse(Simulator.oauth().revoked("refresh-given-1"));
+        }
+    }
+
+    // a refresh grant is tried again only after a 429 or a 503, which a server gives before it processes a request;
+    // another 5xx fails the login, as the issuer may have used the refresh token, and so does a Retry-After longer than
+    // a renewal may wait; the message names the secret, never a value
+    @Test
+    @Timeout(120)
+    void thatARefreshGrantIsTriedAgainOnlyAfterA429OrA503() throws Exception {
+        for (int status : List.of(503, 429)) {
+            Simulator.oauth().reset();
+            AtomicInteger answers = new AtomicInteger();
+            Simulator.oauth().script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
+                    ? OAuthProvider.Answer.json(status, "{}") : null);
+            try (EngineCase engineCase = oauthCase()) {
+                refreshSecrets(engineCase);
+
+                assertCompleted(engineCase.run(refreshSpecification("")));
+                assertEquals(2, tokenRequests().size(), () -> "tried again after " + status);
+            }
+        }
+
+        for (OAuthProvider.Answer refusal : List.of(OAuthProvider.Answer.json(500, "{}"),
+                OAuthProvider.Answer.json(502, "{}"),
+                new OAuthProvider.Answer(503, Map.of("Content-Type", "application/json", "Retry-After", "60"), "{}"))) {
+            Simulator.oauth().reset();
+            Simulator.oauth().script(request -> request.line().equals(TOKEN) ? refusal : null);
+            try (EngineCase engineCase = oauthCase()) {
+                refreshSecrets(engineCase);
+
+                Ending ending = engineCase.run(refreshSpecification(""));
+
+                assertEquals(Status.FAILED, ending.status());
+                String causes = ending.causes().toString();
+                assertTrue(causes.contains("the issuer may have used the refresh token '" + REFRESH + "'")
+                        || causes.contains("longer wait than a renewal of the refresh token '" + REFRESH + "'"),
+                        causes);
+                assertFalse(causes.contains(FIRST_REFRESH), causes);
+                assertEquals(1, tokenRequests().size(), refusal::toString);
+            }
+        }
+    }
+
+    // the provider is proved writable once a process for each provider and name: a second run on the same server
+    // writes no version of the refresh token (here none rotates)
+    @Test
+    @Timeout(120)
+    void thatASecondRunWritesNoVersionToProveTheProviderCanWrite() throws Exception {
+        Simulator.oauth().rotate(false);
+        try (EngineCase engineCase = oauthCase()) {
+            refreshSecrets(engineCase);
+            Path file = directory.resolve("dc.secrets");
+
+            assertCompleted(engineCase.run(refreshSpecification("")));
+            BasicFileAttributes first = Files.readAttributes(file, BasicFileAttributes.class);
+
+            assertCompleted(engineCase.run(refreshSpecification("")));
+            BasicFileAttributes second = Files.readAttributes(file, BasicFileAttributes.class);
+            assertEquals(first.fileKey(), second.fileKey(), "the file was not written again");
+            assertEquals(first.lastModifiedTime(), second.lastModifiedTime(), "the file was not written again");
+            assertEquals(2, tokenRequests().size());
         }
     }
 

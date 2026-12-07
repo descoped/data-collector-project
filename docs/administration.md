@@ -273,8 +273,9 @@ lease on a share of it, renewed every `data.collector.limits.lease`.
   instance's share returns late).
 - **Refresh tokens** of `oauth` logins (`grant refresh token`) are renewed one at a time across the instances: each
   renewal takes a lock in the store, a record of its own under the key `refresh-token ` and the SHA-256 of the secret's
-  name, which is no host and holds no part of the token, and gives it back once the rotated token is written; it ends
-  after two minutes unless it is given back ([The refresh token grant](language/auth.md#the-refresh-token-grant)).
+  name, which is no host and holds no part of the token, renews its lease every 40 seconds while it runs, and gives it
+  back once the rotated token is written; a lease not renewed ends after two minutes, and a renewal that lost its lock
+  sends nothing more ([The refresh token grant](language/auth.md#the-refresh-token-grant)).
 - **The budget key** is the host name and the egress, `host@egress` (never a URL). Leave
   `data.collector.limits.egress` unset when every instance sends from one address; give instances that send from
   different addresses each the name of theirs, so each address has a budget of its own.
@@ -464,7 +465,9 @@ answer (which shows `****`). A key is read again for each signature and closed w
 opened at a run's first read and closed when the run ends. dc writes to the provider only the refresh token an issuer
 rotated, as a new version of its secret, before the new access token is used; a login with the refresh token grant
 needs a provider that can write (`safe-configuration`, `google-secret-manager`, `aws-secrets-manager`, with the right
-to add a version), and is refused on `mounted`
+to add a version), and is refused on `mounted`. To prove the provider can write, dc writes the version it holds back
+once per server start, for each provider and refresh token, at the first run that holds it; a check in the secrets
+client of whether a provider can write would replace that write
 ([The refresh token grant](language/auth.md#the-refresh-token-grant)).
 
 | Key | Code default | Meaning |

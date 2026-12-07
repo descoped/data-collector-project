@@ -397,8 +397,10 @@ final class Logins {
         Dpop dpop = holder.dpop;
         String url = proof.kind() == ClientProof.Kind.TLS && endpoints.mtlsToken() != null ? endpoints.mtlsToken()
                 : endpoints.token();
-        try (Renewals.Held _ = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
+        try (Renewals.Held lock = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
                 : null) {
+            RequestSender.Refreshing refreshing = lock == null ? null
+                    : new RequestSender.Refreshing(login.refreshToken(), lock);
             // read under the lock: another instance may have rotated it since
             String refresh = login.grant() == OAuthGrant.REFRESH_TOKEN ? refreshToken(id, login.refreshToken())
                     : null;
@@ -448,7 +450,7 @@ final class Logins {
                     headers, new Form(new Template("${" + FORM + "}")), null, ISSUER_ANSWERS, List.of());
             Client via = proof.kind() == ClientProof.Kind.TLS ? tlsClient(id, holder, proof.name()) : null;
             Instant started = Instant.now();
-            Fetched fetched = sender.sendForOAuth(token, attempt, via);
+            Fetched fetched = sender.sendForOAuth(token, attempt, via, refreshing);
             answered(id, holder, fetched, url, fapi);
             if (dpop != null && useNonce(fetched, url, dpop)) {
                 // the issuer asks for its nonce: once more, with a new proof that carries it
@@ -457,7 +459,7 @@ final class Logins {
                             id);
                 }
                 started = Instant.now();
-                fetched = sender.sendForOAuth(token, attempt, via);
+                fetched = sender.sendForOAuth(token, attempt, via, refreshing);
                 answered(id, holder, fetched, url, fapi);
             }
             int status = fetched.response().statusCode();
@@ -465,6 +467,11 @@ final class Logins {
                 throw refused(id, status, fetched.body(), masked);
             }
             JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
+            if (refresh != null) {
+                // first of all: the issuer has taken the refresh token, and a new one it gives is the only one that
+                // works now, whatever else of the answer fails the login
+                rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
+            }
             String type = text(answer, "token_type");
             String expected = dpop != null ? "dpop" : "bearer";
             if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
@@ -480,9 +487,6 @@ final class Logins {
             JsonNode expiresIn = answer.get("expires_in");
             Instant expires = expiresIn == null || expiresIn.isNull() ? null
                     : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
-            if (refresh != null) {
-                rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
-            }
             return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
                     + accessToken)), Set.of(), started, expires, dpop, dpop != null ? accessToken : null, null);
         }
@@ -866,7 +870,7 @@ final class Logins {
                     Map.of(), null, null, ISSUER_ANSWERS, List.of());
             Fetched fetched;
             try {
-                fetched = sender.sendForOAuth(get, () -> Map.of(URL, url), null);
+                fetched = sender.sendForOAuth(get, () -> Map.of(URL, url), null, null);
             } catch (RuntimeException e) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw e;
@@ -1109,7 +1113,9 @@ final class Logins {
         private Endpoints endpoints;
         private SigningKey key;
         private Client tls;
+        // guarded by holder.lock: made at the login's first run, which runs under it
         private Dpop dpop;
+        // guarded by holder.lock: set by a run of the login, which runs under it
         private boolean clockWarned;
     }
 }

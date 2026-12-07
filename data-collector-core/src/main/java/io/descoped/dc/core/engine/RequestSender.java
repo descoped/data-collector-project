@@ -25,6 +25,7 @@ import io.descoped.dc.core.limits.HostBlockedException;
 import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
 import io.descoped.dc.core.limits.RetryAfter;
+import io.descoped.dc.core.limits.Renewals;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.signing.RequestSigning;
@@ -139,7 +140,10 @@ import java.util.function.Supplier;
  * {@code 5xx} other than {@code 501}, or a failure without an answer: each waits as a busy source's attempt does (its
  * {@code Retry-After}, else the back-off) and needs the host's retry budget. Any other answer its {@code accept} does not
  * take fails it at once ({@link RefusedAnswerException}): a refused grant is final. Each attempt is made from new
- * values, so a grant is signed again for each, and a token endpoint never gets the same bytes twice.
+ * values, so a grant is signed again for each, and a token endpoint never gets the same bytes twice. A token request of
+ * the refresh token grant ({@link Refreshing}) is tried again only after a {@code 429} or a {@code 503}, waits at most
+ * {@link Renewals#LONGEST_WAIT}, and checks before each attempt that it still holds the lock of its renewal: no answer
+ * or another {@code 5xx} fails it, as the issuer may have used the refresh token.
  */
 final class RequestSender {
 
@@ -259,17 +263,31 @@ final class RequestSender {
      * or a client assertion is signed again for each. It goes through a client of its own when one is given: one that
      * offers the login's certificate bundle in TLS ({@code client tls}).
      *
-     * @param function  the request, as a function
-     * @param variables what gives its variables, for each attempt
-     * @param via       the client it is sent with, or {@code null} for the run's
+     * @param function   the request, as a function
+     * @param variables  what gives its variables, for each attempt
+     * @param via        the client it is sent with, or {@code null} for the run's
+     * @param refreshing the renewal of a refresh token the request is, or {@code null} for any other
      * @return the answer, accepted
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
     Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables,
-                         Client via) {
+                         Client via, Refreshing refreshing) {
         Prepared prepared = prepare(function, variables.get(), true);
         prepared.via = via;
-        return fetch(prepared, first(prepared, null), null, null, null, variables);
+        return fetch(prepared, first(prepared, null), null, null, null, variables, refreshing);
+    }
+
+    /**
+     * A token request of the refresh token grant, which must never send a refresh token the issuer may have taken:
+     * it is tried again only after a {@code 429} or a {@code 503}, which a server gives before it processes a request;
+     * no answer, or another {@code 5xx}, fails it, as the refresh token may have been used. Its waits are at most
+     * {@link Renewals#LONGEST_WAIT}, a {@code Retry-After} that asks for longer fails it, and before each attempt it
+     * checks that it still holds the lock of its renewal.
+     *
+     * @param secret the name of the refresh token's secret, for a failure
+     * @param lock   the lock of the renewal
+     */
+    record Refreshing(String secret, Renewals.Held lock) {
     }
 
     /**
@@ -517,13 +535,18 @@ final class RequestSender {
     // dc makes for an oauth login, gives its variables anew for each attempt
     private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
                           FileBodyHandler file, Supplier<Map<String, Object>> fresh) {
+        return fetch(prepared, request, session, retry, file, fresh, null);
+    }
+
+    private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
+                          FileBodyHandler file, Supplier<Map<String, Object>> fresh, Refreshing refreshing) {
         io.descoped.dc.api.model.Request function = prepared.function;
         Attempts attempts = null;
         long started = System.nanoTime();
         Response response;
         try {
             Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
-            attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh);
+            attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh, refreshing);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
             Fetched.delete(attempts == null ? file : attempts.file);
@@ -671,6 +694,10 @@ final class RequestSender {
         private final Retry retry;
         // of a request dc makes for an oauth login: its variables, made new for each attempt; else null
         private final Supplier<Map<String, Object>> fresh;
+        // of a token request of the refresh token grant: its secret and the lock of its renewal; else null
+        private final Refreshing refreshing;
+        // the status of the answer to the attempt sent last, or -1 when it has none
+        private int answered = -1;
         // the request as last sent, and the session of its login it was sent with
         private Request request;
         private Logins.Session session;
@@ -694,7 +721,7 @@ final class RequestSender {
         private RunLimits.Pass lastPass;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
-                 FileBodyHandler file, Supplier<Map<String, Object>> fresh) {
+                 FileBodyHandler file, Supplier<Map<String, Object>> fresh, Refreshing refreshing) {
             this.prepared = prepared;
             this.function = prepared.function;
             this.request = request;
@@ -704,6 +731,7 @@ final class RequestSender {
             this.retry = retry;
             this.file = file;
             this.fresh = fresh;
+            this.refreshing = refreshing;
         }
 
         // null when every attempt failed; lastFailure then holds the last failure
@@ -712,6 +740,7 @@ final class RequestSender {
             for (attempt = 1; attempt <= count; attempt++) {
                 moreAttempts = attempt < count;
                 busy = null;
+                answered = -1;
                 try {
                     if (fresh != null && attempt > 1) {
                         // a request dc makes for an oauth login is made anew: a grant is never sent twice
@@ -727,6 +756,10 @@ final class RequestSender {
                     // login could not make good, nor one a busy source asks to wait too long for
                     if (Thread.currentThread().isInterrupted() || noMoreAttempts) {
                         throw e;
+                    }
+                    if (refreshing != null && answered != TOO_MANY_REQUESTS && answered != UNAVAILABLE) {
+                        // the issuer may have taken the refresh token: never sent again
+                        throw mayHaveBeenUsed(e);
                     }
                     lastFailure = e;
                     if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
@@ -755,13 +788,33 @@ final class RequestSender {
             return null;
         }
 
+        // a token request of the refresh token grant that failed without an answer a server gives before it processes
+        // a request: it fails, and names the secret only
+        private ExecutionException mayHaveBeenUsed(Exception cause) {
+            noMoreAttempts = true;
+            return new ExecutionException("The token request of the refresh token grant got "
+                    + (answered < 0 ? "no answer (" + cause.getClass().getSimpleName() + ")" : "the answer " + answered)
+                    + ", and the issuer may have used the refresh token '" + refreshing.secret() + "': it is not sent"
+                    + " again. When the issuer rotated it, the secret holds a used refresh token");
+        }
+
+        // whether a request dc makes for an oauth login is tried again after an answer: a refresh grant only after a
+        // 429 or a 503, any other after a 429 and a 5xx but 501
+        private boolean triedAgainAfter(int status) {
+            return refreshing != null ? status == TOO_MANY_REQUESTS || status == UNAVAILABLE : triedAgain(status);
+        }
+
         // checks an answer; a 429 or a 503 the request does not take sets the wait before the next attempt first
         private void check(Response response) {
             if (statusless) {
                 return;
             }
             int status = response.statusCode();
-            if (fresh != null && !acceptance.takes(status) && !triedAgain(status)) {
+            answered = status;
+            if (refreshing != null && status >= 500 && !triedAgainAfter(status) && !acceptance.takes(status)) {
+                throw mayHaveBeenUsed(new IllegalStateException(String.valueOf(status)));
+            }
+            if (fresh != null && !acceptance.takes(status) && !triedAgainAfter(status)) {
                 noMoreAttempts = true;
                 RuntimeException refusal = null;
                 try {
@@ -772,7 +825,7 @@ final class RequestSender {
                 throw new RefusedAnswerException(status, "The answer has the status " + status + ", which is not"
                         + " tried again: " + Masking.url(request.url()), refusal);
             }
-            if (moreAttempts && (isBusy(status) || fresh != null && triedAgain(status)) && !acceptance.takes(status)
+            if (moreAttempts && (isBusy(status) || fresh != null && triedAgainAfter(status)) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
                 busy = busyWait(response, status);
             }
@@ -789,6 +842,12 @@ final class RequestSender {
         // a Retry-After longer than the bound fails the request. Without one, the back-off of the attempt
         private Duration busyWait(Response response, int status) {
             Duration told = RetryAfter.of(response.headers().asMap(), Instant.now());
+            if (refreshing != null && told != null && told.compareTo(Renewals.LONGEST_WAIT) > 0) {
+                noMoreAttempts = true;
+                throw new ExecutionException("The token endpoint answered " + status + " and asks, with Retry-After,"
+                        + " for a longer wait than a renewal of the refresh token '" + refreshing.secret() + "' may"
+                        + " wait (" + Renewals.LONGEST_WAIT.toSeconds() + " seconds), so the login fails");
+            }
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
                 noMoreAttempts = true;
                 RuntimeException refusal = null;
@@ -818,7 +877,9 @@ final class RequestSender {
             for (int doubled = 1; doubled < attempt && wait.compareTo(settings.backoffMax()) < 0; doubled++) {
                 wait = wait.multipliedBy(2);
             }
-            long nanos = (wait.compareTo(settings.backoffMax()) > 0 ? settings.backoffMax() : wait).toNanos();
+            Duration longest = refreshing != null && settings.backoffMax().compareTo(Renewals.LONGEST_WAIT) > 0
+                    ? Renewals.LONGEST_WAIT : settings.backoffMax();
+            long nanos = (wait.compareTo(longest) > 0 ? longest : wait).toNanos();
             return Duration.ofNanos(ThreadLocalRandom.current().nextLong(nanos + 1));
         }
 
@@ -925,6 +986,9 @@ final class RequestSender {
                 throw e;
             }
             try (pass) {
+                if (refreshing != null) {
+                    requireLock();
+                }
                 if (shown == null && (prepared.signer != null || session != null && session.dpop() != null)) {
                     signed();
                 }
@@ -1005,6 +1069,16 @@ final class RequestSender {
                 return in.readNBytes(FIRST_BYTES);
             } catch (IOException _) {
                 return new byte[0];
+            }
+        }
+
+        // a renewal that lost its lock sends nothing more: another instance may renew the refresh token now
+        private void requireLock() {
+            try {
+                refreshing.lock().requireHeld();
+            } catch (IllegalStateException e) {
+                noMoreAttempts = true;
+                throw new ExecutionException(e.getMessage());
             }
         }
 

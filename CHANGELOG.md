@@ -53,11 +53,15 @@ may change. Every such change is listed here.
 - **An `oauth` login renews with a refresh token, binds its token to a key, and may hold to FAPI 2.0.**
   `grant refresh token "name"` (RFC 6749 6) reads the refresh token from the worker's secrets provider, bound to the
   issuer by `.issuers` as a client credential is, and proves the client as for client credentials. A refresh token the
-  issuer rotates is written back as a new version of the secret before the new access token is used; a write that
-  fails fails the run ("holds a used refresh token", no value), and a provider that cannot write (`mounted`) refuses
-  the run before anything is sent. A task whose refresh token another running task of the server uses is refused at
-  its start, and instances that share a store of host state renew one refresh token one at a time, under a lock in the
-  store (a record of its own, `refresh-token ` and the SHA-256 of the name, two minutes at most). `bind dpop`
+  issuer rotates is written back as a new version of the secret as soon as the token endpoint answers `2xx` with JSON,
+  before the rest of the answer is checked and before the new access token is used; a write that fails fails the run
+  ("holds a used refresh token", no value). A refresh grant is tried again only after a `429` or a `503`, with waits
+  of at most 15 seconds; no answer or another `5xx` fails the login, as the refresh token may have been used. The
+  first run of a server start proves the provider can write by writing the held version back once; one that cannot
+  (`mounted`) refuses the run before anything is sent. A task whose refresh token another running task of the server
+  uses is refused at its start, and instances that share a store of host state renew one refresh token one at a time,
+  under a lock in the store (a record of its own, `refresh-token ` and the SHA-256 of the name), whose lease the holder
+  renews while it renews and checks before each attempt; a lease not renewed ends after two minutes. `bind dpop`
   (RFC 9449) binds the token to an ES256 key dc makes in memory for the run: every request and every attempt carries a
   new proof (`jti`, `iat`, `htm`, `htu` without query or fragment, `ath` at a resource), the nonces of the token
   endpoint and of a resource are honoured (`use_dpop_nonce`, sent again once), a `token_type` other than `DPoP` fails
