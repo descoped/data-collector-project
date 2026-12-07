@@ -6,6 +6,7 @@ import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
+import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.server.task.TaskSettings;
 import io.undertow.server.HttpServerExchange;
@@ -42,14 +43,19 @@ public class SpecificationController implements Controller {
      * Creates the controller.
      *
      * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES}),
-     *                      and the secret headers, the only part a dry run reads
+     *                      and the secret headers and the keys of the headers dc adds to a request, the only part a
+     *                      dry run reads
      */
     public SpecificationController(DynamicConfiguration configuration) {
         this.maxBodyBytes = SpecificationBody.maxBodyBytes(configuration);
         Map<String, String> dryRun = new LinkedHashMap<>();
-        String secretHeaders = configuration.asMap().get(Masking.SECRET_HEADERS_KEY);
-        if (secretHeaders != null) {
-            dryRun.put(Masking.SECRET_HEADERS_KEY, secretHeaders);
+        Map<String, String> configured = configuration.asMap();
+        for (String key : List.of(Masking.SECRET_HEADERS_KEY, HeaderDefaults.USER_AGENT_KEY,
+                HeaderDefaults.CONTACT_KEY, HeaderDefaults.ACCEPT_LANGUAGE_KEY)) {
+            String value = configured.get(key);
+            if (value != null) {
+                dryRun.put(key, value);
+            }
         }
         this.dryRunConfiguration = Map.copyOf(dryRun);
     }

@@ -13,6 +13,7 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -82,8 +83,9 @@ public class WorkerService implements Service {
      * @param contentStoreComponent        the content store
      * @param printSpecification           whether each specification is logged as its model dump
      * @param workerLifecycleCallback      called around each worker's start and finish, or {@code null}
-     * @throws IllegalArgumentException when the stop timeout, or a default of a task
-     *                                  ({@link Worker.WorkerBuilder#requireTaskDefaults}), is not one its key takes
+     * @throws IllegalArgumentException when the stop timeout, a default of a task
+     *                                  ({@link Worker.WorkerBuilder#requireTaskDefaults}), or the contact or the
+     *                                  languages of dc's requests ({@link HeaderDefaults#of}) is not one its key takes
      */
     public WorkerService(DynamicConfiguration configuration,
                          HealthResourceFactory healthResourceFactory,
@@ -94,6 +96,8 @@ public class WorkerService implements Service {
         this.configuration = configuration;
         this.stopTimeout = ServerStop.timeout(configuration);
         Worker.WorkerBuilder.requireTaskDefaults(configuration.asMap());
+        // checked as each task checks them, so that a wrong value fails the start of the server
+        HeaderDefaults.of(configuration.asMap());
         this.healthResourceFactory = healthResourceFactory;
         this.businessSSLResourceComponent = businessSSLResourceComponent;
         this.printSpecification = printSpecification;

@@ -42,6 +42,15 @@ final class QueryRunner {
     }
 
     /**
+     * The run's table of compiled queries.
+     *
+     * @return the table
+     */
+    CompiledQueries compiled() {
+        return queries;
+    }
+
+    /**
      * The result of a query as a value, with its type.
      *
      * @param query     the query

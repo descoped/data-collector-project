@@ -110,6 +110,8 @@ final class DryRunAnswer {
             values.forEach(array::add);
         });
         node.put("auth", request.auth());
+        ObjectNode defaults = node.putObject("defaultHeaders");
+        request.defaults().forEach(defaults::put);
     }
 
     private static void stored(ObjectNode node, DryRun.Stored stored) {

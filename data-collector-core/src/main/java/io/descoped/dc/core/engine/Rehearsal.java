@@ -14,8 +14,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
- * items, in the page's order, each call a step makes, which is told here in place of running the called function, and
- * the URL of each request made, as a dry run shows it, and what the text says of each host as the run filled it in.
+ * items, in the page's order, each call a step makes, which is told here in place of running the called function,
+ * the URL of each request made, as a dry run shows it, the headers dc would add to it, and what the text says of each
+ * host as the run filled it in.
  * The function's own request, and what its items store, are what the setup's client and content store get. A run has
  * none.
  */
@@ -50,6 +51,8 @@ public final class Rehearsal implements Page.Listener {
      * @param urls        the URL of each request made, by the request (the same object), as a dry run shows it: the
      *                    URL filled in, with each name that is secret, each setting and each call of a function
      *                    written as the mask
+     * @param defaults    the headers dc would add to each request made, by the request (the same object): their
+     *                    values by name
      * @param hostRules   what the text says of each host, by host, filled in once as a run fills it; empty when the
      *                    text says nothing, or when filling it in failed
      * @param refused     why the limits of the text cannot be had (a {@code limits for} whose origin, filled in, is
@@ -60,12 +63,13 @@ public final class Rehearsal implements Page.Listener {
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
                           Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls,
-                          Map<String, HostRules> hostRules, String refused, String redirect) {
+                          Map<Request, Map<String, String>> defaults, Map<String, HostRules> hostRules, String refused, String redirect) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
     private final List<Called> calls = Collections.synchronizedList(new ArrayList<>());
     private final Map<Request, String> urls = Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<Request, Map<String, String>> defaults = Collections.synchronizedMap(new IdentityHashMap<>());
     // the rules of the hosts and why they could not be had, set together, once
     private final AtomicReference<HostLimitsGiven> limits = new AtomicReference<>(new HostLimitsGiven(Map.of(), null));
     // the origin a saved response redirects to, or null
@@ -86,9 +90,10 @@ public final class Rehearsal implements Page.Listener {
         calls.add(new Called(slot == null ? null : slot.position(), call.target(), arguments, request));
     }
 
-    // the URL of a request made, as a dry run shows it
-    void shown(Request request, String url) {
+    // the URL of a request made, as a dry run shows it, and the headers dc would add to it
+    void shown(Request request, String url, Map<String, String> added) {
         urls.put(request, url);
+        defaults.put(request, Collections.unmodifiableMap(new LinkedHashMap<>(added)));
     }
 
     // the origin a saved response redirects to, which a dry run does not follow
@@ -109,12 +114,16 @@ public final class Rehearsal implements Page.Listener {
         synchronized (urls) {
             shown = Collections.unmodifiableMap(new IdentityHashMap<>(urls));
         }
+        Map<Request, Map<String, String>> added;
+        synchronized (defaults) {
+            added = Collections.unmodifiableMap(new IdentityHashMap<>(defaults));
+        }
         synchronized (positions) {
             synchronized (calls) {
                 HostLimitsGiven given = limits.get();
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
                         failure == null ? ends : null, failure == null ? keptPage : null, failure, shown,
-                        given.rules(), given.refused(), redirect.get());
+                        added, given.rules(), given.refused(), redirect.get());
             }
         }
     }

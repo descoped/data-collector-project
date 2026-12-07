@@ -56,6 +56,10 @@ final class Functions {
     // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
     private final Map<String, Request> pages = new LinkedHashMap<>();
     private final Map<String, Request> starts = new LinkedHashMap<>();
+    // the Accept dc sends with a function's request when its text sets none, by the function's id, and with the
+    // request that finds a feed's start
+    private final Map<String, String> accepts = new LinkedHashMap<>();
+    private final Map<String, String> startAccepts = new LinkedHashMap<>();
     private final RequestSender sender;
     private final QueryRunner queries;
     private final Values values;
@@ -89,11 +93,17 @@ final class Functions {
         this.readAhead = readAhead;
         this.debug = debug;
         this.rehearsal = rehearsal;
+        AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
-            if (function instanceof Feed feed) {
-                pages.put(feed.id(), feed.page());
-                if (feed.start().isRequest()) {
-                    starts.put(feed.id(), feed.startRequest());
+            switch (function) {
+                case Request request -> accepts.put(request.id(), defaults.of(request));
+                case Feed feed -> {
+                    pages.put(feed.id(), feed.page());
+                    accepts.put(feed.id(), defaults.ofPage(feed));
+                    if (feed.start().isRequest()) {
+                        starts.put(feed.id(), feed.startRequest());
+                        startAccepts.put(feed.id(), defaults.ofStart(feed));
+                    }
                 }
             }
         });
@@ -151,7 +161,7 @@ final class Functions {
         control.check();
         Request request = starts.get(feed.id());
         Retry retry = request.retry() != null ? request.retry() : caller.retry();
-        Fetched fetched = sender.send(request, variables, retry, false);
+        Fetched fetched = sender.send(request, startAccepts.get(feed.id()), variables, retry, false);
         try {
             debug(feed.id(), caller.function(variables, fetched, retry));
             return queries.value(start.query(), Doc.of(fetched.body()), fetched.body(), variables);
@@ -196,7 +206,7 @@ final class Functions {
     // item stream is deleted
     private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
-        Fetched fetched = sender.send(request, variables, retry, streamsItems(request));
+        Fetched fetched = sender.send(request, accepts.get(request.id()), variables, retry, streamsItems(request));
         try {
             Frame frame = caller.function(variables, fetched, retry);
             debug(request.id(), frame);
@@ -319,10 +329,11 @@ final class Functions {
     private io.descoped.dc.core.http.Request firstRequest(Call call, Map<String, Object> arguments,
                                                          Map<String, Object> parameters) {
         return switch (functions.get(call.target())) {
-            case Request request -> sender.request(request, arguments);
-            case Feed feed -> feed.start().isRequest() ? sender.request(starts.get(feed.id()), arguments)
-                    : sender.request(pages.get(feed.id()), FeedLoop.pageVariables(feed, arguments,
-                    start(feed, arguments, Frame.start(arguments, parameters))));
+            case Request request -> sender.request(request, accepts.get(request.id()), arguments);
+            case Feed feed -> feed.start().isRequest()
+                    ? sender.request(starts.get(feed.id()), startAccepts.get(feed.id()), arguments)
+                    : sender.request(pages.get(feed.id()), accepts.get(feed.id()), FeedLoop.pageVariables(feed,
+                    arguments, start(feed, arguments, Frame.start(arguments, parameters))));
         };
     }
 

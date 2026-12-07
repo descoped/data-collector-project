@@ -336,8 +336,8 @@ final class Logins {
             Request function = new Request(login.id(), List.of(), request.method(), request.url(), request.login(),
                     request.signer(), null, request.headers(), request.body(), request.retry(), request.accept(),
                     List.of());
-            Fetched fetched = sender.sendForLogin(function, variables,
-                    request.method() == Method.GET ? request.retry() : null, cookies);
+            Fetched fetched = sender.sendForLogin(function, new AcceptDefaults(queries.compiled()).of(request),
+                    variables, request.method() == Method.GET ? request.retry() : null, cookies);
             // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
             cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
             byte[] body = fetched.body();

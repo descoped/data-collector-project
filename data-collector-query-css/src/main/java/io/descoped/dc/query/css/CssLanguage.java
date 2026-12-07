@@ -154,6 +154,11 @@ public final class CssLanguage implements QueryLanguage {
         return HTML;
     }
 
+    @Override
+    public String accept() {
+        return "text/html, application/xhtml+xml;q=0.9";
+    }
+
     /**
      * A compiled CSS query: jsoup's evaluator of the selector, which serves every thread, and the attribute it gives,
      * if any.

@@ -57,6 +57,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * own parameters, as a call gives them: the function's request is made and answered with the saved response, and its
  * steps run on that response. A feed runs its first page: its paging value is the argument of its name when one is
  * given, or else its start's value; then its {@code next} is read, and its {@code stop}.
+ * Each request is shown with the headers the text gives, and beside them those dc would add by default.
  * What it differs in from a run:
  * <ul>
  *     <li>No request leaves: the HTTP client answers the function's own request with the saved response, once. A
@@ -164,10 +165,13 @@ public final class DryRun {
      * @param method  the method
      * @param url     the URL, filled in, with each name that is secret, each setting and each call of a function
      *                written as the mask
-     * @param headers the headers, the values of secret ones masked, those of its login among them
+     * @param headers the headers the text gives, the values of secret ones masked, those of its login among them
      * @param auth    the id of the login the request uses, which the dry run did not run, or {@code null}
+     * @param defaults the headers a run would add, as the text gives none of their names: {@code User-Agent},
+     *                {@code Accept} and, when the configuration names languages, {@code Accept-Language}; none secret
      */
-    public record SentRequest(String method, String url, Map<String, List<String>> headers, String auth) {
+    public record SentRequest(String method, String url, Map<String, List<String>> headers, String auth,
+                              Map<String, String> defaults) {
     }
 
     /**
@@ -269,7 +273,8 @@ public final class DryRun {
      * @param arguments     the values of the function's parameters, as a call gives them, and a feed's paging value
      *                      under its name
      * @param configuration the configuration the settings of the specification read (its keys under {@code spec.}),
-     *                      and the secret headers ({@link Masking#SECRET_HEADERS_KEY}) are read from
+     *                      and the secret headers ({@link Masking#SECRET_HEADERS_KEY}) and the headers dc adds
+     *                      ({@link io.descoped.dc.core.http.HeaderDefaults}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
      * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run
@@ -489,7 +494,7 @@ public final class DryRun {
             case Feed feed -> feed.page().login();
         };
         return new SentRequest(request.method().name(), outcome.urls().getOrDefault(request, Masking.MASK),
-                Collections.unmodifiableMap(headers), login);
+                Collections.unmodifiableMap(headers), login, outcome.defaults().getOrDefault(request, Map.of()));
     }
 
     private static Stored stored(DryRunStore.Buffered document, Masking masking) {

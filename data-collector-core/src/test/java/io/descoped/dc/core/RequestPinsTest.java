@@ -62,10 +62,12 @@ class RequestPinsTest {
         return headers;
     }
 
-    // the headers every request has, the JDK's client adds them: it asks to upgrade to HTTP/2 over plain HTTP (h2c)
-    // on every request, and the test server never takes it up, so every request stays HTTP/1.1
+    // the headers every request has: dc's User-Agent and, when nothing reads the answer and no line sets another, its
+    // Accept */*; and what the JDK's client adds: it asks to upgrade to HTTP/2 over plain HTTP (h2c) on every request,
+    // and the test server never takes it up, so every request stays HTTP/1.1
     Map<String, List<String>> clientHeaders() {
         Map<String, List<String>> headers = new TreeMap<>();
+        headers.put("Accept", List.of("*/*"));
         headers.put(CONNECTION, List.of("Upgrade, HTTP2-Settings"));
         headers.put(HTTP2_SETTINGS, List.of("<settings>"));
         headers.put(HOST, List.of(URI.create(testServer.testURL("/")).getAuthority()));

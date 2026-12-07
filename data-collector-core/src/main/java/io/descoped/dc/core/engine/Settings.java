@@ -1,10 +1,10 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.limits.LimitSettings;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.util.ConfigurationMap;
 
-import java.lang.module.ModuleDescriptor;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 
@@ -23,8 +23,10 @@ import java.time.format.DateTimeParseException;
  *                       ({@code data.collector.http.backoff.first}, 1 second), doubled after each one after it
  * @param backoffMax     the most a request waits after a 429 or a 503 without a {@code Retry-After}
  *                       ({@code data.collector.http.backoff.max}, 1 minute)
- * @param userAgent      the {@code User-Agent} of every request whose source, login or own headers set none
- *                       ({@code data.collector.http.user-agent}, {@code data-collector/<version>})
+ * @param headers        the headers every request sends when its source, login and own header lines set none: the
+ *                       {@code User-Agent} ({@code data.collector.http.user-agent}, or
+ *                       {@code data-collector/<version>} with {@code data.collector.http.contact}) and the
+ *                       {@code Accept-Language} ({@code data.collector.http.accept-language}, none)
  * @param places         the most items worked on at once ({@code data.collector.worker.threads}, the processors
  *                       plus two)
  * @param batch          how many items of a response split by a query start before they are waited for
@@ -42,7 +44,7 @@ import java.time.format.DateTimeParseException;
  *                       {@code retryAfterMax}
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
-                Duration backoffMax, String userAgent, int places, int batch, int redirects, Masking masking,
+                Duration backoffMax, HeaderDefaults headers, int places, int batch, int redirects, Masking masking,
                 Masking names, LimitSettings limits) {
 
     private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
@@ -51,7 +53,6 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
     private static final String RETRY_AFTER_MAX = "data.collector.http.retry-after.max";
     private static final String BACKOFF_FIRST = "data.collector.http.backoff.first";
     private static final String BACKOFF_MAX = "data.collector.http.backoff.max";
-    private static final String USER_AGENT = "data.collector.http.user-agent";
     private static final String THREADS = "data.collector.worker.threads";
     private static final String BATCH = "data.collector.parallel.queueBuffer.threshold";
     private static final String REDIRECTS_MAX = "data.collector.http.redirects.max";
@@ -71,7 +72,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
      *                                  {@code data.collector.limits.wait-for-block} is not {@code true} or
      *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1, or
      *                                  {@code data.collector.limits.forget} is not above zero, or
-     *                                  {@code data.collector.http.redirects.max} is under 0; the
+     *                                  {@code data.collector.http.redirects.max} is under 0, or a header's key is
+     *                                  not of its form ({@link HeaderDefaults#of}); the
      *                                  message names the key, never the value
      */
     static Settings of(ConfigurationMap configuration, Masking masking) {
@@ -88,8 +90,6 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)),
                 LimitSettings.forget(configuration.contains(LimitSettings.FORGET)
                         ? configuration.get(LimitSettings.FORGET) : null));
-        String userAgent = configuration.contains(USER_AGENT) && !configuration.get(USER_AGENT).isBlank()
-                ? configuration.get(USER_AGENT) : defaultUserAgent();
         return new Settings(
                 Duration.ofSeconds(number(configuration, REQUEST_TIMEOUT, 15)),
                 number(configuration, RETRY_COUNT, 3),
@@ -97,25 +97,13 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 retryAfterMax,
                 backoffFirst,
                 backoffMax,
-                userAgent,
+                HeaderDefaults.of(configuration.asMap()),
                 places(number(configuration, THREADS, -1)),
                 Math.max(0, number(configuration, BATCH, 0)),
                 redirects(number(configuration, REDIRECTS_MAX, 10)),
                 masking,
                 Masking.of(configuration),
                 limits);
-    }
-
-    /**
-     * The {@code User-Agent} dc sends when a configuration sets none: {@code data-collector/} and the version of dc's
-     * engine module, or {@code data-collector} alone when the engine runs on the class path, without one.
-     *
-     * @return the user agent
-     */
-    static String defaultUserAgent() {
-        ModuleDescriptor descriptor = Settings.class.getModule().getDescriptor();
-        return descriptor == null ? "data-collector"
-                : descriptor.rawVersion().map(version -> "data-collector/" + version).orElse("data-collector");
     }
 
     // the blocks of a host that end a run's work on it: 1 or more

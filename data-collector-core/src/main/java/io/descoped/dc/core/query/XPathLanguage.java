@@ -41,6 +41,11 @@ import java.util.function.Function;
 public final class XPathLanguage implements QueryLanguage {
 
     /**
+     * The {@code Accept} of a request whose answer XPath reads, and of one whose answer {@code xml-items} reads.
+     */
+    public static final String ACCEPT = "application/xml, text/xml;q=0.9";
+
+    /**
      * Creates the language; the service loader finds it.
      */
     public XPathLanguage() {
@@ -125,6 +130,11 @@ public final class XPathLanguage implements QueryLanguage {
     @Override
     public String contentType() {
         return "application/xml";
+    }
+
+    @Override
+    public String accept() {
+        return ACCEPT;
     }
 
     // a checked XPath query, compiled again for each evaluation

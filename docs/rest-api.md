@@ -536,9 +536,10 @@ parser and no temporary file. Its fields:
 The server reads the body in steps, each only when the ones before it found no error: the JSON object; the text of
 the specification, read and checked as `PUT /tasks` reads and checks it (steps 1 to 3 of
 [PUT /tasks](#put-tasks)); then the dry run. A dry run sees none of the server's configuration as a setting, so that
-no configuration value reaches its answer: a setting is not set, and a parameter whose default reads one is given as
-a parameter of the dry run. The server's `data.collector.secret-headers` are masked as in a
-run. Nothing is logged of the body, the text, a parameter's or an argument's value.
+no configuration value reaches its answer through a text: a setting is not set, and a parameter whose default reads one
+is given as a parameter of the dry run. The server's `data.collector.secret-headers` are masked as in a
+run. The headers dc adds to every request are the server's (`data.collector.http.user-agent`,
+`data.collector.http.contact`, `data.collector.http.accept-language`), as it sends them to every host. Nothing is logged of the body, the text, a parameter's or an argument's value.
 
 | Status | When |
 |---|---|
@@ -552,7 +553,7 @@ The answer of a page:
 | Field | Meaning |
 |---|---|
 | `function` | the id of the function tried |
-| `request` | the function's request, which the saved response answered: `method`, `url` (filled in, with each name that is secret, each setting and each call written as `****`), `headers` (secret values `****`) and `auth`, the name of the login the request uses, or `null`; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
+| `request` | the function's request, which the saved response answered: `method`, `url` (filled in, with each name that is secret, each setting and each call written as `****`), `headers` (those the text gives, secret values `****`), `auth`, the name of the login the request uses, or `null`, and `defaultHeaders`, the headers a run would [add](language/api.md#the-headers-dc-adds), each with its value; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
 | `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a feed's first page) |
 | `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
@@ -582,6 +583,10 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
     "url" : "https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20",
     "headers" : {
       "accept" : [ "application/json" ]
+    },
+    "auth" : null,
+    "defaultHeaders" : {
+      "User-Agent" : "data-collector/4.0.0"
     }
   },
   "items" : [ {

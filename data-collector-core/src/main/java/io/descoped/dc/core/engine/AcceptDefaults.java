@@ -1,0 +1,175 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Literal;
+import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.query.XPathLanguage;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The {@code Accept} dc sends with a request whose text sets none: what reads the answer decides it, as the model says
+ * before anything is sent. When every query that reads the response is of one kind, it is that kind's: a query
+ * language's own ({@link QueryLanguage#accept()}), jq's for {@code json-items} and XPath's for {@code xml-items}.
+ * Otherwise it is {@link #ANY}: nothing reads the answer (it is only stored), queries of more than one kind do, its
+ * {@code body} is read as it is, or a processor, whose code dc does not see into, may read it. A query that reads an
+ * item, or an element of an {@code each}, reads no answer; {@code body} reads it wherever it stands.
+ */
+final class AcceptDefaults {
+
+    /**
+     * Any media type.
+     */
+    static final String ANY = "*/*";
+    /**
+     * JSON: what jq reads, and what the requests dc makes for an {@code oauth} login are answered with.
+     */
+    static final String JSON = "application/json";
+
+    private final CompiledQueries queries;
+
+    AcceptDefaults(CompiledQueries queries) {
+        this.queries = queries;
+    }
+
+    /**
+     * Of a request function: its steps, and the queries its {@code accept} lines read the answer with.
+     *
+     * @param request the function
+     * @return the {@code Accept}
+     */
+    String of(Request request) {
+        Set<String> read = new LinkedHashSet<>();
+        steps(request.steps(), true, read);
+        accepts(request.accept(), read);
+        return one(read);
+    }
+
+    /**
+     * Of a page of a feed: its steps, its {@code next}, its {@code stop} and its {@code accept} lines.
+     *
+     * @param feed the feed
+     * @return the {@code Accept}
+     */
+    String ofPage(Feed feed) {
+        Set<String> read = new LinkedHashSet<>();
+        steps(feed.steps(), true, read);
+        query(feed.next().query(), true, read);
+        if (feed.stop() != null) {
+            query(feed.stop().left(), true, read);
+            query(feed.stop().right(), true, read);
+        }
+        accepts(feed.accept(), read);
+        return one(read);
+    }
+
+    /**
+     * Of the request that finds the start of a feed: the start's query and the feed's {@code accept} lines.
+     *
+     * @param feed a feed whose start is a request
+     * @return the {@code Accept}
+     */
+    String ofStart(Feed feed) {
+        Set<String> read = new LinkedHashSet<>();
+        query(feed.start().query(), true, read);
+        accepts(feed.accept(), read);
+        return one(read);
+    }
+
+    /**
+     * Of a request of a login: its {@code next} values, its {@code expires} and its {@code accept} lines.
+     *
+     * @param request the request
+     * @return the {@code Accept}
+     */
+    String of(LoginRequest request) {
+        Set<String> read = new LinkedHashSet<>();
+        for (Next next : request.next()) {
+            query(next.query(), true, read);
+        }
+        if (request.expires() != null) {
+            query(request.expires(), true, read);
+        }
+        accepts(request.accept(), read);
+        return one(read);
+    }
+
+    private static String one(Set<String> read) {
+        return read.size() == 1 ? read.iterator().next() : ANY;
+    }
+
+    private void accepts(List<Accept> accepts, Set<String> read) {
+        for (Accept accept : accepts) {
+            if (accept.when() != null) {
+                query(accept.when().query(), true, read);
+            }
+        }
+    }
+
+    // onResponse: whether the steps read the response, and not an item or an element of it
+    private void steps(List<Step> steps, boolean onResponse, Set<String> read) {
+        for (Step step : steps) {
+            switch (step) {
+                case Items items -> {
+                    query(items.split(), onResponse, read);
+                    query(items.key(), false, read);
+                    items.variables().values().forEach(variable -> query(variable, false, read));
+                    steps(items.steps(), false, read);
+                }
+                case Each each -> {
+                    query(each.split(), onResponse, read);
+                    steps(each.steps(), false, read);
+                }
+                case Call call -> call.arguments().values().forEach(argument -> query(argument, onResponse, read));
+                case ProcessStep _ -> read.add(ANY);
+                case Store _ -> {
+                    // what is stored is taken as the source gives it
+                }
+            }
+        }
+    }
+
+    private void query(Query query, boolean onResponse, Set<String> read) {
+        switch (query) {
+            case LanguageQuery written -> {
+                QueryLanguage language = queries.language(written.language());
+                if (language.readsInput()) {
+                    query(written.input(), onResponse, read);
+                } else if (onResponse) {
+                    read.add(language.accept());
+                }
+            }
+            case ResponseBody _ -> read.add(ANY);
+            case StreamItems items -> {
+                if (onResponse) {
+                    read.add(items.format() == StreamFormat.JSON ? JSON : XPathLanguage.ACCEPT);
+                }
+            }
+            case Reference _ -> {
+                // a name reads no document
+            }
+            case Literal _ -> {
+                // nor does a literal
+            }
+        }
+    }
+}
