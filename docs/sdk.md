@@ -171,7 +171,8 @@ The start is refused when
 - a jar cannot be read as a module, or the plug-in does not resolve: a module it requires is not there (also a module
   of the JDK that the runtime lacks), or a package is split;
 - a jar that gives a provider has no `module-info`, or a module of the plug-in requires a module of dc other than
-  `io.descoped.dc.api` (a library the plug-in brings may be without a `module-info`);
+  `io.descoped.dc.api` (a library the plug-in brings may be without a `module-info`; this rule covers named modules
+  only, since a library without one reads every module of dc: a plug-in runs with dc's rights either way);
 - the plug-in gives dc no provider;
 - a provider cannot be made, or cannot give its name;
 - two providers, of two plug-ins or of one plug-in and dc, give one name: a feature of the language, a content store,

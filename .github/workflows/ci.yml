@@ -159,7 +159,7 @@ jobs:
             docker cp "$container:/usr/lib/$(uname -m)-linux-gnu/libssl.so.3" - > /dev/null \
               || { echo "::error::The $target image has no libssl.so.3"; exit 1; }
             writable="$(docker export "$container" | tar -tv --numeric-owner | awk '$6 ~ /^opt\/dc\// { seen = 1
-              if ($2 != "0/0" || $1 ~ /^.....w|^........w/) print } END { if (!seen) print "no /opt/dc listed" }')"
+              if ($2 != "0/0" || ($1 !~ /^l/ && $1 ~ /^.....w|^........w/)) print } END { if (!seen) print "no /opt/dc listed" }')"
             [ -z "$writable" ] || { echo "$writable"; echo "::error::The $target image has files dc could write"; exit 1; }
             docker rm "$container" > /dev/null
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'

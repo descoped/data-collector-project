@@ -69,6 +69,8 @@ final class PostgresHostStateStore implements HostStateStore {
     private final AutoCloseable secrets;
     private final ReentrantLock lock = new ReentrantLock();
     private Connection connection;
+    // the JDBC drivers beside this store, found once; read and written under the lock
+    private List<Driver> drivers;
     private boolean closed;
     // until when calls are refused without trying, after the database could not be reached; System.nanoTime()
     private volatile long refusedUntil;
@@ -497,20 +499,27 @@ final class PostgresHostStateStore implements HostStateStore {
     // context class loader and gives one only to a caller whose loader can load its class, so a driver in a plug-in's
     // folder is not found by it, nor dc's own driver from a plug-in. This module's layer and its parents have a driver
     // on a module path (dc's, or the plug-in's own); its class loader has one on a class path
-    private static Connection connect(String url, Properties properties) throws SQLException {
-        Module module = PostgresHostStateStore.class.getModule();
-        Stream<ServiceLoader.Provider<Driver>> drivers =
-                ServiceLoader.load(Driver.class, PostgresHostStateStore.class.getClassLoader()).stream();
-        if (module.getLayer() != null) {
-            drivers = Stream.concat(ServiceLoader.load(module.getLayer(), Driver.class).stream(), drivers);
+    private Connection connect(String url, Properties properties) throws SQLException {
+        if (drivers == null) {
+            drivers = findDrivers();
         }
-        for (ServiceLoader.Provider<Driver> driver : (Iterable<ServiceLoader.Provider<Driver>>) drivers::iterator) {
-            Connection opened = driver.get().connect(url, properties);
+        for (Driver driver : drivers) {
+            Connection opened = driver.connect(url, properties);
             if (opened != null) {
                 return opened;
             }
         }
         throw new IllegalStateException("The store of host state postgres has no JDBC driver of PostgreSQL beside it");
+    }
+
+    private static List<Driver> findDrivers() {
+        Module module = PostgresHostStateStore.class.getModule();
+        Stream<ServiceLoader.Provider<Driver>> found =
+                ServiceLoader.load(Driver.class, PostgresHostStateStore.class.getClassLoader()).stream();
+        if (module.getLayer() != null) {
+            found = Stream.concat(ServiceLoader.load(module.getLayer(), Driver.class).stream(), found);
+        }
+        return found.map(ServiceLoader.Provider::get).toList();
     }
 
     // refuses a call at once while the database could not be reached a lease period ago or less
