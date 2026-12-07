@@ -14,7 +14,10 @@ import io.descoped.dc.core.CaseShape.Split;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -39,13 +42,28 @@ final class CaseShrinker {
      * @return the smallest case that failed
      */
     static GeneratedCase shrink(GeneratedCase failing, Predicate<GeneratedCase> fails) {
+        return shrink(failing, CaseShrinker::smaller, fails);
+    }
+
+    /**
+     * The smallest made-up crawl found that still fails.
+     *
+     * @param failing the crawl that fails
+     * @param fails   whether a crawl fails
+     * @return the smallest crawl that failed
+     */
+    static GeneratedCrawl shrink(GeneratedCrawl failing, Predicate<GeneratedCrawl> fails) {
+        return shrink(failing, CaseShrinker::smaller, fails);
+    }
+
+    private static <T> T shrink(T failing, Function<T, List<T>> smallerOf, Predicate<T> fails) {
         long deadline = System.nanoTime() + MOST_TIME.toNanos();
-        GeneratedCase smallest = failing;
+        T smallest = failing;
         int tries = 0;
         boolean smaller = true;
         while (smaller && tries < MOST_TRIES && System.nanoTime() < deadline) {
             smaller = false;
-            for (GeneratedCase candidate : smaller(smallest)) {
+            for (T candidate : smallerOf.apply(smallest)) {
                 tries++;
                 if (fails.test(candidate)) {
                     smallest = candidate;
@@ -147,6 +165,86 @@ final class CaseShrinker {
             plainer.add(new CaseShape(shape.format(), shape.split(), shape.key(), new Paging(1, paging.byPosition(), false),
                     shape.pages(), shape.bare(), shape.item(), shape.requests(), shape.limit(), shape.threads()));
         }
+        return plainer.stream().filter(other -> !other.equals(shape)).toList();
+    }
+
+    /**
+     * The made-up crawls one change smaller than a crawl: the fault dropped or earlier, a page dropped (a link to it
+     * is then answered 404), a link or a sitemap's entry dropped, a sitemap's source dropped, a line of the crawl made
+     * plain, one place.
+     *
+     * @param generated the crawl
+     * @return the smaller crawls, the largest change first
+     */
+    static List<GeneratedCrawl> smaller(GeneratedCrawl generated) {
+        CrawlShape shape = generated.shape();
+        CrawlFault fault = generated.fault();
+        List<GeneratedCrawl> smaller = new ArrayList<>();
+        if (fault.any()) {
+            smaller.add(generated.with(shape, CrawlFault.NONE));
+            if ((fault.kind() == CrawlFault.Kind.ENTRY_LIMIT || fault.kind() == CrawlFault.Kind.STOP)
+                    && fault.at() > 1) {
+                smaller.add(generated.with(shape, new CrawlFault(fault.kind(), fault.at() / 2, fault.urls())));
+                smaller.add(generated.with(shape, new CrawlFault(fault.kind(), fault.at() - 1, fault.urls())));
+            }
+            if (fault.urls().size() > 1) {
+                smaller.add(generated.with(shape, new CrawlFault(fault.kind(), fault.at(),
+                        fault.urls().subList(0, fault.urls().size() - 1))));
+            }
+        }
+        List<String> urls = new ArrayList<>(shape.pages().keySet());
+        for (int i = urls.size() - 1; i > 0; i--) {
+            Map<String, CrawlShape.SitePage> fewer = new LinkedHashMap<>(shape.pages());
+            fewer.remove(urls.get(i));
+            smaller.add(generated.with(shape.withPages(fewer), fault));
+        }
+        for (CrawlShape plainer : plainer(shape)) {
+            smaller.add(generated.with(plainer, fault));
+        }
+        for (int i = shape.sitemapSources().size() - 1; i >= 0 && shape.sitemapSources().size() > 1; i--) {
+            List<String> sources = new ArrayList<>(shape.sitemapSources());
+            sources.remove(i);
+            smaller.add(generated.with(shape.withSitemaps(sources, shape.sitemaps()), fault));
+        }
+        shape.sitemaps().forEach((url, sitemap) -> {
+            if (!sitemap.locs().isEmpty()) {
+                Map<String, CrawlShape.Sitemap> fewer = new LinkedHashMap<>(shape.sitemaps());
+                fewer.put(url, sitemap.without(sitemap.locs().size() - 1));
+                smaller.add(generated.with(shape.withSitemaps(shape.sitemapSources(), fewer), fault));
+            }
+        });
+        shape.pages().forEach((url, page) -> {
+            if (!page.main().isEmpty() || !page.nav().isEmpty()) {
+                Map<String, CrawlShape.SitePage> fewer = new LinkedHashMap<>(shape.pages());
+                fewer.put(url, page.main().isEmpty()
+                        ? page.withLinks(page.nav().subList(0, page.nav().size() - 1), page.main())
+                        : page.withLinks(page.nav(), page.main().subList(0, page.main().size() - 1)));
+                smaller.add(generated.with(shape.withPages(fewer), fault));
+            }
+        });
+        return smaller;
+    }
+
+    // a line of the crawl made plain, or one place
+    private static List<CrawlShape> plainer(CrawlShape shape) {
+        List<CrawlShape> plainer = new ArrayList<>();
+        int depth = shape.depth() > 1 ? shape.depth() - 1 : shape.depth();
+        // a crawl follows links or reads sitemaps, or both
+        if (shape.depth() == 1 && !shape.sitemapSources().isEmpty()) {
+            depth = 0;
+        }
+        plainer.add(new CrawlShape(shape.files(), shape.except(), shape.sitemapSources(), depth,
+                depth > 0 && shape.region(), shape.keep(), shape.most(), shape.override(), shape.robots(),
+                shape.sitemaps(), shape.pages(), shape.threads(), shape.resumeThreads()));
+        plainer.add(new CrawlShape(shape.files(), shape.except(), shape.sitemapSources(), shape.depth(), false,
+                false, 0, false, shape.robots(), shape.sitemaps(), shape.pages(), shape.threads(),
+                shape.resumeThreads()));
+        plainer.add(new CrawlShape(false, false, shape.sitemapSources(), shape.depth(), shape.region(), shape.keep(),
+                shape.most(), shape.override(), shape.robots(), shape.sitemaps(), shape.pages(), shape.threads(),
+                shape.resumeThreads()));
+        plainer.add(new CrawlShape(shape.files(), shape.except(), shape.sitemapSources(), shape.depth(),
+                shape.region(), shape.keep(), shape.most(), shape.override(), shape.robots(), shape.sitemaps(),
+                shape.pages(), 1, 1));
         return plainer.stream().filter(other -> !other.equals(shape)).toList();
     }
 

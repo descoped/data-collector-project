@@ -81,7 +81,9 @@ import java.util.function.Predicate;
  * <p>
  * <b>Resume.</b> A resumed run starts at the batch after the last commit; when the topic's last position is in that
  * batch, its entries up to it are fetched again and not written ({@link CommittedPositions}); when it is in no batch
- * the records reach, the run fails. The task's {@code limit} counts entries started: at it no entry starts, and the
+ * the records reach, the run fails. It goes on counting the entries in a row that failed from the number the last
+ * commit record ends with, so a site that is still down fails the resume where the run before it would have gone on
+ * failing, whatever the batch it stopped in. The task's {@code limit} counts entries started: at it no entry starts, and the
  * batch it cut does not commit.
  * <p>
  * <b>Each entry</b> is a {@code GET} that {@link RequestSender} sends as an {@code api} request (the source's headers,
@@ -223,15 +225,17 @@ final class CrawlLoop {
         commit = replay == null ? 0 : replay.commit();
         readRobots();
         int start = 0;
+        int failing = 0;
         if (replay == null || !replay.seeded()) {
             seed(replay);
         } else {
             start = replay.batchEnd();
+            failing = replay.failing();
         }
         if (start < frontier.size()) {
             limit.itemsStep();
             try (TaskGroup group = TaskGroup.independent()) {
-                new Batches(group, start).run();
+                new Batches(group, start, failing).run();
                 group.join();
             }
         }
@@ -447,7 +451,7 @@ final class CrawlLoop {
 
         void flush(boolean seeded) {
             commit++;
-            CommitRecord record = new CommitRecord(commit, null, appended, List.of(), seeded, reports,
+            CommitRecord record = new CommitRecord(commit, null, appended, List.of(), 0, seeded, reports,
                     seeded && frontier.size() == 0);
             writer.pageRecord(mark(commit), COMMIT, record.json());
             appended.clear();
@@ -705,11 +709,14 @@ final class CrawlLoop {
         // the crawl's thread alone: the positions the batch being released saw and did not append
         private final List<String> seen = new ArrayList<>();
 
-        Batches(TaskGroup group, int start) {
+        // failing: the failed entries in a row that the last batch committed ends with, which a resumed run goes on
+        // counting
+        Batches(TaskGroup group, int start, int failing) {
             this.group = group;
             this.next = start;
             this.released = start;
             this.cutEnd = start;
+            this.failedInARow = failing;
         }
 
         void run() throws InterruptedException {
@@ -875,8 +882,8 @@ final class CrawlLoop {
             commit++;
             List<CrawlEntry> appended = frontier.appendLinks();
             boolean ended = batch.end == frontier.size();
-            CommitRecord record = new CommitRecord(commit, new int[]{batch.start, batch.end}, appended, seen, null,
-                    List.of(), ended);
+            CommitRecord record = new CommitRecord(commit, new int[]{batch.start, batch.end}, appended, seen,
+                    failedInARow, null, List.of(), ended);
             seen.clear();
             writer.pageRecord(mark(commit), COMMIT, record.json());
             events.pageStepsDone(id);

@@ -45,24 +45,33 @@ class CrawlRecordsTest {
     void aCommitRecordIsReadBack() {
         CommitRecord seeding = new CommitRecord(1, null, List.of(
                 new CrawlEntry(ORIGIN + "/", CrawlEntry.Found.START, 0, null, false),
-                new CrawlEntry(ORIGIN + "/a", CrawlEntry.Found.SITEMAP, 0, "2026-12-01", true)), List.of(), true,
+                new CrawlEntry(ORIGIN + "/a", CrawlEntry.Found.SITEMAP, 0, "2026-12-01", true)), List.of(), 0, true,
                 List.of(new SitemapReport(ORIGIN + "/sitemap.xml", 0, SitemapReport.Outcome.READ, 200, 1, null),
                         new SitemapReport(ORIGIN + "/gone.xml", 1, SitemapReport.Outcome.GONE, 410, null, null)),
                 false);
         assertEquals(seeding, CommitRecord.parse(seeding.json()));
         assertTrue(seeding.isSeeding());
-        CommitRecord batch = new CommitRecord(2, new int[]{0, 2}, List.of(), List.of(), null, List.of(), true);
+        CommitRecord batch = new CommitRecord(2, new int[]{0, 2}, List.of(), List.of(), 0, null, List.of(), true);
         assertEquals(batch, CommitRecord.parse(batch.json()));
         assertEquals("{\"rule\":" + CanonicalUrl.RULE + ",\"commit\":2,\"batch\":[0,2],\"appended\":[],\"ended\":true}",
                 new String(batch.json(), StandardCharsets.UTF_8));
         CommitRecord links = new CommitRecord(3, new int[]{2, 4}, List.of(new CrawlEntry(ORIGIN + "/b",
                 CrawlEntry.Found.LINK, 1, null, false, CrawlEntry.position(ORIGIN + "/"))),
-                List.of(CrawlEntry.position(ORIGIN + "/moved-to")), null, List.of(), false);
+                List.of(CrawlEntry.position(ORIGIN + "/moved-to")), 0, null, List.of(), false);
         assertEquals(links, CommitRecord.parse(links.json()));
         assertEquals("{\"rule\":" + CanonicalUrl.RULE + ",\"commit\":3,\"batch\":[2,4],\"appended\":[{\"url\":\""
                 + ORIGIN + "/b\",\"found\":\"link\",\"depth\":1,\"from\":\"" + CrawlEntry.position(ORIGIN + "/")
                 + "\"}],\"seen\":[\"" + CrawlEntry.position(ORIGIN + "/moved-to") + "\"],\"ended\":false}",
                 new String(links.json(), StandardCharsets.UTF_8));
+        CommitRecord failing = new CommitRecord(4, new int[]{4, 6}, List.of(), List.of(), 2, null, List.of(), false);
+        assertEquals(failing, CommitRecord.parse(failing.json()));
+        assertEquals("{\"rule\":" + CanonicalUrl.RULE + ",\"commit\":4,\"batch\":[4,6],\"appended\":[],\"failing\":2,"
+                + "\"ended\":false}", new String(failing.json(), StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class, () -> new CommitRecord(1, null, List.of(), List.of(), 1, true,
+                List.of(), false), "the seeding fetches no entry");
+        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(("{\"rule\":1,\"commit\":2,"
+                + "\"batch\":[0,1],\"appended\":[],\"failing\":-1,\"ended\":false}").getBytes(StandardCharsets.UTF_8)),
+                "a count below 0");
         assertThrows(IllegalStateException.class, () -> CommitRecord.parse(("{\"rule\":1,\"commit\":1,"
                 + "\"batch\":[0,1],\"appended\":[{\"url\":\"" + ORIGIN + "/b\",\"found\":\"link\",\"depth\":1}],"
                 + "\"ended\":false}").getBytes(StandardCharsets.UTF_8)), "a link without the page it is from");
@@ -79,12 +88,13 @@ class CrawlRecordsTest {
             entries.add(entry("/" + i));
         }
         CrawlReplay replay = new CrawlReplay(new Frontier(100), entries.get(20).position());
-        replay.add(new CommitRecord(1, null, entries.subList(0, 30), List.of(), false, List.of(), false));
-        replay.add(new CommitRecord(2, null, entries.subList(30, 40), List.of(), true, List.of(
+        replay.add(new CommitRecord(1, null, entries.subList(0, 30), List.of(), 0, false, List.of(), false));
+        replay.add(new CommitRecord(2, null, entries.subList(30, 40), List.of(), 0, true, List.of(
                 new SitemapReport(ORIGIN + "/s.xml", 0, SitemapReport.Outcome.READ, 200, 40, null)), false));
-        replay.add(new CommitRecord(3, new int[]{0, 16}, List.of(), List.of(), null, List.of(), false));
+        replay.add(new CommitRecord(3, new int[]{0, 16}, List.of(), List.of(), 3, null, List.of(), false));
         assertEquals(3, replay.commit());
         assertEquals(16, replay.batchEnd());
+        assertEquals(3, replay.failing(), "a resumed run goes on counting the entries that failed");
         assertTrue(replay.seeded());
         assertFalse(replay.ended());
         assertEquals(20, replay.lastEntryIndex());
@@ -102,11 +112,11 @@ class CrawlRecordsTest {
     @Test
     void theLinksAndThePositionsSeenReplay() {
         CrawlReplay replay = new CrawlReplay(new Frontier(100), null);
-        replay.add(new CommitRecord(1, null, List.of(entry("/")), List.of(), true, List.of(), false));
+        replay.add(new CommitRecord(1, null, List.of(entry("/")), List.of(), 0, true, List.of(), false));
         CrawlEntry link = new CrawlEntry(ORIGIN + "/a", CrawlEntry.Found.LINK, 1, null, false,
                 CrawlEntry.position(ORIGIN + "/"));
         replay.add(new CommitRecord(2, new int[]{0, 1}, List.of(link), List.of(CrawlEntry.position(
-                ORIGIN + "/landing")), null, List.of(), false));
+                ORIGIN + "/landing")), 0, null, List.of(), false));
         Frontier frontier = replay.frontier();
         assertEquals(2, frontier.size());
         assertEquals(link, frontier.get(1));
@@ -114,9 +124,9 @@ class CrawlRecordsTest {
         assertEquals(Frontier.Fate.SEEN, frontier.link(new CrawlEntry(ORIGIN + "/landing", CrawlEntry.Found.LINK, 2,
                 null, false, link.position())));
         CrawlReplay broken = new CrawlReplay(new Frontier(100), null);
-        broken.add(new CommitRecord(1, null, List.of(entry("/")), List.of(), true, List.of(), false));
+        broken.add(new CommitRecord(1, null, List.of(entry("/")), List.of(), 0, true, List.of(), false));
         assertThrows(IllegalStateException.class, () -> broken.add(new CommitRecord(2, new int[]{0, 1}, List.of(),
-                List.of("not a position"), null, List.of(), false)));
+                List.of("not a position"), 0, null, List.of(), false)));
     }
 
     @Test
@@ -144,19 +154,20 @@ class CrawlRecordsTest {
     @Test
     void recordsOutOfOrderDoNotReplay() {
         CrawlReplay gap = new CrawlReplay(new Frontier(100), null);
-        assertThrows(IllegalStateException.class, () -> gap.add(new CommitRecord(2, null, List.of(), List.of(), true,
-                List.of(), false)), "a commit missing");
+        assertThrows(IllegalStateException.class, () -> gap.add(new CommitRecord(2, null, List.of(), List.of(), 0,
+                true, List.of(), false)), "a commit missing");
         CrawlReplay early = new CrawlReplay(new Frontier(100), null);
-        early.add(new CommitRecord(1, null, List.of(entry("/a")), List.of(), false, List.of(), false));
+        early.add(new CommitRecord(1, null, List.of(entry("/a")), List.of(), 0, false, List.of(), false));
         assertThrows(IllegalStateException.class, () -> early.add(new CommitRecord(2, new int[]{0, 1}, List.of(),
-                List.of(), null, List.of(), false)), "a batch before the seeding ended");
+                List.of(), 0, null, List.of(), false)), "a batch before the seeding ended");
         CrawlReplay twice = new CrawlReplay(new Frontier(100), null);
         assertThrows(IllegalStateException.class, () -> twice.add(new CommitRecord(1, null, List.of(entry("/a"),
-                entry("/a")), List.of(), true, List.of(), false)), "an entry appended twice");
+                entry("/a")), List.of(), 0, true, List.of(), false)), "an entry appended twice");
         CrawlReplay skipped = new CrawlReplay(new Frontier(100), null);
-        skipped.add(new CommitRecord(1, null, List.of(entry("/a"), entry("/b")), List.of(), true, List.of(), false));
+        skipped.add(new CommitRecord(1, null, List.of(entry("/a"), entry("/b")), List.of(), 0, true, List.of(),
+                false));
         assertThrows(IllegalStateException.class, () -> skipped.add(new CommitRecord(2, new int[]{1, 2}, List.of(),
-                List.of(), null, List.of(), true)), "a batch that does not start where the last ended");
+                List.of(), 0, null, List.of(), true)), "a batch that does not start where the last ended");
     }
 
     @Test

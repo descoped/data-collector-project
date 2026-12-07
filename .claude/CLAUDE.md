@@ -219,7 +219,9 @@ dc writes of its own has no request and the resource type `record`. The
   half with a fault, each resumed after its fault) and requires each to keep the guarantees of the stream
   (`StreamGuarantees`). A case that breaks one is made smaller and printed with its seed and number:
   `-Dcomparison.seed=… -Dcomparison.case=…` runs it again, `-Dcomparison.cases=…` runs more. The test is never weakened
-  to hide a broken case. CI runs it a second time on one processor, a step of the job `build`.
+  to hide a broken case. CI runs it a second time on one processor, a step of the job `build`. It also runs 200 made-up crawls
+  (`CrawlGenerator`, held message for message to `CrawlOracle`, which works the crawl out on one thread from the site and
+  the text alone, each also resumed after its fault): `-Dcomparison.crawl=…` runs one, `-Dcomparison.crawls=…` more.
 - The odd behaviours the engine keeps are listed in `docs/architecture.md`, each with the test that holds it. One
   that is removed goes from the list and gets an entry in `CHANGELOG.md`.
 - An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine

@@ -75,10 +75,23 @@ final class CaseGenerator {
      */
     static final int CASES = 400;
 
-    // the system properties that run other cases: another seed, more cases, or one case alone
+    /**
+     * The number of made-up crawls of the default run.
+     */
+    static final int CRAWLS = 200;
+
+    /**
+     * The share, in percent, of the made-up crawls with a fault.
+     */
+    static final int CRAWL_FAULTS = 50;
+
+    // the system properties that run other cases: another seed, more cases, or one case alone; more crawls, or one
+    // crawl alone
     static final String SEED_PROPERTY = "comparison.seed";
     static final String CASES_PROPERTY = "comparison.cases";
     static final String CASE_PROPERTY = "comparison.case";
+    static final String CRAWLS_PROPERTY = "comparison.crawls";
+    static final String CRAWL_PROPERTY = "comparison.crawl";
 
     private final SplittableRandom random;
     private final SplittableRandom limits;
@@ -95,8 +108,9 @@ final class CaseGenerator {
     }
 
     /**
-     * The numbers of the cases of this run: the one case of {@code -Dcomparison.case}, or the cases from 0 to
-     * {@code -Dcomparison.cases} ({@link #CASES} by default).
+     * The numbers of the cases of this run: the one case of {@code -Dcomparison.case}, none when
+     * {@code -Dcomparison.crawl} runs one crawl alone, or the cases from 0 to {@code -Dcomparison.cases} ({@link #CASES}
+     * by default).
      *
      * @return the numbers
      */
@@ -104,6 +118,9 @@ final class CaseGenerator {
         Integer only = Integer.getInteger(CASE_PROPERTY);
         if (only != null) {
             return List.of(only);
+        }
+        if (Integer.getInteger(CRAWL_PROPERTY) != null) {
+            return List.of();
         }
         return IntStream.range(0, Integer.getInteger(CASES_PROPERTY, CASES)).boxed().toList();
     }
@@ -114,7 +131,52 @@ final class CaseGenerator {
      * @return whether it does
      */
     static boolean coversTheDefault() {
-        return Integer.getInteger(CASE_PROPERTY) == null && Integer.getInteger(CASES_PROPERTY, CASES) >= CASES;
+        return Integer.getInteger(CASE_PROPERTY) == null && Integer.getInteger(CRAWL_PROPERTY) == null
+                && Integer.getInteger(CASES_PROPERTY, CASES) >= CASES;
+    }
+
+    /**
+     * The numbers of the made-up crawls of this run: the one crawl of {@code -Dcomparison.crawl}, none when
+     * {@code -Dcomparison.case} runs one case alone, or the crawls from 0 to {@code -Dcomparison.crawls}
+     * ({@link #CRAWLS} by default).
+     *
+     * @return the numbers
+     */
+    static List<Integer> crawlNumbers() {
+        Integer only = Integer.getInteger(CRAWL_PROPERTY);
+        if (only != null) {
+            return List.of(only);
+        }
+        if (Integer.getInteger(CASE_PROPERTY) != null) {
+            return List.of();
+        }
+        return IntStream.range(0, Integer.getInteger(CRAWLS_PROPERTY, CRAWLS)).boxed().toList();
+    }
+
+    /**
+     * Whether this run covers at least the crawls of the default run, so the count of what they covered holds.
+     *
+     * @return whether it does
+     */
+    static boolean coversTheDefaultCrawls() {
+        return Integer.getInteger(CASE_PROPERTY) == null && Integer.getInteger(CRAWL_PROPERTY) == null
+                && Integer.getInteger(CRAWLS_PROPERTY, CRAWLS) >= CRAWLS;
+    }
+
+    /**
+     * The made-up crawl of a seed and a number: a site and the crawl of it ({@link CrawlGenerator}), and, in
+     * {@value #CRAWL_FAULTS} percent of them, a fault of the first run, placed by what the reference says a run
+     * without it gives ({@link CrawlOracle#plain}). Its randomness is its own, so the cases of feeds are as they were.
+     *
+     * @param seed   the seed
+     * @param number the number of the crawl
+     * @return the crawl
+     */
+    static GeneratedCrawl crawl(long seed, int number) {
+        SplittableRandom random = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0x5851F42D4C957F2DL);
+        CrawlShape shape = CrawlGenerator.shape(random);
+        CrawlFault fault = random.nextInt(100) < CRAWL_FAULTS ? CrawlGenerator.fault(shape, random) : CrawlFault.NONE;
+        return new GeneratedCrawl(seed, number, shape, fault);
     }
 
     private CaseGenerator(long seed, int number) {

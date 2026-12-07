@@ -599,13 +599,42 @@ in the comment of `CaseGenerator`. The default run is 400 cases of seed 1, and c
 every kind of fault (`CaseCoverage`). A case that breaks a guarantee is made as small as it can be (`CaseShrinker`),
 and the failure shows its seed, number, text, script and outcome.
 
+The same test runs made-up crawls (`crawl 1`), 200 of seed 1 by default, in a few seconds. A crawl is a site on
+one or two hosts of the simulated site (`SimulatedSite`) and the text of a crawl of it (`CrawlGenerator`, through
+`CaseGenerator.crawl`): pages of every kind that link each other in cycles, twice and to themselves, in many written
+forms (relative, from the root, against a `<base>`, with a fragment, the host in upper case, the default port), links
+out of the scope, under an `except`, to loopback, private and metadata addresses and to no URL, `rel="nofollow"`,
+robots meta elements and `X-Robots-Tag`s, 404, 410, refusals, a 500 now and then, pages over the most a body may be,
+redirects in the scope, out of it, to `http`, where `robots.txt` disallows, in a chain and in a loop; a `robots.txt`
+that disallows `/private/` and lists sitemaps; sitemaps of every form (a `urlset`, an index, indexes nested past the
+deepest that is read, a plain list, gzip, gone, out of the scope, disallowed) with entries twice, on another host and
+out of the scope; `follow links` to depth 1 to 3, with a region or not, `keep`, `pages at most`, the override, and
+1, 4 or 16 places for the first run and for the resume. A quarter of the sites are large, so that F is several
+batches. About half the crawls have a fault in their first run: the task's entry limit, a stop at the n-th request
+(in the seeding too), a block of the host at an entry, or entries next to each other in F that answer 500 until the
+run fails at the third in a row (`data.collector.crawl.failures-in-a-row` is 3 here). After the fault, the crawl is
+resumed on the same topic, on the site without the fault.
+
+The reference (`CrawlOracle`) computes on one thread, from the site and the text alone, what the stream and the page
+topic must hold by the rules of `crawl 1`: F, each entry's record with the fates of its links, its document, and each
+commit record. `StreamGuarantees` requires each run to give the reference's stream and page topic, message for
+message (a prefix of them after a stop or a block), with each commit record at its mark, in order, every entry of a
+committed batch in the stream and the stream at most one batch past the last commit, and the resume to complete both
+as the reference does. A crawl that breaks a guarantee is made smaller and printed with its seed, number, text, site
+and runs, and `-Dcomparison.crawl=...` runs it again alone; `-Dcomparison.crawls=...` runs more. The default run
+checks that the crawls cover every line of a crawl, every outcome of an entry, fate of a link and outcome and form of
+a sitemap, each number of places and each kind of fault.
+
 ```sh
 # one case again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
     -Dcomparison.seed=1 -Dcomparison.case=13
-# another seed, and more cases
+# one crawl again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=7 -Dcomparison.cases=2000
+    -Dcomparison.seed=1 -Dcomparison.crawl=93
+# another seed, and more cases and crawls
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=7 -Dcomparison.cases=2000 -Dcomparison.crawls=2000
 ```
 
 An engine test holds on a machine with one processor as on many, so CI runs the made-up cases again with one

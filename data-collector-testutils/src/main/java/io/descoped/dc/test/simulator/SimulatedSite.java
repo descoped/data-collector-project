@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPOutputStream;
 
@@ -28,7 +29,8 @@ import java.util.zip.GZIPOutputStream;
  * <p>
  * A URL is answered with the answers the test gave it, in order, and the last again once they are used: so a page can
  * be a stub once and then itself. A URL the test gave nothing answers {@code 404}. The site keeps every request it got,
- * in order, as its method and its URL ({@link #requests()}), and the headers of each.
+ * in order, as its method and its URL ({@link #requests()}), and the headers of each, and tells a listener of each
+ * request before it answers it ({@link #onRequest}).
  * <p>
  * The state is shared by every test in the JVM, which is safe while test classes run one at a time: a test calls
  * {@link #reset()} before it lays out the site.
@@ -44,14 +46,16 @@ public final class SimulatedSite implements SimulatedSource {
     private final Map<String, Integer> served = new LinkedHashMap<>();
     private final List<Request> requests = new ArrayList<>();
     private final Object lock = new Object();
+    private volatile Consumer<Request> listener;
 
     SimulatedSite() {
     }
 
     /**
-     * Forgets the pages and the requests.
+     * Forgets the pages, the requests and the listener.
      */
     public void reset() {
+        listener = null;
         pages.clear();
         synchronized (lock) {
             served.clear();
@@ -81,6 +85,19 @@ public final class SimulatedSite implements SimulatedSource {
             throw new IllegalArgumentException("A URL has an answer at least");
         }
         pages.put(url, List.of(answers));
+        return this;
+    }
+
+    /**
+     * Tells a listener of each request the site gets, after it is kept and before it is answered: a test can stop a
+     * run at a request of its choice. It runs on the thread that serves the request, and what it throws ends that
+     * request's handling with an error. {@link #reset()} forgets it.
+     *
+     * @param listener the listener, or {@code null} for none
+     * @return this site
+     */
+    public SimulatedSite onRequest(Consumer<Request> listener) {
+        this.listener = listener;
         return this;
     }
 
@@ -133,11 +150,16 @@ public final class SimulatedSite implements SimulatedSource {
         exchange.getRequestHeaders().forEach(values -> headers.put(values.getHeaderName().toString(),
                 String.join(", ", values)));
         Page page;
+        Request request = new Request(exchange.getRequestMethod().toString(), url, headers, System.nanoTime());
         synchronized (lock) {
-            requests.add(new Request(exchange.getRequestMethod().toString(), url, headers, System.nanoTime()));
+            requests.add(request);
             int count = served.merge(url, 1, Integer::sum) - 1;
             List<Page> answers = pages.get(url);
             page = answers == null ? Page.status(404) : answers.get(Math.min(count, answers.size() - 1));
+        }
+        Consumer<Request> told = listener;
+        if (told != null) {
+            told.accept(request);
         }
         exchange.setStatusCode(page.status());
         if (page.contentType() != null) {

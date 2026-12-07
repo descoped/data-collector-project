@@ -92,7 +92,7 @@ jobs:
         if: env.ANALYSE == 'true'
         run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc -P coverage
 
-      # An engine test holds on one processor as on many: the made-up cases again, with one processor.
+      # An engine test holds on one processor as on many: the made-up cases and crawls again, with one processor.
       - name: Made-up cases on one processor
         env:
           JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
