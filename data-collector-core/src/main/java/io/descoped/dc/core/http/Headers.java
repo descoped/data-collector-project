@@ -71,8 +71,11 @@ public class Headers {
      */
     public List<String> allValues(String name) {
         requireNonNull(name);
-        List<String> values = asMap().get(name);
-        return values != null ? values : List.of();
+        // header names are case-insensitive (RFC 9110), and the JDK's client gives an answer's in lower case
+        return asMap().entrySet().stream()
+                .filter(header -> name.equalsIgnoreCase(header.getKey()))
+                .flatMap(header -> header.getValue().stream())
+                .toList();
     }
 
     /**

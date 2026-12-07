@@ -1117,6 +1117,8 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- The host limiter now sees an HTML page by its `Content-Type`: a header is found whatever the case of its name
+  (the JDK's client gives an answer's in lower case), so a block page is no longer recognised by its first bytes only.
 - **A resumed feed writes no entry twice after a stop at a page boundary.** A page's mark is now kept before any
   entry of the page after it is published. Before, a feed that read ahead could publish the entries of the next page
   while the mark of the page before was not yet kept; a stop or a crash then left the stream two pages past its last
