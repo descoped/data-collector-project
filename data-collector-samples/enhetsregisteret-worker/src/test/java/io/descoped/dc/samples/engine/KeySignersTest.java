@@ -40,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -177,7 +178,58 @@ class KeySignersTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.secrets.provider", "safe-configuration");
         configuration.put("data.collector.secrets.property-resource-path", file.toString());
+        // the key signs requests to the source's origin only
+        configuration.put("data.collector.credentials." + KEY_NAME + ".origins", ORIGIN);
         return configuration;
+    }
+
+    static String messages(Throwable failure) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            text.append(cause.getMessage()).append('\n');
+        }
+        return text.toString();
+    }
+
+    // the key a text names signs only for the origins the operator binds it to: unbound, or bound to issuers only (a
+    // login's client key), it refuses the run; bound to another origin, the request fails before it is signed or sent.
+    // So a text cannot have a stored key sign for an origin of its own choosing
+    @Test
+    @Timeout(60)
+    void thatAKeySignsOnlyForTheOriginsItIsBoundTo() {
+        Map<String, String> unbound = new LinkedHashMap<>();
+        Map<String, String> issuersOnly = Map.of("data.collector.credentials." + KEY_NAME + ".issuers",
+                "https://issuer.example.test");
+        Map<String, String> elsewhere = Map.of("data.collector.credentials." + KEY_NAME + ".origins",
+                "https://elsewhere.example.test");
+        for (Map<String, String> binding : List.of(unbound, issuersOnly, elsewhere)) {
+            TestKeySigners.forget();
+            try (KeySignedSource source = new KeySignedSource()) {
+                Map<String, String> configuration = secretsProvider();
+                configuration.remove("data.collector.credentials." + KEY_NAME + ".origins");
+                configuration.putAll(binding);
+                configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+                Worker worker = Worker.newBuilder()
+                        .specification(ExampleSpecifications.read("key-signed.dc", SPECIFICATION))
+                        .configuration(configuration)
+                        .build();
+
+                RuntimeException failure = assertThrows(RuntimeException.class, worker::run);
+
+                String messages = messages(failure);
+                if (binding == elsewhere) {
+                    assertTrue(messages.contains("The key " + KEY_NAME + " may not sign a request to " + ORIGIN),
+                            messages);
+                } else {
+                    assertTrue(messages.contains("The key '" + KEY_NAME + "' in the argument key of the signer"
+                            + " jws.sign is bound to no origin"), messages);
+                    assertEquals(binding == issuersOnly, messages.contains("bound to issuers"), messages);
+                }
+                assertFalse(messages.contains(privatePart), messages);
+                assertEquals(List.of(), source.got(), "the source got nothing");
+                assertEquals(List.of(), TestKeySigners.given(), "the signer is not called");
+            }
+        }
     }
 
     // every request to the source is signed with the key: its kid, RS256 (an RSA key's algorithm when nothing asks for

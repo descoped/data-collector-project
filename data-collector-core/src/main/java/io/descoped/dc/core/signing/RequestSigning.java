@@ -58,19 +58,21 @@ public final class RequestSigning {
      * @param names   the names the request sees, which an argument may read
      * @param request the request as it will be sent
      * @param read    told the name of each secret an argument reads, before it is read; it may throw to refuse it
+     * @param signs   told the name of each key an argument of the type {@code key} names, before it is read; it may
+     *                throw to refuse it
      * @return the headers, in the order the signer gave them
      * @throws EvaluationException when the signer cannot be had, an argument reads a name that is not set, or the
      *                             signer fails or gives what it does not name
      */
     public Map<String, String> sign(Signer signer, Map<String, ?> names, SignedRequest request,
-                                    Consumer<String> read) {
+                                    Consumer<String> read, Consumer<String> signs) {
         String called = signer.provider() + "." + signer.name();
         ProvidedSigner provided = provided(signer);
         Map<String, Object> arguments = new LinkedHashMap<>();
         Map<String, ArgumentType> types = new LinkedHashMap<>();
         provided.arguments().forEach(argument -> types.put(argument.name(), argument.type()));
         signer.arguments().forEach((name, argument) -> arguments.put(name, types.get(name) == ArgumentType.KEY
-                ? key(called, name, argument) : values.argument(argument, names, "the signer " + called, read)));
+                ? key(called, name, argument, signs) : values.argument(argument, names, "the signer " + called, read)));
         Map<String, String> headers;
         try {
             headers = provided.code().sign(request, Collections.unmodifiableMap(arguments));
@@ -98,12 +100,40 @@ public final class RequestSigning {
         return signed;
     }
 
-    // a key argument: the name of a private key in the secrets provider, as plain text, given as a SigningKey
-    private SigningKey key(String called, String name, FunctionArgument argument) {
+    /**
+     * The keys a signer's arguments of the type {@code key} name, by the argument.
+     *
+     * @param signer the signer of the specification
+     * @return the names of the keys, by the name of the argument
+     * @throws EvaluationException when the signer cannot be had, or a key argument is not plain text
+     */
+    public Map<String, String> keys(Signer signer) {
+        String called = signer.provider() + "." + signer.name();
+        Map<String, String> named = new LinkedHashMap<>();
+        provided(signer).arguments().stream().filter(argument -> argument.type() == ArgumentType.KEY)
+                .forEach(argument -> {
+                    FunctionArgument given = signer.arguments().get(argument.name());
+                    if (given != null) {
+                        named.put(argument.name(), keyName(called, argument.name(), given));
+                    }
+                });
+        return named;
+    }
+
+    // the name a key argument gives: plain text
+    private static String keyName(String called, String name, FunctionArgument argument) {
         if (!(argument instanceof Template(var text))) {
             throw new EvaluationException("The argument " + name + " of the signer " + called + " is a key: the name"
                     + " of a private key in the worker's secrets provider, as plain text");
         }
+        return text;
+    }
+
+    // a key argument: the name of a private key in the secrets provider, as plain text, given as a SigningKey once the
+    // key may sign this request
+    private SigningKey key(String called, String name, FunctionArgument argument, Consumer<String> signs) {
+        String text = keyName(called, name, argument);
+        signs.accept(text);
         try {
             return read.computeIfAbsent(text, keys);
         } catch (IllegalStateException e) {

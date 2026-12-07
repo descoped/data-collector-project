@@ -138,6 +138,30 @@ public final class Secrets {
     // with a header a signer adds is secret too, and a header that shares its name with a name an argument reads is
     // masked too. Both err on the side of masking: they fail safe
     private static Set<String> signers(Specification model) {
+        List<Signer> signers = signersOf(model);
+        Set<String> names = new LinkedHashSet<>();
+        if (signers.isEmpty()) {
+            return names;
+        }
+        SignerProviders providers = SignerProviders.installed();
+        for (Signer signer : signers) {
+            ProvidedSigner provided = providers.find(signer.provider(), signer.name());
+            if (provided != null) {
+                names.addAll(provided.headers());
+            }
+            signer.arguments().values().stream().filter(Reference.class::isInstance)
+                    .map(argument -> ((Reference) argument).name()).forEach(names::add);
+        }
+        return names;
+    }
+
+    /**
+     * Every signer of a specification: the source's, each function's and each of a login's requests.
+     *
+     * @param model the model of the specification
+     * @return the signers, in the order of the model
+     */
+    static List<Signer> signersOf(Specification model) {
         List<Signer> signers = new ArrayList<>();
         if (model.source() != null && model.source().signer() != null) {
             signers.add(model.source().signer());
@@ -153,20 +177,7 @@ public final class Secrets {
         }
         model.logins().forEach(login -> Logins.requests(login).stream().map(LoginRequest::signer)
                 .filter(Objects::nonNull).forEach(signers::add));
-        Set<String> names = new LinkedHashSet<>();
-        if (signers.isEmpty()) {
-            return names;
-        }
-        SignerProviders providers = SignerProviders.installed();
-        for (Signer signer : signers) {
-            ProvidedSigner provided = providers.find(signer.provider(), signer.name());
-            if (provided != null) {
-                names.addAll(provided.headers());
-            }
-            signer.arguments().values().stream().filter(Reference.class::isInstance)
-                    .map(argument -> ((Reference) argument).name()).forEach(names::add);
-        }
-        return names;
+        return signers;
     }
 
     private static List<Step> steps(Function function) {

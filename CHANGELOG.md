@@ -59,7 +59,9 @@ may change. Every such change is listed here.
   `https://moveitapitest.ssb.no` in its profile. See [the core](docs/language/core.md#values).
 - **A signer may take a key**: an argument of the type `key` names a private key in the worker's secrets provider, and
   the signer gets a `SigningKey` (`io.descoped.dc.api.signing`), which signs bytes and never gives the key. A key is
-  read once a run to learn what it is, and its private part again inside each signature.
+  read once a run to learn what it is, and its private part again inside each signature. A key signs only for the
+  origins `data.collector.credentials.<name>.origins` binds it to: a key bound to no origin, or to issuers only,
+  refuses the run before anything is sent, and a request to another origin fails before it is signed or sent.
 - **A feature may take words of a feature it builds on.** The block of a login by requests takes `api`'s request
   words, which stay `api`'s: a text with such a login names `api` as well as `auth` (`spec.not-in-uses` otherwise). A
   feature's JSON document says it with `buildsOn` and `takes` ([The specification language](docs/language/README.md)).

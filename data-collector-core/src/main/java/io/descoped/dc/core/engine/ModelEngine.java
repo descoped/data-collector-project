@@ -11,6 +11,7 @@ import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
@@ -219,13 +220,14 @@ public final class ModelEngine {
         return Secrets.of(configuration, model).masking();
     }
 
-    // the run's work: every secret and every login's credential checked against what the operator bound it to, the
-    // parameters, which the logins see too, then its start function; the fetchers it opened are closed when it ends,
-    // and it leaves the hosts it reached, once nothing of it sends any more
+    // the run's work: every secret, every key a signer signs with and every login's credential checked against what
+    // the operator bound it to, the parameters, which the logins see too, then its start function; the fetchers it
+    // opened are closed when it ends, and it leaves the hosts it reached, once nothing of it sends any more
     private void work() {
         Parts parts = parts(null);
         try (RunLimits _ = parts.limits(); RunFetchers _ = parts.fetchers()) {
             setup.credentials().requireSecretsBound(setup.model());
+            requireKeysBound(parts.signing());
             parts.logins().runVariables(setup.parameters());
             parts.logins().requireBoundCredentials();
             parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
@@ -342,7 +344,17 @@ public final class ModelEngine {
 
     // what runs the functions of the run, or of a dry run, the fetchers of a run (none in a dry run) and its limits
     // (none in a dry run)
-    private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers, RunLimits limits) {
+    private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers, RunLimits limits,
+                         RequestSigning signing) {
+    }
+
+    // every key a signer of the specification signs with is bound to the origins of the requests it may sign, checked
+    // before the run sends anything
+    private void requireKeysBound(RequestSigning signing) {
+        for (Signer signer : Secrets.signersOf(setup.model())) {
+            signing.keys(signer).forEach((argument, key) -> setup.credentials().requireKeyBound("the argument "
+                    + argument + " of the signer " + signer.provider() + "." + signer.name(), key));
+        }
     }
 
     private Parts parts(Rehearsal rehearsal) {
@@ -398,7 +410,7 @@ public final class ModelEngine {
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal);
-        return new Parts(logins, functions, secrets, fetchers, limits);
+        return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing());
     }
 
     // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits

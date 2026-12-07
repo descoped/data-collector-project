@@ -44,6 +44,10 @@ import java.util.function.Function;
  *     each request is checked before it is sent ({@link #requireBound}): every secret it reads, directly, through a
  *     name or through a call, must be bound to its origin. A name bound to issuers only is a login's credential, which
  *     a {@code secret} cannot read: it never becomes a value.</li>
+ *     <li>The same key binds the key a signer's argument of the type {@code key} names to the origins of the requests
+ *     it may sign: a key with no such binding refuses the run at its start ({@link #requireKeyBound}), and a request
+ *     to another origin fails before it is signed ({@link #requireSigns}). So a text cannot have a stored key sign for
+ *     an origin of its own choosing; a key bound to issuers only signs for its login alone.</li>
  * </ul>
  */
 public final class CredentialStore implements SecretSource, AutoCloseable {
@@ -65,7 +69,8 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     public static final String ISSUERS_SUFFIX = ".issuers";
 
     /**
-     * The suffix of the key that binds a secret to the origins it may go to as a value.
+     * The suffix of the key that binds a secret to the origins it may go to as a value, and a signer's key to the
+     * origins of the requests it may sign.
      */
     public static final String ORIGINS_SUFFIX = ".origins";
 
@@ -169,6 +174,38 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
                         + (bindings.containsKey(place.name()) ? ". It is bound to issuers, as the credential of a"
                         + " login's client, which a secret never reads" : ""));
             }
+        }
+    }
+
+    /**
+     * Checks, before a run sends anything, that the key a signer's argument names is bound to the origins of the
+     * requests it may sign ({@value #ORIGINS_SUFFIX}). A key bound to issuers only signs for its login alone.
+     *
+     * @param place where the argument is: the signer and the argument
+     * @param key   the name of the key
+     * @throws ExecutionException when the key is bound to no origin; the message names its place and its name
+     */
+    public void requireKeyBound(String place, String key) {
+        if (!origins.containsKey(key)) {
+            throw new ExecutionException("The key '" + key + "' in " + place + " is bound to no origin: the operator"
+                    + " binds a key to the origins of the requests it may sign with " + CREDENTIALS_PREFIX + key
+                    + ORIGINS_SUFFIX + (bindings.containsKey(key) ? ". It is bound to issuers, as the key of a"
+                    + " login's client, which signs for its login alone" : ""));
+        }
+    }
+
+    /**
+     * Checks, before a request is signed, that the key a signer's argument names may sign a request to its origin.
+     *
+     * @param key the name of the key
+     * @param url the URL of the request
+     * @throws ExecutionException when it may not; the message names the key and the origin
+     */
+    public void requireSigns(String key, String url) {
+        Origin origin = Origin.of(url);
+        if (origin == null || !origins.getOrDefault(key, Set.of()).contains(origin)) {
+            throw new ExecutionException("The key " + key + " may not sign a request to "
+                    + (origin == null ? "a URL that has no origin" : origin.toString()));
         }
     }
 

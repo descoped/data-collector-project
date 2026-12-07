@@ -638,9 +638,11 @@ final class RequestSender {
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
-            // a secret an argument of the signer reads must be bound to the request's origin, checked before it is read
+            // a secret an argument of the signer reads, and a key it signs with, must be bound to the request's origin,
+            // checked before it is read
             return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
-                    URI.create(request.url()), headers, bodyBytes()), secret -> requireBound(List.of(secret), url));
+                    URI.create(request.url()), headers, bodyBytes()), secret -> requireBound(List.of(secret), url),
+                    key -> credentials.secrets().requireSigns(key, url));
         }
     }
 
