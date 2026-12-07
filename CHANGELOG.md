@@ -556,8 +556,9 @@ may change. Every such change is listed here.
   anywhere fails the attempt, whose next try starts again at the request's own URL within the retry budget of the
   host that failed. A hop carries what the hop before it carried that may go to its origin: the source's (or the
   worker's) headers and the signer, which signs it anew, only to the request's own origin; a login's session to its
-  origins; a request's own header that is secret by its name only to the request's origin, and one that reads a
-  secret only to an origin the secret is bound to. What is left out is never sent and is logged once a hop at INFO,
+  origins; a request's own header that is secret by its name only to the request's origin, one that reads a secret
+  only to an origin the secret is bound to, and one that holds a setting or a call and reads no secret only to the
+  request's origin. What is left out is never sent and is logged once a hop at INFO,
   by name and with the origin. A login by requests keeps the cookies each hop of its own requests is given. The
   requests dc makes for an `oauth` login follow none, as before. A fetcher of a plug-in follows none either (the
   `FetcherContract` now holds it: a fetcher gives the redirect, its status and `Location`, and sends nothing to where
@@ -1138,14 +1139,22 @@ may change. Every such change is listed here.
   `172.16.0.0/12`, `192.168.0.0/16`,
   `fc00::/7`), shared (`100.64.0.0/10`), unspecified, multicast or broadcast address, or a cloud's metadata service
   (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, `metadata.google.internal` by name); an IPv4 address inside
-  an IPv6 one is read as the IPv4 address, and a name that cannot be resolved is refused too (`address.unresolved`).
+  an IPv6 one (mapped, compatible or NAT64) is read as the IPv4 address, an IPv6 literal in its canonical form, and a
+  name that cannot be resolved is refused too (`address.unresolved`). A host that is a number but not an IPv4 address
+  in its canonical form (`2852039166`, `169.254.43518`, `0xa9.0xfe.0xa9.0xfe`, `0251.0376.0251.0376`, which a
+  browser or the C library reads as `169.254.169.254`) is refused on every request, read from the URL's authority
+  when `java.net.URI` gives no host. An `oauth` login's token endpoint and its mTLS alias are the metadata's, not
+  the text's: on a private address and another host than the issuer's, one needs
+  `data.collector.http.allowed-addresses`.
   A host the text writes (the source's, a `limits for` block's, a login's origins and an `oauth` issuer's, and the
   host of a request's URL whose scheme and host come before its first `${`) passes, so a private service the text
   writes needs nothing; a metadata service is refused on every request. The operator lets a deployment reach its own
   private services through a host the text does not write, or a redirect, with
-  `data.collector.http.allowed-addresses` (new: CIDRs, addresses and host names). An origin the host mapping sends elsewhere is not checked. The JDK's client resolves a name again when
-  it connects and cannot be given the checked address, so a DNS answer that changes in between (rebinding) is a risk
-  the guard does not remove; [Administration](docs/administration.md#redirects-and-the-address-guard) says so, and
+  `data.collector.http.allowed-addresses` (new: CIDRs, addresses and host names). An origin the host mapping sends
+  elsewhere is not checked. The JDK's client resolves a name again when it connects and cannot be given the checked
+  address; both read the JVM's cache of names (`networkaddress.cache.ttl`), so the window is an entry that ends
+  between the check and the connection, and a DNS answer that changes then (rebinding) is a risk the guard does not
+  remove; [Administration](docs/administration.md#redirects-and-the-address-guard) says so, and
   how to close it with the network. Tests give the guard a resolver of their own (`WorkerBuilder.addressResolver`),
   so no test resolves a real name.
 - **A redirect never carries a credential to an origin it is not for**: before, with

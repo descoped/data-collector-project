@@ -120,8 +120,9 @@ import java.util.function.Supplier;
  * and the next attempt starts again at the request's own URL, within the retry budget of the host that failed. A hop
  * carries what the hop before it carried that may go to its origin: the source's (or the worker's) headers and the
  * signer, which signs it anew, only to the request's own origin; the login's session to the login's origins; a header
- * line of the request's own that is secret by its name only to the request's origin, and one that reads a secret only
- * to an origin the secret is bound to. What is left out is logged once a hop, by name and with the origin; a hop that
+ * line of the request's own that is secret by its name only to the request's origin, one that reads a secret only to
+ * an origin the secret is bound to, and one that holds a setting or a call and reads no secret only to the request's
+ * origin. What is left out is logged once a hop, by name and with the origin; a hop that
  * would carry a secret in what cannot be left out (a body a {@code 307} or {@code 308} keeps, a URL that repeats the
  * request's path and query, the options of a fetcher) to an origin the secret is not bound to fails the request before
  * it is sent. A fetcher of a provider follows no redirect: one it gives is followed with the same fetcher. The cookies
@@ -483,6 +484,16 @@ final class RequestSender {
             all.addAll(url);
             return all;
         }
+    }
+
+    // whether a header line of the request's own may go to another origin than the request's, where the secrets it
+    // read are bound: a line secret by its name never does, nor one secret by what it holds that read no secret (a
+    // setting or a call, which no binding of the operator says where it may go)
+    private boolean goesElsewhere(Line line) {
+        if (settings.names().isSecret(line.name())) {
+            return false;
+        }
+        return !settings.masking().isSecret(line.name()) || !line.secrets().isEmpty();
     }
 
     /**
@@ -1217,8 +1228,7 @@ final class RequestSender {
             List<Line> own = new ArrayList<>();
             List<String> leftOut = new ArrayList<>();
             for (Line line : from.own()) {
-                if ((sameOrigin || !settings.masking().isSecret(line.name()))
-                        && credentials.secrets().mayGo(line.secrets(), url)) {
+                if ((sameOrigin || goesElsewhere(line)) && credentials.secrets().mayGo(line.secrets(), url)) {
                     own.add(line);
                 } else {
                     leftOut.add("the header " + line.name());
@@ -1370,7 +1380,7 @@ final class RequestSender {
                     guard.check(hop.url(), named);
                 }
             } catch (AddressGuard.AddressRefusedException e) {
-                if (e.getMessage().startsWith(AddressGuard.REFUSED)) {
+                if (e.refused()) {
                     noMoreAttempts = true;
                 }
                 throw e;

@@ -269,6 +269,12 @@ issuer"). From it dc takes:
 - `tls_client_certificate_bound_access_tokens`, whether the issuer binds tokens to certificates
   ([Certificate-bound tokens](#certificate-bound-tokens)).
 
+The token endpoint, and its mTLS alias, are the metadata's, not the text's: on a host other than the issuer's they
+pass dc's [address guard](../administration.md#redirects-and-the-address-guard) as any host the text does not write.
+One on a private, loopback or link-local address (an issuer inside the deployment's network) is refused
+(`address.refused`) unless the operator allows its address with `data.collector.http.allowed-addresses`; the
+metadata request to the issuer's own host, which the text writes, passes.
+
 ### The client
 
 - **`client certificate "bundle"`** names a certificate bundle the worker loaded (`data.collector.sslBundle.*` or its

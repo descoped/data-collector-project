@@ -21,7 +21,14 @@ import java.util.Set;
  * ({@code 100.64.0.0/10}), unspecified ({@code 0.0.0.0/8}, {@code ::}), multicast or broadcast address, or a cloud's
  * metadata address ({@code 169.254.169.254}, {@code fd00:ec2::254}, {@code 100.100.100.200}, and
  * {@code metadata.google.internal} by its name), is refused before anything is sent to it. An IPv4 address inside an
- * IPv6 one (mapped, or the NAT64 prefix {@code 64:ff9b::/96}) is read as the IPv4 address.
+ * IPv6 one (mapped, compatible, or the NAT64 prefix {@code 64:ff9b::/96}) is read as the IPv4 address, and an IPv6
+ * literal is read in its canonical form, whatever its spelling.
+ * <p>
+ * A host that is a number but not an IPv4 address in its one canonical form, four decimal parts from 0 to 255 without
+ * a leading zero, is refused on every request, the text's too: {@code 2852039166}, {@code 169.254.43518},
+ * {@code 0xa9.0xfe.0xa9.0xfe} or {@code 0251.0376.0251.0376} each reach {@code 169.254.169.254} in a parser that reads
+ * the old forms of IPv4 (a browser's, or the C library's), and a fetcher of a plug-in may use one. The host is read
+ * from the URL's authority when {@link URI#getHost()} gives none, as it does for such a host.
  * <p>
  * It holds for every URL whose host dc did not take from the text ({@link #check(String, boolean)} with
  * {@code named} false): a host a value, a setting or a call fills in, on every hop, and a redirect to a host the text
@@ -71,6 +78,8 @@ public final class AddressGuard {
     private static final Block THIS_NETWORK = Block.of("0.0.0.0/8");
     private static final Block NAT64 = Block.of("64:ff9b::/96");
     private static final InetAddress BROADCAST = InetAddress.ofLiteral("255.255.255.255");
+    private static final String QUAD_PART = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+    private static final String QUAD = QUAD_PART + "(\\." + QUAD_PART + "){3}";
 
     private final Resolver resolver;
     private final List<Block> allowed;
@@ -99,15 +108,32 @@ public final class AddressGuard {
     }
 
     /**
-     * The refusal of a URL whose address dc must not reach.
+     * The refusal of a URL whose address dc must not reach ({@value #REFUSED}), or whose name cannot be resolved, so
+     * that its address cannot be checked ({@value #UNRESOLVED}).
      */
     public static final class AddressRefusedException extends ExecutionException {
 
         @java.io.Serial
         private static final long serialVersionUID = 1L;
 
-        AddressRefusedException(String message) {
+        /**
+         * Whether the address is one dc must not reach, not a name that could not be resolved.
+         */
+        private final boolean refused;
+
+        AddressRefusedException(String message, boolean refused) {
             super(message);
+            this.refused = refused;
+        }
+
+        /**
+         * Whether the address is one dc must not reach, which no other attempt changes; {@code false} when the name
+         * could not be resolved, which another attempt may.
+         *
+         * @return {@code true} for a refused address
+         */
+        public boolean refused() {
+            return refused;
         }
     }
 
@@ -143,7 +169,7 @@ public final class AddressGuard {
                 try {
                     if (entry.contains("/") || isLiteral(entry)) {
                         allowed.add(Block.of(entry.contains("/") ? entry : entry + "/" + width(entry)));
-                    } else if (entry.matches("[A-Za-z0-9.-]+")) {
+                    } else if (entry.matches("[A-Za-z0-9.-]+") && !isNumber(name(entry))) {
                         names.add(name(entry));
                     } else {
                         throw new IllegalArgumentException();
@@ -190,15 +216,32 @@ public final class AddressGuard {
         } catch (IllegalArgumentException _) {
             return;
         }
-        String host = uri.getHost();
-        if (host == null || uri.getScheme() == null || mapped.contains(HostMappingClient.origin(uri))) {
+        if (uri.getScheme() == null) {
             return;
         }
+        String origin;
+        String host = uri.getHost();
+        if (host != null) {
+            origin = HostMappingClient.origin(uri);
+            if (mapped.contains(origin)) {
+                return;
+            }
+        } else {
+            // a host java.net.URI does not read as one, such as a number of an old form of IPv4: from the authority
+            String authority = authority(uri.getRawAuthority());
+            if (authority == null) {
+                return;
+            }
+            host = hostOf(authority);
+            origin = uri.getScheme().toLowerCase(Locale.ROOT) + "://" + authority.toLowerCase(Locale.ROOT);
+        }
         String name = name(host);
+        if (isNumber(name) && !isQuad(name)) {
+            throw refused(origin, "a number that is not an IPv4 address in its canonical form");
+        }
         if (allowedNames.contains(name)) {
             return;
         }
-        String origin = HostMappingClient.origin(uri);
         if (METADATA_NAME.equals(name)) {
             throw refused(origin, "a cloud's metadata service");
         }
@@ -222,7 +265,7 @@ public final class AddressGuard {
                     return;
                 }
                 throw new AddressRefusedException(UNRESOLVED + ": the host of " + origin + " cannot be resolved,"
-                        + " so its address cannot be checked");
+                        + " so its address cannot be checked", false);
             }
         }
         for (InetAddress address : addresses) {
@@ -235,7 +278,41 @@ public final class AddressGuard {
 
     private static AddressRefusedException refused(String origin, String kind) {
         return new AddressRefusedException(REFUSED + ": " + origin + " is " + kind + ", which dc does not reach"
-                + " unless the operator allows it (" + ALLOWED_KEY + ")");
+                + " unless the operator allows it (" + ALLOWED_KEY + ")", true);
+    }
+
+    // the host and port of an authority, without its user information, or null when it has none
+    private static String authority(String rawAuthority) {
+        if (rawAuthority == null) {
+            return null;
+        }
+        String authority = rawAuthority.substring(rawAuthority.lastIndexOf('@') + 1);
+        return authority.isEmpty() ? null : authority;
+    }
+
+    // the host of an authority's host and port
+    private static String hostOf(String authority) {
+        if (authority.startsWith("[")) {
+            int end = authority.indexOf(']');
+            return end < 0 ? authority : authority.substring(0, end + 1);
+        }
+        int colon = authority.lastIndexOf(':');
+        return colon < 0 ? authority : authority.substring(0, colon);
+    }
+
+    // whether a host is a number, as a parser of the old forms of IPv4 reads one: its last part decimal digits, or
+    // hexadecimal after 0x; an IPv6 literal is none
+    private static boolean isNumber(String name) {
+        if (name.contains(":")) {
+            return false;
+        }
+        String last = name.substring(name.lastIndexOf('.') + 1);
+        return last.matches("\\d+|0x[0-9a-f]*");
+    }
+
+    // whether a host is an IPv4 address in its canonical form: four decimal parts from 0 to 255, without a leading zero
+    private static boolean isQuad(String name) {
+        return name.matches(QUAD);
     }
 
     /**
@@ -275,18 +352,21 @@ public final class AddressGuard {
         return null;
     }
 
-    // the IPv4 address an IPv6 address carries (mapped, or behind the NAT64 prefix), or the address itself
+    // the IPv4 address an IPv6 address carries (mapped, compatible, or behind the NAT64 prefix), or the address itself
     private static InetAddress embedded(InetAddress address) {
         if (!(address instanceof Inet6Address)) {
             return address;
         }
         byte[] bytes = address.getAddress();
-        boolean mapped = true;
+        boolean zeros = true;
         for (int i = 0; i < 10; i++) {
-            mapped &= bytes[i] == 0;
+            zeros &= bytes[i] == 0;
         }
-        mapped &= bytes[10] == (byte) 0xff && bytes[11] == (byte) 0xff;
-        if (!mapped && !NAT64.contains(address)) {
+        boolean mapped = zeros && bytes[10] == (byte) 0xff && bytes[11] == (byte) 0xff;
+        // compatible (::a.b.c.d, deprecated), but not :: or ::1, which are IPv6's own
+        boolean compatible = zeros && bytes[10] == 0 && bytes[11] == 0 && !address.isAnyLocalAddress()
+                && !address.isLoopbackAddress();
+        if (!mapped && !compatible && !NAT64.contains(address)) {
             return address;
         }
         byte[] four = {bytes[12], bytes[13], bytes[14], bytes[15]};
@@ -309,12 +389,12 @@ public final class AddressGuard {
         return name;
     }
 
-    // an IPv4 address in four parts, or an IPv6 address
+    // an IPv4 address in its canonical form, or an IPv6 address
     private static boolean isLiteral(String host) {
         if (host.contains(":")) {
             return true;
         }
-        return host.matches("\\d{1,3}(\\.\\d{1,3}){3}");
+        return isQuad(host);
     }
 
     private static int width(String literal) {

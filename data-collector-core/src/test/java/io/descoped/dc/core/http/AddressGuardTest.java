@@ -129,7 +129,8 @@ class AddressGuardTest {
     // an entry of the allow list that is not one refuses the configuration, naming the key and the entry's number,
     // never its value
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {"10.0.0.0/33", "999.1.1.1", "secret_value!", "10.0.0.0/x"})
+    @CsvSource(delimiter = '|', value = {"10.0.0.0/33", "999.1.1.1", "secret_value!", "10.0.0.0/x", "2852039166",
+            "010.0.0.0/8", "0xa9.0xfe.0xa9.0xfe"})
     void thatAWrongEntryOfTheAllowListIsRefused(String entry) {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> guard(Map.of(AddressGuard.ALLOWED_KEY, "10.0.0.0/8, " + entry)));
@@ -150,6 +151,86 @@ class AddressGuardTest {
         assertEquals(0, resolved.get());
         assertThrows(AddressGuard.AddressRefusedException.class, () -> guard.check("http://intranet.test/x", false),
                 "another scheme is another origin");
+    }
+
+    // a number that is not an IPv4 address in its canonical form, which a parser of the old forms of IPv4 (a
+    // browser's, or the C library's) reads as an address, here each a form of the metadata address or of a private
+    // one, is refused on every path: a host the text does not name, one it names, and one a fetcher of a plug-in
+    // fetches, by its name alone; no name is resolved
+    @ParameterizedTest
+    @CsvSource({
+            "http://2852039166/latest",
+            "http://169.254.43518/latest",
+            "http://169.16689662/latest",
+            "http://0xa9.0xfe.0xa9.0xfe/latest",
+            "http://0xa9fea9fe/latest",
+            "http://0251.0376.0251.0376/latest",
+            "http://169.254.169.0254/latest",
+            "http://0169.254.169.254/latest",
+            "http://010.0.0.1/x",
+            "http://167772161:8080/x",
+            "http://user@2852039166/latest",
+            "http://2852039166./latest"})
+    void thatANumberInAnOldFormOfIpv4IsRefusedOnEveryPath(String url) {
+        AddressGuard guard = AddressGuard.of(Map.of(), host -> {
+            throw new AssertionError("resolved " + host);
+        });
+        for (AddressGuardCheck check : List.<AddressGuardCheck>of(u -> guard.check(u, false),
+                u -> guard.check(u, true), guard::checkName)) {
+            AddressGuard.AddressRefusedException refused = assertThrows(AddressGuard.AddressRefusedException.class,
+                    () -> check.run(url), url);
+            assertTrue(refused.refused(), refused.getMessage());
+            assertTrue(refused.getMessage().contains("not an IPv4 address in its canonical form"),
+                    refused.getMessage());
+        }
+    }
+
+    // an IPv6 literal of the metadata address, or one that carries it, is read in its canonical form whatever its
+    // spelling, and refused on every path
+    @ParameterizedTest
+    @CsvSource({
+            "http://[::ffff:a9fe:a9fe]/latest",
+            "http://[0:0:0:0:0:ffff:169.254.169.254]/latest",
+            "http://[::ffff:169.254.169.254]/latest",
+            "http://[::a9fe:a9fe]/latest",
+            "http://[64:ff9b::a9fe:a9fe]/latest",
+            "http://[FD00:EC2:0:0:0:0:0:254]/latest",
+            "http://[fd00:0ec2:0000::0254]/latest"})
+    void thatAnIpv6FormOfTheMetadataAddressIsRefusedOnEveryPath(String url) {
+        AddressGuard guard = guard(Map.of());
+        for (AddressGuardCheck check : List.<AddressGuardCheck>of(u -> guard.check(u, false),
+                u -> guard.check(u, true), guard::checkName)) {
+            AddressGuard.AddressRefusedException refused = assertThrows(AddressGuard.AddressRefusedException.class,
+                    () -> check.run(url), url);
+            assertTrue(refused.getMessage().contains("metadata service"), refused.getMessage());
+        }
+    }
+
+    // a canonical IPv4 address, and a name whose last part is not a number, are read as before
+    @Test
+    void thatACanonicalAddressAndANameAreNotTakenForANumber() {
+        AddressGuard guard = guard(Map.of());
+        assertDoesNotThrow(() -> guard.check("https://192.0.2.10/x", false));
+        assertDoesNotThrow(() -> guard.check("https://public.test/x", false));
+        assertDoesNotThrow(() -> guard.checkName("https://0day.test/x"));
+        assertDoesNotThrow(() -> guard.check("http://0.0.0.0/x", true), "the canonical form of an unspecified"
+                + " address, which a host the text names may be");
+    }
+
+    // a refusal is told apart from a name that cannot be resolved by the exception, not by its message
+    @Test
+    void thatARefusalIsToldApartFromAnUnresolvedName() {
+        AddressGuard guard = guard(Map.of());
+        assertTrue(assertThrows(AddressGuard.AddressRefusedException.class,
+                () -> guard.check("https://intranet.test/x", false)).refused());
+        assertFalse(assertThrows(AddressGuard.AddressRefusedException.class,
+                () -> guard.check("https://unknown.test/x", false)).refused());
+    }
+
+    // one way of checking a URL
+    @FunctionalInterface
+    interface AddressGuardCheck {
+        void run(String url);
     }
 
     // a host a fetcher of a plug-in fetches is checked by its name and literal only, with nothing resolved

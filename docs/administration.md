@@ -236,8 +236,12 @@ address, never the address) when an address is:
 | multicast or broadcast | `224.0.0.0/4`, `ff00::/8`, `255.255.255.255` |
 | a cloud's metadata service | `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name |
 
-An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, or behind the NAT64 prefix `64:ff9b::/96`) is read as the IPv4
-address. Such a name that cannot be resolved is refused too (`address.unresolved`, an attempt that failed), since
+An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, `::10.0.0.1`, or behind the NAT64 prefix `64:ff9b::/96`) is
+read as the IPv4 address, and an IPv6 literal in its canonical form, whatever its spelling. A host that is a number
+but not an IPv4 address in its one canonical form (four decimal parts from 0 to 255 without a leading zero) is refused
+on every request, a host the text writes too, since a parser of the old forms of IPv4 reads it as an address:
+`2852039166`, `169.254.43518`, `0xa9.0xfe.0xa9.0xfe` and `0251.0376.0251.0376` are each `169.254.169.254` to a
+browser or the C library, which a plug-in's fetcher may use. Such a name that cannot be resolved is refused too (`address.unresolved`, an attempt that failed), since
 its address cannot be checked. A host the text writes is the author's choice and passes: the source's, a
 `limits for` block's, an origin a login lists, an `oauth` login's issuer, and the host of a request's URL whose
 scheme and host come before its first `${` (`https://api.example.no/v1/${id}` writes `api.example.no`; `${link}` and
@@ -246,17 +250,27 @@ metadata service is refused there too, on every request, by its name, its addres
 to (for a request a plug-in's fetcher fetches, by its name and literal only, since dc does not connect for it). An
 origin the host mapping sends elsewhere is not checked. Later, the crawl checks every link it finds the same way.
 
+**An `oauth` login's token endpoint** is the issuer's metadata, not the text: on a host other than the issuer's, the
+token endpoint and its mTLS alias get the whole guard, and one on a private address (an issuer inside the deployment's
+network) needs its address in `data.collector.http.allowed-addresses`. The issuer's own host is written in the text
+and passes ([auth 1](language/auth.md#discovery)).
+
 **The allow list.** `data.collector.http.allowed-addresses` lets a deployment reach its own private services through a
 host the text does not write, or a redirect: an address in a listed block, or a host listed by its name, passes, a
 metadata service too. Empty by default.
 
-**What the guard does not remove: a name whose address changes.** The check is made on the addresses dc resolves just
-before the hop is sent, and the JDK's HTTP client resolves the name again when it connects; `java.net.http` cannot be
-given the address that was checked (it has no resolver of its own per client, only the JVM's, and a request to the
-address itself would lose the TLS name check and SNI). A name whose DNS answer changes between the two, with a short
-time to live (DNS rebinding), can lead a redirect to an address the guard would refuse. Where that matters, run dc
-where its network cannot reach what it must not (an egress firewall or a network policy that blocks the private and
-metadata ranges), which also covers a plug-in's fetcher.
+**What the guard does not remove: a name whose address changes.** The guard resolves a name with
+`InetAddress.getAllByName` just before the hop is sent, and the JDK's HTTP client resolves it again, the same way, when
+it opens a connection; `java.net.http` cannot be given the address that was checked (it has no resolver of its own per
+client, only the JVM's, and a request to the address itself would lose the TLS name check and SNI). Both read the
+JVM's cache of names, whose answers live `networkaddress.cache.ttl` seconds (30 by default when no security manager
+is installed; a security property in `java.security` or `-Dsun.net.inetaddr.ttl`): the client mostly reads the answer
+the guard checked. The window is a cache entry that ends between the check and the connection, and a connection
+opened while the guard did not run (the client keeps HTTP/2 and HTTP/1.1 connections to a host it has reached): a name
+whose DNS answer changes then, with a short time to live of its own (DNS rebinding), can lead a request to an address
+the guard would refuse. A longer `networkaddress.cache.ttl` narrows the window and does not close it. Where that
+matters, run dc where its network cannot reach what it must not (an egress firewall or a network policy that blocks
+the private and metadata ranges), which also covers a plug-in's fetcher.
 
 ### The store of host state
 

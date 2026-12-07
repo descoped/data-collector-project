@@ -455,6 +455,42 @@ class OAuthBoundTest {
         }
     }
 
+    // a redirect dc follows to the source's origin carries the DPoP token with a new proof for the hop: its own htm and
+    // htu, and a jti of its own; the source checks each as a resource server does
+    @Test
+    @Timeout(120)
+    void thatEachHopOfARedirectCarriesANewDpopProof() throws Exception {
+        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        Simulator.oauth().requireDpop(true);
+        try (EngineCase engineCase = oauthCase()) {
+            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+                    .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
+            List<String> refused = new CopyOnWriteArrayList<>();
+            engineCase.source().script(request -> {
+                Simulator.oauth().proofRefusal(request.header("DPoP"), request.method(),
+                        "https://source.test" + request.path(), request.header("Authorization"))
+                        .ifPresent(refused::add);
+                return "/page".equals(request.path()) ? Answer.text(302, "") : Answer.json("{}");
+            });
+            engineCase.source().answerHeaders(request -> "/page".equals(request.path())
+                    ? Map.of("Location", "/landing") : Map.of());
+
+            assertCompleted(engineCase.run(specification("client secret \"client-pw\"", "client credentials",
+                    "bind dpop")));
+
+            assertEquals(List.of(), refused);
+            List<ScriptedSource.Received> requests = engineCase.source().requests();
+            assertEquals(List.of("/page", "/landing"), requests.stream().map(ScriptedSource.Received::path).toList());
+            Map<String, Object> page = decoded(requests.get(0).header("DPoP"), 1);
+            Map<String, Object> landing = decoded(requests.get(1).header("DPoP"), 1);
+            assertEquals("https://source.test/page", page.get("htu"));
+            assertEquals("https://source.test/landing", landing.get("htu"));
+            assertEquals("GET", landing.get("htm"));
+            assertNotEquals(page.get("jti"), landing.get("jti"), "a new proof for each hop");
+            assertNotNull(landing.get("ath"));
+        }
+    }
+
     // DPoP with nonces: the token endpoint answers 400 use_dpop_nonce with its nonce, and dc sends the request again
     // once, with a new proof that carries it; a resource answers 401 use_dpop_nonce with its own, and dc sends the
     // request again once with a proof that carries that one, without running the login again

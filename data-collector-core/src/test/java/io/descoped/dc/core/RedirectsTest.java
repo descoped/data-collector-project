@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -248,6 +249,92 @@ class RedirectsTest {
             String causes = ending.causes().toString();
             assertTrue(causes.contains("redirect.secret") && causes.contains(OTHER), causes);
             assertFalse(causes.contains(SECRET), causes);
+        }
+    }
+
+    // a header line of the request's own that reads a secret goes to a hop's origin only when the secret is bound to it
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    @Timeout(60)
+    void thatAHeaderWithASecretGoesToAHopsOriginItIsBoundTo(boolean bound) throws Exception {
+        try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
+                Map.of("/items", OTHER + "/landing"))) {
+            String[] origins = bound ? new String[]{EngineCase.ORIGIN, OTHER} : new String[]{EngineCase.ORIGIN};
+            engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", origins);
+            Ending ending = engineCase.run(text("", "", "get", "/items", "header x-ident = \"${secret}\"")
+                    .replace("parameter p = \"none\"", "parameter secret = secret 'k'"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(SECRET, first(engineCase, "/items").header("x-ident"));
+            assertEquals(bound ? SECRET : null, first(engineCase, "/other/landing").header("x-ident"));
+        }
+    }
+
+    // a header line of the request's own that holds a setting, which no binding says where it may go, stays at the
+    // request's origin
+    @Test
+    @Timeout(60)
+    void thatAHeaderThatHoldsASettingStaysAtTheRequestsOrigin() throws Exception {
+        try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
+                Map.of("/items", OTHER + "/landing"))) {
+            engineCase.settings().configure("spec.conf", "conf-value");
+            Ending ending = engineCase.run(text("", "", "get", "/items", "header x-conf = setting 'conf'"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals("conf-value", first(engineCase, "/items").header("x-conf"));
+            assertNull(first(engineCase, "/other/landing").header("x-conf"));
+        }
+    }
+
+    // a login by requests keeps the cookies each hop of its own request is given: the hop after a Set-Cookie carries
+    // it, and every request that uses the login carries the cookies of every hop
+    @Test
+    @Timeout(60)
+    void thatALoginByRequestsKeepsTheCookiesOfEachHop() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/login" -> redirect(302);
+                case "/login/done" -> Answer.json("{\"access_token\": \"tok-1\"}");
+                default -> items();
+            });
+            engineCase.source().answerHeaders(request -> switch (request.path()) {
+                case "/login" -> Map.of("Location", "/login/done", "Set-Cookie", "first=1; Path=/");
+                case "/login/done" -> Map.of("Set-Cookie", "second=2; Path=/");
+                default -> Map.of();
+            });
+            Ending ending = engineCase.run(text("", """
+                    auth api {
+                        post "/login" {
+                          next token = jq '.access_token'
+                        }
+                        header X-Session = "Bearer ${token}"
+                      }""", "get", "/items", "auth api"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("POST /login", "GET /login/done", "GET /items"), engineCase.source().lines());
+            assertEquals("first=1", first(engineCase, "/login/done").header("Cookie"));
+            String cookie = first(engineCase, "/items").header("Cookie");
+            assertTrue(cookie != null && cookie.contains("first=1") && cookie.contains("second=2"), cookie);
+            assertEquals("Bearer tok-1", first(engineCase, "/items").header("X-Session"));
+        }
+    }
+
+    // a 401 on a hop that carried the login's session renews the login, and the next attempt starts again at the
+    // request's own URL
+    @Test
+    @Timeout(60)
+    void thatA401OnAHopRenewsTheLoginAndStartsAgainAtTheFirstHop() throws Exception {
+        AtomicInteger moved = new AtomicInteger();
+        try (EngineCase engineCase = engineCase(request -> switch (request.path()) {
+            case "/items" -> redirect(302);
+            case "/moved" -> moved.incrementAndGet() == 1 ? Answer.text(401, "") : items();
+            default -> items();
+        }, Map.of("/items", "/moved"))) {
+            Ending ending = engineCase.run(text("", LOGIN.formatted(""), "get", "/items", "auth api"));
+
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("POST /token", "GET /items", "GET /moved", "POST /token", "GET /items",
+                    "GET /moved"), engineCase.source().lines());
         }
     }
 

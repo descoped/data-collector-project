@@ -32,6 +32,9 @@ import java.time.format.DateTimeParseException;
  * @param redirects      the most redirects a request follows ({@code data.collector.http.redirects.max}, 10); 0
  *                       follows none, and a redirect is the answer
  * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
+ * @param names          the headers secret by their names alone: those dc knows and the configuration's
+ *                       ({@code data.collector.secret-headers}), without those the specification makes secret by what
+ *                       they hold
  * @param limits         the host limiter's settings: {@code data.collector.limits.block-cool-down} (15 minutes),
  *                       {@code data.collector.limits.idle} (10 minutes), {@code data.collector.limits.wait-for-block}
  *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2),
@@ -40,7 +43,7 @@ import java.time.format.DateTimeParseException;
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
                 Duration backoffMax, String userAgent, int places, int batch, int redirects, Masking masking,
-                LimitSettings limits) {
+                Masking names, LimitSettings limits) {
 
     private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
@@ -99,6 +102,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 Math.max(0, number(configuration, BATCH, 0)),
                 redirects(number(configuration, REDIRECTS_MAX, 10)),
                 masking,
+                Masking.of(configuration),
                 limits);
     }
 

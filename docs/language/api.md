@@ -603,8 +603,9 @@ host limiter, the origins of the credentials and the address guard.
   [Where credentials go](#where-credentials-go): the source's headers (or the worker's in their place) and the signer,
   which signs the hop anew, only to the origin of the request's own URL; a login's session (its headers, its DPoP
   proof, its cookies) to the origins the login is for; a header line of the request's own that is secret by its name
-  only to the request's origin, and one that reads a secret only to an origin the secret is bound to; other header
-  lines of the request's own wherever it goes. What is left out is never sent, as the Fetch standard strips
+  only to the request's origin, and one that reads a secret only to an origin the secret is bound to; one that holds a
+  setting or a call and reads no secret only to the request's origin; other header lines of the request's own wherever
+  it goes. What is left out is never sent, as the Fetch standard strips
   `Authorization` on a redirect to another origin, and it stays out for the hops after; one INFO line for each hop
   names what was left out, by name, with the origin, never a value. A hop that would carry a secret in what cannot be
   left out fails the request before it is sent (`redirect.secret`): a body that a `307` or `308` keeps, a URL that
