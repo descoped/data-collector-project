@@ -46,7 +46,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [css 1](language/css.md). |
-| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher provider `browser` (`browser 1`): a page rendered by Lightpanda, a headless browser in containers of its own, over the Chrome DevTools Protocol with the JDK's WebSocket. It exports nothing; the server image does not ship it. See [The browser fetcher](#the-browser-fetcher). |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher provider `browser` (`browser 1`): a page rendered by Lightpanda, a headless browser in containers of its own, over the Chrome DevTools Protocol with the JDK's WebSocket. It exports nothing; the server image ships it. See [The browser fetcher](#the-browser-fetcher). |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, the check of the language's documents against their JSON Schema (`JsonSchemaCheck`), and the contracts of the plug-ins (`io.descoped.dc.test.contract`: `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract`; see [The SDK](sdk.md#the-contracts-of-the-plug-ins)). |
@@ -55,9 +55,9 @@ except `data-collector-testutils` is a named JPMS module.
 ### Module dependencies
 
 Solid arrows are `requires` in `module-info.java` (and compile dependencies in the POM). Dashed arrows are Maven
-`test` scope dependencies, and the server's `runtime` dependency on the `css` provider, which dc finds with
-`ServiceLoader` (`uses io.descoped.dc.api.query.QueryLanguage` in the API) and no module requires. `data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are
-Maven dependencies.
+`test` scope dependencies, and the server's `runtime` dependencies on the providers `css` and `browser`, which dc
+finds with `ServiceLoader` (`uses` of `QueryLanguage` and `FetcherProvider` in the API) and no module requires.
+`data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are Maven dependencies.
 
 ```mermaid
 flowchart BT
@@ -68,6 +68,7 @@ flowchart BT
     discarding["data-collector-connector-content-stream-discarding<br/>io.descoped.dc.content.discarding"]
     rawdata["data-collector-connector-content-stream-rawdata<br/>io.descoped.dc.content.rawdata"]
     css["data-collector-query-css<br/>io.descoped.dc.query.css"]
+    browser["data-collector-fetcher-browser<br/>io.descoped.dc.fetcher.browser"]
     base["data-collector-server-base<br/>io.descoped.dc.application"]
     server["data-collector-server<br/>io.descoped.dc.server"]
     testutils["data-collector-testutils<br/>(class path)"]
@@ -79,6 +80,7 @@ flowchart BT
     discarding -->|requires transitive| api
     rawdata -->|requires transitive| api
     css -->|requires| api
+    browser -->|requires| api
     base -->|requires transitive| api
     server -->|requires transitive| core
     server -->|requires transitive| base
@@ -92,6 +94,7 @@ flowchart BT
     core -.->|test| dslmodel
     core -.->|test| css
     server -.->|runtime| css
+    server -.->|runtime| browser
     server -.->|test| testutils
     samples -.->|test| testutils
     samples -.->|test| discarding
@@ -116,6 +119,7 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.content.discarding` | none | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
 | `io.descoped.dc.query.css` | none (`io.descoped.dc.api` and jsoup's `org.jsoup`) | |
+| `io.descoped.dc.fetcher.browser` | none (`io.descoped.dc.api`, Jackson, SLF4J and `java.net.http`) | |
 | `io.descoped.dc.application` | `io.descoped.dynamic.config` (transitive) | |
 | `io.descoped.dc.server` | `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 

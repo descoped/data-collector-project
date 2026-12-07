@@ -650,8 +650,8 @@ The features of the [specification language](language/README.md) the server has,
 server or a web form reads what each word of each feature is, and checks a text with
 [`POST /specifications/validate`](#post-specificationsvalidate). The server has the core and `api`, the query
 languages it loaded (`jq`, `xpath` and `regex` in data-collector-core, `css` in data-collector-query-css, which the
-image ships) and the providers of functions and of signers a deployment added. Neither endpoint shows anything a
-request sends.
+image ships), the providers of functions and of signers a deployment added, and the fetchers: `browser`, which the
+image ships, and any other a deployment added. Neither endpoint shows anything a request sends.
 
 ### GET /language
 

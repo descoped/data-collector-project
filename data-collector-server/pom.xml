@@ -59,6 +59,15 @@
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- the fetcher browser: the API declares `uses`, so the provider resolves on the module path without being
+             required. It does nothing unless a specification says `uses browser 1` and the operator names the
+             browsers (data.collector.browser.endpoints) -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-fetcher-browser</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.rawdata</groupId>
             <artifactId>rawdata-client-api</artifactId>

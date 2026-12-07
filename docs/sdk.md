@@ -118,7 +118,7 @@ Then:
 - Its tests extend the contract of its kind and pass ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)):
   every plug-in of a kind behaves the same from the caller's view.
 - The server loads it from the folder of the plug-ins ([Installing a plug-in](#installing-a-plug-in)); an application
-  that embeds dc puts it on its module path or class path. The server image ships `rawdata` and `css`.
+  that embeds dc puts it on its module path or class path. The server image ships `rawdata`, `css` and `browser`.
 
 See [Writing a content store connector](developer-guide.md#writing-a-content-store-connector) for a worked example,
 and [Fetchers](developer-guide.md#fetchers) for the fetcher interface.
