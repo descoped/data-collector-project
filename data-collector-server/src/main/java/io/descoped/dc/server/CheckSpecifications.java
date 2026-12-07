@@ -1,6 +1,8 @@
 package io.descoped.dc.server;
 
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.server.plugins.PluginException;
+import io.descoped.dc.server.plugins.Plugins;
 import io.descoped.dc.server.specification.SpecificationBody;
 
 import java.io.IOException;
@@ -27,10 +29,12 @@ import java.util.function.BiFunction;
  * </pre>
  *
  * <p>The exit status is {@value #VALID} when no file has an error, {@value #INVALID} when one has,
- * {@value #WRONG_CALL} for a wrong call (no file named, or a file that does not exist or cannot be read), with one
- * line on standard error and nothing on standard output, and {@value #FAILED} when the check itself failed. It
- * starts no server, reads no configuration and opens no
- * port, topic or connection; what it prints of a file is what the diagnostics' messages show.
+ * {@value #WRONG_CALL} for a wrong call (no file named, a file that does not exist or cannot be read, or a plug-in
+ * that cannot be installed), with one line on standard error and nothing on standard output, and {@value #FAILED}
+ * when the check itself failed. It installs the plug-ins the server would ({@link Plugins}), whose folder is all it
+ * reads the configuration for, so a specification that uses a plug-in's feature is checked as the server checks it.
+ * It starts no server and opens no port, topic or connection; what it prints of a file is what the diagnostics'
+ * messages show.
  */
 public final class CheckSpecifications {
 
@@ -43,7 +47,8 @@ public final class CheckSpecifications {
      */
     public static final int INVALID = 1;
     /**
-     * The exit status of a wrong call: no file named, or a file that does not exist or cannot be read.
+     * The exit status of a wrong call: no file named, a file that does not exist or cannot be read, or a plug-in that
+     * cannot be installed.
      */
     public static final int WRONG_CALL = 2;
     /**
@@ -70,6 +75,14 @@ public final class CheckSpecifications {
     @SuppressWarnings("java:S106") // a command: its result is what it prints, on the streams of the process
     public static void main(String[] args) {
         System.setProperty("log4j2.configurationFile", "classpath:" + LOGGING);
+        try {
+            Plugins.load(Server.configuration()).install();
+        } catch (RuntimeException e) {
+            // a plug-in's refusal says why; of a configuration that cannot be read, the kind of failure only
+            System.err.println(e instanceof PluginException ? printable(e.getMessage())
+                    : "the configuration cannot be read: " + e.getClass().getName());
+            System.exit(WRONG_CALL);
+        }
         System.exit(check(List.of(args), System.out, System.err));
     }
 

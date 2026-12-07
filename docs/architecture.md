@@ -54,8 +54,8 @@ except `data-collector-testutils` is a named JPMS module.
 ### Module dependencies
 
 Solid arrows are `requires` in `module-info.java` (and compile dependencies in the POM). Dashed arrows are Maven
-`test` scope dependencies, and the server's `runtime` dependency on the `css` provider, which core finds with
-`ServiceLoader` (`uses io.descoped.dc.api.query.QueryLanguage`) and no module requires. `data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are
+`test` scope dependencies, and the server's `runtime` dependency on the `css` provider, which dc finds with
+`ServiceLoader` (`uses io.descoped.dc.api.query.QueryLanguage` in the API) and no module requires. `data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are
 Maven dependencies.
 
 ```mermaid
@@ -119,6 +119,16 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.server` | `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 
 The providers are never `requires`d. They are found with `ServiceLoader`, through the `uses` their API modules declare.
+
+dc finds every provider of its own plug-in API in one place, `io.descoped.dc.api.internal.Providers` (exported to core
+and the server alone): its own, in the boot layer and on the class path, and those of the plug-ins an operator put in
+`data.collector.plugins.dir`. The API module declares `uses` for each of the eight services. The server
+(`io.descoped.dc.server.plugins.Plugins`, before anything looks a provider up; `CheckSpecifications` the same way)
+loads each folder of that directory into a module layer of its own above dc's, with one class loader whose parent is
+the platform's, so a module dc has is dc's, two plug-ins can bring two versions of a library, and dc's class path is
+not seen. It makes and checks every provider of every plug-in, with core's own rules for the features of the language
+(`LanguageFeatures.check`), before it installs any: a start has all of them or fails, naming the folder. See
+[Installing a plug-in](sdk.md#installing-a-plug-in).
 
 `SdkBoundaryTest` (`data-collector-samples/enhetsregisteret-worker`, built last, with every module of the reactor on
 its class path) holds the boundary between the SDK and the plug-ins from the built modules' descriptors, classes and
@@ -596,7 +606,7 @@ fails when the run has not set it; a name alone in a query (`Reference`) is the 
 
 A query language is a provider of `io.descoped.dc.api.query.QueryLanguage`, found by its name: the name a
 specification writes before the query's text (`jq '.id'`). `QueryLanguages` (`io.descoped.dc.core.query`) loads the
-providers once with `ServiceLoader` (core declares `uses`), and looks a name up among them only, so a specification
+providers once (dc's own and the plug-ins'), and looks a name up among them only, so a specification
 never names a class. A name two providers give, a name the text cannot write as a name, a word of the core or of
 `api` (`body`, `json-items` and `xml-items`, the terms of a query, among them; `LanguageWords`), a word kept for later,
 `core`, `api`, or the name of a provider of functions, refuse every check, with an error that names it. A language is
@@ -961,7 +971,8 @@ worker.
 Integrity check: `IntegrityCheckService` starts a job per topic. The job consumes the topic up to its last position,
 writes each message's id and position to an LMDB database (`IntegrityCheckIndex`), then reads the index in order and writes a
 JSON report of positions that occur more than once, and a summary. The database and reports live under
-`data.collector.integrityCheck.database.location` (default `lmdb` in the working directory), one directory per topic.
+`data.collector.integrityCheck.database.location` (default `lmdb` in the working directory; the image sets
+`/var/lib/dc/lmdb`), one directory per topic.
 A check and a recovery claim their topics (`TopicClaims`), so the two never work on one topic at once, and a target
 topic has one recovery. A running task does not claim its topic there: a check of a topic that a task is writing is
 allowed.

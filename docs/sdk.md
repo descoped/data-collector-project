@@ -2,7 +2,8 @@
 
 dc is an SDK as well as a server: a core that runs specifications, and plug-ins that give it what a deployment or a
 domain needs. A plug-in is a module of its own that implements a service interface of the **plug-in API**
-(`data-collector-api`, module `io.descoped.dc.api`) and needs nothing else of dc.
+(`data-collector-api`, module `io.descoped.dc.api`) and needs nothing else of dc. It is added to the server by putting
+it in a folder ([Installing a plug-in](#installing-a-plug-in)), without building dc or its image.
 
 ## The artifacts
 
@@ -36,11 +37,14 @@ brings the libraries it uses itself.
 | `io.descoped.dc.api.content` | yes | the content stores (`content.stream.connector`): `ContentStoreInitializer`, `ContentStore`, `ContentStream` and its producers, consumers and buffers, `BufferingContentStore`, what every store does the same way, `MetadataContent`, the limits and the topic names |
 | `io.descoped.dc.api.limits` | yes | the stores of host state (`data.collector.limits.store`): `HostStateStoreInitializer`, `HostStateStore` and the values it keeps |
 | `io.descoped.dc.api.observer` | yes | the engine observers: `EngineObserver` and the events it is told |
-| `io.descoped.dc.api.health` | yes | the health resources a plug-in shows: `HealthResource` and its annotations |
+| `io.descoped.dc.api.health` | yes | the health resources: `HealthResource` and its annotations (the server shows its own; it looks for none in a plug-in) |
 | `io.descoped.dc.api.ids` | yes | the ids of messages: `TimeOrderedIds`, UUIDv7 and their order |
 | `io.descoped.dc.api.error` | yes | `ExecutionException`, the failure of a run |
 | `io.descoped.dc.api.model` | yes | the model of a specification as an author writes it, which a plug-in reads: records in sealed families |
 | `io.descoped.dc.api.plan` | no | the checks of a model and their diagnostics (`ModelChecks`, `Diagnostic`, `StepAddress`, `Origin`), exported for tools; it may change in a minor |
+
+The module's package `io.descoped.dc.api.internal`, which finds the providers for dc, is exported to core and the
+server alone: a plug-in cannot read it, and it is no part of the plug-in API.
 
 A provider is chosen by its name: each initializer has a `name()`, and `ContentStoreInitializer.open(name,
 configuration)` and `HostStateStoreInitializer.open(name, configuration)` create the store of the provider of that
@@ -98,7 +102,9 @@ module com.example.dc.css {
 Its POM depends on `data-collector-api` (with the version of the BOM), on its own libraries, and, in test scope, on
 `data-collector-testutils`. The service is registered both ways: with `provides` in `module-info.java` for the module
 path, and in `src/main/resources/META-INF/services/<the interface's name>` for the class path. Its class is public,
-with a public constructor without parameters that is cheap and does no I/O; it does not need to be exported.
+with a public constructor without parameters that is cheap and does no I/O; it does not need to be exported. A
+**processor** is the exception: dc makes the processor's own class (`ProcessorProvider.processorClass()`) for each
+`process` step, so that class is public and its package exported or open to dc.
 
 Then:
 
@@ -108,10 +114,101 @@ Then:
 - A content store extends `BufferingContentStore`.
 - Its tests extend the contract of its kind and pass ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)):
   every plug-in of a kind behaves the same from the caller's view.
-- A plug-in is put on the module path of the worker or the server; the server image ships `rawdata` and `css`.
+- The server loads it from the folder of the plug-ins ([Installing a plug-in](#installing-a-plug-in)); an application
+  that embeds dc puts it on its module path or class path. The server image ships `rawdata` and `css`.
 
 See [Writing a content store connector](developer-guide.md#writing-a-content-store-connector) for a worked example,
 and [Fetchers](developer-guide.md#fetchers) for the fetcher interface.
+
+## Installing a plug-in
+
+The server loads plug-ins from the folder `data.collector.plugins.dir`. The image sets it to `/opt/dc/plugins`, which
+is there in all three variants, empty and owned by root, so the server cannot write in it. When the setting is not set
+or blank, or the folder is not there, there are no plug-ins.
+
+**Each folder in it is one plug-in**: its jar and the libraries it brings, all directly in that folder.
+
+```text
+/opt/dc/plugins/
+  bank-signer/
+    bank-signer-1.4.0.jar
+    some-library-2.0.jar
+  limits-postgres/
+    data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar
+```
+
+The libraries of a plug-in are its runtime dependencies
+(`mvn dependency:copy-dependencies -DincludeScope=runtime`, beside its own jar); the modules dc has already may be left
+out. Mount the folder on the image, or build an image of your own on dc's:
+
+```sh
+docker run --volume "$PWD/plugins:/opt/dc/plugins:ro" ... descoped/data-collector:MAJOR.MINOR.PATCH
+```
+
+```dockerfile
+FROM descoped/data-collector:MAJOR.MINOR.PATCH
+COPY plugins/ /opt/dc/plugins/
+```
+
+At its start the server, and the image's [check of specification files](administration.md#checking-a-specification-file),
+loads them:
+
+- Each plug-in has a **module layer of its own**, above dc's, so two plug-ins can bring two versions of one library.
+- **A module dc has is taken from dc** (the plug-in API, SLF4J, Jackson, the secrets client, ...): the plug-in's copy
+  of it is not read. What dc has only on its class path is not seen by a plug-in, which brings its own.
+- Every kind of provider is found: content stores, stores of host state, processors, fetchers, functions, signers,
+  query languages and engine observers. A plug-in's query language, functions, signers and fetcher are listed by
+  `GET /language` with their documents, as dc's own are, and a specification names a feature and a version, never a
+  class.
+- **All of them or none.** Every provider of every plug-in is made and checked before any is installed, and one that
+  cannot be installed stops the start, with a message that names its folder and says why in names of modules, classes
+  and providers. What a plug-in throws is named by its class alone.
+
+The start is refused when
+
+- a jar lies directly in the folder of the plug-ins, a plug-in's folder holds no jar or holds a folder, or two of its
+  jars are the same module;
+- a jar cannot be read as a module, or the plug-in does not resolve: a module it requires is not there (also a module
+  of the JDK that the runtime lacks), or a package is split;
+- a jar that gives a provider has no `module-info`, or a module of the plug-in requires a module of dc other than
+  `io.descoped.dc.api` (a library the plug-in brings may be without a `module-info`; this rule covers named modules
+  only, since a library without one reads every module of dc: a plug-in runs with dc's rights either way);
+- the plug-in gives dc no provider;
+- a provider cannot be made, or cannot give its name;
+- two providers, of two plug-ins or of one plug-in and dc, give one name: a feature of the language, a content store,
+  a store of host state (`local` is dc's) or a processor; or the language's rules refuse a provider (a name that is a
+  word of the language, a signer that names no header, ...);
+- dc cannot make a processor's class.
+
+Hidden files and folders (a name that starts with `.`) and files that are not jars are not read.
+
+### What a plug-in must know
+
+- dc calls a provider with the application's class loader as the thread's context class loader. A library that looks
+  its own services up with that loader (JDBC's `DriverManager`, some XML and JSON libraries) does not find what the
+  plug-in brought: give it the plug-in's class loader or module layer (`ServiceLoader.load(layer, ...)`), as the store
+  `postgres` does for its JDBC driver.
+- Only the kinds above are loaded from the folder. A secrets provider, a rawdata provider, an authentication provider
+  and a health resource of a plug-in are not: dc looks for them on its own module path and class path alone.
+
+### The modules of the JDK
+
+The image's runtime holds the modules of the JDK that dc and its libraries use, and these for plug-ins, so a plug-in
+may require any of them:
+
+`java.base`, `java.logging`, `java.management`, `java.naming`, `java.net.http`, `java.security.jgss`,
+`java.security.sasl`, `java.sql`, `java.transaction.xa`, `java.xml`, `java.xml.crypto`, `jdk.crypto.cryptoki`,
+`jdk.crypto.ec`, `jdk.unsupported`
+
+`java` resolves every module of the runtime (`--add-modules ALL-SYSTEM`). A plug-in that requires a module the runtime
+does not hold is refused at start; a library without a `module-info` that uses one fails only when it uses it, so list
+in the plug-in's `module-info` what its libraries need.
+
+### Trust
+
+**A plug-in is code that runs with the server's rights.** It can read what the server reads, its configuration and its
+secrets included, reach what the server reaches, and write what it writes. dc checks no signature of a plug-in. Install
+only plug-ins you trust, and mount them read-only.
 
 ## The contracts of the plug-ins
 

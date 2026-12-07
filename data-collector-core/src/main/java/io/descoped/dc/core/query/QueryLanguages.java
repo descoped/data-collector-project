@@ -1,9 +1,9 @@
 package io.descoped.dc.core.query;
 
+import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.language.LanguageWords;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +14,8 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
- * The query languages dc has, each found by its name: the providers of {@link QueryLanguage}, loaded once with the
- * {@link ServiceLoader}. A name is looked up among them only, so a specification never names a class. A name two
+ * The query languages dc has, each found by its name: the providers of {@link QueryLanguage}, dc's own and those of
+ * the installed plug-ins, loaded once. A name is looked up among them only, so a specification never names a class. A name two
  * providers give, a name the text cannot write as a name, and a name the language takes ({@link LanguageWords}: a
  * word of the core or of {@code api}, such as the terms of a query {@code body}, {@code json-items} and
  * {@code xml-items}, a word kept for later, {@code core} or {@code api}) are refused: {@link #installed()} throws,
@@ -43,9 +43,7 @@ public final class QueryLanguages {
             QueryLanguages languages = null;
             IllegalStateException failure = null;
             try {
-                List<QueryLanguage> providers = new ArrayList<>();
-                ServiceLoader.load(QueryLanguage.class, QueryLanguages.class.getClassLoader()).forEach(providers::add);
-                languages = of(providers);
+                languages = of(Providers.of(QueryLanguage.class).stream().map(ServiceLoader.Provider::get).toList());
             } catch (IllegalStateException e) {
                 failure = e;
             } catch (ServiceConfigurationError e) {
@@ -64,7 +62,7 @@ public final class QueryLanguages {
     }
 
     /**
-     * The languages of the providers found with the {@link ServiceLoader}.
+     * The languages of the providers dc has.
      *
      * @return the languages
      * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or

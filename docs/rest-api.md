@@ -646,7 +646,8 @@ request sends.
 
 ### GET /language
 
-List the features the server has, each with its version and the path of its document.
+List the features the server has, each with its version and the path of its document: dc's own and those of the
+installed [plug-ins](sdk.md#installing-a-plug-in).
 
 | | |
 |---|---|

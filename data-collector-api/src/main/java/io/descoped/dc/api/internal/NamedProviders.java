@@ -15,8 +15,8 @@ import java.util.function.Function;
 
 /**
  * The providers of a service that are chosen by a name they give and made from configuration: the content stores and
- * the stores of host state. The providers are found with {@link ServiceLoader} (the thread's context class loader, and
- * the named modules of the boot layer); this module declares {@code uses} for each service it loads.
+ * the stores of host state. The providers are found as dc finds every provider ({@link Providers}): its own and those
+ * of the installed plug-ins.
  * <p>
  * Every provider is made to read its name, so a provider whose constructor or {@code name()} fails stops the choice of
  * any provider (fail closed), with a {@link ServiceConfigurationError} that names the provider's class.
@@ -69,7 +69,7 @@ public final class NamedProviders {
         return open(service, name, configurationKeys, initialize, wanted, configuration, null);
     }
 
-    // with found null, the providers ServiceLoader finds
+    // with found null, the providers Providers finds
     static <P, R> R open(Class<P> service, Function<P, String> name, Function<P, Set<String>> configurationKeys,
                          BiFunction<P, Map<String, String>, R> initialize, String wanted,
                          Map<String, String> configuration, List<ServiceLoader.Provider<P>> found) {
@@ -99,7 +99,7 @@ public final class NamedProviders {
     }
 
     private static <P> List<ServiceLoader.Provider<P>> found(Class<P> service) {
-        return ServiceLoader.load(service).stream().toList();
+        return Providers.of(service);
     }
 
     // each provider made, with its name; the first that fails ends the choice, named by its class

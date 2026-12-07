@@ -2,6 +2,7 @@ package io.descoped.dc.core.value;
 
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.language.LanguageWords;
@@ -16,8 +17,8 @@ import java.util.ServiceLoader;
 import java.util.TreeMap;
 
 /**
- * The functions deployments give specifications: the providers of {@link FunctionProvider}, loaded once with the
- * {@link ServiceLoader}, each function found by its provider's name and its own. A call is looked up among them only,
+ * The functions deployments give specifications: the providers of {@link FunctionProvider}, dc's own and those of the
+ * installed plug-ins, loaded once, each function found by its provider's name and its own. A call is looked up among them only,
  * so a specification never names a class and nothing is called by reflection. Each provider is a feature of the
  * language, with its version. Two providers of one name, a name of a provider or of a function that the text cannot
  * write as a name, and a provider's name that is a word of the language or the name of one of its features
@@ -45,10 +46,8 @@ public final class FunctionProviders {
             FunctionProviders providers = null;
             IllegalStateException failure = null;
             try {
-                List<FunctionProvider> found = new ArrayList<>();
-                ServiceLoader.load(FunctionProvider.class, FunctionProviders.class.getClassLoader())
-                        .forEach(found::add);
-                providers = of(found);
+                providers = of(Providers.of(FunctionProvider.class).stream().map(ServiceLoader.Provider::get)
+                        .toList());
             } catch (IllegalStateException e) {
                 failure = e;
             } catch (ServiceConfigurationError e) {
@@ -66,7 +65,7 @@ public final class FunctionProviders {
     }
 
     /**
-     * The functions of the providers found with the {@link ServiceLoader}.
+     * The functions of the providers dc has.
      *
      * @return the functions
      * @throws IllegalStateException if two providers give one name, or a provider gives a name that is not one or

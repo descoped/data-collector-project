@@ -1,5 +1,6 @@
 package io.descoped.dc.core.observer;
 
+import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
@@ -29,7 +30,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * The engine observers found with {@link ServiceLoader}, and those added for a while with {@link #add(EngineObserver)},
+ * The engine observers, dc's own and those of the installed plug-ins, and those added for a while with {@link #add(EngineObserver)},
  * as one observer. Every call reaches every observer: the found ones in the order of their class names, then the added
  * ones in the order they were added. A {@link RuntimeException} an observer throws is logged once for that observer and
  * event, with its class only, and does not reach the engine; an {@link Error} does.
@@ -60,8 +61,7 @@ public final class EngineObservers implements EngineObserver {
 
     static List<EngineObserver> load() {
         List<EngineObserver> loaded = new ArrayList<>();
-        ServiceLoader<EngineObserver> loader = ServiceLoader.load(EngineObserver.class, EngineObservers.class.getClassLoader());
-        for (ServiceLoader.Provider<EngineObserver> provider : loader.stream().toList()) {
+        for (ServiceLoader.Provider<EngineObserver> provider : Providers.of(EngineObserver.class)) {
             try {
                 loaded.add(provider.get());
             } catch (ServiceConfigurationError e) {

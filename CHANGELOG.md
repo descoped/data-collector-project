@@ -12,6 +12,21 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **Plug-ins are added to the server and its image without building them.** Each folder of `data.collector.plugins.dir`
+  (the image sets `/opt/dc/plugins`, empty and owned by root) is a plug-in: its jar and its libraries, loaded into a
+  module layer of its own above dc's, so two plug-ins can bring two versions of a library, and a module dc has is
+  taken from dc. Every kind of provider is found there: content stores, stores of host state, processors, fetchers,
+  functions, signers, query languages and engine observers, found in one place with dc's own; `GET /language` lists a
+  plug-in's features with their documents, and the image's check of specification files loads the same plug-ins. The
+  server starts with all of them or not at all, naming the folder of one that cannot be installed (it does not
+  resolve, requires a module the runtime lacks or a module of dc other than `io.descoped.dc.api`, splits a package,
+  gives a provider that cannot be made, or one whose name is taken), and shows nothing a plug-in threw but its class.
+  A plug-in is code with the server's rights. The image's runtime now also holds the JDK modules a plug-in may need,
+  and `java.args` and `check.args` resolve every module of the runtime (`--add-modules ALL-MODULE-PATH,ALL-SYSTEM`).
+  The store of host state `postgres` is added this way, and now looks its JDBC driver up itself, which
+  `DriverManager` could not do for a plug-in. The API module declares `uses` for every service of the plug-in API.
+  See [Installing a plug-in](docs/sdk.md#installing-a-plug-in).
+
 - **The contracts of the plug-ins, and a test of the boundary between the SDK and the plug-ins.** Each kind of
   plug-in has a contract in data-collector-testutils (`io.descoped.dc.test.contract`), an abstract JUnit class that a
   plug-in's test extends and passes: `FetcherContract` (open and close once a run; a body as bytes or a file that dc
@@ -1161,6 +1176,14 @@ may change. Every such change is listed here.
   `data.collector.http.followRedirects` set, the client followed a redirect inside one attempt with every header of
   the request, which dc refused for a run with credentials; now every hop is checked by dc (see *Redirects are
   followed by dc* under Changed).
+- **The image's server cannot change what it runs.** Everything under `/opt/dc` (the jars, the arguments of `java`,
+  the image's defaults, the log configuration and the folder of the plug-ins) belongs to root and only root can write
+  it, in all three variants; before, the user the server runs as owned the jars and could rewrite them. What the server
+  writes moves from `/opt/dc`, which stays the working directory, to the data directory `/var/lib/dc`, also the home
+  of the user: the integrity check indexes and the store of host state (`/var/lib/dc/lmdb`), the log file
+  (`/var/lib/dc/application.log`, named by the new `LOG4J_FILE`) and a rawdata dump (`/var/lib/dc/storage`). A volume
+  mounted on `/opt/dc/lmdb` is mounted on `/var/lib/dc` instead, and a relative path in a setting or an option of the
+  JVM is refused by the file system there. The data directory and `/rawdata` can be written by any user in group 0.
 
 ## [3.0.0] - Unreleased
 

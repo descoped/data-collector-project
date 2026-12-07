@@ -1,0 +1,10 @@
+specification PROBE "uses CI's test plug-in" {
+  uses api 1, jq 1, probe 1
+  topic "probe"
+
+  get start "http://localhost:9/list?version=${probe.version()}" {
+    items jq '.[]' key jq '.id' {
+      store entry
+    }
+  }
+}

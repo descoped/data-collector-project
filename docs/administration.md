@@ -24,7 +24,7 @@ replaces the same key from an earlier one.
 
 | # | Source | Read from |
 |---|---|---|
-| 1 | `application-defaults.properties` | Every match on the class path, in class path order, a later one winning; then the file `application-defaults.properties` in the working directory, if it exists. In the image, the server jar and the core jar each hold one. |
+| 1 | `application-defaults.properties` | Every match on the class path, in class path order, a later one winning; then the file `application-defaults.properties` in the working directory, if it exists. In the image, the server jar and the core jar each hold one, and the file in the working directory (`/opt/dc`) is the image's, which names the folder of the plug-ins and puts what the server writes under `/var/lib/dc`. |
 | 2 | `/conf/application-defaults.properties` | The file, if it exists. |
 | 3 | `/conf/application.properties` | The file, if it exists. |
 | 4 | `/conf/application-override.properties` | The file, if it exists. |
@@ -63,6 +63,14 @@ reads included, are configured under `spec.`; nothing else is visible to it.
 Every key the server and the engine read, by area. *Defaults file* is the value in the class path
 `application-defaults.properties`; *Code default* is what the code uses when the key is absent. A value that cannot be
 parsed (for example a non-number where a number is expected) is an error.
+
+### Plug-ins
+
+Read by the server and by the check of specification files at start-up. See [Installing a plug-in](sdk.md#installing-a-plug-in).
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.plugins.dir` | not set: no plug-ins; the image sets `/opt/dc/plugins` | The folder of the plug-ins, each a folder in it with its jar and its libraries. A folder that is not there means no plug-ins. A plug-in that cannot be installed stops the start, naming its folder. A plug-in is code with the server's rights. |
 
 ### HTTP server and CORS
 
@@ -342,7 +350,7 @@ lease on a share of it, renewed every `data.collector.limits.lease`.
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.limits.store` | `local` | The store of host state: `local`, the server's LMDB, which one instance uses; or the name of a provider of `io.descoped.dc.api.limits.HostStateStoreInitializer` on the module path, such as `postgres`, which instances share. A name no provider has fails the start, naming the stores the server has; a setting the provider requires that is missing fails it, naming the key. |
+| `data.collector.limits.store` | `local` | The store of host state: `local`, the server's LMDB, which one instance uses; or the name of a provider of `io.descoped.dc.api.limits.HostStateStoreInitializer` on the module path or in a [plug-in](sdk.md#installing-a-plug-in), such as `postgres`, which instances share. A name no provider has fails the start, naming the stores the server has; a setting the provider requires that is missing fails it, naming the key. |
 | `data.collector.limits.egress` | not set: one egress | The name of the address or network this instance sends from: letters, digits and `. _ : / -`, up to 100, in any case. |
 | `data.collector.limits.lease` | `PT10S` | How often an instance renews its lease on each host's budget; a lease expires three of these after its renewal; also how long the store `postgres` refuses calls after it could not reach its database. An ISO-8601 duration from `PT0.001S` to `PT1H`. |
 
@@ -381,16 +389,27 @@ at once, and no request waits for a connection's timeout behind another. `data.c
 as it does the LMDB store.
 
 **The image does not ship it**: the image ships the content store connector `rawdata` and the query language `css`
-only. The provider is one small jar (the JDBC driver, which it finds as a provider of `java.sql.Driver`, is in the
-image already, for the rawdata provider `postgres`). To use it, build an image of your own on dc's that adds the jar to
-the module path:
+only. The provider is one small jar, which is added as a [plug-in](sdk.md#installing-a-plug-in): a folder of its own in
+the folder of the plug-ins. The JDBC driver, which it finds as a provider of `java.sql.Driver`, and the secrets client
+are in the image already; elsewhere than on dc's image, put the driver's jar beside it unless dc has one.
+
+```sh
+mkdir -p plugins/limits-postgres
+cp data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar plugins/limits-postgres/
+docker run --volume "$PWD/plugins:/opt/dc/plugins:ro" --volume "$PWD/conf:/conf:ro" --volume "$PWD/secrets:/secrets:ro" \
+  -p 9990:9990 descoped/data-collector:MAJOR.MINOR.PATCH
+```
+
+or build an image of your own on dc's that holds it:
 
 ```dockerfile
 FROM descoped/data-collector:MAJOR.MINOR.PATCH
-COPY data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar /opt/dc/lib/
+COPY data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar /opt/dc/plugins/limits-postgres/
 ```
 
-and set, for each instance:
+No jar of dc is released: build the module of the version of the image
+(`./mvnw package -pl data-collector-limits-postgres -am`, in `data-collector-limits-postgres/target`). Then set, for
+each instance:
 
 ```properties
 data.collector.limits.store=postgres
@@ -543,7 +562,7 @@ client of whether a provider can write would replace that write
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.integrityCheck.database.location` | `<working directory>/lmdb` | Where the LMDB indexes live. Not set or empty: `<working directory>/lmdb`. Starting with `./`, `.\` or `.`: `<working directory>/<rest of the value>/lmdb`. Anything else: the path as given. |
+| `data.collector.integrityCheck.database.location` | `<working directory>/lmdb` | Where the LMDB indexes live. Not set or empty: `<working directory>/lmdb`. Starting with `./`, `.\` or `.`: `<working directory>/<rest of the value>/lmdb`. Anything else: the path as given. The image sets `/var/lib/dc/lmdb`; its working directory cannot be written, so give an absolute path there. |
 | `data.collector.integrityCheck.dbSizeInMb` | `50` | LMDB map size of each topic's index, in MB. The size in bytes is computed as a Java `int`, so values from 2048 up overflow. |
 | `data.collector.integrityCheck.consumer.timeoutInSeconds` | `15` | How long the check waits for the next message before it ends. |
 
@@ -554,7 +573,7 @@ A service that writes a topic's content to files. It is registered only when it 
 | Key | Code default | Meaning |
 |---|---|---|
 | `data.collector.rawdata.dump.enabled` | `false` | `true` starts the service. |
-| `data.collector.rawdata.dump.location` | not set | Target directory. Not set: the service logs a warning and does not start. Empty: `./storage`. |
+| `data.collector.rawdata.dump.location` | not set; the image sets `/var/lib/dc/storage` | Target directory. Not set: the service logs a warning and does not start. Empty: `./storage`, which the image's working directory cannot hold. |
 | `data.collector.rawdata.dump.topic` | not set | The topic to read, a topic name. Not set or not a topic name: the service logs a warning and does not start. The service reads it until the server stops. |
 
 Each message is written to `<location>/<topic>/<position>/<content key><extension>`, where the extension comes from
@@ -573,18 +592,21 @@ percent-encoded (a position `a/b` is the directory `a%2Fb`), and `.` and `..` be
 | debug | `debug` | as regular, with the JDK's diagnostic tools and modules | `jcmd`, `jstack`, `jmap`, `jstat`, `jhsdb`, JFR, heap dumps, remote JMX and a remote debugger |
 
 All three hold the same server and configuration. None turns JMX, a debugger or any other remote access on; that is
-done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)).
+done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)). The working directory cannot be written, so
+give a heap dump, a thread dump or a flight recording a path under `/var/lib/dc` or `/tmp`
+(`jcmd 1 GC.heap_dump /tmp/dc.hprof`, `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/lib/dc`).
 
 | | |
 |---|---|
-| Java runtime | Temurin 27, linked with `jlink` to the JDK modules the server and its libraries use (found by `jdeps` and by the modules' descriptors), plus `jdk.charsets` and `jdk.localedata`. The debug image adds `java.instrument` and the modules of the diagnostic tools. In `/opt/java`. |
+| Java runtime | Temurin 27, linked with `jlink` to the JDK modules the server and its libraries use (found by `jdeps` and by the modules' descriptors), plus `jdk.charsets`, `jdk.localedata` and [the modules for plug-ins](sdk.md#the-modules-of-the-jdk). The debug image adds `java.instrument` and the modules of the diagnostic tools. In `/opt/java`. |
 | Platforms | `linux/amd64`, `linux/arm64` (glibc, for the native libraries of jffi and lmdbjava) |
 | Native libraries | OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`), from the distroless `base` images (not `base-nossl`): the `google-secret-manager` and `aws-secrets-manager` providers of the secrets client speak TLS and sign through it (see [Secret stores](#secret-stores)) |
 | Secret stores | the secrets-client providers `mounted`, `google-secret-manager`, `aws-secrets-manager` and `safe-configuration` |
-| User | `dc`, uid 10001, group `dc` (gid 10001). `/opt/dc` and `/rawdata` belong to `10001:0` and the group can write them, so any `--user` in group 0 can write them. |
-| Working directory | `/opt/dc` (`DC_HOME`) |
+| User | `dc`, uid 10001, group `dc` (gid 10001). Its home, the data directory `/var/lib/dc`, and `/rawdata` belong to `10001:0` and the group can write them, so any `--user` in group 0 can run the server and write them. |
+| What the server runs | Everything under `/opt/dc` belongs to root and only root can write it (directories 755, files 644): the server cannot change its jars, its arguments, its defaults or its plug-ins. |
+| Working directory | `/opt/dc` (`DC_HOME`), which the server cannot write: writing a file named by a relative path, in a setting or an option of the JVM, fails |
 | Ports | `9990` (HTTP, `http.port`), `9992` (JMX, only when turned on) |
-| Volumes | `/conf` (configuration files), `/certs` (certificate bundles). `/rawdata` exists and is writable but is not a declared volume, and no key the code reads points at it by default. |
+| Volumes | `/conf` (configuration files), `/certs` (certificate bundles). `/rawdata` exists and is writable but is not a declared volume, and no key the code reads points at it by default. `/var/lib/dc` is not a declared volume either: mount one to keep the indexes and the store of host state when the container is replaced. |
 | Entrypoint | `java @/opt/dc/java.args` (`docker/java.args`). `java` is the process of the container, so `docker stop` reaches it. The image's second command checks specification files: `--entrypoint java` with `@/opt/dc/check.args` (see [Checking a specification file](#checking-a-specification-file)). |
 | Health check | none in the image; whoever runs it asks `/health/ready` (see [REST API](rest-api.md)) |
 
@@ -600,8 +622,11 @@ Files in the image:
 | `/opt/dc/java.args` | the arguments of `java` (below) |
 | `/opt/dc/check.args` | the arguments of `java` for the check of specification files (see [Checking a specification file](#checking-a-specification-file)) |
 | `/opt/dc/log4j2-logstash.xml` | the JSON log configuration (see [Logging](#logging)) |
-| `/opt/dc/application.log` | the log file of the default log configuration, written at run time |
-| `/opt/dc/lmdb` | the default location of the integrity check indexes, written at run time |
+| `/opt/dc/application-defaults.properties` | the image's own defaults: `data.collector.plugins.dir=/opt/dc/plugins`, `data.collector.integrityCheck.database.location=/var/lib/dc/lmdb`, `data.collector.rawdata.dump.location=/var/lib/dc/storage` |
+| `/opt/dc/plugins` | the folder of the plug-ins, empty and owned by root (see [Installing a plug-in](sdk.md#installing-a-plug-in)) |
+| `/var/lib/dc/application.log` | the log file of the default log configuration (`LOG4J_FILE`), written at run time |
+| `/var/lib/dc/lmdb` | the integrity check indexes and the store of host state, written at run time |
+| `/var/lib/dc/storage` | the rawdata dump, when it is enabled |
 
 ### Environment variables
 
@@ -610,6 +635,7 @@ Files in the image:
 | `JAVA_TOOL_OPTIONS` | not set | Options of the JVM and system properties, for example `-Xmx2g`, `-Dhttp.port=9991`, `-Dhttps.proxyHost=proxy -Dhttps.proxyPort=3128` or `-Dlog4j2.configurationFile=/conf/log4j2.xml`. The JVM reads it itself and prints `Picked up JAVA_TOOL_OPTIONS: ...`. |
 | `LOGBACK_CONFIGURATION_FILE` | not set | Read by `Server`, which sets the system property `log4j.configurationFile` from it. See [Logging](#logging) for its effect. |
 | `LOG4J_LEVEL` | not set | Log level of `io.descoped.dc` and of the root logger in the shipped log configurations. |
+| `LOG4J_FILE` | `/var/lib/dc/application.log` | The file of the default log configuration; without the variable, `application.log` in the working directory. |
 | `DC_<key>` | | Configuration keys (see [Configuration sources](#configuration-sources)). |
 
 ### Module path and class path
@@ -632,7 +658,7 @@ services these modules `use`; every other jar moves to the class path directory.
 --add-exports java.base/sun.nio.ch=lmdbjava
 --add-reads io.descoped.dc.core=ALL-UNNAMED
 --add-opens io.descoped.dc.core/io.descoped.dc.core=ALL-UNNAMED
---add-modules ALL-MODULE-PATH
+--add-modules ALL-MODULE-PATH,ALL-SYSTEM
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*
 --module io.descoped.dc.server/io.descoped.dc.server.Server
@@ -646,6 +672,9 @@ services these modules `use`; every other jar moves to the class path directory.
 Function and Memory API. Without it, a secrets client refuses to start, and so does a server with encryption or a
 certificate bundle from a secrets provider.
 
+`--add-modules ALL-MODULE-PATH,ALL-SYSTEM` resolves every module on the module path and every module of the runtime,
+so a plug-in, whose module layer lies above the server's, can require any of them.
+
 No Java agent is loaded: the engine reports to its observers itself (see
 [Architecture: metrics and monitoring](architecture.md#metrics-and-monitoring)).
 
@@ -655,7 +684,7 @@ resolves the same modules as the server:
 ```text
 --enable-preview
 --enable-native-access=io.descoped.secrets.api
---add-modules ALL-MODULE-PATH
+--add-modules ALL-MODULE-PATH,ALL-SYSTEM
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*
 --module io.descoped.dc.server/io.descoped.dc.server.CheckSpecifications
@@ -759,14 +788,16 @@ diagnostic is one line. Several files are checked in the order given. In an imag
 |---|---|
 | `0` | No file has an error (a file with warnings only prints them). |
 | `1` | A file has an error diagnostic, also a mistake of its text (`syntax.*`, `spec.*`, `model.*`) or an empty file (`specification.empty`). |
-| `2` | A wrong call: no file named, or a file that does not exist, is not a file or cannot be read. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
+| `2` | A wrong call: no file named, a file that does not exist, is not a file or cannot be read, or a plug-in that cannot be installed. One line on standard error says which (or how to call it), nothing is printed on standard output, and no file is checked. |
 | `3` | The check itself failed on a file, which is a defect of dc and not of the file. One line on standard error names the file and the kind of failure; the files after it are not checked. |
 
 A line break in a message is printed as `\n` or `\r`, and any other control character of the file as `\uXXXX`, so
 each diagnostic is one line of printable text.
 
-It starts no server, reads no configuration file and no `DC_` variable, needs no bearer token, opens no port, no topic
-and no connection, and loads no content store. It prints nothing of a file beyond what a diagnostic's message shows,
+It installs the plug-ins the server would ([Installing a plug-in](sdk.md#installing-a-plug-in)), so a specification that
+uses a plug-in's feature is checked as the server checks it: mount the plug-ins on `/opt/dc/plugins` as for the server.
+It reads the configuration's sources for the folder of the plug-ins alone. It starts no server, needs no bearer token,
+opens no port, no topic and no connection, and loads no content store. It prints nothing of a file beyond what a diagnostic's message shows,
 as the endpoint does. Its log goes to standard error, warnings and errors only, whatever `JAVA_TOOL_OPTIONS` names as
 the log configuration (see [Logging](#logging)).
 
@@ -777,7 +808,8 @@ jars into `target/dependency` (module path) and `target/classpath` (class path) 
 and starts `io.descoped.dc.server.Server` in the foreground. It must be run from `data-collector-server`. With
 `ENABLE_JMX_REMOTE_DEBUGGING=true` it opens JMX remote on port 9992. Its `java` command adds
 `--enable-preview`, `--enable-native-access=ALL-UNNAMED,io.descoped.secrets.api` and
-`--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`.
+`--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`. It has no plug-ins unless
+`data.collector.plugins.dir` names a folder (for example `-Ddata.collector.plugins.dir=...` in `JAVA_TOOL_OPTIONS`).
 
 The working directory is `data-collector-server`, so the log file is `data-collector-server/application.log` and the
 indexes go to `data-collector-server/lmdb`. Without `/conf`, the class path defaults apply: port 9990,
@@ -796,7 +828,8 @@ The default configuration is `log4j2.xml` in the server jar:
 | root | system property `log4j2.level`, else `LOG4J_LEVEL`, else `INFO` | console, file |
 
 The console appender writes a pattern with ANSI colours (`HH:mm:ss.SSS [thread] LEVEL logger - message`); the file
-appender writes the same pattern to `application.log` in the working directory.
+appender writes the same pattern to the file the environment variable `LOG4J_FILE` names, else `application.log` in the
+working directory. The image sets it to `/var/lib/dc/application.log`.
 
 `/opt/dc/log4j2-logstash.xml` (from `src/main/resources/log4j2-logstash.xml`) writes every event to the console as one
 compact JSON object per line (log4j2 `JsonLayout`, with the MDC, `timeMillis` and a field `timeZone` with the value
@@ -897,7 +930,7 @@ also occurs earlier does not end it there), when no message arrives within
 | `<location>/<topic>/report/<topic>.json` | the summary with the duplicates, written on the first `GET /check-integrity/{topic}/full` |
 
 `<location>` is `data.collector.integrityCheck.database.location` ([reference](#integrity-check-and-recovery-settings)); in
-the image, by default, `/opt/dc/lmdb`, inside the container. The topic is used as a directory name as it is given in
+the image, by default, `/var/lib/dc/lmdb`, inside the container. The topic is used as a directory name as it is given in
 the path. One check per topic runs at a time; checks of different topics run in parallel, each on a thread of its own
 (`dc-integrity-check-<topic>`).
 The server keeps checks started since it started in memory; after a restart, only their directories are listed.

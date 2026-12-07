@@ -31,7 +31,7 @@
             <artifactId>slf4j-api</artifactId>
             <version>${slf4j.version}</version>
         </dependency>
-        <!-- The JDBC driver: found by java.sql's DriverManager as a provider of java.sql.Driver, never required -->
+        <!-- The JDBC driver: found as a provider of java.sql.Driver, never required -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>

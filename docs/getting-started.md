@@ -213,7 +213,7 @@ make stop-filesystem-dev
 ```
 
 This runs `docker compose ... down -v`. The topics stay in `examples/target`. The integrity check index lives in the
-container (`/opt/dc/lmdb`, the default location) and is removed with it.
+container (`/var/lib/dc/lmdb`, the image's default location) and is removed with it.
 
 ## Next steps
 
