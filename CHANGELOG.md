@@ -12,6 +12,27 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The contracts of the plug-ins, and a test of the boundary between the SDK and the plug-ins.** Each kind of
+  plug-in has a contract in data-collector-testutils (`io.descoped.dc.test.contract`), an abstract JUnit class that a
+  plug-in's test extends and passes: `FetcherContract` (open and close once a run; a body as bytes or a file that dc
+  deletes; a timeout and an interrupt answered; the request's headers only to its origin; a secret never in a log
+  line, a failure or the details of a fetch; what is fetched readable with a status or without; it fetches from a
+  site of its own, `ContractSite`), `QueryLanguageContract` (compiled once and run many, no state between runs, safe
+  on many threads, a syntax error a `QuerySyntaxException` with its range, a failure at run time a `QueryException`
+  that shows nothing of the document), `FunctionProviderContract` and `SignerProviderContract` (names and arity known
+  before a run, the arguments as given, a secret never in a message or the plug-in's log, a `SigningKey` used to sign
+  and never shown, a signature only the headers the signer names, safe on many threads) and
+  `EngineObserverContract` (no exception reaches the engine, whatever the events and their threads). A plug-in that
+  cannot do what a test asks says so through the contract's hook, and the test holds what follows; no test is
+  skipped. Every plug-in of the reactor passes its contract: the fetchers `http`, `FilesFetcher` and
+  `ScriptedFetcher`, the query languages `jq`, `xpath`, `regex` and `css`, the sample providers of functions and
+  signers, and core's engine observers. `ThrowingObserverTest` (core) holds the engine's side: an observer that
+  throws on every event changes nothing of a run. `CapturedLog.open(loggers...)` also captures every line of the
+  named loggers at every level, which the contracts read for a secret. `SdkBoundaryTest`
+  (`enhetsregisteret-worker`) reads the built modules and fails when a plug-in requires a module of dc other than
+  the plug-in API, when the plug-in API, the language or core requires or names a plug-in, or when one of their
+  classes or resources names a closed source of the samples. See
+  [The contracts of the plug-ins](docs/sdk.md#the-contracts-of-the-plug-ins).
 - **A soak run of the host limiter against a real host.** `HostLimiterSoakTest` (`enhetsregisteret-worker`, tagged
   `live`) runs a feed of Enhetsregisteret for 20 minutes (`-Dsoak.duration`, at most `PT30M`) at low declared caps,
   and writes every decision of the limiter to `target/limits-soak/<host>.jsonl`; `live.yml` keeps the record for 30
@@ -518,6 +539,21 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **A query that fails at run time fails with a `QueryException`, in every language**, as the contract of a query
+  language holds. `jq` failed with an `IllegalStateException` (a value), a `RuntimeException` wrapping jq's own
+  exception (a split, whose message could show a value of the document; jq's message now goes to `DEBUG`, as a
+  value's did), a `ClassCastException` for a document that is not a JSON object at the top, and a `RuntimeException`
+  wrapping Jackson's for bytes that are not JSON; it now fails with `QueryException: A jq query reads a JSON object at
+  the top of a document: 26 bytes, application/json is array` and `QueryException: Error parsing 8 bytes,
+  application/json` (Jackson's exception its cause), as `xpath` and `css` did. `xpath` failed with an
+  `IllegalArgumentException` for a path that finds nothing or an expression that is not a node set; the message is
+  the same, the class `QueryException`. A `css` query that gives an attribute, asked to split, fails with an
+  `UnsupportedOperationException`, as `CompiledQuery.split` says, where it failed with an `IllegalArgumentException`.
+  The check refuses such a split before a run, so no run meets it. The pins that show a run's failure moved with it
+  (`ErrorPinsTest`, `QueryPinsTest`, `RequestBodyPinsTest`, `StorePinsTest`, `UpdatesQueryPinsTest`).
+  `CompiledQuery.value`, `CompiledQuery.split` and `QueryLanguage.parse` say so.
+- **`ContentStoreContract` and `HostStateStoreContract` moved to `io.descoped.dc.test.contract`**, beside the other
+  contracts of the plug-ins (from `io.descoped.dc.test.content` and `io.descoped.dc.test.limits`).
 - **The API module is the plug-in API** ([The SDK](docs/sdk.md)). `data-collector-api` holds what a plug-in needs, in
   packages whose Javadoc says whether they are stable: stable are `io.descoped.dc.api` (`Processor`,
   `ProcessorProvider`), `function`, `signing`, `fetch`, `query`, `content`, `limits`, `observer`, `health`, `ids`,

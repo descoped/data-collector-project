@@ -193,6 +193,8 @@ path.
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
 | `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data, and the scripted source of the engine tests written as text. See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
+| `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract` | `io.descoped.dc.test.contract` | The contracts of the plug-ins, one for each kind: a plug-in's test extends its kind's and passes. See [The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins). |
+| `CapturedLog` | `io.descoped.dc.test.log` | The lines dc logs while it is open, and with `open(loggers...)` every line of the named loggers at every level, so a test can assert that a secret never reaches the log. |
 | `StreamSnapshot` | `io.descoped.dc.test.stream` | What a run published to a topic, as text, and `assertGolden(text, file)` to compare it with a golden file. See below. |
 | `LanguageDocuments`, `JsonSchemaCheck` | `io.descoped.dc.test.language` | The documents of the language in `docs/language`: `assertDocument(json, file)` checks a feature's JSON document against `feature.schema.json` and compares it with its file; `JsonSchemaCheck` is the small checker of JSON Schema 2020-12 it uses. See [The documents of the language](#the-documents-of-the-language). |
 
@@ -922,7 +924,8 @@ the provider, the function, the field and the class of what was thrown, never it
 hold a secret. A test of a provider runs on the class path (`FunctionsTest` in the enhetsregisteret sample, with
 `TestFunctions`, whose `sign.hmac('x')` in a URL is sent as the path `/signed:x/`): the service loader skips a
 provider that `META-INF/services` names when its class is in a named module, and a module's tests are patched into
-the module.
+the module. A provider's test extends `FunctionProviderContract` (data-collector-testutils), as `TestFunctionsContractTest`
+does ([The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins)).
 
 ### Signers
 
@@ -991,7 +994,9 @@ twice, stops every worker from being built. A new signer is a new minor version;
 headers change, a new major. The server gives its document at `GET /language/<name>/<version>`: the sample provider
 of the tests, `TestSigners` in the enhetsregisteret sample, gives
 `data-collector-samples/enhetsregisteret-worker/src/test/resources/language/hmac-1.json`, and `SignersTest` runs it
-against a source on localhost, which checks the signature of every attempt.
+against a source on localhost, which checks the signature of every attempt. A provider's test extends
+`SignerProviderContract` (data-collector-testutils), as `TestSignersContractTest` and `TestKeySignersContractTest` do
+([The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins)).
 
 ### Fetchers
 
@@ -1084,6 +1089,8 @@ every worker from being built. A new option is a new minor version; one that goe
 gives its document at `GET /language/<name>/<version>`, with its options: the test fetcher `FilesFetcher`
 (data-collector-testutils), registered in the enhetsregisteret sample's test resources, gives
 `data-collector-samples/enhetsregisteret-worker/src/test/resources/language/files-1.json`, and `FetchersTest` runs it.
+A provider's test extends `FetcherContract` (data-collector-testutils), as the tests of `FilesFetcher`,
+`ScriptedFetcher` and `http` do ([The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins)).
 
 ### Adding a query language
 
@@ -1122,9 +1129,11 @@ is (`isItem`) and writes (`serialize`), and `CompiledQuery.splits()` says whethe
 default; a query that splits nothing answers `false`, and the check refuses it as a split with `query.not-a-split`).
 A compile that fails with anything but a `QuerySyntaxException` is reported as `query.syntax` with the exception's
 class alone. `CompiledQuery.value(document, bindings)` gives one value with its type
-(`String`, `Long`, `BigDecimal`, `Boolean` or `null`). One provider serves every run, so it and the queries it
+(`String`, `Long`, `BigDecimal`, `Boolean` or `null`). A query that fails on a document, and bytes that are not a
+document of the language, fail with a `QueryException`. One provider serves every run, so it and the queries it
 compiles are safe for threads; a document is input from outside, so a provider runs and fetches nothing it names, and
-its failure messages never show it. A name two providers give, a name the text cannot write as a name, a word of the
+its failure messages never show it. A provider's test extends `QueryLanguageContract` (data-collector-testutils), as
+the tests of `jq`, `xpath`, `regex` and `css` do ([The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins)). A name two providers give, a name the text cannot write as a name, a word of the
 core or of `api` (such as `body`, `json-items`, `xml-items` or `items`), a word kept for later, `core` or `api`, or
 the name of a provider of functions, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the
 enhetsregisteret sample are the test of it: registered in the sample's test resources, on the class path, found by
@@ -1625,7 +1634,7 @@ the counts, publishing and closing. A connector extends it and gives it a `Conte
 write against the limits with `ContentStoreLimits.calls` and `requirePublishable` before they store it.
 `DiscardingContentStore` (module `data-collector-connector-content-stream-discarding`) is the smallest connector,
 `RawdataClientContentStore` the complete one. A new connector's tests extend `ContentStoreContract`
-(data-collector-testutils, `io.descoped.dc.test.content`): the test class says how its store is made and whether it
+(data-collector-testutils, `io.descoped.dc.test.contract`): the test class says how its store is made and whether it
 keeps the content, and then has to pass what every content store passes.
 
 ### Registration
