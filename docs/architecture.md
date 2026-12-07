@@ -860,6 +860,34 @@ The server's defaults select the `rawdata` connector with the rawdata-client `me
 on the server's module path are `filesystem`, `gcs`, `s3` and `postgres` (run-time dependencies), plus `memory` and
 `discard`, which ship in rawdata-client-api.
 
+### The readers of robots.txt and sitemaps
+
+`io.descoped.dc.core.crawl` (not exported) reads the two standards a crawl starts from. Nothing fetches them yet, no
+word of the language names them, and `api` requests never read a `robots.txt`. The readers take bytes and give values.
+
+`RobotsTxt` is what a `robots.txt` says to one crawler (RFC 9309), for dc the product token `data-collector`:
+
+| Part | Rule |
+|---|---|
+| Groups | those that name the token, combined; else those of `*`; else every path is allowed |
+| `Allow`, `Disallow` | the longest matching pattern decides, `Allow` when two are as long; `*` and a last `$`; path and pattern are percent-encoded alike before the comparison, and in a query `%2F` is `/` and `%3A` is `:` |
+| `Sitemap` | every absolute `http` or `https` URL, wherever the line is |
+| `Crawl-delay` | not in the RFC: seconds, for the crawlers its group names above it; the longest counts |
+| Status (`answered`) | 2xx is read; 3xx (a redirect not followed to an end) and 4xx allow everything; any other, and no answer, allow nothing for now (`isUnreachable`) |
+| Limit | the first 500 KiB; a line the limit cuts is not read, and a line that cannot be read is skipped |
+
+`SitemapReader` reads a sitemap (sitemaps.org) as a stream and gives one entry at a time: a `urlset` of pages, a
+`sitemapindex` of sitemaps (the caller reads those, to a depth it chooses), or a plain list of URLs in UTF-8. Gzip and
+XML are told by the content, never by a name. Only elements in the root's namespace count, so an extension's `loc` is
+no entry. An entry is its `loc` and its `lastmod`, a W3C date or date-time; a `lastmod` in another form is none, and an
+entry whose `loc` is not an absolute `http` or `https` URL of less than 2,048 characters is skipped and counted. More
+than 50,000 entries, or 50 MB uncompressed, fails the read, so only a read that returns has listed the whole sitemap.
+
+A DOCTYPE is refused (`jdk.xml.dtd.support=deny`), so no entity is declared and nothing outside the document is read.
+The JDK counts each `&amp;` towards its entity size limits, 100,000 characters by default, which a large sitemap
+passes: the reader raises both to the size limit of a sitemap. A failure names the parser's exception by its class, line
+and column, never its message or anything of the document.
+
 ## The server
 
 ### The application (data-collector-server-base)
