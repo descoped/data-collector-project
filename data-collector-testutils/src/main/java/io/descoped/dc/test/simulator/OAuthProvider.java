@@ -55,6 +55,7 @@ import java.security.interfaces.ECPublicKey;
 import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -519,9 +520,13 @@ public final class OAuthProvider implements SimulatedSource {
             keyStore.load(null, null);
             // the key store lives in memory for this endpoint alone: its password is made here and never kept
             char[] password = UUID.randomUUID().toString().toCharArray();
-            keyStore.setKeyEntry("tls", pair.getPrivate(), password, new Certificate[]{tlsCertificate});
             KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            keys.init(keyStore, password);
+            try {
+                keyStore.setKeyEntry("tls", pair.getPrivate(), password, new Certificate[]{tlsCertificate});
+                keys.init(keyStore, password);
+            } finally {
+                Arrays.fill(password, '\0');
+            }
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
             Undertow server = Undertow.builder()
