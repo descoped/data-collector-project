@@ -16,6 +16,13 @@
 # certificates in /certs, and writes rawdata under /rawdata with the filesystem provider. Options of the JVM, system
 # properties (-Dhttp.proxyHost=..., -Dlog4j2.configurationFile=...) included, are given in JAVA_TOOL_OPTIONS.
 #
+# The server cannot change what it runs: everything under /opt/dc, its working directory, belongs to root and only
+# root can write it (directories 755, files 644). What the server writes goes to its data directory, /var/lib/dc, also
+# its home: the integrity check indexes and the store of host state (lmdb), the log file (LOG4J_FILE) and a rawdata
+# dump (storage). That directory and /rawdata belong to 10001:0 and the group can write them, so any --user in group 0
+# can run the server. Writing a file named by a relative path fails: give a heap dump or a flight recording a path under
+# /var/lib/dc or /tmp.
+#
 # The image has a second command, which checks specification files as PUT /tasks would and runs nothing: no server, no
 # configuration, no port, no topic. Its arguments are in /opt/dc/check.args, and it is called with java, so that it
 # works in the distroless image too, which has no shell:
@@ -26,9 +33,9 @@
 # configuration JAVA_TOOL_OPTIONS names.
 #
 # Plug-ins are added without building an image: each folder of /opt/dc/plugins is one, its jar and its libraries, and
-# the server and the check load them at start (docs/sdk.md). The folder is there, empty, and belongs to root, so the
-# server cannot write it; mount plug-ins on it, or COPY them in an image of your own. A plug-in is code with the
-# server's rights. The image's own configuration (/opt/dc/application-defaults.properties) names the folder.
+# the server and the check load them at start (docs/sdk.md). The folder is there, empty; mount plug-ins on it, or COPY
+# them in an image of your own. A plug-in is code with the server's rights. The image's own configuration
+# (/opt/dc/application-defaults.properties) names the folder.
 #
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
 # features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. java gives the
@@ -105,24 +112,28 @@ RUN set -o pipefail \
     && /jre-debug/bin/jcmd -h > /dev/null
 
 # The users of the bases, and dc (10001), without a password and with no shell to log in to: the bases have no
-# adduser. The two bases have the same users. The server's home and /rawdata belong to dc and are writable by the group
-# root too, so any --user with group 0 works.
+# adduser. The two bases have the same users. The server's home, its data directory, and /rawdata belong to dc and are
+# writable by the group root too, so any --user with group 0 works. What goes under /opt/dc is made readable by all and
+# writable by its owner, root, alone.
 COPY --from=base-distroless /etc/passwd /etc/group /users/
-RUN echo 'dc:x:10001:10001:dc:/opt/dc:/sbin/nologin' >> /users/passwd \
+RUN echo 'dc:x:10001:10001:dc:/var/lib/dc:/sbin/nologin' >> /users/passwd \
     && echo 'dc:x:10001:' >> /users/group \
-    && mkdir -p /dirs/rawdata /dirs/conf /dirs/certs /plugins \
-    && chmod 775 /dirs/rawdata
+    && mkdir -p /dirs/rawdata /dirs/conf /dirs/certs /dirs/var/lib/dc /dc/plugins \
+    && chown 10001:0 /dirs/rawdata /dirs/conf /dirs/certs /dirs/var/lib/dc \
+    && chmod 775 /dirs/rawdata /dirs/var/lib/dc \
+    && find /dc -type d -exec chmod 755 {} + \
+    && find /dc -type f -exec chmod 644 {} +
 
 # dc: the jars, the arguments of java (of the server and of the check), the logstash configuration of log4j2, the
-# image's defaults, the empty folder of the plug-ins and the users. The folder and the defaults belong to root.
+# image's defaults, the empty folder of the plug-ins and the users; and the directories the server writes. All of
+# /opt/dc belongs to root.
 FROM scratch AS app
 
 COPY --from=runtime /users/passwd /users/group /etc/
-COPY --from=runtime --chown=10001:0 --chmod=775 /dc/ /opt/dc/
-COPY --from=runtime --chown=10001:0 /dirs/ /
-COPY target/classes/log4j2-logstash.xml /opt/dc/
-COPY --chmod=444 docker/application-defaults.properties /opt/dc/
-COPY --from=runtime --chown=0:0 --chmod=755 /plugins /opt/dc/plugins
+COPY --from=runtime --chown=0:0 /dc/ /opt/dc/
+COPY --chown=0:0 --chmod=644 target/classes/log4j2-logstash.xml docker/application-defaults.properties /opt/dc/
+# with the owners given above: --chown would give the parents it makes (/var, /var/lib) to dc too
+COPY --from=runtime /dirs/ /
 
 # The three images. They differ in their base and their runtime; the rest is the same in each, and is kept the same.
 #
@@ -133,6 +144,8 @@ FROM base-distroless AS distroless
 ENV JAVA_HOME=/opt/java
 ENV PATH="${JAVA_HOME}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 ENV DC_HOME=/opt/dc
+ENV HOME=/var/lib/dc
+ENV LOG4J_FILE=/var/lib/dc/application.log
 COPY --from=runtime /jre ${JAVA_HOME}
 COPY --from=app / /
 WORKDIR /opt/dc
@@ -146,6 +159,8 @@ FROM base-shell AS debug
 ENV JAVA_HOME=/opt/java
 ENV PATH="${JAVA_HOME}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/busybox"
 ENV DC_HOME=/opt/dc
+ENV HOME=/var/lib/dc
+ENV LOG4J_FILE=/var/lib/dc/application.log
 COPY --from=runtime /jre-debug ${JAVA_HOME}
 COPY --from=app / /
 WORKDIR /opt/dc
@@ -159,6 +174,8 @@ FROM base-shell AS regular
 ENV JAVA_HOME=/opt/java
 ENV PATH="${JAVA_HOME}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/busybox"
 ENV DC_HOME=/opt/dc
+ENV HOME=/var/lib/dc
+ENV LOG4J_FILE=/var/lib/dc/application.log
 COPY --from=runtime /jre ${JAVA_HOME}
 COPY --from=app / /
 WORKDIR /opt/dc

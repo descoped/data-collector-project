@@ -24,7 +24,7 @@ replaces the same key from an earlier one.
 
 | # | Source | Read from |
 |---|---|---|
-| 1 | `application-defaults.properties` | Every match on the class path, in class path order, a later one winning; then the file `application-defaults.properties` in the working directory, if it exists. In the image, the server jar and the core jar each hold one, and the file in the working directory (`/opt/dc`) is the image's, which names the folder of the plug-ins. |
+| 1 | `application-defaults.properties` | Every match on the class path, in class path order, a later one winning; then the file `application-defaults.properties` in the working directory, if it exists. In the image, the server jar and the core jar each hold one, and the file in the working directory (`/opt/dc`) is the image's, which names the folder of the plug-ins and puts what the server writes under `/var/lib/dc`. |
 | 2 | `/conf/application-defaults.properties` | The file, if it exists. |
 | 3 | `/conf/application.properties` | The file, if it exists. |
 | 4 | `/conf/application-override.properties` | The file, if it exists. |
@@ -562,7 +562,7 @@ client of whether a provider can write would replace that write
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.integrityCheck.database.location` | `<working directory>/lmdb` | Where the LMDB indexes live. Not set or empty: `<working directory>/lmdb`. Starting with `./`, `.\` or `.`: `<working directory>/<rest of the value>/lmdb`. Anything else: the path as given. |
+| `data.collector.integrityCheck.database.location` | `<working directory>/lmdb` | Where the LMDB indexes live. Not set or empty: `<working directory>/lmdb`. Starting with `./`, `.\` or `.`: `<working directory>/<rest of the value>/lmdb`. Anything else: the path as given. The image sets `/var/lib/dc/lmdb`; its working directory cannot be written, so give an absolute path there. |
 | `data.collector.integrityCheck.dbSizeInMb` | `50` | LMDB map size of each topic's index, in MB. The size in bytes is computed as a Java `int`, so values from 2048 up overflow. |
 | `data.collector.integrityCheck.consumer.timeoutInSeconds` | `15` | How long the check waits for the next message before it ends. |
 
@@ -573,7 +573,7 @@ A service that writes a topic's content to files. It is registered only when it 
 | Key | Code default | Meaning |
 |---|---|---|
 | `data.collector.rawdata.dump.enabled` | `false` | `true` starts the service. |
-| `data.collector.rawdata.dump.location` | not set | Target directory. Not set: the service logs a warning and does not start. Empty: `./storage`. |
+| `data.collector.rawdata.dump.location` | not set; the image sets `/var/lib/dc/storage` | Target directory. Not set: the service logs a warning and does not start. Empty: `./storage`, which the image's working directory cannot hold. |
 | `data.collector.rawdata.dump.topic` | not set | The topic to read, a topic name. Not set or not a topic name: the service logs a warning and does not start. The service reads it until the server stops. |
 
 Each message is written to `<location>/<topic>/<position>/<content key><extension>`, where the extension comes from
@@ -592,7 +592,9 @@ percent-encoded (a position `a/b` is the directory `a%2Fb`), and `.` and `..` be
 | debug | `debug` | as regular, with the JDK's diagnostic tools and modules | `jcmd`, `jstack`, `jmap`, `jstat`, `jhsdb`, JFR, heap dumps, remote JMX and a remote debugger |
 
 All three hold the same server and configuration. None turns JMX, a debugger or any other remote access on; that is
-done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)).
+done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)). The working directory cannot be written, so
+give a heap dump, a thread dump or a flight recording a path under `/var/lib/dc` or `/tmp`
+(`jcmd 1 GC.heap_dump /tmp/dc.hprof`, `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/var/lib/dc`).
 
 | | |
 |---|---|
@@ -600,10 +602,11 @@ done with `JAVA_TOOL_OPTIONS` (see [JMX and VisualVM](#jmx-and-visualvm)).
 | Platforms | `linux/amd64`, `linux/arm64` (glibc, for the native libraries of jffi and lmdbjava) |
 | Native libraries | OpenSSL 3 (`libssl.so.3`, `libcrypto.so.3`), from the distroless `base` images (not `base-nossl`): the `google-secret-manager` and `aws-secrets-manager` providers of the secrets client speak TLS and sign through it (see [Secret stores](#secret-stores)) |
 | Secret stores | the secrets-client providers `mounted`, `google-secret-manager`, `aws-secrets-manager` and `safe-configuration` |
-| User | `dc`, uid 10001, group `dc` (gid 10001). `/opt/dc` and `/rawdata` belong to `10001:0` and the group can write them, so any `--user` in group 0 can write them. |
-| Working directory | `/opt/dc` (`DC_HOME`) |
+| User | `dc`, uid 10001, group `dc` (gid 10001). Its home, the data directory `/var/lib/dc`, and `/rawdata` belong to `10001:0` and the group can write them, so any `--user` in group 0 can run the server and write them. |
+| What the server runs | Everything under `/opt/dc` belongs to root and only root can write it (directories 755, files 644): the server cannot change its jars, its arguments, its defaults or its plug-ins. |
+| Working directory | `/opt/dc` (`DC_HOME`), which the server cannot write: writing a file named by a relative path, in a setting or an option of the JVM, fails |
 | Ports | `9990` (HTTP, `http.port`), `9992` (JMX, only when turned on) |
-| Volumes | `/conf` (configuration files), `/certs` (certificate bundles). `/rawdata` exists and is writable but is not a declared volume, and no key the code reads points at it by default. |
+| Volumes | `/conf` (configuration files), `/certs` (certificate bundles). `/rawdata` exists and is writable but is not a declared volume, and no key the code reads points at it by default. `/var/lib/dc` is not a declared volume either: mount one to keep the indexes and the store of host state when the container is replaced. |
 | Entrypoint | `java @/opt/dc/java.args` (`docker/java.args`). `java` is the process of the container, so `docker stop` reaches it. The image's second command checks specification files: `--entrypoint java` with `@/opt/dc/check.args` (see [Checking a specification file](#checking-a-specification-file)). |
 | Health check | none in the image; whoever runs it asks `/health/ready` (see [REST API](rest-api.md)) |
 
@@ -619,10 +622,11 @@ Files in the image:
 | `/opt/dc/java.args` | the arguments of `java` (below) |
 | `/opt/dc/check.args` | the arguments of `java` for the check of specification files (see [Checking a specification file](#checking-a-specification-file)) |
 | `/opt/dc/log4j2-logstash.xml` | the JSON log configuration (see [Logging](#logging)) |
-| `/opt/dc/application-defaults.properties` | the image's own defaults: `data.collector.plugins.dir=/opt/dc/plugins` |
+| `/opt/dc/application-defaults.properties` | the image's own defaults: `data.collector.plugins.dir=/opt/dc/plugins`, `data.collector.integrityCheck.database.location=/var/lib/dc/lmdb`, `data.collector.rawdata.dump.location=/var/lib/dc/storage` |
 | `/opt/dc/plugins` | the folder of the plug-ins, empty and owned by root (see [Installing a plug-in](sdk.md#installing-a-plug-in)) |
-| `/opt/dc/application.log` | the log file of the default log configuration, written at run time |
-| `/opt/dc/lmdb` | the default location of the integrity check indexes, written at run time |
+| `/var/lib/dc/application.log` | the log file of the default log configuration (`LOG4J_FILE`), written at run time |
+| `/var/lib/dc/lmdb` | the integrity check indexes and the store of host state, written at run time |
+| `/var/lib/dc/storage` | the rawdata dump, when it is enabled |
 
 ### Environment variables
 
@@ -631,6 +635,7 @@ Files in the image:
 | `JAVA_TOOL_OPTIONS` | not set | Options of the JVM and system properties, for example `-Xmx2g`, `-Dhttp.port=9991`, `-Dhttps.proxyHost=proxy -Dhttps.proxyPort=3128` or `-Dlog4j2.configurationFile=/conf/log4j2.xml`. The JVM reads it itself and prints `Picked up JAVA_TOOL_OPTIONS: ...`. |
 | `LOGBACK_CONFIGURATION_FILE` | not set | Read by `Server`, which sets the system property `log4j.configurationFile` from it. See [Logging](#logging) for its effect. |
 | `LOG4J_LEVEL` | not set | Log level of `io.descoped.dc` and of the root logger in the shipped log configurations. |
+| `LOG4J_FILE` | `/var/lib/dc/application.log` | The file of the default log configuration; without the variable, `application.log` in the working directory. |
 | `DC_<key>` | | Configuration keys (see [Configuration sources](#configuration-sources)). |
 
 ### Module path and class path
@@ -823,7 +828,8 @@ The default configuration is `log4j2.xml` in the server jar:
 | root | system property `log4j2.level`, else `LOG4J_LEVEL`, else `INFO` | console, file |
 
 The console appender writes a pattern with ANSI colours (`HH:mm:ss.SSS [thread] LEVEL logger - message`); the file
-appender writes the same pattern to `application.log` in the working directory.
+appender writes the same pattern to the file the environment variable `LOG4J_FILE` names, else `application.log` in the
+working directory. The image sets it to `/var/lib/dc/application.log`.
 
 `/opt/dc/log4j2-logstash.xml` (from `src/main/resources/log4j2-logstash.xml`) writes every event to the console as one
 compact JSON object per line (log4j2 `JsonLayout`, with the MDC, `timeMillis` and a field `timeZone` with the value
@@ -924,7 +930,7 @@ also occurs earlier does not end it there), when no message arrives within
 | `<location>/<topic>/report/<topic>.json` | the summary with the duplicates, written on the first `GET /check-integrity/{topic}/full` |
 
 `<location>` is `data.collector.integrityCheck.database.location` ([reference](#integrity-check-and-recovery-settings)); in
-the image, by default, `/opt/dc/lmdb`, inside the container. The topic is used as a directory name as it is given in
+the image, by default, `/var/lib/dc/lmdb`, inside the container. The topic is used as a directory name as it is given in
 the path. One check per topic runs at a time; checks of different topics run in parallel, each on a thread of its own
 (`dc-integrity-check-<topic>`).
 The server keeps checks started since it started in memory; after a restart, only their directories are listed.

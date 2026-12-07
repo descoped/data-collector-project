@@ -11,7 +11,7 @@
         <Console name="Console" target="SYSTEM_OUT" follow="true">
             <PatternLayout pattern="${LOG_PATTERN}" disableAnsi="false"/>
         </Console>
-        <File name="File" fileName="application.log">
+        <File name="File" fileName="${env:LOG4J_FILE:-application.log}">
             <PatternLayout pattern="${LOG_PATTERN}"/>
         </File>
     </Appenders>

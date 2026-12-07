@@ -1176,6 +1176,14 @@ may change. Every such change is listed here.
   `data.collector.http.followRedirects` set, the client followed a redirect inside one attempt with every header of
   the request, which dc refused for a run with credentials; now every hop is checked by dc (see *Redirects are
   followed by dc* under Changed).
+- **The image's server cannot change what it runs.** Everything under `/opt/dc` (the jars, the arguments of `java`,
+  the image's defaults, the log configuration and the folder of the plug-ins) belongs to root and only root can write
+  it, in all three variants; before, the user the server runs as owned the jars and could rewrite them. What the server
+  writes moves from `/opt/dc`, which stays the working directory, to the data directory `/var/lib/dc`, also the home
+  of the user: the integrity check indexes and the store of host state (`/var/lib/dc/lmdb`), the log file
+  (`/var/lib/dc/application.log`, named by the new `LOG4J_FILE`) and a rawdata dump (`/var/lib/dc/storage`). A volume
+  mounted on `/opt/dc/lmdb` is mounted on `/var/lib/dc` instead, and a relative path in a setting or an option of the
+  JVM is refused by the file system there. The data directory and `/rawdata` can be written by any user in group 0.
 
 ## [3.0.0] - Unreleased
 
