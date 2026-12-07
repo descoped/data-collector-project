@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
+import java.sql.Driver;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,8 +22,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.ServiceLoader;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * The store of host state {@code postgres}, which several instances of dc share: one table of budgets, keyed by the
@@ -468,13 +470,13 @@ final class PostgresHostStateStore implements HostStateStore {
         }
         Properties properties = settings.properties();
         try {
-            connection = password == null ? DriverManager.getConnection(settings.url(), properties)
+            connection = password == null ? connect(settings.url(), properties)
                     : password.withChars(chars -> {
                         Properties withPassword = new Properties();
                         withPassword.putAll(properties);
                         withPassword.setProperty("password", new String(chars));
                         try {
-                            return DriverManager.getConnection(settings.url(), withPassword);
+                            return connect(settings.url(), withPassword);
                         } catch (SQLException e) {
                             throw new Unreachable(e);
                         }
@@ -489,6 +491,26 @@ final class PostgresHostStateStore implements HostStateStore {
             throw new IllegalStateException("The store of host state postgres cannot connect (SQL state "
                     + cause.getSQLState() + ")");
         }
+    }
+
+    // the JDBC driver of PostgreSQL, looked up here and not by DriverManager, which loads drivers with the thread's
+    // context class loader and gives one only to a caller whose loader can load its class, so a driver in a plug-in's
+    // folder is not found by it, nor dc's own driver from a plug-in. This module's layer and its parents have a driver
+    // on a module path (dc's, or the plug-in's own); its class loader has one on a class path
+    private static Connection connect(String url, Properties properties) throws SQLException {
+        Module module = PostgresHostStateStore.class.getModule();
+        Stream<ServiceLoader.Provider<Driver>> drivers =
+                ServiceLoader.load(Driver.class, PostgresHostStateStore.class.getClassLoader()).stream();
+        if (module.getLayer() != null) {
+            drivers = Stream.concat(ServiceLoader.load(module.getLayer(), Driver.class).stream(), drivers);
+        }
+        for (ServiceLoader.Provider<Driver> driver : (Iterable<ServiceLoader.Provider<Driver>>) drivers::iterator) {
+            Connection opened = driver.get().connect(url, properties);
+            if (opened != null) {
+                return opened;
+            }
+        }
+        throw new IllegalStateException("The store of host state postgres has no JDBC driver of PostgreSQL beside it");
     }
 
     // refuses a call at once while the database could not be reached a lease period ago or less
