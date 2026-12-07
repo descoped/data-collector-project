@@ -1,12 +1,13 @@
-7:15 [114-115] model.out-of-range: the most requests of a limit, 0, is not from 1 to 2147483647
-8:15 [138-148] model.out-of-range: the most requests of a limit, 3000000000, is not from 1 to 2147483647
-9:18 [177-178] model.out-of-range: the start of a limit, 0, is not from 1 to 2147483647
-10:24 [210-212] model.out-of-range: the status code 99 of busy when status is not from 100 to 599
-11:27 [239-242] model.out-of-range: the status code 600 of blocked when status is not from 100 to 599
-12:31 [273-274] model.out-of-range: the size in KB of blocked when body under, 0, is not from 1 to 2097151
-16:31 [360-367] model.out-of-range: the size in KB of blocked when body under, 3000000, is not from 1 to 2097151
-21:17 [457-459] model.out-of-range: the status code 99 is not from 100 to 599
-21:26 [466-468] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
-22:17 [485-488] model.out-of-range: the status code 600 is not from 100 to 599
-31:27 [701-718] model.out-of-range: the duration 9999999999999999h is too long
-36:27 [807-810] model.out-of-range: the duration -5s is negative; a retry waits longer than zero
+7:15 [123-124] model.out-of-range: the most requests of a limit, 0, is not from 1 to 2147483647
+8:15 [147-157] model.out-of-range: the most requests of a limit, 3000000000, is not from 1 to 2147483647
+9:18 [186-187] model.out-of-range: the start of a limit, 0, is not from 1 to 2147483647
+10:24 [219-221] model.out-of-range: the status code 99 of busy when status is not from 100 to 599
+11:27 [248-251] model.out-of-range: the status code 600 of blocked when status is not from 100 to 599
+12:31 [282-283] model.out-of-range: the size in KB of blocked when body under, 0, is not from 1 to 2097151
+16:31 [369-376] model.out-of-range: the size in KB of blocked when body under, 3000000, is not from 1 to 2097151
+21:17 [466-468] model.out-of-range: the status code 99 is not from 100 to 599
+21:26 [475-477] model.out-of-range: the duration 0s is zero; a retry waits longer than zero
+22:17 [494-497] model.out-of-range: the status code 600 is not from 100 to 599
+31:27 [710-727] model.out-of-range: the duration 9999999999999999h is too long
+36:27 [816-819] model.out-of-range: the duration -5s is negative; a retry waits longer than zero
+43:19 [955-957] model.out-of-range: the most entries of a crawl, -1, is below 1

@@ -1,0 +1,91 @@
+package io.descoped.dc.api.model;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A function that crawls a web site: it starts at its URL, takes the entries of the sitemaps it names, and fetches
+ * each URL of its scope once, through the host limiter and robots.txt, storing the documents of the kinds it keeps.
+ * A URL is in the scope when its canonical form starts with the canonical form of a {@link Within} and with none of
+ * that one's excepts. A value that starts with {@code /} is the source's URL followed by it. A crawl takes no
+ * parameters and is the only function of its specification.
+ *
+ * @param id          the function's id
+ * @param url         the URL of the crawl's first entry
+ * @param login       the id of the {@link Login} whose session its requests send, or {@code null} for none
+ * @param within      the prefixes of the scope, in the order written; at least one
+ * @param sitemaps    where its sitemaps come from, in the order they are read; at least one
+ * @param keep        the kinds of document it stores, in the order written, each once; empty for every kind
+ * @param pages       the most entries it fetches, at least 1, or {@code null} for the most the operator sets
+ * @param robotsAllow the prefixes whose URLs it fetches although robots.txt disallows them, in the order written
+ */
+public record Crawl(String id, Value url, String login, List<Within> within, List<SitemapSource> sitemaps,
+                    List<String> keep, Long pages, List<Value> robotsAllow) implements Function {
+
+    /**
+     * Creates the crawl, with unmodifiable copies of its lists, in the order given.
+     *
+     * @param id          the function's id
+     * @param url         the URL of its first entry
+     * @param login       the id of the login, or {@code null}
+     * @param within      the prefixes of the scope
+     * @param sitemaps    where its sitemaps come from
+     * @param keep        the kinds of document it stores
+     * @param pages       the most entries, or {@code null}
+     * @param robotsAllow the prefixes of the override of robots.txt
+     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
+     * @throws IllegalArgumentException if the id, the login or a kind is blank, a kind is written twice, there is no
+     *                                  within or no source of sitemaps, or the most entries is below 1
+     */
+    public Crawl {
+        ModelCollections.name(id, "id");
+        Objects.requireNonNull(url, "url");
+        ModelCollections.optionalName(login, "login");
+        within = ModelCollections.list(within, "within");
+        if (within.isEmpty()) {
+            throw new IllegalArgumentException("within is empty");
+        }
+        sitemaps = ModelCollections.list(sitemaps, "sitemaps");
+        if (sitemaps.isEmpty()) {
+            throw new IllegalArgumentException("sitemaps is empty");
+        }
+        keep = ModelCollections.uniqueNames(keep, "keep");
+        if (pages != null && pages < 1) {
+            throw new IllegalArgumentException("pages is below 1");
+        }
+        robotsAllow = ModelCollections.list(robotsAllow, "robotsAllow");
+    }
+
+    /**
+     * None: a crawl takes no parameters.
+     *
+     * @return an empty list
+     */
+    @Override
+    public List<String> parameters() {
+        return List.of();
+    }
+
+    /**
+     * {@code Crawl}.
+     *
+     * @return the kind
+     */
+    @Override
+    public String kind() {
+        return "Crawl";
+    }
+
+    /**
+     * The id, the login, how many prefixes of the scope and sources of sitemaps it has, the kinds it keeps and its most
+     * entries, without a URL or a prefix: each may read a parameter.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return kind() + "[id=" + id + (login == null ? "" : ", login=" + login) + ", within=" + within.size()
+                + ", sitemaps=" + sitemaps.size() + ", keep=" + keep + (pages == null ? "" : ", pages=" + pages)
+                + ", robotsAllow=" + robotsAllow.size() + "]";
+    }
+}

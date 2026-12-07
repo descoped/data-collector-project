@@ -3,6 +3,7 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -94,6 +95,9 @@ final class ModelLimits {
             switch (function) {
                 case Request request -> limits.request(request);
                 case Feed feed -> limits.feed(feed);
+                case Crawl _ -> {
+                    // a crawl has no query, no body and no retry; its checks are CrawlChecks'
+                }
             }
         }
         return List.copyOf(limits.diagnostics);

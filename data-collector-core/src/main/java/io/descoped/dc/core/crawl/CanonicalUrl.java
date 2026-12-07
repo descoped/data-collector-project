@@ -1,0 +1,375 @@
+package io.descoped.dc.core.crawl;
+
+import java.io.ByteArrayOutputStream;
+import java.net.IDN;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The canonical form of a URL of a crawl, rule {@value #RULE}: the URL dc requests, compares and keeps. Two texts that
+ * name the same document as these rules see it give the same form, and the form of a form is itself:
+ * <ol>
+ *   <li>the C0 controls and spaces at the ends are dropped, and every tab, CR and LF in it, as the WHATWG URL
+ *       standard does;</li>
+ *   <li>a reference is resolved against its base by RFC 3986 5.2;</li>
+ *   <li>the scheme is lower case, {@code http} or {@code https}; a URL with user info is not one of a crawl;</li>
+ *   <li>the host is lower case, an IDN its A-label ({@link IDN#toASCII(String)}), a trailing dot dropped;</li>
+ *   <li>the default port (80, 443) is dropped, and an empty path is {@code /};</li>
+ *   <li>in the path and the query, percent-encoding is normalised (hex digits upper case, an encoded unreserved
+ *       character decoded, RFC 3986 6.2.2) and what a URI cannot hold is percent-encoded as UTF-8: a space,
+ *       {@code "<>\^`{|}}, {@code [} and {@code ]} (which {@link java.net.URI} refuses outside a host), a
+ *       {@code %} that starts no escape, and every character outside ASCII;</li>
+ *   <li>dot segments are removed from the path (RFC 3986 5.2.4), after the normalising, so that an encoded dot is
+ *       one;</li>
+ *   <li>the fragment is dropped, and the query kept as it is: never sorted, no parameter removed;</li>
+ *   <li>the form is shorter than {@value #LENGTH_LIMIT} characters, as a URL of a sitemap is
+ *       ({@code WebUrls}), or the text names no URL of a crawl.</li>
+ * </ol>
+ */
+public final class CanonicalUrl {
+
+    /**
+     * The version of these rules, which every record of a crawl names.
+     */
+    public static final int RULE = 1;
+
+    /**
+     * A canonical URL is shorter than this, as a URL of a sitemap is.
+     */
+    public static final int LENGTH_LIMIT = WebUrls.LENGTH_LIMIT;
+
+    // RFC 3986, appendix B
+    private static final Pattern REFERENCE = Pattern.compile("^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?$",
+            Pattern.DOTALL);
+    private static final Pattern SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*");
+    private static final String HTTP = "http";
+    private static final String HTTPS = "https";
+    private static final String HEX = "0123456789ABCDEF";
+    // the characters a path keeps as they are: unreserved, sub-delims, ':' and '@', and '/' between segments
+    private static final String PATH_CHARACTERS = "-._~!$&'()*+,;=:@/";
+    // a query keeps '?' too
+    private static final String QUERY_CHARACTERS = PATH_CHARACTERS + "?";
+
+    private CanonicalUrl() {
+    }
+
+    /**
+     * The canonical form of an absolute URL.
+     *
+     * @param text the text of the URL
+     * @return the form, or {@code null} when the text is no absolute {@code http} or {@code https} URL of a crawl
+     * @throws NullPointerException if the text is {@code null}
+     */
+    public static String of(String text) {
+        return resolve(null, text);
+    }
+
+    /**
+     * The canonical form of a reference, resolved against a base.
+     *
+     * @param base      the base, an absolute URL, or {@code null} when the reference must be absolute
+     * @param reference the reference
+     * @return the form, or {@code null} when the reference, resolved, is no URL of a crawl, or the base is none
+     * @throws NullPointerException if the reference is {@code null}
+     */
+    public static String resolve(String base, String reference) {
+        Objects.requireNonNull(reference, "reference");
+        Parts target = Parts.of(cleaned(reference));
+        if (target == null) {
+            return null;
+        }
+        if (target.scheme == null) {
+            Parts from = base == null ? null : Parts.of(cleaned(base));
+            if (from == null || from.scheme == null || from.authority == null) {
+                return null;
+            }
+            target = from.resolve(target);
+        } else if (target.authority == null) {
+            return null;
+        } else {
+            target = new Parts(target.scheme, target.authority, removeDotSegments(target.path), target.query);
+        }
+        return canonical(target);
+    }
+
+    /**
+     * The origin of a canonical URL: its scheme, host and port, without a path.
+     *
+     * @param canonical a canonical URL
+     * @return the origin, as {@code https://example.org} or {@code http://example.org:8080}
+     * @throws IllegalArgumentException if the URL is not canonical
+     */
+    public static String origin(String canonical) {
+        int authority = canonical.indexOf("://");
+        int path = authority < 0 ? -1 : canonical.indexOf('/', authority + 3);
+        if (path < 0) {
+            throw new IllegalArgumentException("Not a canonical URL");
+        }
+        return canonical.substring(0, path);
+    }
+
+    // rule 1: the C0 controls and spaces at the ends, and the tabs and line breaks in it
+    private static String cleaned(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && text.charAt(start) <= ' ') {
+            start++;
+        }
+        while (end > start && text.charAt(end - 1) <= ' ') {
+            end--;
+        }
+        StringBuilder cleaned = new StringBuilder(end - start);
+        for (int i = start; i < end; i++) {
+            char c = text.charAt(i);
+            if (c != '\t' && c != '\n' && c != '\r') {
+                cleaned.append(c);
+            }
+        }
+        return cleaned.toString();
+    }
+
+    private static String canonical(Parts url) {
+        String scheme = url.scheme.toLowerCase(Locale.ROOT);
+        if (!scheme.equals(HTTP) && !scheme.equals(HTTPS)) {
+            return null;
+        }
+        String authority = authority(scheme, url.authority);
+        if (authority == null) {
+            return null;
+        }
+        String path = url.path.isEmpty() ? "/" : url.path;
+        path = removeDotSegments(encoded(path, PATH_CHARACTERS));
+        StringBuilder canonical = new StringBuilder(scheme).append("://").append(authority).append(path);
+        if (url.query != null) {
+            canonical.append('?').append(encoded(url.query, QUERY_CHARACTERS));
+        }
+        return canonical.length() >= LENGTH_LIMIT ? null : canonical.toString();
+    }
+
+    // the host and the port; null for user info, an empty or a bad host, or a bad port
+    private static String authority(String scheme, String authority) {
+        if (authority.indexOf('@') >= 0) {
+            return null;
+        }
+        String host;
+        String port;
+        if (authority.startsWith("[")) {
+            int close = authority.indexOf(']');
+            if (close < 0) {
+                return null;
+            }
+            String address = authority.substring(1, close).toLowerCase(Locale.ROOT);
+            if (address.isEmpty() || !address.chars().allMatch(c -> HEX.indexOf(Character.toUpperCase(c)) >= 0
+                    || c == ':' || c == '.')) {
+                return null;
+            }
+            host = "[" + address + "]";
+            String rest = authority.substring(close + 1);
+            if (!rest.isEmpty() && !rest.startsWith(":")) {
+                return null;
+            }
+            port = rest.isEmpty() ? "" : rest.substring(1);
+        } else {
+            int colon = authority.lastIndexOf(':');
+            port = colon < 0 ? "" : authority.substring(colon + 1);
+            host = name(colon < 0 ? authority : authority.substring(0, colon));
+            if (host == null) {
+                return null;
+            }
+        }
+        if (port.isEmpty()) {
+            return host;
+        }
+        if (port.length() > 5 || !port.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return null;
+        }
+        int number = Integer.parseInt(port);
+        if (number > 65_535) {
+            return null;
+        }
+        boolean standard = scheme.equals(HTTP) ? number == 80 : number == 443;
+        return standard ? host : host + ":" + number;
+    }
+
+    // a host's name: its escapes decoded, lower case, its A-label, without a trailing dot; null when it is no name
+    private static String name(String written) {
+        String host = written.indexOf('%') < 0 ? written : decodedHost(written);
+        if (host == null) {
+            return null;
+        }
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        if (host.isEmpty()) {
+            return null;
+        }
+        try {
+            host = IDN.toASCII(host).toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+        if (host.isEmpty() || host.startsWith(".") || host.endsWith(".") || host.contains("..")) {
+            return null;
+        }
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_')) {
+                return null;
+            }
+        }
+        return host;
+    }
+
+    private static String decodedHost(String written) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        for (int i = 0; i < written.length(); i++) {
+            char c = written.charAt(i);
+            if (c == '%') {
+                if (!escape(written, i)) {
+                    return null;
+                }
+                bytes.write(Integer.parseInt(written.substring(i + 1, i + 3), 16));
+                i += 2;
+            } else {
+                byte[] encoded = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+                bytes.write(encoded, 0, encoded.length);
+            }
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
+        } catch (CharacterCodingException _) {
+            return null;
+        }
+    }
+
+    // a path or a query: each escape normalised, an escaped unreserved character decoded, a '%' that starts no escape
+    // and every character the part cannot hold encoded as UTF-8
+    private static String encoded(String text, String kept) {
+        StringBuilder encoded = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == '%' && escape(text, i)) {
+                int value = Integer.parseInt(text.substring(i + 1, i + 3), 16);
+                if (unreserved(value)) {
+                    encoded.append((char) value);
+                } else {
+                    encoded.append('%').append(HEX.charAt(value >> 4)).append(HEX.charAt(value & 0xF));
+                }
+                i += 3;
+            } else if (c < 0x80 && c != '%' && (Character.isLetterOrDigit(c) || kept.indexOf(c) >= 0)) {
+                encoded.append(c);
+                i++;
+            } else {
+                int codePoint = text.codePointAt(i);
+                int length = Character.charCount(codePoint);
+                // a lone surrogate is no character: it is written as U+FFFD, as UTF-8 does
+                String character = Character.isSurrogate(c) && length == 1 ? "�" : text.substring(i, i + length);
+                for (byte b : character.getBytes(StandardCharsets.UTF_8)) {
+                    int value = b & 0xFF;
+                    encoded.append('%').append(HEX.charAt(value >> 4)).append(HEX.charAt(value & 0xF));
+                }
+                i += length;
+            }
+        }
+        return encoded.toString();
+    }
+
+    private static boolean escape(String text, int at) {
+        return at + 2 < text.length() && hex(text.charAt(at + 1)) && hex(text.charAt(at + 2));
+    }
+
+    private static boolean hex(char c) {
+        return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F';
+    }
+
+    private static boolean unreserved(int c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.'
+                || c == '_' || c == '~';
+    }
+
+    // RFC 3986 5.2.4
+    static String removeDotSegments(String path) {
+        if (!path.contains(".")) {
+            return path;
+        }
+        Deque<String> output = new ArrayDeque<>();
+        String input = path;
+        while (!input.isEmpty()) {
+            if (input.startsWith("../")) {
+                input = input.substring(3);
+            } else if (input.startsWith("./")) {
+                input = input.substring(2);
+            } else if (input.startsWith("/./")) {
+                input = input.substring(2);
+            } else if (input.equals("/.")) {
+                input = "/";
+            } else if (input.startsWith("/../")) {
+                input = input.substring(3);
+                output.pollLast();
+            } else if (input.equals("/..")) {
+                input = "/";
+                output.pollLast();
+            } else if (input.equals(".") || input.equals("..")) {
+                input = "";
+            } else {
+                int next = input.indexOf('/', input.startsWith("/") ? 1 : 0);
+                String segment = next < 0 ? input : input.substring(0, next);
+                output.addLast(segment);
+                input = next < 0 ? "" : input.substring(next);
+            }
+        }
+        return String.join("", output);
+    }
+
+    /**
+     * The components of a reference, RFC 3986 5.2: the scheme, the authority, the path and the query, the fragment
+     * left out.
+     */
+    private record Parts(String scheme, String authority, String path, String query) {
+
+        static Parts of(String text) {
+            Matcher matcher = REFERENCE.matcher(text);
+            if (!matcher.matches()) {
+                return null;
+            }
+            String scheme = matcher.group(2);
+            if (scheme != null && !SCHEME.matcher(scheme).matches()) {
+                return null;
+            }
+            return new Parts(scheme, matcher.group(4), matcher.group(5), matcher.group(7));
+        }
+
+        // RFC 3986 5.2.2, this the base and the reference without a scheme
+        Parts resolve(Parts reference) {
+            if (reference.authority != null) {
+                return new Parts(scheme, reference.authority, removeDotSegments(reference.path), reference.query);
+            }
+            if (reference.path.isEmpty()) {
+                return new Parts(scheme, authority, path, reference.query != null ? reference.query : query);
+            }
+            String merged = reference.path.startsWith("/") ? reference.path : merge(reference.path);
+            return new Parts(scheme, authority, removeDotSegments(merged), reference.query);
+        }
+
+        // RFC 3986 5.2.3
+        private String merge(String relative) {
+            if (path.isEmpty()) {
+                return "/" + relative;
+            }
+            return path.substring(0, path.lastIndexOf('/') + 1) + relative;
+        }
+    }
+}

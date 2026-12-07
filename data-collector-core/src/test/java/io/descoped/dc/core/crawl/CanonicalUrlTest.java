@@ -1,0 +1,210 @@
+package io.descoped.dc.core.crawl;
+
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/**
+ * Rule 1 of the canonical URL, as tables: each text and the form it gives (or none), each reference of RFC 3986 5.4
+ * against its base, and every form gives itself.
+ */
+class CanonicalUrlTest {
+
+    // RFC 3986 5.4: the base of the examples
+    private static final String BASE = "http://a/b/c/d;p?q";
+
+    // a text and its canonical form; null: no URL of a crawl
+    private static final String[][] FORMS = {
+            // 6.2.2.1 case: the scheme and the host lower case, hex digits upper case
+            {"HTTP://www.Example.COM/a%c2%b1b", "http://www.example.com/a%C2%B1b"},
+            // 6.2.2.2 percent-encoding: an encoded unreserved character decoded
+            {"http://example.com/%7Esmith/home.html", "http://example.com/~smith/home.html"},
+            {"http://example.com/%41%2D%2e%5F%7e", "http://example.com/A-._~"},
+            {"http://example.com/a%2Fb%3f", "http://example.com/a%2Fb%3F"},
+            // 6.2.2.3 dot segments
+            {"http://example.com/a/b/../c/./d.html", "http://example.com/a/c/d.html"},
+            {"http://example.com/a/%2e%2E/b", "http://example.com/b"},
+            {"http://example.com/../../a", "http://example.com/a"},
+            {"http://example.com/a/..", "http://example.com/"},
+            // 6.2.3 scheme-based: an empty path and the default port
+            {"http://example.com", "http://example.com/"},
+            {"http://example.com:/", "http://example.com/"},
+            {"http://example.com:80/~smith/", "http://example.com/~smith/"},
+            {"https://example.com:443/a", "https://example.com/a"},
+            {"https://example.com:80/a", "https://example.com:80/a"},
+            {"http://example.com:443/a", "http://example.com:443/a"},
+            {"http://example.com:08080/a", "http://example.com:8080/a"},
+            {"http://example.com:65536/a", null},
+            {"http://example.com:8x/a", null},
+            // the host: an IDN as its A-label, a trailing dot dropped, an IP address as it is
+            {"https://blåbær.no/søk", "https://xn--blbr-roah.no/s%C3%B8k"},
+            {"https://BLÅBÆR.no/", "https://xn--blbr-roah.no/"},
+            {"https://xn--blbr-roah.no/", "https://xn--blbr-roah.no/"},
+            {"https://example.no./a", "https://example.no/a"},
+            {"https://ex%41mple.no/", "https://example.no/"},
+            {"http://192.168.0.1:8080/", "http://192.168.0.1:8080/"},
+            {"http://[2001:DB8::1]/", "http://[2001:db8::1]/"},
+            {"http://[2001:db8::1]:80/a", "http://[2001:db8::1]/a"},
+            {"http://[2001:db8::1/", null},
+            {"http://ex ample.no/", null},
+            {"http://a..b/", null},
+            {"http://./", null},
+            // what a URI cannot hold, encoded as UTF-8; a % that starts no escape
+            {"http://example.com/a b\"c<d>e\\f^g`h{i|j}k", "http://example.com/a%20b%22c%3Cd%3Ee%5Cf%5Eg%60h%7Bi%7Cj%7Dk"},
+            {"http://example.com/[a]?b[0]=1", "http://example.com/%5Ba%5D?b%5B0%5D=1"},
+            {"http://example.com/100%/a%zz%4", "http://example.com/100%25/a%25zz%254"},
+            {"http://example.com/æ?q=中", "http://example.com/%C3%A6?q=%E4%B8%AD"},
+            {"http://example.com/😀", "http://example.com/%F0%9F%98%80"},
+            {"http://example.com/\ud83d", "http://example.com/%EF%BF%BD"},
+            // the query kept as it is: not sorted, nothing removed, an empty one kept
+            {"http://example.com/?b=2&a=1&a=1&utm_source=x", "http://example.com/?b=2&a=1&a=1&utm_source=x"},
+            {"http://example.com/?", "http://example.com/?"},
+            {"http://example.com/a?x=/../y", "http://example.com/a?x=/../y"},
+            // the fragment dropped
+            {"http://example.com/a#b", "http://example.com/a"},
+            {"http://example.com/a?b#c?d", "http://example.com/a?b"},
+            // controls and spaces at the ends, tabs and line breaks in it
+            {" \u0000 http://example.com/a\tb\nc\r\n \u001f", "http://example.com/abc"},
+            // only http and https, a host and no user info
+            {"ftp://example.com/a", null},
+            {"mailto:a@example.com", null},
+            {"javascript:alert(1)", null},
+            {"http:example.com/a", null},
+            {"http:///a", null},
+            {"http://user:pass@example.com/", null},
+            {"http://@example.com/", null},
+            {"//example.com/a", null},
+            {"/a", null},
+            {"", null},
+            {"1http://example.com/", null},
+    };
+
+    // RFC 3986 5.4.1 and 5.4.2, the fragments left out, as rule 1 drops them
+    private static final String[][] REFERENCES = {
+            {"g:h", null},
+            {"g", "http://a/b/c/g"},
+            {"./g", "http://a/b/c/g"},
+            {"g/", "http://a/b/c/g/"},
+            {"/g", "http://a/g"},
+            {"//g", "http://g/"},
+            {"?y", "http://a/b/c/d;p?y"},
+            {"g?y", "http://a/b/c/g?y"},
+            {"#s", "http://a/b/c/d;p?q"},
+            {"g#s", "http://a/b/c/g"},
+            {"g?y#s", "http://a/b/c/g?y"},
+            {";x", "http://a/b/c/;x"},
+            {"g;x", "http://a/b/c/g;x"},
+            {"g;x?y#s", "http://a/b/c/g;x?y"},
+            {"", "http://a/b/c/d;p?q"},
+            {".", "http://a/b/c/"},
+            {"./", "http://a/b/c/"},
+            {"..", "http://a/b/"},
+            {"../", "http://a/b/"},
+            {"../g", "http://a/b/g"},
+            {"../..", "http://a/"},
+            {"../../", "http://a/"},
+            {"../../g", "http://a/g"},
+            {"../../../g", "http://a/g"},
+            {"../../../../g", "http://a/g"},
+            {"/./g", "http://a/g"},
+            {"/../g", "http://a/g"},
+            {"g.", "http://a/b/c/g."},
+            {".g", "http://a/b/c/.g"},
+            {"g..", "http://a/b/c/g.."},
+            {"..g", "http://a/b/c/..g"},
+            {"./../g", "http://a/b/g"},
+            {"./g/.", "http://a/b/c/g/"},
+            {"g/./h", "http://a/b/c/g/h"},
+            {"g/../h", "http://a/b/c/h"},
+            {"g;x=1/./y", "http://a/b/c/g;x=1/y"},
+            {"g;x=1/../y", "http://a/b/c/y"},
+            {"g?y/./x", "http://a/b/c/g?y/./x"},
+            {"g?y/../x", "http://a/b/c/g?y/../x"},
+            {"g#s/./x", "http://a/b/c/g"},
+            {"g#s/../x", "http://a/b/c/g"},
+            // strict: a scheme is the reference's own
+            {"http:g", null},
+            {"HTTPS://Other.example/x/../y", "https://other.example/y"},
+    };
+
+    @TestFactory
+    Stream<DynamicTest> everyTextGivesItsForm() {
+        return Stream.of(FORMS).map(row -> DynamicTest.dynamicTest("'" + row[0] + "'", () ->
+                assertEquals(row[1], CanonicalUrl.of(row[0]))));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyReferenceOfRfc3986ResolvesAgainstItsBase() {
+        return Stream.of(REFERENCES).map(row -> DynamicTest.dynamicTest("'" + row[0] + "'", () ->
+                assertEquals(row[1], CanonicalUrl.resolve(BASE, row[0]))));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyFormGivesItself() {
+        List<String> forms = new ArrayList<>();
+        Stream.of(FORMS).map(row -> row[1]).forEach(forms::add);
+        Stream.of(REFERENCES).map(row -> row[1]).forEach(forms::add);
+        return forms.stream().filter(form -> form != null).distinct().map(form -> DynamicTest.dynamicTest(form, () ->
+                assertEquals(form, CanonicalUrl.of(form))));
+    }
+
+    @Test
+    void aFormIsShorterThan2048Characters() {
+        String start = "https://example.org/";
+        String most = start + "a".repeat(CanonicalUrl.LENGTH_LIMIT - 1 - start.length());
+        assertEquals(2047, most.length());
+        assertEquals(most, CanonicalUrl.of(most));
+        assertNull(CanonicalUrl.of(most + "a"));
+        assertNull(CanonicalUrl.of(most + "aa"), "2 049 characters");
+        // a form is counted as it is, after its encoding
+        assertNull(CanonicalUrl.of(start + " ".repeat(700) + "a"));
+    }
+
+    @Test
+    void aReferenceWithoutABaseIsNone() {
+        assertNull(CanonicalUrl.resolve(null, "/a"));
+        assertNull(CanonicalUrl.resolve("/b", "/a"));
+        assertEquals("https://example.org/a", CanonicalUrl.resolve(null, "https://example.org/a"));
+        assertEquals("https://example.org/a", CanonicalUrl.resolve("https://example.org/b/c", "../a"));
+    }
+
+    @Test
+    void theOriginIsTheSchemeTheHostAndThePort() {
+        assertEquals("https://example.org", CanonicalUrl.origin("https://example.org/a/b?c"));
+        assertEquals("http://example.org:8080", CanonicalUrl.origin("http://example.org:8080/"));
+        assertEquals("http://[2001:db8::1]", CanonicalUrl.origin("http://[2001:db8::1]/"));
+        assertThrows(IllegalArgumentException.class, () -> CanonicalUrl.origin("example.org"));
+    }
+
+    @Test
+    void theScopeTakesAUrlUnderAPrefixAndNoneOfItsExcepts() {
+        Scope scope = new Scope(List.of(
+                new Scope.Line("https://www.example.no/", List.of("https://www.example.no/logg-inn",
+                        "https://www.example.no/sok")),
+                new Scope.Line("https://filer.example.no/docs", List.of())));
+        assertEquals(List.of("https://www.example.no", "https://filer.example.no"), scope.origins());
+        for (String in : List.of("https://www.example.no/", "https://www.example.no/a", "https://www.example.no/so",
+                "https://filer.example.no/docs/a.pdf", "https://filer.example.no/docs-old")) {
+            assertEquals(true, scope.contains(in), in);
+        }
+        for (String out : List.of("https://www.example.no/sok", "https://www.example.no/sok?q=a",
+                "https://www.example.no/logg-inn/x", "https://filer.example.no/", "https://filer.example.no/doc",
+                "http://www.example.no/", "https://www.example.no.evil/")) {
+            assertEquals(false, scope.contains(out), out);
+        }
+        // a prefix reaches the scope when a URL under it is in scope
+        assertEquals(true, scope.overlaps("https://www.example.no/data/"));
+        assertEquals(true, scope.overlaps("https://filer.example.no/"));
+        assertEquals(false, scope.overlaps("https://www.example.no/sok/data/"));
+        assertEquals(false, scope.overlaps("https://other.example.no/"));
+        assertThrows(IllegalArgumentException.class, () -> new Scope(List.of()));
+    }
+}

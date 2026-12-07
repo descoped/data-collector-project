@@ -196,6 +196,36 @@ public final class SpecificationDump {
         switch (function) {
             case Request request -> request(request, depth);
             case Feed feed -> feed(feed, depth);
+            case Crawl crawl -> crawl(crawl, depth);
+        }
+    }
+
+    private void crawl(Crawl crawl, int depth) {
+        line(depth, "Crawl");
+        int field = depth + 1;
+        property(field, ID, crawl.id());
+        node(field, URL, crawl.url(), this::value);
+        property(field, "login", crawl.login());
+        list(field, "within", crawl.within(), this::within);
+        list(field, "sitemaps", crawl.sitemaps(), this::sitemap);
+        property(field, "keep", crawl.keep());
+        property(field, "pages", crawl.pages());
+        list(field, "robotsAllow", crawl.robotsAllow(), this::value);
+    }
+
+    private void within(Within within, int depth) {
+        line(depth, "Within");
+        node(depth + 1, "prefix", within.prefix(), this::value);
+        list(depth + 1, "except", within.except(), this::value);
+    }
+
+    private void sitemap(SitemapSource source, int depth) {
+        switch (source) {
+            case RobotsSitemaps _ -> line(depth, "RobotsSitemaps");
+            case SitemapUrl sitemap -> {
+                line(depth, "SitemapUrl");
+                node(depth + 1, URL, sitemap.url(), this::value);
+            }
         }
     }
 

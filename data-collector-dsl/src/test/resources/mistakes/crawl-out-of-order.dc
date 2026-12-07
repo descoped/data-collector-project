@@ -1,0 +1,13 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, crawl 1
+  topic "mistakes"
+  source "https://www.example.org"
+
+  crawl site "/" {
+    within "/"
+    sitemaps from robots
+    pages at most 100
+    keep html, pdf
+    robots allow "/data/"
+  }
+}

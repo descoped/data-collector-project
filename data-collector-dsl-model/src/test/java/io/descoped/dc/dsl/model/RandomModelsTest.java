@@ -60,7 +60,8 @@ class RandomModelsTest {
             "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
-            "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options");
+            "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",
+            "Crawl.pages", "Crawl.robotsAllow", "Within.except");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {

@@ -14,9 +14,9 @@ import static io.descoped.dc.dsl.language.WordBuilder.word;
  * The feature {@code auth 1}: the logins, which give a request the credentials a source asks for, and the line of a
  * request that uses one. A login is one of two kinds: a login by requests, whose requests and headers the text writes,
  * and {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
- * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}). It builds on {@code api}: a request
- * and a feed take its {@code auth} line, and the blocks of a login by requests take {@code api}'s request words, which
- * stay {@code api}'s, so a text with such a login names {@code api} too.
+ * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}). It builds on {@code api} and
+ * {@code crawl}: a request, a feed and a crawl take its {@code auth} line, and the blocks of a login by requests take
+ * {@code api}'s request words, which stay {@code api}'s, so a text with such a login names {@code api} too.
  */
 public final class AuthFeature {
 
@@ -174,6 +174,11 @@ public final class AuthFeature {
                             + " URL or to one the login lists.")
                     .codes("check.unknown-auth", "check.not-for-host").build());
         }
+        words.add(word(AUTH, CrawlFeature.CRAWL, "login", 0).once()
+                .follows(slot(NAME_SLOT, "the name of a login"))
+                .means("The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it"
+                        + " goes to the origin of the source's URL or to one the login lists.")
+                .codes("check.unknown-auth", "check.not-for-host").build());
         // a login by requests and its requests
         words.add(word(FOR, LOGIN, LOGIN_ORIGIN, 2)
                 .follows(slot(VALUE, AN_ORIGIN))
@@ -262,9 +267,10 @@ public final class AuthFeature {
                 .codes("check.not-an-origin").build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "Logins",
                 "The logins: what gives a request the credentials a source asks for, by requests the text writes or"
-                        + " by a standard OAuth 2.0 grant dc makes, and the line of a request that uses one.",
-                List.of(ApiFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(), List.of(), List.of(),
-                List.of(), codes());
+                        + " by a standard OAuth 2.0 grant dc makes, and the line of a request, a feed or a crawl that"
+                        + " uses one.",
+                List.of(ApiFeature.NAME, CrawlFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(),
+                List.of(), List.of(), List.of(), codes());
     }
 
     // api's request words in the blocks of a login by requests: a request of the login, its headers, its lines, and

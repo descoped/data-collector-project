@@ -14,8 +14,9 @@
 requests and feeds, the steps that split a response into items and store them, and the queries that read a response.
 It stands on [the core](core.md), whose words, values and rules it uses; a query is written in a query language, each
 a feature of its own ([`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md), [`css`](css.md)), and a login is
-[`auth`](auth.md)'s, which adds the line `auth name` to a request and a feed. Every text names it:
-`uses api 1, ...`.
+[`auth`](auth.md)'s, which adds the line `auth name` to a request and a feed. A crawl of a web site is a function of
+[`crawl`](crawl.md), which builds on `api`: its source, the source's headers and limits are `api`'s. Every text names
+it: `uses api 1, ...`.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -125,7 +126,8 @@ A query language adds its own `term`: its name and a raw literal, and, when it t
 (`jq '.id' with { name }`). `body`, `json-items` and `xml-items` as a term are always those terms, never the name of a
 query language. A provider of signers adds the names after `signed by`: its name and the names of its signers
 ([Signers](#signers)); a fetcher adds the name after `fetch with` ([Fetchers](#fetchers)); `call-argument` is the
-core's. [`auth`](auth.md#grammar) adds a login to `header` and the line `auth name` to `request-line`.
+core's. [`auth`](auth.md#grammar) adds a login to `header` and the line `auth name` to `request-line`, and
+[`crawl`](crawl.md#grammar) adds `crawl` to `function`.
 
 ## The rules of a text
 

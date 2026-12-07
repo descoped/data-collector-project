@@ -12,6 +12,16 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The feature `crawl 1`: its words, its model and its checks.** A crawl of a web site is a function of its own
+  feature, `crawl 1`, which builds on `api` ([crawl](docs/language/crawl.md)): `crawl name "url" { ... }` with
+  `within "prefix" except "prefix", ...`, `sitemaps from robots, "url", ...`, `keep kind, ...`, `pages at most n` and
+  `robots allow "prefix"`; `auth 1` adds `auth name` to its block. `crawl` is no longer a reserved word, and `follow`
+  is reserved for following links. The model has `Crawl`, `Within` and `SitemapSource` (`RobotsSitemaps`,
+  `SitemapUrl`); the reader, the printer and the source map handle them (`model.duplicate-kind`). dc's compile checks
+  a crawl (`crawl.not-alone`, `crawl.not-a-prefix`, `crawl.out-of-scope`, `crawl.unknown-kind`, `crawl.secret`) with
+  the canonical form of a URL, rule 1, and the scope (`io.descoped.dc.core.crawl.CanonicalUrl`, `Scope`). dc runs no
+  crawl yet: a worker refuses one (`lower.crawl-not-built`), and so does a dry run. The server's `GET /language` lists
+  `crawl 1`.
 - **Document kinds, a most for every body, and compression.** dc asks for `Accept-Encoding: gzip, deflate` (when the
   text sets none) and decodes the body as it reads it; an answer with another content coding fails the request
   (`response.coding`). A body is held to a most, counted decoded: `data.collector.http.max-body-bytes` (256 MiB) for

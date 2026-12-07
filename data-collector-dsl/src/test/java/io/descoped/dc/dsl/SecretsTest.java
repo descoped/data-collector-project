@@ -62,6 +62,6 @@ class SecretsTest {
                   get f "u" {}
                 }""").diagnostics();
         assertEquals("expected a header (parameter, source, auth), a function (get, post, put,"
-                + " delete, feed) or '}', found a string", diagnostics.getFirst().message());
+                + " delete, feed, crawl) or '}', found a string", diagnostics.getFirst().message());
     }
 }

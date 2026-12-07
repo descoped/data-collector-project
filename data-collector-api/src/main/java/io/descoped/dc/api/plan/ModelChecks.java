@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
  * that has it cannot do what it says, and a warning when it is legal and probably a mistake:
  * <ul>
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
- *       functions call each other in a cycle; a request, a feed or a request of a login names a login the
+ *       functions call each other in a cycle; a request, a feed, a crawl or a request of a login names a login the
  *       specification does not have; logins use each other in a ring ({@code auth.cycle}); an {@code oauth} login
  *       whose issuer, written in full, is not an issuer identifier, with a claim dc sets itself or that has a
  *       line of its own, that binds its token to a certificate without the source's certificate being the bundle of

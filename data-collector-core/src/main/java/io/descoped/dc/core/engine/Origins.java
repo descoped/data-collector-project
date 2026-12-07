@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Literal;
@@ -92,6 +93,10 @@ final class Origins {
                     if (feed.start().isRequest()) {
                         urls.add(feed.start().url());
                     }
+                }
+                case Crawl crawl -> {
+                    urls.add(crawl.url());
+                    crawl.within().forEach(within -> urls.add(within.prefix()));
                 }
             }
         }

@@ -103,6 +103,37 @@ class FormatterTest {
         assertTrue(formatted.contains("\"line one\\nline two\\r\\n\\tindented\""), formatted);
     }
 
+    // a crawl is a function like the others: one statement per line, a comment kept, and the same tree again
+    @Test
+    void aCrawlFormatsOneStatementPerLine() {
+        String text = """
+                specification SITE "Site" { uses api 1, crawl 1, auth 1 topic "site" source "https://www.example.no"
+                  crawl site "/" { auth login within "/"   except "/logg-inn","/sok" // not the search
+                  within "https://filer.example.no/" sitemaps from robots,"/sitemap-extra.xml"
+                  keep html,pdf pages at most 5000 robots allow "/data/" } }
+                """;
+        String formatted = format(text);
+        assertEquals("""
+                specification SITE "Site" {
+                  uses api 1, crawl 1, auth 1
+                  topic "site"
+                  source "https://www.example.no"
+
+                  crawl site "/" {
+                    auth login
+                    within "/" except "/logg-inn", "/sok" // not the search
+                    within "https://filer.example.no/"
+                    sitemaps from robots, "/sitemap-extra.xml"
+                    keep html, pdf
+                    pages at most 5000
+                    robots allow "/data/"
+                  }
+                }
+                """, formatted);
+        assertEquals(formatted, FormatCheck.assertFormats(text, Texts.valid(text).tree()));
+        assertEquals(formatted, format(formatted));
+    }
+
     @Test
     void theRulesInTheDocumentEachHaveTheirGoldenFiles() {
         Matcher matcher = Pattern.compile("(?m)^(\\d+)\\. \\*\\*([^*]+)\\.\\*\\*").matcher(formattingSection());

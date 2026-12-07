@@ -1,0 +1,139 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.RobotsSitemaps;
+import io.descoped.dc.api.model.SitemapSource;
+import io.descoped.dc.api.model.SitemapUrl;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.Keep;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.Sitemaps;
+import io.descoped.dc.dsl.syntax.Span;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A crawl: its URL, its login, its scope, its sitemaps, the kinds it keeps, its bound and its overrides of robots.txt.
+ * Its places, under the crawl's {@code StepAddress.of(id)}: {@code .part("url")}; the <code>auth</code> line's name
+ * {@code .part("login")}; each <code>within</code> line {@code .part("within").index(i)}, its prefix
+ * {@code .part("prefix")} and each except {@code .part("except").index(j)} under it; the <code>sitemaps</code> line
+ * {@code .part("sitemaps")} and each of its sources {@code .part("sitemaps").index(k)}; the <code>keep</code> line
+ * {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of <code>pages at most</code>
+ * {@code .part("pages")}; and the prefix of each <code>robots allow</code> {@code .part("robotsAllow").index(i)}. A
+ * kind written twice is reported ({@link ModelCodes#DUPLICATE_KIND}), and so is a most below 1
+ * ({@link ModelCodes#OUT_OF_RANGE}).
+ */
+final class CrawlReader {
+
+    private static final String WITHIN = "within";
+    private static final String SITEMAPS = "sitemaps";
+    private static final String KEEP = "keep";
+
+    private CrawlReader() {
+    }
+
+    /**
+     * The crawl, whose own place and name the function reader has put at its address.
+     */
+    static Crawl crawl(Reading reading, io.descoped.dc.dsl.syntax.Crawl crawl, StepAddress at) {
+        reading.put(at.part("url"), crawl.url().span());
+        Value url = ValueReader.value(reading, crawl.url());
+        String login = null;
+        List<Within> within = new ArrayList<>();
+        List<SitemapSource> sitemaps = new ArrayList<>();
+        List<String> keep = new ArrayList<>();
+        Long pages = null;
+        List<Value> robotsAllow = new ArrayList<>();
+        Map<String, Span> seen = new HashMap<>();
+        for (CrawlLine line : crawl.lines()) {
+            switch (line) {
+                case RequestAuth auth -> {
+                    if (reading.once(seen, "auth", auth.span())) {
+                        reading.put(at.part("login"), auth.name().span());
+                        login = auth.name().text();
+                    }
+                }
+                case io.descoped.dc.dsl.syntax.Within written -> within.add(within(reading, written,
+                        at.part(WITHIN).index(within.size())));
+                case Sitemaps written -> {
+                    if (reading.once(seen, SITEMAPS, written.span())) {
+                        sitemaps(reading, written, at.part(SITEMAPS), sitemaps);
+                    }
+                }
+                case Keep written -> {
+                    if (reading.once(seen, KEEP, written.span())) {
+                        keep(reading, written, at.part(KEEP), keep);
+                    }
+                }
+                case Pages written -> {
+                    if (reading.once(seen, "pages", written.span())) {
+                        pages = pages(reading, written, at.part("pages"));
+                    }
+                }
+                case RobotsAllow written -> {
+                    reading.put(at.part("robotsAllow").index(robotsAllow.size()), written.prefix().span());
+                    robotsAllow.add(ValueReader.value(reading, written.prefix()));
+                }
+            }
+        }
+        // the parser refuses a crawl without a within or a source of URLs
+        return new Crawl(crawl.name().text(), url, login, within, sitemaps, keep, pages, robotsAllow);
+    }
+
+    private static Within within(Reading reading, io.descoped.dc.dsl.syntax.Within within, StepAddress at) {
+        reading.put(at, within.span());
+        reading.put(at.part("prefix"), within.prefix().span());
+        Value prefix = ValueReader.value(reading, within.prefix());
+        List<Value> except = new ArrayList<>(within.except().size());
+        for (io.descoped.dc.dsl.syntax.Value value : within.except()) {
+            reading.put(at.part("except").index(except.size()), value.span());
+            except.add(ValueReader.value(reading, value));
+        }
+        return new Within(prefix, except);
+    }
+
+    private static void sitemaps(Reading reading, Sitemaps written, StepAddress at, List<SitemapSource> sitemaps) {
+        reading.put(at, written.span());
+        for (io.descoped.dc.dsl.syntax.SitemapSource source : written.sources()) {
+            reading.put(at.index(sitemaps.size()), source.span());
+            sitemaps.add(switch (source) {
+                case io.descoped.dc.dsl.syntax.RobotsSitemaps _ -> new RobotsSitemaps();
+                case io.descoped.dc.dsl.syntax.SitemapUrl sitemap -> new SitemapUrl(ValueReader.value(reading,
+                        sitemap.url()));
+            });
+        }
+    }
+
+    // each kind once: a second one is reported and left out
+    private static void keep(Reading reading, Keep written, StepAddress at, List<String> keep) {
+        reading.put(at, written.span());
+        Map<String, Span> kinds = new HashMap<>();
+        for (Name kind : written.kinds()) {
+            if (reading.unique(kinds, kind, ModelCodes.DUPLICATE_KIND, "the kind")) {
+                reading.put(at.index(keep.size()), kind.span());
+                keep.add(kind.text());
+            }
+        }
+    }
+
+    // the most entries, from 1; a smaller one is reported and read as none
+    private static Long pages(Reading reading, Pages written, StepAddress at) {
+        reading.put(at, written.most().span());
+        long most = written.most().value();
+        if (most < 1) {
+            reading.report(ModelCodes.OUT_OF_RANGE, written.most().span(), "the most entries of a crawl, "
+                    + Reading.shown(written.most().written()) + ", is below 1");
+            return null;
+        }
+        return most;
+    }
+}

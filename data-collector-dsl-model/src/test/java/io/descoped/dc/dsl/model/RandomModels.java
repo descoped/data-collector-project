@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
@@ -39,6 +40,9 @@ import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.RobotsSitemaps;
+import io.descoped.dc.api.model.SitemapSource;
+import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
@@ -52,6 +56,7 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
 import io.descoped.dc.dsl.Tokens;
 
 import java.time.Duration;
@@ -80,7 +85,8 @@ final class RandomModels {
 
     private static final List<String> NAMES = List.of("a", "b2", "_c", "d-", "Content-Type", "x_y-z", "next",
             "items", "store", "with", "as", "get", "feed", "fetch", "body", "key", "is", "null", "call", "require",
-            "yields", "file", "charset", "sign", "jwt", "when", "start", "stop", "every", "var", "json-items");
+            "yields", "file", "charset", "sign", "jwt", "when", "start", "stop", "every", "var", "json-items",
+            "crawl", "within", "except", "sitemaps", "robots", "keep", "pages", "html");
     // the names of query languages: never body, json-items or xml-items, which are terms
     private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
     // the names of a header, a claim, a part and an entry of a store's state, which the text writes as a word or a
@@ -114,7 +120,8 @@ final class RandomModels {
         List<String> ids = distinctNames(1 + random.nextInt(4));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (String id : ids) {
-            functions.put(id, random.nextInt(3) == 0 ? feed(id) : request(id));
+            int kind = random.nextInt(7);
+            functions.put(id, kind == 0 ? crawl(id) : kind < 3 ? feed(id) : request(id));
         }
         Map<String, Value> parameters = new LinkedHashMap<>();
         for (String name : distinctNames(random.nextInt(4))) {
@@ -234,6 +241,30 @@ final class RandomModels {
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::loginName), optional(this::signer),
                 optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
                 new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
+    }
+
+    // a crawl: a within or two, with excepts now and then, robots or a sitemap's URL or both, and its optional lines;
+    // a crawl beside other functions is for the checks of dc, not for the text
+    private Crawl crawl(String id) {
+        used.add("crawl");
+        List<Within> within = new ArrayList<>();
+        for (int i = 1 + random.nextInt(2); i > 0; i--) {
+            List<Value> except = new ArrayList<>();
+            for (int j = random.nextInt(3); j > 0; j--) {
+                except.add(value());
+            }
+            within.add(new Within(value(), except));
+        }
+        List<SitemapSource> sitemaps = new ArrayList<>();
+        for (int i = 1 + random.nextInt(3); i > 0; i--) {
+            sitemaps.add(random.nextBoolean() ? new RobotsSitemaps() : new SitemapUrl(value()));
+        }
+        List<Value> robotsAllow = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            robotsAllow.add(value());
+        }
+        return new Crawl(id, value(), optional(this::loginName), within, sitemaps, distinctNames(random.nextInt(3)),
+                optional(() -> 1L + random.nextInt(10_000)), robotsAllow);
     }
 
     private Map<String, List<Value>> headers() {

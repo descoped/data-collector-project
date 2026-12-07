@@ -1,0 +1,92 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.RobotsSitemaps;
+import io.descoped.dc.api.model.SitemapSource;
+import io.descoped.dc.api.model.SitemapUrl;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.language.AuthFeature;
+import io.descoped.dc.dsl.language.CrawlFeature;
+import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.Keep;
+import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.Sitemaps;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A crawl, the mirror of {@link CrawlReader}: its URL, then its lines in the order of its block's sections, the
+ * <code>auth</code> line, each <code>within</code>, the <code>sitemaps</code>, the <code>keep</code> when it keeps
+ * some kinds, the <code>pages at most</code> when it has a most, and each <code>robots allow</code>. A crawl uses the
+ * feature {@code crawl}, and {@code auth} when it names a login.
+ */
+final class CrawlWriter {
+
+    private CrawlWriter() {
+    }
+
+    static io.descoped.dc.dsl.syntax.Crawl crawl(Printing printing, Crawl crawl) {
+        StepAddress at = StepAddress.of(crawl.id());
+        String named = Printing.named(CrawlFeature.CRAWL, crawl.id());
+        printing.uses(CrawlFeature.NAME, () -> at, null);
+        Name name = printing.name(crawl.id(), at, "id", "the function");
+        io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, crawl.url(), at, "url", "the URL of "
+                + named);
+        List<CrawlLine> lines = new ArrayList<>();
+        if (crawl.login() != null) {
+            printing.uses(AuthFeature.NAME, () -> at, "login");
+            lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(crawl.login(), at, "login",
+                    "the login")));
+        }
+        for (int i = 0; i < crawl.within().size(); i++) {
+            lines.add(within(printing, crawl.within().get(i), at.part("within").index(i), named));
+        }
+        lines.add(sitemaps(printing, crawl.sitemaps(), at.part("sitemaps"), named));
+        if (!crawl.keep().isEmpty()) {
+            lines.add(new Keep(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.names(crawl.keep(), at.part("keep"),
+                    null, "the kind")));
+        }
+        if (crawl.pages() != null) {
+            lines.add(new Pages(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(crawl.pages())));
+        }
+        for (int i = 0; i < crawl.robotsAllow().size(); i++) {
+            lines.add(new RobotsAllow(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
+                    crawl.robotsAllow().get(i), at.part("robotsAllow").index(i), null, "a robots allow of "
+                            + named)));
+        }
+        return new io.descoped.dc.dsl.syntax.Crawl(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url, lines,
+                Leading.NONE);
+    }
+
+    private static io.descoped.dc.dsl.syntax.Within within(Printing printing, Within within, StepAddress at,
+                                                           String named) {
+        io.descoped.dc.dsl.syntax.Value prefix = ValueWriter.value(printing, within.prefix(), at, "prefix",
+                "a prefix of " + named);
+        List<io.descoped.dc.dsl.syntax.Value> except = new ArrayList<>(within.except().size());
+        for (int j = 0; j < within.except().size(); j++) {
+            except.add(ValueWriter.value(printing, within.except().get(j), at.part("except").index(j), null,
+                    "an except of " + named));
+        }
+        return new io.descoped.dc.dsl.syntax.Within(Printing.NO_SPAN, Printing.NO_TRIVIA, prefix, except);
+    }
+
+    private static Sitemaps sitemaps(Printing printing, List<SitemapSource> sources, StepAddress at, String named) {
+        List<io.descoped.dc.dsl.syntax.SitemapSource> written = new ArrayList<>(sources.size());
+        for (int i = 0; i < sources.size(); i++) {
+            StepAddress sourceAt = at.index(i);
+            written.add(switch (sources.get(i)) {
+                case RobotsSitemaps _ -> new io.descoped.dc.dsl.syntax.RobotsSitemaps(Printing.NO_SPAN);
+                case SitemapUrl(Value url) -> new io.descoped.dc.dsl.syntax.SitemapUrl(Printing.NO_SPAN,
+                        ValueWriter.value(printing, url, sourceAt, null, "a sitemap of " + named));
+            });
+        }
+        return new Sitemaps(Printing.NO_SPAN, Printing.NO_TRIVIA, written);
+    }
+}

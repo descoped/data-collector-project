@@ -49,8 +49,14 @@ public final class ModelCodes {
     public static final String DUPLICATE_NEXT = "model.duplicate-next";
 
     /**
+     * A kind of document written twice in the <code>keep</code> of a crawl.
+     */
+    public static final String DUPLICATE_KIND = "model.duplicate-kind";
+
+    /**
      * A number outside its range: a status code that is not from 100 to 599, a duration of zero or one too long to
-     * hold, or a number of a <code>limits</code> block below 1 or above the largest it holds.
+     * hold, a number of a <code>limits</code> block below 1 or above the largest it holds, or a
+     * <code>pages at most</code> of a crawl below 1.
      */
     public static final String OUT_OF_RANGE = "model.out-of-range";
 
@@ -101,7 +107,8 @@ public final class ModelCodes {
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER,
             DUPLICATE_AUTH, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
-            DUPLICATE_BINDING, DUPLICATE_NEXT, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT, DUPLICATE_LIMITS,
+            DUPLICATE_BINDING, DUPLICATE_NEXT, DUPLICATE_KIND, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT,
+            DUPLICATE_LIMITS,
             MISPLACED_TERM,
             ESCAPED_PLACEHOLDER,
             NOT_PLAIN_TEXT, BLANK_TEXT);

@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
@@ -424,6 +425,7 @@ class SourceMapTest {
         return switch (function) {
             case Request request -> request.steps();
             case Feed feed -> feed.steps();
+            case Crawl _ -> List.of();
         };
     }
 

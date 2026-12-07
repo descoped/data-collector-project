@@ -42,6 +42,8 @@ final class FunctionReader {
         return switch (function) {
             case Request request -> request(request);
             case io.descoped.dc.dsl.syntax.Feed feed -> feed(feed);
+            case io.descoped.dc.dsl.syntax.Crawl crawl -> CrawlReader.crawl(reading, crawl,
+                    start(crawl.name().text(), crawl.span(), crawl.name().span()));
         };
     }
 

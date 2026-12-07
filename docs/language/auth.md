@@ -7,20 +7,21 @@
 | Version | 1 |
 | Kind | domain |
 | Uses line | `uses auth 1` |
-| Builds on | `api` |
+| Builds on | `api`, `crawl` |
 | JSON document | [`auth-1.json`](auth-1.json) |
 <!-- end generated about -->
 
 `auth` is the feature of logins: what gives a request the credentials a source asks for. A login is either **by
 requests**, a block of requests the text writes that get a token, and the headers the token gives; or **`oauth`**, a
 standard OAuth 2.0 login whose token dc gets itself and sends as `Authorization: Bearer`, or bound to a key of dc's
-as `Authorization: DPoP`. A request or a feed of
-[`api`](api.md) names the login it uses with `auth name`. A text with a login names the feature: `uses api 1, auth 1,
-...`.
+as `Authorization: DPoP`. A request or a feed of [`api`](api.md), and a crawl of [`crawl`](crawl.md), names the
+login it uses with `auth name`. A text with a login names the feature: `uses api 1, auth 1, ...`.
 
-`auth` builds on `api`: the block of a login by requests takes `api`'s request words (`get`, `post`, `header`,
-`body`, `next` and the others), which stay `api`'s, so a text with such a login names `api` too
-([Words a feature takes](README.md#words-a-feature-takes)).
+`auth` builds on `api` and `crawl`: the block of a login by requests takes `api`'s request words (`get`, `post`,
+`header`, `body`, `next` and the others), which stay `api`'s, so a text with such a login names `api` too
+([Words a feature takes](README.md#words-a-feature-takes)); and `auth` adds its own line `auth name` to the block of a
+crawl. A crawl's login sends its session to the same origins as a request's: the origin of the source's URL and those
+the login lists with `for`.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -81,12 +82,13 @@ specification ALTINN3-TEST "Collect Altinn 3 test" {
 ## Grammar
 
 In the notation of [the core's grammar](core.md#grammar). `auth` adds a login to the core's `header`, and the line
-`auth name` to `api`'s `request-line`:
+`auth name` to `api`'s `request-line` and to `crawl`'s `crawl-line`, where it is the first line of a crawl:
 
 ```
 header     = login ;
 request-line
            = "auth" name ;
+crawl-line = "auth" name ;
 login      = "auth" name "{" login-request { login-request } "header" data-name "=" value
              { "header" data-name "=" value } { "for" value } "}"
            | "auth" name "oauth" "{" { oauth-line } "}" ;
@@ -121,15 +123,15 @@ request of a login at most one `auth` and one `expires`. An `oauth` login has it
 (`syntax.missing`, `syntax.repeated`), one `client id` (`auth.missing-line`) and one line of how its client proves
 itself, `client certificate`, `client key`, `client secret` or `client tls` (`auth.client-proof`), at most one
 `scope`, one `bind` and one `profile`, and each `claim` name once (`auth.duplicate-claim`). The version after
-`profile fapi` is `2`, the one FAPI dc has (`syntax.unexpected` at another). A request or a feed
-has at most one `auth`. The [table of words](#words) says it for each word.
+`profile fapi` is `2`, the one FAPI dc has (`syntax.unexpected` at another). A request, a feed or a crawl
+has at most one `auth`, and in a crawl it is the first line. The [table of words](#words) says it for each word.
 
 **The method words in a login.** In a login by requests, a method word that a value follows starts a request of the
 login, which has no name: `post "/token" {`; it also closes a request of the login before it that misses its `}`.
 
 **Conformance.** A word of `auth` needs `auth` on the `uses` line; a login by requests also needs `api`, whose words
-its block takes (`spec.not-in-uses`, at the first such word). A specification with a login, or a request that names
-one, whose `uses` does not name `auth` is refused when dc checks it.
+its block takes (`spec.not-in-uses`, at the first such word). A specification with a login, or a request, a feed or a
+crawl that names one, whose `uses` does not name `auth` is refused when dc checks it.
 
 ## Logins by requests
 
@@ -587,6 +589,7 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth` | `specification`, the headers | `"auth" name ( "{" auth-block "}" \| "oauth" "{" oauth-block "}" )` |  | A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request. Its session goes only to the origin of the source's URL and to those the login lists. |
 | `auth` | `request`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `auth` | `feed`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
+| `auth` | `crawl`, the login | `"auth" name` | once | The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it goes to the origin of the source's URL or to one the login lists. |
 | `for` | `auth`, the origins | `"for" value` |  | An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent. |
 | `auth` | `auth-request`, the request lines | `"auth" name` | once | The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists. |
 | `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; dc renews them a little before that, and the login runs again. |

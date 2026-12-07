@@ -162,7 +162,7 @@
       "codes": []
     }
   ],
-  "reserved": ["delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"],
+  "reserved": ["delay", "backoff", "if", "else", "poll", "fragment", "use"],
   "codes": [
     {"code": "syntax.unexpected-character", "meaning": "A character that starts no token, such as #, or a $ outside a string."},
     {"code": "syntax.unclosed-string", "meaning": "A string whose closing \" is missing before the end of its line."},

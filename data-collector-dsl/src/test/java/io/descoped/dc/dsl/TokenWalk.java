@@ -22,7 +22,16 @@ import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.Crawl;
+import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Keep;
+import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.RobotsSitemaps;
+import io.descoped.dc.dsl.syntax.SitemapUrl;
+import io.descoped.dc.dsl.syntax.Sitemaps;
+import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
@@ -372,7 +381,61 @@ final class TokenWalk {
                 feed.paging().stream().filter(line -> !(line instanceof Start)).forEach(this::feedLine);
                 close(own, feed.close());
             }
+            case Crawl crawl -> {
+                Own own = new Own(crawl.trivia()).token("crawl").name(crawl.name());
+                value(own, crawl.url());
+                own.token("{");
+                crawl.lines().forEach(this::crawlLine);
+                close(own, crawl.close());
+            }
         }
+    }
+
+    private void crawlLine(CrawlLine line) {
+        switch (line) {
+            case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
+            case Within within -> {
+                Own own = new Own(within.trivia()).token("within");
+                value(own, within.prefix());
+                for (int i = 0; i < within.except().size(); i++) {
+                    own.token(i == 0 ? "except" : ",");
+                    value(own, within.except().get(i));
+                }
+                own.end();
+            }
+            case Sitemaps sitemaps -> {
+                Own own = new Own(sitemaps.trivia()).token("sitemaps").token("from");
+                for (int i = 0; i < sitemaps.sources().size(); i++) {
+                    if (i > 0) {
+                        own.token(",");
+                    }
+                    switch (sitemaps.sources().get(i)) {
+                        case RobotsSitemaps _ -> own.token("robots");
+                        case SitemapUrl sitemap -> value(own, sitemap.url());
+                    }
+                }
+                own.end();
+            }
+            case Keep keep -> {
+                Own own = new Own(keep.trivia()).token("keep");
+                for (int i = 0; i < keep.kinds().size(); i++) {
+                    if (i > 0) {
+                        own.token(",");
+                    }
+                    own.name(keep.kinds().get(i));
+                }
+                own.end();
+            }
+            case Pages pages -> new Own(pages.trivia()).token("pages").token("at").token("most")
+                    .token(pages.most().written()).end();
+            case RobotsAllow allow -> valueLine(allow.trivia(), "robots", allow.prefix(), "allow");
+        }
+    }
+
+    private void valueLine(Trivia trivia, String word, Value value, String keyword) {
+        Own own = new Own(trivia).token(word).token(keyword);
+        value(own, value);
+        own.end();
     }
 
     private void requestLine(RequestLine line) {

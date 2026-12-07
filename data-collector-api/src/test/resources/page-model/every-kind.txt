@@ -492,4 +492,29 @@ Specification
               key
                 Template "entry"
               state {}
+    Crawl
+      id "site"
+      url
+        Template "/"
+      login "api"
+      within
+        Within
+          prefix
+            Template "/"
+          except
+            Template "/login"
+            Template "/search"
+        Within
+          prefix
+            Template "https://files.${host}/"
+          except []
+      sitemaps
+        RobotsSitemaps
+        SitemapUrl
+          url
+            Template "/sitemap.xml"
+      keep ["html", "pdf"]
+      pages 5000
+      robotsAllow
+        Template "/data/"
   start "sign-in"

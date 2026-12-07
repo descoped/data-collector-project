@@ -1,6 +1,7 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
@@ -14,6 +15,7 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.SpecificationDump;
@@ -22,6 +24,7 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
 import io.descoped.dc.core.security.Masking;
 
 import java.util.Arrays;
@@ -81,6 +84,13 @@ final class MaskedModel {
                       var accept, var start, var steps, var next, var stop) ->
                     new Feed(id, parameters, url(url), login, signer(signer), fetch, headers(headers), retry, accept,
                             start(start), steps(steps), next, stop);
+            // a crawl reads no secret (crawl.secret); its URLs are masked as every URL is
+            case Crawl(var id, var url, var login, var within, var sitemaps, var keep, var pages, var robotsAllow) ->
+                    new Crawl(id, url(url), login, within.stream().map(line -> new Within(url(line.prefix()),
+                            line.except().stream().map(this::url).toList())).toList(),
+                            sitemaps.stream().map(source -> source instanceof SitemapUrl(var at)
+                                    ? new SitemapUrl(url(at)) : source).toList(),
+                            keep, pages, robotsAllow.stream().map(this::url).toList());
         };
     }
 

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Fetch;
@@ -21,12 +22,14 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.value.Values;
@@ -120,6 +123,7 @@ final class ModelVariables {
             switch (function) {
                 case Request request -> variables.request(request, at, scope);
                 case Feed feed -> variables.feed(feed, at, scope);
+                case Crawl crawl -> variables.crawl(crawl, at, scope);
             }
         }
         variables.notSeen = IN_A_LOGIN;
@@ -192,6 +196,7 @@ final class ModelVariables {
             List<Step> steps = switch (function) {
                 case Request request -> request.steps();
                 case Feed feed -> feed.steps();
+                case Crawl _ -> List.of();
             };
             Deque<List<Step>> blocks = new ArrayDeque<>();
             blocks.push(steps);
@@ -368,6 +373,32 @@ final class ModelVariables {
 
     // a feed: its start in the function's scope, a request with what it sends; then each page, with the paging value
     // set: its request, its steps, its next and its stop
+    // a crawl's values, which see the specification's parameters only
+    private void crawl(Crawl crawl, StepAddress at, Scope scope) {
+        if (crawl.login() != null) {
+            logins.add(crawl.login());
+        }
+        String of = " of the crawl " + crawl.id();
+        template(crawl.url(), at, "url", scope, "the URL" + of);
+        for (int i = 0; i < crawl.within().size(); i++) {
+            Within within = crawl.within().get(i);
+            StepAddress line = at.part("within").index(i);
+            template(within.prefix(), line, "prefix", scope, "a within" + of);
+            for (int j = 0; j < within.except().size(); j++) {
+                template(within.except().get(j), line.part("except").index(j), null, scope, "an except" + of);
+            }
+        }
+        for (int i = 0; i < crawl.sitemaps().size(); i++) {
+            if (crawl.sitemaps().get(i) instanceof SitemapUrl(var url)) {
+                template(url, at.part("sitemaps").index(i), null, scope, "a sitemap" + of);
+            }
+        }
+        for (int i = 0; i < crawl.robotsAllow().size(); i++) {
+            template(crawl.robotsAllow().get(i), at.part("robotsAllow").index(i), null, scope,
+                    "a robots allow" + of);
+        }
+    }
+
     private void feed(Feed feed, StepAddress at, Scope scope) {
         if (feed.login() != null) {
             logins.add(feed.login());

@@ -5,7 +5,7 @@ package io.descoped.dc.dsl.syntax;
  */
 public sealed interface SyntaxNode permits SpecificationFile, Code, Argument, State, Query, Binding,
         DurationLiteral, Statement, Term, Value, StringPart, CallArgument, Offset,
-        FeatureUse, VersionLiteral, SignerArgument, FetchOption {
+        FeatureUse, VersionLiteral, SignerArgument, FetchOption, SitemapSource {
 
     /**
      * Where the node is in the text.

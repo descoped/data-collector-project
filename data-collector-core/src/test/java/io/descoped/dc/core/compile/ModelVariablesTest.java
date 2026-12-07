@@ -219,7 +219,7 @@ class ModelVariablesTest {
     @Test
     void aStopThatReadsAValueNoPageHas() {
         assertAt(LOOP.part("stop").part("right"), null, only(paged("jq '.next'",
-                "stop when jq '.page' >= pages"), "pages"));
+                "stop when jq '.page' >= lastPage"), "lastPage"));
     }
 
     // what a page has: its paging value, the parameters, and its document

@@ -103,8 +103,8 @@ class ValueRunPinsTest {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
 
             assertTrue(refused.getMessage().contains("spec.unknown-feature"), refused::getMessage);
-            assertTrue(refused.getMessage().contains("The feature sign is not one dc has: it has api 1, auth 1, css 1,"
-                    + " jq 1, regex 1, xpath 1"), refused::getMessage);
+            assertTrue(refused.getMessage().contains("The feature sign is not one dc has: it has api 1, crawl 1, auth 1,"
+                    + " css 1, jq 1, regex 1, xpath 1"), refused::getMessage);
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

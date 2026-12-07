@@ -5,6 +5,7 @@ import io.descoped.dc.dsl.language.ApiFeature;
 import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
@@ -252,6 +253,7 @@ final class Parser {
     private final Map<String, Grammar> grammars = new LinkedHashMap<>();
     private final ApiGrammar api;
     private final AuthGrammar auth;
+    private final CrawlGrammar crawl;
     private Token current;
     private Token ahead;
     private Token previous;
@@ -272,8 +274,10 @@ final class Parser {
         this.sinks.push(new Sink());
         this.api = new ApiGrammar(this);
         this.auth = new AuthGrammar(this, api);
+        this.crawl = new CrawlGrammar(this);
         grammars.put(CoreFeature.NAME, this::coreStatement);
         grammars.put(ApiFeature.NAME, api::statement);
+        grammars.put(CrawlFeature.NAME, crawl::statement);
         grammars.put(AuthFeature.NAME, auth::statement);
     }
 
