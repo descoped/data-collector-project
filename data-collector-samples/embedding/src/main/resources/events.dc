@@ -1,0 +1,16 @@
+specification events "Collect events" {
+  uses api 1, jq 1
+  topic "events"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  feed events "/events?page=${page}" {
+    start page = 1
+    items jq '.entries[]' key jq '.id' {
+      store entry
+    }
+    next page = jq '.next'
+  }
+}
