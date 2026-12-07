@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * The content store of a dry run: it keeps, by position, what the steps buffer, and stores nothing. A publish, a
@@ -115,6 +116,11 @@ final class DryRunStore implements ContentStore {
     public void bufferDocument(String topic, String position, String contentKey, byte[] content,
                                FetchInfo fetchInfo) {
         buffer(position, new Buffered(contentKey, false, content, fetchInfo, Map.of()));
+    }
+
+    @Override
+    public void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each) {
+        throw new UnsupportedOperationException("A dry run has no content stream");
     }
 
     @Override

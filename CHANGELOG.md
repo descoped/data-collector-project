@@ -19,9 +19,24 @@ may change. Every such change is listed here.
   is reserved for following links. The model has `Crawl`, `Within` and `SitemapSource` (`RobotsSitemaps`,
   `SitemapUrl`); the reader, the printer and the source map handle them (`model.duplicate-kind`). dc's compile checks
   a crawl (`crawl.not-alone`, `crawl.not-a-prefix`, `crawl.out-of-scope`, `crawl.unknown-kind`, `crawl.secret`) with
-  the canonical form of a URL, rule 1, and the scope (`io.descoped.dc.core.crawl.CanonicalUrl`, `Scope`). dc runs no
-  crawl yet: a worker refuses one (`lower.crawl-not-built`), and so does a dry run. The server's `GET /language` lists
-  `crawl 1`.
+  the canonical form of a URL, rule 1, and the scope (`io.descoped.dc.core.crawl.CanonicalUrl`, `Scope`). A dry run
+  refuses a crawl. The server's `GET /language` lists `crawl 1`.
+- **A crawl runs from its sitemaps.** A task with a crawl reads `robots.txt` of each origin of its scope (through five
+  redirects at least; one that cannot be read fails the run), seeds its frontier with its URL and the entries of its
+  sitemaps, and fetches each entry once, in batches of 16: each entry one message of the topic, in the frontier's
+  order, with its record (`crawl`: its URL, how it was found, and what came of it: `stored`, `not-kept`, `gone`,
+  `refused`, `failed`, `too-large` or `redirect`) and its document (`document`) when it is of a kind the crawl keeps.
+  Each batch, and the seeding, has a commit record in `<topic>-pages`, and a stopped or failed crawl resumes at the
+  batch after its last commit, each entry still once; a crawl of other values on the topic is refused. A redirect stays
+  in the scope (`crawl.left-scope`) and where `robots.txt` allows it (`crawl.disallowed`); a block of a host, ten
+  failed entries in a row and a sitemap that cannot be read fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
+  `.failures-in-a-row`, and `data.collector.limits.crawl-default.at-once` and `.spacing`, the limits of a host of the
+  scope the text says nothing of. `lower.crawl-not-built` is gone. Following links is not in it yet.
+- **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
+  `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
+  HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,
+  decrypted; the `discarding` store cannot. `ContentStoreContract` holds both. The test simulator has a web site
+  (`Simulator.site()`), and `examples/specs/site-crawl-spec.dc` is the example of a crawl, with its golden run.
 - **Document kinds, a most for every body, and compression.** dc asks for `Accept-Encoding: gzip, deflate` (when the
   text sets none) and decodes the body as it reads it; an answer with another content coding fails the request
   (`response.coding`). A body is held to a most, counted decoded: `data.collector.http.max-body-bytes` (256 MiB) for

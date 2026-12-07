@@ -32,7 +32,7 @@
       "excludes": [],
       "default": null,
       "meaning": "A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification.",
-      "codes": ["model.duplicate-function", "check.no-source", "crawl.not-alone", "crawl.out-of-scope", "crawl.secret", "lower.crawl-not-built"]
+      "codes": ["model.duplicate-function", "check.no-source", "crawl.not-alone", "crawl.out-of-scope", "crawl.secret"]
     },
     {
       "word": "within",
@@ -155,7 +155,6 @@
     {"code": "crawl.not-a-prefix", "meaning": "A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within."},
     {"code": "crawl.out-of-scope", "meaning": "The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope."},
     {"code": "crawl.unknown-kind", "meaning": "A kind in keep that is not a kind of document dc tells."},
-    {"code": "crawl.secret", "meaning": "A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream."},
-    {"code": "lower.crawl-not-built", "meaning": "A crawl, which dc reads and checks and does not run yet."}
+    {"code": "crawl.secret", "meaning": "A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream."}
   ]
 }

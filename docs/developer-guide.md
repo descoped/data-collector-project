@@ -1624,11 +1624,12 @@ stream (`StreamWriter`). What it calls and when:
 | Method | Called by | Expected behaviour |
 |---|---|---|
 | `bufferPaginationEntryDocument(topic, position, contentKey, content, fetchInfo, state)` | `store` directly in `items` | Keep the entry content for the position until it is published. |
-| `bufferDocument(topic, position, contentKey, content, fetchInfo)` | `store` in a function called from an item, or in an `each` | Keep the response body for the position until it is published. |
+| `bufferDocument(topic, position, contentKey, content, fetchInfo)` | `store` in a function called from an item, or in an `each`; a crawl, for each entry's record (`fetchInfo` null) and its document | Keep the response body for the position until it is published. A null `fetchInfo` is a record dc writes itself: resource type `record`, no URL, kind or HTTP info. |
 | `contentKeys(topic, position)` | the contract suite (`ContentStoreContract`); the engine does not call it | The content keys buffered for the position. |
 | `lock(topic)`, `unlock(topic)` | the writer, around each release | Serialize publishing per topic. |
 | `publish(topic, positions...)` | the writer, with the positions released together, in source order | Write each position's buffers as one message, then drop the buffers. |
-| `addPaginationDocument(topic, position, contentKey, content, fetchInfo)` | a feed, when a page is complete; the position is the page mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
+| `addPaginationDocument(topic, position, contentKey, content, fetchInfo)` | a feed, when a page is complete; the position is the page mark; a crawl, for each commit record (`fetchInfo` null), under its crawl mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
+| `read(topic, position, contentKey, each)` | a crawl, when it resumes, for `<topic>-pages` | Close the topic's producer, read the topic from its first message to the position, and give each message's position and its content under the key (decrypted), or null. A store that keeps no content fails: no message comes. |
 | `discard(topic, positions...)` | the writer, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | the worker, when a run starts, for the topic and `<topic>-pages` (`CommittedPositions`) | The last published position, or null. |
@@ -1641,7 +1642,7 @@ stream (`StreamWriter`). What it calls and when:
 `FetchInfo` (`io.descoped.dc.api.fetch`) carries what the fetch of the content gave, for its metadata: the fetcher's
 name, the URL, the URL it ended at, the status when it has one, the request and response headers, the content type,
 the duration and what the fetcher reports. `MetadataContent` describes one content item: correlation ids, topic,
-position, content key, resource type (`PAGE`, `ENTRY` or `DOCUMENT`), content type and length, URL, request duration
+position, content key, resource type (`PAGE`, `ENTRY`, `DOCUMENT` or `RECORD`), content type and length, URL, request duration
 and state, and either, for `http`, the status code and the request and response headers (`http-info`), or, for
 another fetcher, its name, the final URL, its status when it has one and its details (`fetch-info`). The `rawdata` connector stores these in each message's
 `manifest.json`. `ContentStateKey` is a (topic, position) key for buffers.

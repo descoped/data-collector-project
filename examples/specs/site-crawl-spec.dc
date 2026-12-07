@@ -1,0 +1,22 @@
+specification SITE-CRAWL "Crawl a web site and its file server from their sitemaps" {
+  uses api 1, crawl 1
+  topic "site"
+
+  source "https://www.example.test" {
+    limits {
+      at most 2 at once
+      blocked when body under 1 KB
+    }
+    limits for "https://files.example.test" {
+      at most 1 at once
+    }
+  }
+
+  crawl site "/" {
+    within "/" except "/search"
+    within "https://files.example.test/"
+    sitemaps from robots, "/extra-sitemap.txt"
+    keep html, pdf, xlsx
+    pages at most 100
+  }
+}

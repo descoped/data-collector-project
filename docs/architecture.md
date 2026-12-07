@@ -177,7 +177,7 @@ model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not export
 parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
-has six steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+has five steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
 1. **The conformance of the specification** (`ModelFeatures`, codes `spec.*` of `SpecCodes`, data-collector-dsl): each
@@ -240,8 +240,9 @@ find; the warnings of an earlier step come first:
    `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
    read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
    options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
-6. **A crawl**, which dc reads and checks and does not run yet (`lower.crawl-not-built`): a specification with one,
-   that passes every step before, is refused by a worker and by a dry run.
+
+A crawl's values that a parameter fills are checked when its run starts (`CrawlPlan`), with the same words; a dry run
+refuses a crawl.
 
 | Code | When |
 |---|---|
@@ -765,6 +766,20 @@ A stream is durable, and a position committed in the store is never written agai
 With one writer per topic this holds however a feed resumes: from the next page, or on the last page when the feed
 ended there.
 
+**A crawl** keeps the same guarantees with commit records in place of page marks (`CrawlLoop`,
+[A run](language/crawl.md#a-run)). Its frontier F is cut into batches of 16 by a rule of F's size alone
+(`Frontier.cut`: a whole batch, or the rest of F once the batch before it is committed), so a run and a resumed run
+cut the same batches whatever the timing. The slots of a batch are behind a gate that the commit of the batch before
+it opens, and a batch commits when every entry of it is released: its record goes to `<topic>-pages` (content key
+`commit`, under a `CrawlMark`: the crawl's id, its fingerprint and the commit's number), and then the next gate
+opens. So the topic's last position is at most one batch past the last commit record. A resumed crawl reads the page
+topic back from its first record (`ContentStore.read`) and replays F (`CrawlReplay`); the entries of the batch after
+the last commit up to the topic's last position are fetched again and not written (`CommittedPositions`), and a last
+position in no batch the records reach fails the run. The seeding writes its entries as records of at most 16 384
+appends, and a seeding that did not end is read again, writing only what it had not. A crawl's records are dc's own:
+a document with no request (`ContentStore.bufferDocument` and `addPaginationDocument` with a `null` request) has the
+resource type `record` in the manifest, with no URL, kind or HTTP info.
+
 It also holds across a crash of the process. rawdata-client 3.2 guarantees in every provider that a publish that
 returned survives a crash of the process, and that once a producer of a topic exists, its last message holds
 everything published before, a crashed process's publishes included. So the worker opens the producers of its topic,
@@ -830,6 +845,7 @@ What differs, by design:
 | Message ids | UUIDv7 | none |
 | Encryption | optional; the stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given | none |
 | Required configuration | `rawdata.client.provider` | none |
+| Reading a topic back (`read`) | gives each message's content, decrypted | fails: no message comes, so a crawl resumes only from a store that keeps content |
 
 `content-length` in a manifest entry is the length of the content as the connector was given it. With encryption on,
 the stored content is longer. A page or a document, which is a source's answer as it came, has also its `kind`, `size`
@@ -869,8 +885,8 @@ on the server's module path are `filesystem`, `gcs`, `s3` and `postgres` (run-ti
 
 ### The readers of robots.txt and sitemaps
 
-`io.descoped.dc.core.crawl` (not exported) reads the two standards a crawl starts from. Nothing fetches them yet, no
-word of the language names them, and `api` requests never read a `robots.txt`. The readers take bytes and give values.
+`io.descoped.dc.core.crawl` (not exported) reads the two standards a crawl starts from. A crawl's run fetches them
+(`CrawlLoop`), and `api` requests never read a `robots.txt`. The readers take bytes and give values.
 
 `RobotsTxt` is what a `robots.txt` says to one crawler (RFC 9309), for dc the product token `data-collector`:
 
@@ -880,7 +896,7 @@ word of the language names them, and `api` requests never read a `robots.txt`. T
 | `Allow`, `Disallow` | the longest matching pattern decides, `Allow` when two are as long; `*` and a last `$`; path and pattern are percent-encoded alike before the comparison, and in a query `%2F` is `/` and `%3A` is `:` |
 | `Sitemap` | every absolute `http` or `https` URL, wherever the line is |
 | `Crawl-delay` | not in the RFC: seconds, for the crawlers its group names above it; the longest counts |
-| Status (`answered`) | 2xx is read; 3xx (a redirect not followed to an end) and 4xx but `429` allow everything; `429` (the host asks to be left alone for a while), any other, and no answer, allow nothing for now (`isUnreachable`) |
+| Status (`answered`) | the status at the end of the redirects, which the caller follows (five at least): 2xx is read; 4xx but `429` allows everything; `429` (the host asks to be left alone for a while), a 3xx (a redirect not followed to an end), any other, and no answer, allow nothing for now (`isUnreachable`) |
 | Limit | the first 500 KiB; a line the limit cuts is not read, and a line that cannot be read is skipped |
 
 `SitemapReader` reads a sitemap (sitemaps.org) as a stream and gives one entry at a time: a `urlset` of pages, a

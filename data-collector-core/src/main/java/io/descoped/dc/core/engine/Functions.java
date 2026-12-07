@@ -74,11 +74,13 @@ final class Functions {
     private final boolean debug;
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
+    // the run of the specification's crawl, or null when it has none
+    private final CrawlLoop crawl;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal) {
+              Rehearsal rehearsal, CrawlLoop crawl) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -93,6 +95,7 @@ final class Functions {
         this.readAhead = readAhead;
         this.debug = debug;
         this.rehearsal = rehearsal;
+        this.crawl = crawl;
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
             switch (function) {
@@ -106,7 +109,7 @@ final class Functions {
                     }
                 }
                 case Crawl _ -> {
-                    // a worker refuses a crawl, which nothing runs yet (lower.crawl-not-built)
+                    // a crawl sends its own requests (CrawlLoop)
                 }
             }
         });
@@ -177,7 +180,20 @@ final class Functions {
         switch (function) {
             case Request request -> request(request, variables, caller, null, null);
             case Feed feed -> feed(feed, variables, caller);
-            case Crawl crawl -> throw notBuilt(crawl);
+            case Crawl crawl -> crawl(crawl);
+        }
+    }
+
+    // a crawl, the start function of its specification, the only one
+    private void crawl(Crawl function) {
+        if (crawl == null || !crawl.isOf(function)) {
+            throw new IllegalStateException("The crawl " + function.id() + " runs only as its specification's start");
+        }
+        try {
+            crawl.run();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
         }
     }
 
@@ -339,14 +355,9 @@ final class Functions {
                     ? sender.request(starts.get(feed.id()), startAccepts.get(feed.id()), arguments)
                     : sender.request(pages.get(feed.id()), accepts.get(feed.id()), FeedLoop.pageVariables(feed,
                     arguments, start(feed, arguments, Frame.start(arguments, parameters))));
-            case Crawl crawl -> throw notBuilt(crawl);
+            case Crawl function -> throw new IllegalStateException("The crawl " + function.id() + " is the only"
+                    + " function of its specification: nothing calls it");
         };
-    }
-
-    // a crawl reaches no engine: the compile refuses it, and nothing calls it
-    private static IllegalStateException notBuilt(Crawl crawl) {
-        return new IllegalStateException("The crawl " + crawl.id() + " does not run: dc reads and checks a crawl, and"
-                + " runs none yet");
     }
 
     // stores at the position of the item the frame is under: the item itself with its state, or the function's response

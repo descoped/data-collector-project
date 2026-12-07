@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +61,7 @@ public final class RunLimits implements AutoCloseable {
     private RunLimits(HostLimiters registry, Map<String, HostRules> rules, int places, LimitSettings settings,
                       HostEvents events) {
         this.registry = registry;
-        this.rules = Map.copyOf(rules);
+        this.rules = new ConcurrentHashMap<>(rules);
         this.places = places;
         this.settings = settings;
         this.events = events;
@@ -111,6 +112,27 @@ public final class RunLimits implements AutoCloseable {
             return host == null ? null : host.toLowerCase(Locale.ROOT);
         } catch (IllegalArgumentException _) {
             return null;
+        }
+    }
+
+    /**
+     * Sets the {@code crawl-delay} of a host's {@code robots.txt} as a cap of the run on the host: its starts are at
+     * least that far apart. The run's caps on the host change at once, when it has joined it, else when it does.
+     *
+     * @param host  the host, in lower case
+     * @param delay the delay
+     */
+    public void crawlDelay(String host, Duration delay) {
+        HostRules said = rules.getOrDefault(host, HostRules.NONE);
+        Caps caps = said.caps();
+        HostRules delayed = new HostRules(new Caps(caps.atOnce(), caps.minSpacing(), delay, caps.ceiling()),
+                said.startWith(), said.signals());
+        rules.put(host, delayed);
+        Gate gate = registry == null ? null : joined.get(host);
+        if (gate != null) {
+            List<Gate.Change> tell = new ArrayList<>(1);
+            gate.recap(this, delayed.caps(), tell);
+            tell(host, tell);
         }
     }
 

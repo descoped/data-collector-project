@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class CommittedPositions {
 
     private final AtomicReference<PageMark> lastPage = new AtomicReference<>();
+    // the page topic's last position as it is: a crawl reads its own mark from it
+    private volatile String lastPagePosition;
     private volatile String lastEntry;
     private final AtomicBoolean firstOtherPageSeen = new AtomicBoolean();
     // the committed positions of the pages seen, each taken once by the entry that would publish it
@@ -67,7 +69,8 @@ public final class CommittedPositions {
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
         }
-        lastPage.set(PageMark.parse(contentStore.lastPosition(topic + "-pages")));
+        lastPagePosition = contentStore.lastPosition(topic + "-pages");
+        lastPage.set(PageMark.parse(lastPagePosition));
         lastEntry = contentStore.lastPosition(topic);
         firstOtherPageSeen.set(false);
         committed.clear();
@@ -83,6 +86,24 @@ public final class CommittedPositions {
     public PageMark resume(String feed, String values) {
         PageMark page = lastPage.get();
         return page != null && page.feed().equals(feed) && page.values().equals(values) ? page : null;
+    }
+
+    /**
+     * The last position of the page topic, as the worker read it: a crawl resumes from it when it is its own mark.
+     *
+     * @return the position, or {@code null} when the page topic has none
+     */
+    public String lastPagePosition() {
+        return lastPagePosition;
+    }
+
+    /**
+     * The last position of the topic, the last committed entry, as the worker read it.
+     *
+     * @return the position, or {@code null} when the topic has none
+     */
+    public String lastEntry() {
+        return lastEntry;
     }
 
     /**

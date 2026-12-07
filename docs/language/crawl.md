@@ -17,8 +17,8 @@ of document it keeps, raw. It builds on [`api`](api.md): the source, its headers
 text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes no word of `api`; [`auth`](auth.md) adds its
 line `auth name` to it.
 
-**dc reads and checks a crawl, and does not run one yet.** A specification with a crawl is refused by a worker and
-by a dry run (`lower.crawl-not-built`); what this document says of a run is what a run of it will do.
+dc runs a crawl from its URL and its sitemaps ([A run](#a-run)); following the links of a page is not in `crawl 1`
+yet. A dry run tries one page of a request, and refuses a crawl.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -29,6 +29,7 @@ by a dry run (`lower.crawl-not-built`); what this document says of a run is what
 - [robots.txt, and the override](#robotstxt-and-the-override)
 - [Sitemaps](#sitemaps)
 - [Documents](#documents)
+- [A run](#a-run)
 - [Checks on the model](#checks-on-the-model)
 - [Blocks and words](#blocks-and-words)
 - [Reserved words](#reserved-words)
@@ -177,8 +178,10 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
 ## robots.txt, and the override
 
 - **At the start**, dc reads `/robots.txt` of each origin of the scope (RFC 9309), in the order written, with the
-  crawl's login when it has one. A `robots.txt` that cannot be read (5xx, 429, no answer after the attempts) fails the
-  run before anything is written; a 404 allows everything.
+  crawl's login when it has one, through the host limiter and through five redirects at least (the larger of five
+  and `data.collector.http.redirects.max`), to any origin. What counts is the answer at the end of the redirects: a
+  `robots.txt` that cannot be read (5xx, 429, no answer after the attempts, a redirect not followed) fails the run
+  before anything is written; a 4xx allows everything.
 - **Every entry** is checked against its origin's `robots.txt`: a URL it disallows is not fetched.
 - **`crawl-delay`** caps its host's spacing. One above `data.collector.crawl.max-crawl-delay` fails the run at its
   start.
@@ -212,7 +215,8 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
 
 - Each entry is fetched with a `GET` as a request of `api` is: the source's headers, the crawl's login, the host
   limiter, redirects one hop at a time, the guard against addresses dc must not reach, body decoding and the most of a
-  body. Every redirect hop must stay in the scope.
+  body. Every redirect hop must stay in the scope, and go where its origin's `robots.txt` allows it (or an override
+  that applies to the hop's URL): dc checks each hop before it sends it.
 - **The kinds kept.** The kind of a document is told by its `Content-Type`, then by its first bytes, never by its URL:
   `html`, `xml`, `json`, `text`, `other`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip`
   or `binary`. A document of a kind in `keep` (or of any kind, without `keep`) is stored raw; one of another kind is
@@ -220,6 +224,72 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
 - **The bound.** `pages at most n` is the most entries the crawl fetches; without it, the operator's most
   (`data.collector.crawl.max-pages`). One above the operator's most fails the run at its start.
 - dc stores what a site gives, raw, converts nothing, and never poses as a browser.
+
+## A run
+
+**The start.** Before it sends anything, a run fills in the crawl's values and checks them as the compile checks
+those written whole, and checks the operator's bounds (`pages at most`, the override's hosts). Then it reads the
+page topic (`<topic>-pages`): a crawl resumes from the commit records it finds there, one whose records are of
+another crawl, or of this crawl with other values (another URL, scope, sitemaps, `keep`, bound or override: its
+fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and ends with
+nothing new. A topic with messages and no commit record fails the run too. Then it reads `robots.txt` of each origin
+of the scope, and seeds its frontier.
+
+**The frontier, F**, is the list of the crawl's entries in the order found: the crawl's URL first, then the entries
+of its sitemaps, in the order the sitemaps are read and the order each lists them. An entry is appended when it is in
+the scope, robots allows it (or the override), it is not in F already, and F holds fewer than `pages at most`; when F
+is full, the seeding ends. Each entry is one message of the topic, in F's order: its position is the first 128 bits
+of the SHA-256 of its canonical URL, as 32 lower-case hex digits.
+
+**A message** holds the entry's record (content key `crawl`), JSON that dc writes, with its URL, how it was found
+(`start` or `sitemap`), its depth, the sitemap's `lastmod` when it gave one, `"robots":"overridden"` when the override
+let it through, and what came of it:
+
+| `outcome` | What came of the entry |
+|---|---|
+| `stored` | A document of a kind the crawl keeps: the message holds it too, raw (content key `document`), with its manifest entry (URL, kind, size, SHA-256, the answer's headers, the final URL after redirects). |
+| `not-kept` | A document of another kind: fetched and not stored. |
+| `gone` | 404 or 410. |
+| `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or an answer dc cannot decode (with its `code`). |
+| `failed` | A 5xx, a 429 or no answer, after the attempts the host's retry budget allows. |
+| `too-large` | A body over the most a body may be (`response.too-large`). |
+| `redirect` | A redirect dc does not follow, with its `code`: `crawl.left-scope` (a hop out of the scope), `crawl.disallowed` (a hop to a URL its origin's `robots.txt` disallows, with no override), `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or `address.refused`. |
+
+A record's manifest entry has the resource type `record` and no URL, kind or HTTP info: it is dc's, not the site's.
+
+**Batches and commits.** F is cut into batches of 16 entries. The entries of a batch are fetched at once, as many as
+the run's places (`data.collector.worker.threads`), and written in F's order; the stream is never more than one batch
+past the last commit. When every entry of a batch is written, its commit record is written to the page topic (content
+key `commit`, under a position that names the crawl, its fingerprint and the commit's number): the batch's place in
+F, and whether F is exhausted (`ended`). The seeding's records come first: the entries it appended, at most 16 384 a
+record, the sitemaps it read with what came of each (`read`, `incomplete`, `cut`, `gone`, `refused`, `redirect`,
+`too-large`, `out-of-scope`, `disallowed`, `too-deep`, `too-many`), and on the last, `seeded`. Every record names the
+rule of the canonical form it was written by.
+
+**Resume.** A run after one that was stopped, failed or ended by the task's limit replays the commit records and
+starts at the batch after the last commit: it fetches that batch's entries again, and writes only those after the
+topic's last position, so each entry is one message, once, in F's order. A seeding that did not end is read again
+from the start, and writes only what it had not. A crawl resumes only from a store that keeps content (`rawdata`):
+it reads its page topic back, which the `discarding` store cannot give.
+
+**The run fails**, writing nothing of the entry, when its host blocks it (the signals of its `limits`), at the tenth
+entry in a row that failed (`data.collector.crawl.failures-in-a-row`), and when a sitemap cannot be read (5xx, 429,
+no answer). A failure names a host or a key, never a path or a query.
+
+**Limits.** A host of the scope that the text gives no `limits` has the crawl's defaults: at most 2 at once
+(`data.collector.limits.crawl-default.at-once`), a start every half second (`.spacing`), starting with one. A
+`robots.txt` and a sitemap are not read for the size of their answer (`blocked when body under`); a document is. The
+task's `limit` counts the entries started: at it no entry starts, and the batch it cut does not commit, so a later run
+fetches that batch again. `read-ahead` is not a crawl's.
+
+| Key | Default | What it sets |
+|---|---|---|
+| `data.collector.crawl.max-pages` | 10 000 | The most entries of a crawl: of one without `pages at most`, and the most a text may say. |
+| `data.collector.crawl.robots-override-hosts` | none | The hosts a `robots allow` may apply on, exact or `*.example.no`, joined with `,`. |
+| `data.collector.crawl.max-crawl-delay` | `PT30S` | The longest `crawl-delay` a crawl keeps to; a longer one fails the run at its start. |
+| `data.collector.crawl.failures-in-a-row` | 10 | The entries in a row, in F's order, that failed, at which the run fails. |
+| `data.collector.limits.crawl-default.at-once` | 2 | At most at once at a host of the scope without `limits`. |
+| `data.collector.limits.crawl-default.spacing` | `PT0.5S` | The least time between two starts at such a host. |
 
 ## Checks on the model
 
@@ -287,5 +357,4 @@ a value a parameter fills is checked when the run starts.
 | `crawl.out-of-scope` | The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope. |
 | `crawl.unknown-kind` | A kind in keep that is not a kind of document dc tells. |
 | `crawl.secret` | A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream. |
-| `lower.crawl-not-built` | A crawl, which dc reads and checks and does not run yet. |
 <!-- end generated codes -->

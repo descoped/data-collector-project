@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
@@ -37,6 +38,7 @@ import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -371,8 +373,18 @@ public final class ModelEngine {
             hostRules = Map.of();
             refused = e.getMessage();
         }
+        // a crawl, filled in and checked before anything is sent; the hosts of its scope are hosts the text writes,
+        // and one the text says nothing of has the crawl's defaults
+        CrawlPlan plan = null;
+        Set<String> written = new HashSet<>(Origins.written(setup.model()));
+        if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Crawl crawl) {
+            CrawlSettings crawling = CrawlSettings.of(setup.configuration());
+            plan = CrawlPlan.of(crawl, source, values, setup.parameters(), crawling);
+            written.addAll(plan.hosts());
+            hostRules = crawlDefaults(hostRules, plan.hosts(), crawling);
+        }
         Origins origins = new Origins(source, setup.model().logins(), values, setup.parameters(), hostRules.keySet(),
-                Origins.written(setup.model()));
+                written);
         Logins logins = new Logins(setup.model().logins(), queries, values,
                 new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
                 bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle),
@@ -407,12 +419,18 @@ public final class ModelEngine {
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
                 limits, fetchers, setup.guard());
-        ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
-                new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
-                settings.batch());
+        EntryLimit limit = new EntryLimit(setup.limit(), setup.entryCount());
+        ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(), limit, new Places(settings.places()),
+                events, settings.batch());
+        CrawlLoop crawl = null;
+        if (plan != null) {
+            String login = plan.crawl().login();
+            crawl = new CrawlLoop(plan, sender, writer, setup.committed(), limits, limit, events, control,
+                    settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url));
+        }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal);
+                setup.readAhead(), setup.debug(), rehearsal, crawl);
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing());
     }
 
@@ -472,6 +490,18 @@ public final class ModelEngine {
         }
         return registry.preview(host, rules.getOrDefault(host, HostRules.NONE),
                 Settings.of(configuration, masking).places());
+    }
+
+    // the rules of the hosts of a crawl's scope: what the text says of a host, or else the crawl's defaults, at most
+    // data.collector.limits.crawl-default.at-once at once, a start every .spacing, starting with one
+    private static Map<String, HostRules> crawlDefaults(Map<String, HostRules> said, Set<String> hosts,
+                                                        CrawlSettings settings) {
+        Map<String, HostRules> rules = new LinkedHashMap<>(said);
+        for (String host : hosts) {
+            rules.putIfAbsent(host, new HostRules(new Caps(settings.defaultAtOnce(), settings.defaultSpacing(), null,
+                    null), 1, Signals.NONE));
+        }
+        return rules;
     }
 
     // a block of limits as the rules of its host: its caps, its start and its signals

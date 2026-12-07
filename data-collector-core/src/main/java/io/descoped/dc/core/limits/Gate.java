@@ -172,6 +172,30 @@ final class Gate {
     }
 
     /**
+     * Changes the caps of a run registered on the host, as a crawl's {@code crawl-delay} does once its
+     * {@code robots.txt} is read: the caps of the host become those of the runs with it, and the run keeps its places,
+     * its settings and the blocks it met. A run not registered is not registered by it.
+     *
+     * @param run  the run
+     * @param caps its caps now
+     * @param tell what the gate decided, to be told outside its lock
+     */
+    void recap(Object run, Caps caps, List<Change> tell) {
+        lock.lock();
+        try {
+            RunOnHost mine = runs.get(run);
+            if (mine == null) {
+                return;
+            }
+            mine.caps = caps;
+            applyCaps(tell);
+            windows(tell);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Removes a run from the host: its caps no longer hold, and the blocks it met go with it.
      *
      * @param run  the run
@@ -813,7 +837,8 @@ final class Gate {
 
     // a run registered on the host: its caps, places and settings, and the blocks of the host that started while it was
     private static final class RunOnHost {
-        private final Caps caps;
+        // under the gate's lock: a crawl's crawl-delay changes them
+        private Caps caps;
         private final int places;
         private final LimitSettings settings;
         private int blocks;

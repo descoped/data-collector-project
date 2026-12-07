@@ -13,10 +13,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /**
@@ -29,6 +31,8 @@ public abstract class BufferingContentStore implements ContentStore {
 
     private static final String PAGES_SUFFIX = "-pages";
     private static final String POSITION = "position";
+    // how long a read of a topic waits for each message
+    private static final int READ_WAIT_SECONDS = 60;
 
     private final ContentStoreLimits limits;
     private final HealthContentStreamMonitor monitor;
@@ -54,6 +58,17 @@ public abstract class BufferingContentStore implements ContentStore {
      */
     protected byte[] stored(byte[] content) {
         return content;
+    }
+
+    /**
+     * What the store was given for a content its stream holds: the inverse of {@link #stored}. A store that encrypts
+     * overrides it.
+     *
+     * @param stored the content as its stream holds it
+     * @return the content as the store was given it: the same by default
+     */
+    protected byte[] given(byte[] stored) {
+        return stored;
     }
 
     @Override
@@ -93,8 +108,10 @@ public abstract class BufferingContentStore implements ContentStore {
         long past = System.currentTimeMillis();
         requireOpen();
         String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
-        requireDocument(position, contentKey, content, fetchInfo);
-        MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content, MetadataContent.ResourceType.PAGE, fetchInfo, new LinkedHashMap<>());
+        requireDocument(position, contentKey, content);
+        MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content,
+                fetchInfo == null ? MetadataContent.ResourceType.RECORD : MetadataContent.ResourceType.PAGE, fetchInfo,
+                new LinkedHashMap<>());
         byte[] stored = stored(content);
         ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
         ContentStreamBuffer.Builder bufferBuilder = producer.builder();
@@ -111,6 +128,7 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo, Map<String, Object> state) {
         long past = System.currentTimeMillis();
+        Objects.requireNonNull(fetchInfo, "fetchInfo");
         byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.ENTRY, fetchInfo, state);
 
         monitor.incrementEntryBufferCount();
@@ -121,7 +139,8 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
-        byte[] stored = buffer(topic, position, contentKey, content, MetadataContent.ResourceType.DOCUMENT, fetchInfo, new LinkedHashMap<>());
+        byte[] stored = buffer(topic, position, contentKey, content, fetchInfo == null
+                ? MetadataContent.ResourceType.RECORD : MetadataContent.ResourceType.DOCUMENT, fetchInfo, new LinkedHashMap<>());
 
         monitor.incrementDocumentBufferCount();
         monitor.addDocumentBufferSize(stored.length);
@@ -135,7 +154,7 @@ public abstract class BufferingContentStore implements ContentStore {
                           FetchInfo fetchInfo, Map<String, Object> state) {
         requireOpen();
         ContentTopics.requireValid(topic);
-        requireDocument(position, contentKey, content, fetchInfo);
+        requireDocument(position, contentKey, content);
         MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, fetchInfo, state);
         byte[] stored = stored(content);
         ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position),
@@ -144,18 +163,27 @@ public abstract class BufferingContentStore implements ContentStore {
         return stored;
     }
 
-    private static void requireDocument(String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
+    private static void requireDocument(String position, String contentKey, byte[] content) {
         Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(contentKey, "contentKey");
         Objects.requireNonNull(content, "content");
-        Objects.requireNonNull(fetchInfo, "fetchInfo");
     }
 
     // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a
     // fetch through any other fetcher its fetch-info; a fetch that followed redirects has its final URL and their count.
-    // A page or a document is the source's answer as it came, and has what is known of it; an entry is an item
+    // A page or a document is the source's answer as it came, and has what is known of it; an entry is an item. A
+    // record dc writes itself has no request: its topic, position, content key and length alone
     private static MetadataContent metadata(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
                                             FetchInfo fetchInfo, Map<String, Object> state) {
+        if (fetchInfo == null) {
+            return new MetadataContent.Builder()
+                    .resourceType(resourceType)
+                    .topic(topic)
+                    .position(position)
+                    .contentKey(contentKey)
+                    .contentLength(content.length)
+                    .build();
+        }
         MetadataContent.Builder builder = new MetadataContent.Builder()
                 .resourceType(resourceType)
                 .correlationId(fetchInfo.correlationIds())
@@ -201,6 +229,33 @@ public abstract class BufferingContentStore implements ContentStore {
                 .flatMap(header -> header.getValue().stream())
                 .collect(Collectors.joining(","));
         return values.isEmpty() ? null : values;
+    }
+
+    @Override
+    public void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each)
+            throws InterruptedException {
+        requireOpen();
+        ContentTopics.requireValid(topic);
+        Objects.requireNonNull(position, POSITION);
+        Objects.requireNonNull(contentKey, "contentKey");
+        Objects.requireNonNull(each, "each");
+        // a store may show a topic's messages only once its producer is closed: the next write opens it again
+        closeTopic(topic);
+        try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
+            while (true) {
+                ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
+                if (message == null) {
+                    throw new IllegalStateException("The topic " + topic + " cannot be read to the position: no"
+                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
+                            + " content gives none");
+                }
+                byte[] content = message.get(contentKey);
+                each.accept(message.position(), content == null ? null : given(content));
+                if (position.equals(message.position())) {
+                    return;
+                }
+            }
+        }
     }
 
     @Override

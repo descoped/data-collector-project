@@ -186,6 +186,29 @@ class GateTest {
         }
     }
 
+    // a crawl's crawl-delay changes the run's caps on the host once its robots.txt is read: the run keeps the blocks it
+    // met there, so the second block of two a run may meet still ends its work on the host
+    @Test
+    @Timeout(30)
+    void thatACrawlDelayKeepsTheBlocksTheRunMet() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMillis(100), Duration.ofMinutes(10),
+                true, 2, Duration.ofDays(7));
+        Recorded events = new Recorded();
+        try (RunLimits limits = run(registry, 4, settings, events)) {
+            try (RunLimits.Pass first = limits.enter(URL)) {
+                first.answered(Answer.of(Outcome.BLOCKED, "a cf-mitigated header"));
+            }
+            limits.crawlDelay(HOST, Duration.ofMillis(10));
+            try (RunLimits.Pass second = limits.enter(URL)) {
+                second.answered(Answer.of(Outcome.BLOCKED, "a cf-mitigated header"));
+            }
+            assertEquals(List.of(false, true), events.last, "the second block is the run's last on the host");
+            assertThrows(HostBlockedException.class, () -> limits.enter(URL), "its work on the host has ended");
+            assertEquals(0, registry.openPasses());
+        }
+    }
+
     @Test
     @Timeout(30)
     void thatAnAttemptWaitsOutABlockWhenTheSettingsSaySo() throws Exception {
@@ -298,6 +321,7 @@ class GateTest {
         final List<String> limits = Collections.synchronizedList(new ArrayList<>());
         final List<String> paused = Collections.synchronizedList(new ArrayList<>());
         final List<String> blocked = Collections.synchronizedList(new ArrayList<>());
+        final List<Boolean> last = Collections.synchronizedList(new ArrayList<>());
         final List<String> refused = Collections.synchronizedList(new ArrayList<>());
 
         @Override
@@ -313,6 +337,7 @@ class GateTest {
         @Override
         public void hostBlocked(String host, String why, boolean last) {
             blocked.add("blocked: " + why);
+            this.last.add(last);
         }
 
         @Override

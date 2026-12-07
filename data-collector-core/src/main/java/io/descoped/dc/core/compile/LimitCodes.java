@@ -42,12 +42,6 @@ public final class LimitCodes {
      */
     public static final String OUT_OF_RANGE = "lower.out-of-range";
 
-    /**
-     * The specification has a crawl, which dc reads and checks and does not run yet: the compile's last step reports
-     * it when no step before found an error, so a worker is not built and a dry run is refused.
-     */
-    public static final String CRAWL_NOT_BUILT = "lower.crawl-not-built";
-
     private LimitCodes() {
     }
 }
