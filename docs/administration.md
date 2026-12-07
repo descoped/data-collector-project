@@ -462,6 +462,22 @@ the value. A blank value is not set.
 | `data.collector.task.read-ahead` | 0 | How many positions a feed reads ahead of what is published: the next page is asked for while fewer than this are counted and not yet published. A whole number from 0; 0 asks for the next page once a page is complete. |
 | `data.collector.task.debug` | `false` | `true` or `false`. `true` logs, at `INFO` of `io.descoped.dc.core.engine.Functions`, each response a task fetches: its status and URL (masked), the names its step sees (secret values masked) and the document. |
 
+### Crawls
+
+Read by each run of a crawl ([crawl 1](language/crawl.md#a-run)); a value its key does not take fails the run before
+it sends anything, naming the key, never the value.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.crawl.max-pages` | 10 000 | The most entries of a crawl whose text has no `pages at most`, and the most a text may say: one above it fails the run at its start. |
+| `data.collector.crawl.robots-override-hosts` | not set | The hosts on which a crawl's `robots allow` may override `robots.txt`, exact (`www.example.no`) or every subdomain (`*.example.no`), joined with `,`. A `robots allow` on a host not listed fails the run before it sends anything: a text alone never overrides `robots.txt`. |
+| `data.collector.crawl.max-crawl-delay` | `PT30S` | The longest `crawl-delay` of a `robots.txt` a crawl keeps to; a longer one fails the run at its start, naming the host. |
+| `data.collector.crawl.failures-in-a-row` | 10 | The entries in a row, in the crawl's order, that failed (a 5xx, a 429 or no answer after the attempts) at which the run fails. |
+| `data.collector.limits.crawl-default.at-once` | 2 | At most at once at a host of a crawl's scope whose text declares no `limits`. |
+| `data.collector.limits.crawl-default.spacing` | `PT0.5S` | The least time between two starts at such a host, an ISO-8601 duration. |
+
+A crawl resumes from its page topic, which it reads back: it runs on a content store that keeps content (`rawdata`).
+
 ### Secrets in logs, messages and health
 
 dc keeps secrets out of its logs, exception messages, `/health` and message manifests:

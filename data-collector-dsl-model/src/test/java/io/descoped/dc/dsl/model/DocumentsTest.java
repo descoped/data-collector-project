@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The 15 documents of the language's design, the example specifications, read where they are: each reads with no
+ * The 16 documents of the language's design, the example specifications, read where they are: each reads with no
  * diagnostic, and the dump of its model ({@link SpecificationDump}) is the golden file
  * {@code src/test/resources/model/<name>.txt}. The models of two of them were built by hand in data-collector-api, line
  * by line from the same documents; the reader gives exactly those.
@@ -23,8 +23,8 @@ class DocumentsTest {
     private static final String TXT = ".txt";
 
     @Test
-    void thereAreFifteenDocuments() {
-        assertEquals(15, Texts.documents().size());
+    void thereAreSixteenDocuments() {
+        assertEquals(16, Texts.documents().size());
     }
 
     @TestFactory

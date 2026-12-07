@@ -1,0 +1,9 @@
+position {"crawl":"site","fingerprint":"e97c11ed736df0aa","commit":1}
+  content commit sha256:b0ae5c529e632b509063bf00e30457ba88a018e119f4ed628f1180a63120f335 2389 bytes
+  manifest {"metadata":{"content-key":"commit","content-length":2389,"position":"{\"crawl\":\"site\",\"fingerprint\":\"e97c11ed736df0aa\",\"commit\":1}","resource-type":"record","topic":"site-pages"}}
+position {"crawl":"site","fingerprint":"e97c11ed736df0aa","commit":2}
+  content commit sha256:67abbaa0bd814cf248335c162eb3e4697314a6b8f54598386749eddfe4b0f640 64 bytes
+  manifest {"metadata":{"content-key":"commit","content-length":64,"position":"{\"crawl\":\"site\",\"fingerprint\":\"e97c11ed736df0aa\",\"commit\":2}","resource-type":"record","topic":"site-pages"}}
+position {"crawl":"site","fingerprint":"e97c11ed736df0aa","commit":3}
+  content commit sha256:5d9adfa858465ecb9aee360cfd973027342a0a64c9ed4492783831e99edc9d57 64 bytes
+  manifest {"metadata":{"content-key":"commit","content-length":64,"position":"{\"crawl\":\"site\",\"fingerprint\":\"e97c11ed736df0aa\",\"commit\":3}","resource-type":"record","topic":"site-pages"}}

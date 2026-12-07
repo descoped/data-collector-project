@@ -1,0 +1,243 @@
+package io.descoped.dc.core.crawl;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A commit of a crawl's frontier, as its page topic keeps it under its {@link CrawlMark}, content key {@code commit}:
+ * a JSON object of rule 1 of a crawl's records ({@link CanonicalUrl#RULE}).
+ * <p>
+ * A record of the seeding has the entries appended (the crawl's URL, then the sitemaps' entries, at most
+ * {@value #MOST_APPENDS} a record), the sitemaps the crawl came to since the record before, and {@code seeded}, true
+ * on its last record. A record of a batch has the batch, F[s, e), whose every entry was then released to the stream,
+ * and what it appended (C7: the links of its pages). The last record of a crawl that F's end ended has {@code ended}.
+ * <p>
+ * The fields, in this order: {@code rule}; {@code commit}; {@code batch}, {@code [s, e]}, of a batch's record only;
+ * {@code appended}, each entry's {@code url}, {@code found}, {@code depth}, and its {@code lastmod} and
+ * {@code "robots":"overridden"} when it has them; {@code seeded}, of a seeding's record only; {@code sitemaps}, of a
+ * seeding's record with any; and {@code ended}.
+ *
+ * @param commit   the number of the commit, from 1
+ * @param batch    the batch, its start and its end, or {@code null} for a record of the seeding
+ * @param appended the entries appended, in F's order
+ * @param seeded   of a record of the seeding: whether the seeding ended with it; {@code null} for a batch's record
+ * @param sitemaps the sitemaps the seeding came to since the record before, in order
+ * @param ended    whether the crawl ended with it: F was exhausted
+ */
+public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, Boolean seeded,
+                           List<SitemapReport> sitemaps, boolean ended) {
+
+    /**
+     * The most entries one record of the seeding appends.
+     */
+    public static final int MOST_APPENDS = 16_384;
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String RULE = "rule";
+    private static final String COMMIT = "commit";
+    private static final String BATCH = "batch";
+    private static final String APPENDED = "appended";
+    private static final String SEEDED = "seeded";
+    private static final String SITEMAPS = "sitemaps";
+    private static final String ENDED = "ended";
+    private static final String URL = "url";
+    private static final String DEPTH = "depth";
+    private static final String STATUS = "status";
+
+    /**
+     * Copies the lists.
+     *
+     * @param commit   the number of the commit
+     * @param batch    the batch, or {@code null}
+     * @param appended the entries appended
+     * @param seeded   whether the seeding ended, or {@code null}
+     * @param sitemaps the sitemaps
+     * @param ended    whether the crawl ended
+     */
+    public CommitRecord {
+        batch = batch == null ? null : batch.clone();
+        appended = List.copyOf(appended);
+        sitemaps = List.copyOf(sitemaps);
+    }
+
+    /**
+     * The batch, its start and its end.
+     *
+     * @return a copy, or {@code null} for a record of the seeding
+     */
+    @Override
+    public int[] batch() {
+        return batch == null ? null : batch.clone();
+    }
+
+    /**
+     * Whether it is a record of the seeding.
+     *
+     * @return {@code true} when it has no batch
+     */
+    public boolean isSeeding() {
+        return batch == null;
+    }
+
+    /**
+     * The record as the page topic keeps it.
+     *
+     * @return JSON, in UTF-8
+     */
+    public byte[] json() {
+        JsonNodeFactory nodes = JsonNodeFactory.instance;
+        ObjectNode node = nodes.objectNode();
+        node.put(RULE, CanonicalUrl.RULE);
+        node.put(COMMIT, commit);
+        if (batch != null) {
+            node.putArray(BATCH).add(batch[0]).add(batch[1]);
+        }
+        ArrayNode entries = node.putArray(APPENDED);
+        for (CrawlEntry entry : appended) {
+            ObjectNode written = entries.addObject();
+            written.put(URL, entry.url());
+            written.put("found", entry.found().label());
+            written.put(DEPTH, entry.depth());
+            if (entry.lastmod() != null) {
+                written.put("lastmod", entry.lastmod());
+            }
+            if (entry.overridden()) {
+                written.put("robots", "overridden");
+            }
+        }
+        if (seeded != null) {
+            node.put(SEEDED, seeded);
+        }
+        if (!sitemaps.isEmpty()) {
+            ArrayNode reports = node.putArray(SITEMAPS);
+            for (SitemapReport report : sitemaps) {
+                ObjectNode written = reports.addObject();
+                written.put(URL, report.url());
+                written.put(DEPTH, report.depth());
+                written.put("outcome", report.outcome().label());
+                if (report.status() != null) {
+                    written.put(STATUS, report.status());
+                }
+                if (report.entries() != null) {
+                    written.put("entries", report.entries());
+                }
+                if (report.code() != null) {
+                    written.put("code", report.code());
+                }
+            }
+        }
+        node.put(ENDED, ended);
+        try {
+            return JSON.writeValueAsBytes(node);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("A commit record is plain JSON", e);
+        }
+    }
+
+    /**
+     * Reads a record the page topic keeps.
+     *
+     * @param json the record, in UTF-8
+     * @return the record
+     * @throws IllegalStateException when it is not a commit record of rule 1; the message holds nothing of it
+     */
+    public static CommitRecord parse(byte[] json) {
+        try {
+            JsonNode node = JSON.readTree(json);
+            if (node == null || !node.isObject() || node.path(RULE).asInt(-1) != CanonicalUrl.RULE
+                    || !node.path(COMMIT).isIntegralNumber() || !node.path(APPENDED).isArray()
+                    || !node.path(ENDED).isBoolean()) {
+                throw unreadable();
+            }
+            int[] batch = null;
+            if (node.has(BATCH)) {
+                JsonNode written = node.get(BATCH);
+                if (!written.isArray() || written.size() != 2 || !written.get(0).isInt() || !written.get(1).isInt()) {
+                    throw unreadable();
+                }
+                batch = new int[]{written.get(0).intValue(), written.get(1).intValue()};
+            }
+            List<CrawlEntry> appended = new ArrayList<>();
+            for (JsonNode entry : node.get(APPENDED)) {
+                appended.add(new CrawlEntry(text(entry, URL), CrawlEntry.Found.of(text(entry, "found")),
+                        entry.path(DEPTH).asInt(), entry.hasNonNull("lastmod") ? entry.get("lastmod").asText() : null,
+                        "overridden".equals(entry.path("robots").asText(null))));
+            }
+            List<SitemapReport> sitemaps = new ArrayList<>();
+            for (JsonNode report : node.path(SITEMAPS)) {
+                sitemaps.add(new SitemapReport(text(report, URL), report.path(DEPTH).asInt(),
+                        SitemapReport.Outcome.of(text(report, "outcome")),
+                        report.hasNonNull(STATUS) ? report.get(STATUS).intValue() : null,
+                        report.hasNonNull("entries") ? report.get("entries").intValue() : null,
+                        report.hasNonNull("code") ? report.get("code").asText() : null));
+            }
+            Boolean seeded = node.has(SEEDED) ? node.get(SEEDED).booleanValue() : null;
+            if (batch == null && seeded == null || batch != null && seeded != null) {
+                throw unreadable();
+            }
+            return new CommitRecord(node.get(COMMIT).longValue(), batch, appended, seeded, sitemaps,
+                    node.get(ENDED).booleanValue());
+        } catch (IOException | IllegalArgumentException | NullPointerException _) {
+            throw unreadable();
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isTextual()) {
+            throw unreadable();
+        }
+        return value.asText();
+    }
+
+    private static IllegalStateException unreadable() {
+        return new IllegalStateException("A record of the page topic is not a commit record of rule "
+                + CanonicalUrl.RULE + " of a crawl");
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof CommitRecord(long otherCommit, int[] otherBatch, var otherAppended, var otherSeeded,
+                var otherSitemaps, boolean otherEnded)
+                && commit == otherCommit && Arrays.equals(batch, otherBatch)
+                && appended.equals(otherAppended) && Objects.equals(seeded, otherSeeded)
+                && sitemaps.equals(otherSitemaps) && ended == otherEnded;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(commit, Arrays.hashCode(batch), appended, seeded, sitemaps, ended);
+    }
+
+    /**
+     * The commit, its batch and its counts, without a URL.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "CommitRecord[commit=" + commit + (batch == null ? ", seeded=" + seeded
+                : ", batch=[" + batch[0] + ", " + batch[1] + "]") + ", appended=" + appended.size() + ", sitemaps="
+                + sitemaps.size() + ", ended=" + ended + "]";
+    }
+
+    /**
+     * The record's JSON as text, for a test.
+     *
+     * @return the text
+     */
+    String text() {
+        return new String(json(), StandardCharsets.UTF_8);
+    }
+}

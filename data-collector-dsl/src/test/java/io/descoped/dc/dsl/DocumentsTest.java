@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
- * The 15 documents of the language's design, the example specifications: the 14 in {@code examples/specs} and the
+ * The 16 documents of the language's design, the example specifications: the 15 in {@code examples/specs} and the
  * server's {@code page-test.dc}. Each parses with no mistake, and its tree is the golden file
  * {@code src/test/resources/syntax/<name>.txt} ({@link SyntaxDump}).
  */
@@ -28,8 +28,8 @@ class DocumentsTest {
     }
 
     @Test
-    void thereAreFifteenDocuments() {
-        assertEquals(15, documents().size());
+    void thereAreSixteenDocuments() {
+        assertEquals(16, documents().size());
     }
 
     @TestFactory

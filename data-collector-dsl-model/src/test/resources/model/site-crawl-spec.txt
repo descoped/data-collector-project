@@ -1,0 +1,64 @@
+Specification
+  id "SITE-CRAWL"
+  name "Crawl a web site and its file server from their sitemaps"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "crawl"
+      FeatureVersion 1.0
+  topic
+    Template "site"
+  parameters {}
+  source
+    Source
+      url
+        Template "https://www.example.test"
+      headers {}
+      certificate null
+      limits
+        Limits
+          atOnce 2
+          rate null
+          startWith null
+          busyWhen []
+          blockedWhen []
+          blockedUnder 1
+      limitsFor
+        LimitsFor
+          origin
+            Template "https://files.example.test"
+          limits
+            Limits
+              atOnce 1
+              rate null
+              startWith null
+              busyWhen []
+              blockedWhen []
+              blockedUnder null
+      signer null
+  logins []
+  functions
+    Crawl
+      id "site"
+      url
+        Template "/"
+      login null
+      within
+        Within
+          prefix
+            Template "/"
+          except
+            Template "/search"
+        Within
+          prefix
+            Template "https://files.example.test/"
+          except []
+      sitemaps
+        RobotsSitemaps
+        SitemapUrl
+          url
+            Template "/extra-sitemap.txt"
+      keep ["html", "pdf", "xlsx"]
+      pages 100
+      robotsAllow []
+  start "site"

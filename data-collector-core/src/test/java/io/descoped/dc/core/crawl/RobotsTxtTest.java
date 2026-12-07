@@ -360,7 +360,8 @@ class RobotsTxtTest {
     @CsvSource({
             "200, false, false",
             "299, false, false",
-            "301, true, false",
+            "301, false, true",
+            "304, false, true",
             "401, true, false",
             "403, true, false",
             "404, true, false",

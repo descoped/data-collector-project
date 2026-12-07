@@ -2,7 +2,6 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
@@ -22,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The checks of a crawl, each code from a text: what the check of the specification reports, by code, address and
- * field. A crawl that passes them is refused only because dc does not run one yet, by a worker and by a dry run.
+ * field. A crawl that passes them builds a worker, and a dry run refuses it.
  */
 class CrawlChecksTest {
 
@@ -82,8 +81,8 @@ class CrawlChecksTest {
     }
 
     @Test
-    void theExampleChecksCleanAndIsRefusedOnlyBecauseNoCrawlRunsYet() {
-        assertEquals(List.of(LimitCodes.CRAWL_NOT_BUILT + " site null"), found(SITE));
+    void theExampleChecksClean() {
+        assertEquals(List.of(), found(SITE));
         assertEquals(List.of(), CrawlChecks.check(TextModels.read(SITE)));
     }
 
@@ -152,7 +151,7 @@ class CrawlChecksTest {
 
     @Test
     void aValueAParameterFillsIsCheckedWhenTheRunStarts() {
-        assertEquals(List.of(LimitCodes.CRAWL_NOT_BUILT + " site null"), found(crawl("""
+        assertEquals(List.of(), found(crawl("""
                 within "https://${host}/"
                 sitemaps from "https://other.example.no/sitemap.xml"
                 robots allow "https://${host}/elsewhere/\"""")));
@@ -192,7 +191,7 @@ class CrawlChecksTest {
     @Test
     void aCrawlNamesItsFeature() {
         Specification model = TextModels.read(SITE.replace("sitemaps from robots, \"/sitemap-extra.xml\"", "sitemaps from \"/sitemap-extra.xml\""));
-        assertEquals(List.of(LimitCodes.CRAWL_NOT_BUILT), SpecificationCheck.of(model).diagnostics().stream()
+        assertEquals(List.of(), SpecificationCheck.of(model).diagnostics().stream()
                 .map(Diagnostic::code).toList(), "sitemaps without robots");
         Map<String, io.descoped.dc.api.model.FeatureVersion> uses = new java.util.LinkedHashMap<>(model.uses());
         uses.remove("crawl");
@@ -203,12 +202,9 @@ class CrawlChecksTest {
     }
 
     @Test
-    void aWorkerAndADryRunRefuseACrawl() {
+    void aWorkerIsBuiltAndADryRunRefusesACrawl() {
         Specification model = TextModels.read(SITE);
-        PlanException refused = assertThrows(PlanException.class, () -> Worker.newBuilder().specification(model)
-                .configuration(Map.of()).build());
-        assertEquals(List.of(LimitCodes.CRAWL_NOT_BUILT), refused.diagnostics().stream().map(Diagnostic::code)
-                .toList());
+        Worker.newBuilder().specification(model).configuration(Map.of()).build();
         DryRun.SavedResponse response = new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("text/html")),
                 "<html></html>".getBytes(StandardCharsets.UTF_8));
         DryRunRefusedException crawl = assertThrows(DryRunRefusedException.class, () -> DryRun.run(model, "site",

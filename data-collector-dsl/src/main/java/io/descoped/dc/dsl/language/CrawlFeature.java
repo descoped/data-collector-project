@@ -75,7 +75,6 @@ public final class CrawlFeature {
     private static final String OUT_OF_SCOPE = "crawl.out-of-scope";
     private static final String UNKNOWN_KIND = "crawl.unknown-kind";
     private static final String SECRET = "crawl.secret";
-    private static final String NOT_BUILT = "lower.crawl-not-built";
     private static final String VALUE = "value";
     private static final String A_PREFIX = "a URL prefix, which the parameters fill in; one that starts with / is"
             + " relative to the source's";
@@ -98,7 +97,7 @@ public final class CrawlFeature {
                                 + " sitemaps it names, fetches each document of its scope once, and stores the kinds"
                                 + " it keeps. It is the only function of its specification.")
                         .codes("model.duplicate-function", "check.no-source", NOT_ALONE,
-                                OUT_OF_SCOPE, SECRET, NOT_BUILT).build(),
+                                OUT_OF_SCOPE, SECRET).build(),
                 word(WITHIN, CRAWL, "scope", 1).required()
                         .follows(slot(VALUE, A_PREFIX), option(keyword(EXCEPT), repeat(slot(VALUE, "a prefix under"
                                 + " it that the scope leaves out"))))
@@ -172,7 +171,6 @@ public final class CrawlFeature {
                         + " tells."),
                 new DiagnosticCode(SECRET, "A value of a crawl that reads a secret, a setting or a call,"
                         + " directly, through a parameter or through the source's URL: a crawl's URLs are written to"
-                        + " the stream."),
-                new DiagnosticCode(NOT_BUILT, "A crawl, which dc reads and checks and does not run yet."));
+                        + " the stream."));
     }
 }

@@ -465,7 +465,7 @@ class SpecificationAnswerTest {
     void thatEveryExampleSpecificationIsValid() throws IOException {
         try (Stream<Path> files = Files.list(SpecificationTexts.EXAMPLES)) {
             List<Path> examples = files.filter(path -> path.toString().endsWith(".dc")).sorted().toList();
-            assertEquals(14, examples.size());
+            assertEquals(15, examples.size());
             for (Path file : examples) {
                 JsonNode answer = validated(Files.readString(file));
                 assertEquals("{\"valid\":true,\"diagnostics\":[]}", answer.toString(), file::toString);

@@ -71,12 +71,14 @@ public final class RobotsTxt {
     }
 
     /**
-     * What the answer to a request for {@code /robots.txt} says to dc (RFC 9309 2.3.1). A successful answer is read. A
-     * redirect that was not followed to an end, and a status from 400 to 499 but 429, say the site has no file, so
-     * every path is allowed. Any other status says the file cannot be reached, so no path is allowed for now: 429 among
-     * them, by which a site asks to be left alone for a while, and which the RFC lets a crawler read as it will.
+     * What the answer to a request for {@code /robots.txt} says to dc (RFC 9309 2.3.1). The status is that of the
+     * answer at the end of the file's redirects, which the caller follows, five at least (RFC 9309 2.3.1.2). A
+     * successful answer is read. A status from 400 to 499 but 429 says the site has no file, so every path is allowed.
+     * Any other status says the file cannot be reached, so no path is allowed for now: a 3xx, a redirect that was not
+     * followed to an end, which never opens the site; and 429 among them, by which a site asks to be left alone for a
+     * while, and which the RFC lets a crawler read as it will.
      *
-     * @param status the status of the answer
+     * @param status the status of the answer at the end of its redirects
      * @param body   the body of the answer, which is read when the status is from 200 to 299 only; it is not closed
      * @return what the answer says
      * @throws IOException when the body cannot be read
@@ -85,7 +87,7 @@ public final class RobotsTxt {
         if (status >= 200 && status < 300) {
             return parse(body, PRODUCT_TOKEN);
         }
-        return status >= 300 && status < 500 && status != TOO_MANY_REQUESTS ? ALL_ALLOWED : UNREACHABLE;
+        return status >= 400 && status < 500 && status != TOO_MANY_REQUESTS ? ALL_ALLOWED : UNREACHABLE;
     }
 
     /**

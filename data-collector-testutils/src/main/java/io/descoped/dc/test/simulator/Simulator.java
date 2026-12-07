@@ -11,7 +11,7 @@ import java.util.Map;
  * against a source unedited, with {@code data.collector.http.hostMapping} from {@link #hostMapping}.
  * <p>
  * Beside them is {@link ScriptedSource}, a source a test scripts for one case: the engine tests that are written as
- * the text of a specification run against it.
+ * the text of a specification run against it; and {@link SimulatedSite}, a web site a test lays out for a crawl.
  */
 public final class Simulator {
 
@@ -28,6 +28,7 @@ public final class Simulator {
     private static final MoveItSimulator MOVEIT = new MoveItSimulator();
     private static final ScriptedSource SCRIPTED = new ScriptedSource();
     private static final OAuthProvider OAUTH = new OAuthProvider();
+    private static final SimulatedSite SITE = new SimulatedSite();
 
     static final Map<String, SimulatedSource> SOURCES = Map.of(
             MaskinportenSimulator.NAME, MASKINPORTEN,
@@ -37,7 +38,8 @@ public final class Simulator {
             AltinnSimulator.NAME, ALTINN,
             MoveItSimulator.NAME, MOVEIT,
             ScriptedSource.NAME, SCRIPTED,
-            OAuthProvider.NAME, OAUTH);
+            OAuthProvider.NAME, OAUTH,
+            SimulatedSite.NAME, SITE);
 
     private Simulator() {
     }
@@ -103,6 +105,15 @@ public final class Simulator {
      */
     public static ScriptedSource scripted() {
         return SCRIPTED;
+    }
+
+    /**
+     * The web site a test lays out for a crawl ({@code crawl 1}).
+     *
+     * @return the site
+     */
+    public static SimulatedSite site() {
+        return SITE;
     }
 
     /**

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 /**
  * The one writer of a run's stream: nothing else of the engine calls a method of the content store that writes.
@@ -186,6 +187,45 @@ final class StreamWriter {
     void document(Slot slot, String key, byte[] content, FetchInfo info) {
         contentStore.bufferDocument(topic, slot.position(), key, content, info);
         slot.stored();
+    }
+
+    /**
+     * Buffers a record dc writes itself at an item's position, of no request: a crawl's record of an entry.
+     *
+     * @param slot    the item's slot
+     * @param key     the content key
+     * @param content the record
+     */
+    void record(Slot slot, String key, byte[] content) {
+        contentStore.bufferDocument(topic, slot.position(), key, content, null);
+        slot.stored();
+    }
+
+    /**
+     * Writes a record dc writes itself to the topic's page topic, of no request: a crawl's commit record.
+     *
+     * @param position the record's position, a {@code CrawlMark}
+     * @param key      the content key
+     * @param content  the record
+     * @throws TerminationException when the run was stopped
+     */
+    void pageRecord(String position, String key, byte[] content) {
+        control.check();
+        contentStore.addPaginationDocument(topic, position, key, content, null);
+    }
+
+    /**
+     * Reads the topic's page topic from its first record to the record at a position, as the store keeps it: a
+     * resumed crawl replays its commit records so. Nothing is written.
+     *
+     * @param position the position of the last record read
+     * @param key      the content key read of each record
+     * @param each     given each record's position and its content under the key, or {@code null}
+     * @throws InterruptedException  when the thread is interrupted while it waits for a record
+     * @throws IllegalStateException when the page topic cannot be read to the position
+     */
+    void readPages(String position, String key, BiConsumer<String, byte[]> each) throws InterruptedException {
+        contentStore.read(topic + "-pages", position, key, each);
     }
 
     /**

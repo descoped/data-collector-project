@@ -110,12 +110,13 @@ final class ModelEngineRun {
         return names;
     }
 
-    // whether the start function reaches a feed, which keeps its pages
+    // whether the start function reaches a feed, which keeps its pages, or is a crawl, which keeps its commit records
     private static boolean keepsPages(Specification model) {
         Set<String> reached = new LinkedHashSet<>();
         new Walk(model, _ -> {
         }, reached).function(model.start());
-        return reached.stream().map(model.functions()::get).anyMatch(Feed.class::isInstance);
+        return reached.stream().map(model.functions()::get)
+                .anyMatch(function -> function instanceof Feed || function instanceof Crawl);
     }
 
     // a function's kind as the event of the run's start names it: Feed, or the method of a request (Get, Post, Put or
@@ -178,9 +179,10 @@ final class ModelEngineRun {
     }
 
     /**
-     * Whether the run reaches a feed, which keeps its pages, so that the worker opens the page topic too.
+     * Whether the run reaches a feed, which keeps its pages, or runs a crawl, which keeps its commit records, so that
+     * the worker opens the page topic too.
      *
-     * @return {@code true} when one does
+     * @return {@code true} when it does
      */
     boolean keepsPages() {
         return keepsPages;

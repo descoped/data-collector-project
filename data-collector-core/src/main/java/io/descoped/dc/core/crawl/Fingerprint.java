@@ -1,0 +1,60 @@
+package io.descoped.dc.core.crawl;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * The fingerprint of a crawl: 16 hex digits of a SHA-256 over its id, the rule of its records, and its values as a run
+ * fills them in, each canonical: its URL, every {@code within} and {@code except}, where its sitemaps come from, the
+ * kinds it keeps, its most entries N, and every {@code robots allow}. Any of them changes the frontier, so a run
+ * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
+ */
+public final class Fingerprint {
+
+    private static final int DIGITS = 16;
+
+    private Fingerprint() {
+    }
+
+    /**
+     * The fingerprint of a crawl.
+     *
+     * @param crawl       the id of the crawl
+     * @param url         its URL, canonical
+     * @param scope       its scope, canonical
+     * @param sitemaps    where its sitemaps come from, in order: {@code robots}, or a sitemap's canonical URL
+     * @param keep        the kinds it keeps, in order; empty for every kind
+     * @param most        its most entries, N
+     * @param robotsAllow its override's prefixes, canonical, in order
+     * @return 16 lower-case hex digits
+     */
+    public static String of(String crawl, String url, Scope scope, List<String> sitemaps, List<String> keep, long most,
+                            List<String> robotsAllow) {
+        StringBuilder text = new StringBuilder();
+        line(text, "crawl", crawl);
+        line(text, "rule", String.valueOf(CanonicalUrl.RULE));
+        line(text, "url", url);
+        for (Scope.Line within : scope.lines()) {
+            line(text, "within", within.prefix());
+            within.except().forEach(except -> line(text, "except", except));
+        }
+        sitemaps.forEach(sitemap -> line(text, "sitemap", sitemap));
+        keep.forEach(kind -> line(text, "keep", kind));
+        line(text, "pages", String.valueOf(most));
+        robotsAllow.forEach(prefix -> line(text, "robots-allow", prefix));
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest).substring(0, DIGITS);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The JDK has no SHA-256", e);
+        }
+    }
+
+    // one value a line: a name, a tab and the value, whose canonical form holds no tab or line break
+    private static void line(StringBuilder text, String name, String value) {
+        text.append(name).append('\t').append(value).append('\n');
+    }
+}

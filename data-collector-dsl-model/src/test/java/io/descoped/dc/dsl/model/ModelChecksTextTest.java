@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The checks on the model of a text: the 15 documents give no diagnostic, and the address of every finding of the
+ * The checks on the model of a text: the 16 documents give no diagnostic, and the address of every finding of the
  * checks on a faulty text, with its call path where it has one, is a place in that text that the source map finds,
  * at the word of the faulty step.
  */

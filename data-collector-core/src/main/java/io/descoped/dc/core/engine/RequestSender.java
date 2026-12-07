@@ -66,6 +66,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -334,6 +335,52 @@ final class RequestSender {
         Prepared prepared = prepare(function, AcceptDefaults.JSON, variables.get(), true);
         prepared.via = via;
         return fetch(prepared, first(prepared, null), null, null, null, variables, refreshing);
+    }
+
+    /**
+     * How a request of a crawl is sent: its every answer is its answer, unless it is busy or fails (a {@code 429}, a
+     * {@code 5xx}, none), which is tried again as any request's is; a redirect is followed whatever the status, each
+     * hop only where the crawl allows it, and at most the hops given; a {@code 401} renews the crawl's login once.
+     *
+     * @param hop       whether a redirect may lead to a URL; one it refuses fails the request with
+     *                  {@value #LEFT_SCOPE}
+     * @param redirects the least of the most hops the request follows: it follows the larger of this and
+     *                  {@code data.collector.http.redirects.max}
+     * @param sized     whether the limiter reads the size of its answer ({@code blocked when body under}): a
+     *                  document's answer, not a {@code robots.txt}'s or a sitemap's
+     */
+    record Crawling(Predicate<String> hop, int redirects, boolean sized) {
+    }
+
+    /**
+     * The code of a redirect of a crawl's request that leaves what the crawl allows.
+     */
+    static final String LEFT_SCOPE = "crawl.left-scope";
+
+    /**
+     * Sends a request of a crawl ({@link Crawling}).
+     *
+     * @param function  the request, as a function, whose URL is a template that reads a variable
+     * @param variables the variable its URL reads, the URL: a URL of a crawl is never read as a template
+     * @param accept    the {@code Accept} dc sends when the text sets none
+     * @param crawling  how the crawl sends it
+     * @param toFile    whether the body goes to a temporary file
+     * @return the answer
+     */
+    Fetched sendForCrawl(io.descoped.dc.api.model.Request function, Map<String, Object> variables, String accept,
+                         Crawling crawling, boolean toFile) {
+        Prepared prepared = null;
+        try {
+            prepared = prepare(function, accept, variables, false);
+            prepared.crawling = crawling;
+            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            Request request = first(prepared, session);
+            return fetch(prepared, request, session, null, toFile
+                    ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
+        } catch (RuntimeException e) {
+            events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
+            throw e;
+        }
     }
 
     /**
@@ -776,6 +823,8 @@ final class RequestSender {
         private Client via;
         // of a request of a login by requests, in a run: the login's cookies so far; else null
         private LoginCookies cookies;
+        // of a request of a crawl: how the crawl sends it; else null
+        private Crawling crawling;
 
         Prepared(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
                  RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
@@ -1159,6 +1208,8 @@ final class RequestSender {
                 if (renewed) {
                     noMoreAttempts = true;
                     check(response);
+                    // a crawl takes the second 401 as its answer
+                    return response;
                 }
                 renewed = true;
                 if (LOG.isInfoEnabled()) {
@@ -1203,7 +1254,8 @@ final class RequestSender {
         // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
         private boolean isUnauthorized(Response response) {
             return !statusless && response.statusCode() == UNAUTHORIZED && sessionSent && logins.renews()
-                    && !acceptance.takes(UNAUTHORIZED) && (retry == null || retry.status() != UNAUTHORIZED);
+                    && (prepared.crawling != null || !acceptance.takes(UNAUTHORIZED))
+                    && (retry == null || retry.status() != UNAUTHORIZED);
         }
 
         // the answer of an attempt: of the request's own URL, or, when that is a redirect dc follows, of the last hop
@@ -1226,15 +1278,19 @@ final class RequestSender {
                     throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
                             + " to " + to + ", which a dry run does not follow");
                 }
-                if (hops >= settings.redirects()) {
+                if (hops >= redirects()) {
                     throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
-                            + " more than the " + settings.redirects() + " a request follows"
+                            + " more than the " + redirects() + " a request follows"
                             + " (data.collector.http.redirects.max)");
                 }
                 if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
                         && "http".equalsIgnoreCase(target.getScheme())) {
                     throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
                             + " leaves https for http, which dc never follows");
+                }
+                if (prepared.crawling != null && !prepared.crawling.hop().test(target.toString())) {
+                    throw refusedRedirect(LEFT_SCOPE, "The redirect from " + from + " to " + to + " leaves what"
+                            + " the crawl fetches");
                 }
                 if (prepared.cookies != null) {
                     // a login by requests keeps the cookies each hop of its request is given
@@ -1256,15 +1312,22 @@ final class RequestSender {
             return response;
         }
 
+        // the most hops the request follows: a crawl's own, or the configuration's
+        private int redirects() {
+            return prepared.crawling != null ? Math.max(prepared.crawling.redirects(), settings.redirects())
+                    : settings.redirects();
+        }
+
         // the Location of an answer that is a redirect dc follows: 301, 302, 303, 307 or 308, with a Location, which
         // neither the request's accept nor its retry while takes; null for any other answer, for every answer of a
         // request dc makes for an oauth login, and when no redirect is followed (data.collector.http.redirects.max 0)
         private String location(Response response) {
-            if (statusless || fresh != null || settings.redirects() == 0) {
+            if (statusless || fresh != null || redirects() == 0) {
                 return null;
             }
             int status = response.statusCode();
-            if (!REDIRECTS.contains(status) || acceptance.takes(status) || retry != null && retry.status() == status) {
+            if (!REDIRECTS.contains(status) || prepared.crawling == null && acceptance.takes(status)
+                    || retry != null && retry.status() == status) {
                 return null;
             }
             List<String> location = values(response, "location");
@@ -1495,8 +1558,9 @@ final class RequestSender {
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
             Signals signals = limits.signals(hop.url());
+            boolean unsized = prepared.ofALogin || prepared.crawling != null && !prepared.crawling.sized();
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
-                    accepts, renews, prepared.ofALogin ? signals.ofALogin() : signals, Instant.now());
+                    accepts, renews, unsized ? signals.ofALogin() : signals, Instant.now());
         }
 
         // the size of an answer's body: of its body, or of the file of an item stream it was written to
