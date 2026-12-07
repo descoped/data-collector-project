@@ -494,9 +494,14 @@ Lightpanda runs in containers of its own, from its official image pinned by its 
 ```sh
 docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
   lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
-  /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 --block-private-networks
+  /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 --block-private-networks \
+  --advertise-host lightpanda
 ```
 
+- `--advertise-host` is the name dc reaches it by, the host of its URL in `data.collector.browser.endpoints`
+  (`lightpanda` for `ws://lightpanda:9222/`). Lightpanda answers a connection whose `Host` header is another name with
+  `403`, so every fetch through it fails; an IP address and `localhost` it takes without the option. So each browser
+  needs a name of its own, and replicas behind one name do not do.
 - `--block-private-networks` is required: dc's guard checks the address of each request of a page, and Lightpanda
   checks again the address it connects to, so a name that resolves to a private address after dc's check is refused
   too. A site on a private network that dc may reach (`data.collector.http.allowed-addresses`) is let through by
