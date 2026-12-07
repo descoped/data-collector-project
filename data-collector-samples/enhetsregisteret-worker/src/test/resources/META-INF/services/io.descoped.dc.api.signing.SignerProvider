@@ -1,2 +1,3 @@
 io.descoped.dc.samples.signing.TestSigners
 io.descoped.dc.samples.signing.TestKeySigners
+io.descoped.dc.samples.signing.TestAcceptSigners

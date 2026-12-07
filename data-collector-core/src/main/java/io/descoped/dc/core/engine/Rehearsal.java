@@ -63,7 +63,8 @@ public final class Rehearsal implements Page.Listener {
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
                           Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls,
-                          Map<Request, Map<String, String>> defaults, Map<String, HostRules> hostRules, String refused, String redirect) {
+                          Map<Request, Map<String, String>> defaults, Map<String, HostRules> hostRules, String refused,
+                          String redirect) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());

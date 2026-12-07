@@ -890,6 +890,8 @@ final class RequestSender {
         // the request as last sent, and the session of its login it was sent with
         private Request request;
         private Logins.Session session;
+        // the names of the headers the signature of the exchange sent last gave
+        private Set<String> signedNames = Set.of();
         private boolean renewed;
         // whether a resource's DPoP nonce was asked for and given: once a request
         private boolean nonceGiven;
@@ -1372,6 +1374,7 @@ final class RequestSender {
                 }
                 boolean withSession = session != null && hop.session();
                 Request sending = first ? request : prepared.build(hop, withSession ? session : null, Map.of());
+                signedNames = Set.of();
                 if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
                     sending = signed(hop, sending, withSession);
                     if (first) {
@@ -1444,9 +1447,8 @@ final class RequestSender {
             List<String> accepts = sent.headers().asMap().entrySet().stream()
                     .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream()).toList();
-            // with no line of the text, the one value is dc's own, unless a signer gave another
-            if (!prepared.writesAccept(hop, sessionSent ? session : null)
-                    && accepts.equals(List.of(prepared.accept))) {
+            // dc adds its Accept only when neither a line of the text nor the signature gives one
+            if (!prepared.writesAccept(hop, sessionSent ? session : null) && !sets(signedNames, ACCEPT)) {
                 accepts = List.of();
             }
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
@@ -1510,6 +1512,7 @@ final class RequestSender {
                 if (sent != null && sent.dpop() != null) {
                     added.put(Dpop.HEADER, sent.proof(hop.method().name(), hop.url()));
                 }
+                signedNames = added.keySet();
                 return prepared.build(hop, sent, added);
             } catch (RuntimeException e) {
                 noMoreAttempts = true;

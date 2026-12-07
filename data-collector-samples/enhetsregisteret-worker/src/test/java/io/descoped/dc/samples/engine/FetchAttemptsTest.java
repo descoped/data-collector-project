@@ -164,6 +164,33 @@ class FetchAttemptsTest {
         assertFalse(headers.keySet().stream().anyMatch("X-Source"::equalsIgnoreCase), headers::toString);
     }
 
+    // with no header line of its own, a fetcher is given what dc adds: its User-Agent and the Accept of what reads
+    // the answer
+    @Test
+    @Timeout(60)
+    void thatAFetcherIsGivenDcsUserAgentAndAccept() throws Exception {
+        String journal = journalName();
+        Outcome outcome = run("""
+                specification SCRIPTED "fetched as a script says" {
+                  uses api 1, jq 1, scripted 1
+                  topic "files"
+
+                  get page "https://site.example.test/items" {
+                    fetch with scripted(%s)
+                    items jq '.items[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """.formatted(ITEMS), journal, Map.of());
+
+        assertNull(outcome.failure(), outcome::causes);
+        Map<String, List<String>> headers = ScriptedFetcher.journal(journal).calls().getFirst().headers();
+        assertEquals(List.of("application/json"), headers.get("Accept"), headers::toString);
+        assertEquals(1, headers.get("User-Agent").size(), headers::toString);
+        assertTrue(headers.get("User-Agent").getFirst().startsWith("data-collector"), headers::toString);
+    }
+
     // a header of the request's own that is secret, by its name or by what it holds, never goes to a fetcher
     @Test
     void thatASecretHeaderOfTheRequestIsRefusedBeforeTheRun() {
