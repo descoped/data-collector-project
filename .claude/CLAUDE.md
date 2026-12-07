@@ -157,10 +157,11 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   rules and the login's origins allow, and a request with a login
   to any other origin fails before it is sent (a certificate bundle's client certificate is offered to any server that
   asks for one; it is not a secret); topic names and positions are validated and never spliced into file paths, SQL or
-  object names; encryption fails closed when a key or secret is missing; (the `User-Agent` with its contact and `Accept-Language` are the operator's to send to every host) a query language's failure carries no parser's message and no parser's exception as its cause, only its class
+  object names; encryption fails closed when a key or secret is missing; a query language's failure carries no parser's message and no parser's exception as its cause, only its class
   and line and column; secrets, `Authorization` headers, configuration
   values and what a declared login gives (its `next` values and headers) never reach logs, exception messages, health
-  output, manifests or a dry run's answer. Secret values (the encryption key and salt, a certificate bundle's secrets, a `secret '...'`, a
+  output, manifests or a dry run's answer (except the headers the operator sets to go to every host: the
+  `User-Agent` with its contact and `Accept-Language`). Secret values (the encryption key and salt, a certificate bundle's secrets, a `secret '...'`, a
   login's client key and client secret)
   are read with the secrets client into guarded memory, used inside a `Secret`'s callback and closed; they are never in
   dc's configuration, whose `rawdata.encryption.*` and `data.collector.sslBundle.*` keys (and `data.collector.secrets.*` for a run's secrets) name the secrets and configure
