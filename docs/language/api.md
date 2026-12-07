@@ -406,7 +406,7 @@ other text, or else unknown binary. The URL never decides.
 `xml-items` of one fail before they run (`query.binary-document`), with a message that names the kind and never the
 content. `store` keeps it as it is. The manifest of a stored response document (not of an item, which is written anew)
 has its `kind`, `size` and `sha-256`, and the answer's `Last-Modified`, `ETag` and `Content-Encoding` when it gave
-them.
+them. The stored content is always decoded: `Content-Encoding` says how the answer travelled, so never decode it again.
 
 ### Feeds
 

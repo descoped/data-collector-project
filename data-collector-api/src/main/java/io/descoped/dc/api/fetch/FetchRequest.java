@@ -76,7 +76,8 @@ public final class FetchRequest {
     /**
      * The headers by name, in the order dc sends them: the request's own {@code header} lines, its body's
      * {@code Content-Type} and those dc adds where the text sets none ({@code User-Agent}, {@code Accept} and
-     * {@code Accept-Language}; no {@code Accept-Encoding}, as a fetcher negotiates and decodes its own coding), never the source's or the worker's headers, a login's or a signature, and none that is
+     * {@code Accept-Language}; no {@code Accept-Encoding}, as a fetcher negotiates and decodes its own coding),
+     * never the source's or the worker's headers, a login's or a signature, and none that is
      * secret. A fetcher sends them only to the origin of the request's URL, never to a
      * sub-resource on another origin, and follows no redirect.
      *

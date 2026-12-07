@@ -192,6 +192,7 @@ public abstract class DecodingBodyHandler<T> implements BodyHandler<T> {
         if (failure instanceof ResponseRefusedException refused) {
             refusal = refused;
         }
+        release();
         completion.completeExceptionally(failure);
         Flow.Subscription current = subscription.get();
         if (current != null) {
@@ -214,6 +215,9 @@ public abstract class DecodingBodyHandler<T> implements BodyHandler<T> {
      */
     public void stop() {
         stopped = true;
+        synchronized (lock) {
+            release();
+        }
         Flow.Subscription current = subscription.get();
         if (current != null) {
             current.cancel();
@@ -225,6 +229,10 @@ public abstract class DecodingBodyHandler<T> implements BodyHandler<T> {
 
     // the body is whole
     abstract void finished();
+
+    // gives back what write() holds open; called when the body fails or the handler stops, maybe more than once
+    void release() {
+    }
 
     // what the decoder gives
     private final class Decoded implements HttpResponse.BodySubscriber<Void> {

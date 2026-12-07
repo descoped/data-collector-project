@@ -827,7 +827,8 @@ What differs, by design:
 `content-length` in a manifest entry is the length of the content as the connector was given it. With encryption on,
 the stored content is longer. A page or a document, which is a source's answer as it came, has also its `kind`, `size`
 and `sha-256` (of the content as given), and the answer's `Last-Modified`, `ETag` and `Content-Encoding` when it gave
-them; an entry, which is an item written anew, has none of them. `BufferingContentStore` writes them, so every
+them (the content is stored decoded, whatever coding it travelled in); an entry, which is an item written anew, has
+none of them. `BufferingContentStore` writes them, so every
 connector does. An entry's manifest describes the request that fetched the page the entry was cut from
 (its URL, status and headers) with the entry's own length. A content fetched through `http` has `http-info` (its
 status and headers); one fetched through another fetcher has `fetch-info` in its place: the fetcher's name, the URL

@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +44,9 @@ public class FileBodyHandler extends DecodingBodyHandler<Path> {
      */
     protected final Path file;
     private final AtomicBoolean claimed = new AtomicBoolean();
+    // open from the first bytes to the end of the body, so a large stream does not open the file for each piece;
+    // guarded by the handler's lock
+    private FileChannel channel;
 
     /**
      * Creates a handler that writes to a file, without a most.
@@ -82,16 +86,34 @@ public class FileBodyHandler extends DecodingBodyHandler<Path> {
     @Override
     void write(ByteBuffer buffer) {
         try {
-            byte[] bytes = new byte[buffer.remaining()];
-            buffer.get(bytes);
-            Files.write(file, bytes, StandardOpenOption.APPEND);
+            if (channel == null) {
+                channel = FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.APPEND);
+            }
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     @Override
+    void release() {
+        if (channel == null) {
+            return;
+        }
+        try {
+            channel.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            channel = null;
+        }
+    }
+
+    @Override
     void finished() {
+        release();
         LOG.info("Download completed: {}", file);
         tryDecompress();
     }
