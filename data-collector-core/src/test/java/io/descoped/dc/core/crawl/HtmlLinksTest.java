@@ -30,6 +30,22 @@ class HtmlLinksTest {
     }
 
     @Test
+    void theTimeOfAnUnavailableAfterDateIsNoAgent() {
+        assertEquals(new HtmlLinks.Directives(true, false), HtmlLinks.Directives.ofHeaders(List.of(
+                "unavailable_after: Friday, 25-Jun-27 15:00:00 GMT, noindex")));
+    }
+
+    @Test
+    void aMetaCharsetIsReadAsThePrescanReadsIt() {
+        String link = "<a href=\"/blå\">b</a>";
+        String utf16 = "<html><head><meta charset=\"utf-16\"></head><body>" + link + "</body></html>";
+        assertEquals(List.of("/blå"), hrefs(HtmlLinks.read(utf16.getBytes(StandardCharsets.UTF_8), null, true)));
+        String other = "<html><head><meta name=\"d\" content=\"charset=windows-1252\"></head><body>" + link
+                + "</body></html>";
+        assertEquals(List.of("/blå"), hrefs(HtmlLinks.read(other.getBytes(StandardCharsets.UTF_8), null, true)));
+    }
+
+    @Test
     void theHyperlinksAreTheAAndAreaElementsWithAnHrefInThePagesOrder() {
         HtmlLinks.Page page = HtmlLinks.read(utf8("""
                 <html><head><title>t</title><link href="/style.css" rel="stylesheet"></head><body>

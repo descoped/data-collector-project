@@ -14,6 +14,8 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.crawl.CrawlRecord;
+import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.CommittedPositions;
 import io.descoped.dc.core.engine.EngineEvents;
@@ -382,8 +384,8 @@ public final class DryRun {
         if (crawled == null) {
             return null;
         }
-        io.descoped.dc.core.crawl.CrawlRecord record = crawled.record();
-        io.descoped.dc.core.crawl.Links links = record.links();
+        CrawlRecord record = crawled.record();
+        Links links = record.links();
         return new CrawledEntry(record.entry().url(), record.entry().depth(), record.outcome().label(),
                 record.status(), record.kind(), record.code(), crawled.noindex(), crawled.nofollow(),
                 record.overridden(), links == null ? null : links.total(), links == null ? List.of()

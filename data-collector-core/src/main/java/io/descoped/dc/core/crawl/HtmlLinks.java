@@ -152,11 +152,22 @@ public final class HtmlLinks {
             String head = new String(html, 0, Math.min(PRESCAN, html.length), StandardCharsets.ISO_8859_1);
             Matcher meta = META.matcher(head);
             while (charset == null && meta.find()) {
-                charset = charset(meta.group());
+                charset = declared(meta.group());
             }
         }
         return new InputStreamReader(new ByteArrayInputStream(html, skip, html.length - skip),
                 charset == null ? StandardCharsets.UTF_8 : charset);
+    }
+
+    // the charset a meta element declares, as HTML's prescan reads it: a content attribute counts only as the
+    // content-type's, and a UTF-16 the bytes could not have spelled it in is UTF-8
+    private static Charset declared(String meta) {
+        String element = meta.toLowerCase(Locale.ROOT);
+        if (element.contains("content=") && !element.contains("http-equiv")) {
+            return null;
+        }
+        Charset charset = charset(meta);
+        return charset != null && charset.name().startsWith("UTF-16") ? StandardCharsets.UTF_8 : charset;
     }
 
     // the charset a text names, when the JDK has it
@@ -226,7 +237,8 @@ public final class HtmlLinks {
                     int colon = written.indexOf(':');
                     if (colon > 0) {
                         String name = written.substring(0, colon).strip().toLowerCase(Locale.ROOT);
-                        if (!VALUED.contains(name)) {
+                        // an agent's name is one word: the time of an unavailable_after date, after its comma, is not
+                        if (!VALUED.contains(name) && name.chars().noneMatch(Character::isWhitespace)) {
                             agent = name;
                             token = written.substring(colon + 1);
                         }

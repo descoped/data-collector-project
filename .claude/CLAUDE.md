@@ -113,7 +113,8 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   data-collector-testutils: fetchers, query languages, function providers, signers, engine observers, content stores,
   stores of host state) and pass; a plug-in that cannot meet a point says so through the contract's hook, never by
   skipping. `SdkBoundaryTest` holds the boundary: a plug-in requires no dc module but `io.descoped.dc.api`; api, dsl,
-  dsl-model and core require or name no plug-in and name no closed source of the samples. Content stores: every
+  dsl-model and core require or name no plug-in and name no closed source of the samples. (Core names the language
+  `css`, which a crawl's `follow links in` takes and its text declares; no module or class of a plug-in.) Content stores: every
   provider's tests extend `ContentStoreContract` and pass. A difference a caller can see is either in the by-design table of
   `docs/architecture.md` (*Content store connectors*) or a defect; a provider gets no limit or feature of its own.
   What stores do the same way is in `BufferingContentStore` (data-collector-api), which both connectors extend. A store

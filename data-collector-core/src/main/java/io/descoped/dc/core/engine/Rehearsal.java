@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;
 
@@ -42,7 +43,7 @@ public final class Rehearsal implements Page.Listener {
      * @param noindex    whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
      * @param nofollow   whether the page says {@code nofollow}
      */
-    public record Crawled(io.descoped.dc.core.crawl.CrawlRecord record, boolean noindex, boolean nofollow) {
+    public record Crawled(CrawlRecord record, boolean noindex, boolean nofollow) {
     }
 
     /**
