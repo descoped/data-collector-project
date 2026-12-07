@@ -1,10 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -31,8 +28,6 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -106,15 +101,16 @@ class RequestStatusPinsTest {
     // F12, D1, F19: without an accept line only 200 passes. Any other status, a redirect too, fails the attempt; the
     // request is tried three times in all and the run fails with "No response received", the last refusal as its
     // cause. The refusal names the URL the request was sent to (after the host mapping), the status and its reason
-    // as RFC 9110 names it (302 is "Found"), after a no-break space. A redirect is
-    // not followed: its target is never asked for
+    // as RFC 9110 names it (302 is "Found"), after a no-break space. With data.collector.http.redirects.max 0 a
+    // redirect is not followed: its target is never asked for
     @ParameterizedTest
     @CsvSource({"201, Created", "302, Found", "404, Not Found", "500, Internal Server Error"})
     @Timeout(60)
     void thatAStatusOtherThan200FailsEachOfThreeAttemptsAndTheRun(int status, String reason) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().configure("data.collector.http.redirects.max", "0");
             engineCase.source().script(request -> page(status, "A"));
-            engineCase.source().answerHeaders(request -> Map.of("Location", "/simulated/scripted/elsewhere"));
+            engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
             assertEquals(Status.FAILED, ending.status());
@@ -129,16 +125,15 @@ class RequestStatusPinsTest {
         }
     }
 
-    // F19: with data.collector.http.followRedirects the client follows a redirect itself, to the place the source
-    // names, on the host the request went to; the run sees only the answer at the end
+    // F19: dc follows a redirect itself, to the place the source names, resolved against the URL dc asked for and
+    // so on the host the request went to; the run sees only the answer at the end
     @Test
     @Timeout(60)
-    void thatARedirectIsFollowedWhenTheConfigurationSaysSo() throws Exception {
+    void thatARedirectIsFollowed() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().configure("data.collector.http.followRedirects", "normal");
             engineCase.source().script(request -> page(ITEMS_PATH.equals(request.path()) ? 302 : 200, "A"));
             engineCase.source().answerHeaders(request -> ITEMS_PATH.equals(request.path())
-                    ? Map.of("Location", "/simulated/scripted/elsewhere") : Map.of());
+                    ? Map.of("Location", "/elsewhere") : Map.of());
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
@@ -147,71 +142,17 @@ class RequestStatusPinsTest {
         }
     }
 
-    // the client follows a redirect inside one attempt, where no origin is checked: a specification that sends
-    // credentials does not run with redirects followed, and the refusal names the key and never a value; nothing is
-    // sent. With NEVER it runs
-    static final String WITH_CREDENTIALS = """
-            specification statuses "statuses" {
-              uses api 1, auth 1, jq 1
-              topic "statuses"
-              source "https://source.test" {
-                %s
-              }
-              %s
-
-              get list "/items" {
-                %s
-                items jq '.items[]' key jq '.id' {
-                  store item
-                }
-              }
-            }
-            """;
-
-    static Stream<Arguments> credentials() {
-        String login = """
-                auth api {
-                    post "/token" {
-                      next token = jq '.t'
-                    }
-                    header X-Session = "Bearer ${token}"
-                  }""";
-        return Stream.of(
-                Arguments.of("normal", "header x-key = \"s3cr3t\"", "", "", false),
-                Arguments.of("ALWAYS", "", login, "auth api", false),
-                Arguments.of("always", "", "", "", true));
-    }
-
-    @ParameterizedTest
-    @MethodSource("credentials")
-    @Timeout(60)
-    void thatARunWithCredentialsIsRefusedWhenRedirectsAreFollowed(String policy, String sourceLine, String login,
-                                                                   String requestLine, boolean workerHeader) {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().configure("data.collector.http.followRedirects", policy);
-            if (workerHeader) {
-                engineCase.settings().header("x-worker", "s3cr3t");
-            }
-            String text = WITH_CREDENTIALS.formatted(sourceLine, login, requestLine);
-            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(text));
-            assertEquals(List.of(Worker.REDIRECTS_WITH_CREDENTIALS), refused.diagnostics().stream()
-                    .map(Diagnostic::code).toList());
-            String message = refused.diagnostics().getFirst().message();
-            assertTrue(message.contains("data.collector.http.followRedirects"), message);
-            assertFalse(message.contains("s3cr3t"), message);
-            assertEquals(List.of(), engineCase.source().lines());
-        }
-    }
-
+    // a redirect accept takes is the answer, and is not followed
     @Test
     @Timeout(60)
-    void thatARunWithCredentialsRunsWhenRedirectsAreNotFollowed() throws Exception {
+    void thatARedirectAcceptTakesIsTheAnswer() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().configure("data.collector.http.followRedirects", "never");
-            engineCase.source().script(request -> page(200, "A"));
-            Ending ending = engineCase.run(WITH_CREDENTIALS.formatted("header x-key = \"k\"", "", ""));
+            engineCase.source().script(request -> page(ITEMS_PATH.equals(request.path()) ? 302 : 200, "A"));
+            engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
+            Ending ending = engineCase.run(SPECIFICATION.formatted("accept 200, 302"));
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
     }

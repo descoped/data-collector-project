@@ -10,7 +10,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * An HTTP client.
+ * An HTTP client. It follows no redirect: a redirect is an answer, which dc follows itself, one hop at a time, under
+ * the host limiter, the origins of the credentials and the address guard ({@link AddressGuard}).
  */
 public interface Client extends AutoCloseable {
 
@@ -104,27 +105,6 @@ public interface Client extends AutoCloseable {
     }
 
     /**
-     * A redirect policy.
-     */
-    enum Redirect {
-
-        /**
-         * Never redirect.
-         */
-        NEVER,
-
-        /**
-         * Always redirect.
-         */
-        ALWAYS,
-
-        /**
-         * Always redirect, except from HTTPS URLs to HTTP URLs.
-         */
-        NORMAL
-    }
-
-    /**
      * A builder of a {@link Client}.
      */
     interface Builder {
@@ -191,14 +171,6 @@ public interface Client extends AutoCloseable {
          * @return this builder
          */
         Builder connectTimeout(Duration duration);
-
-        /**
-         * Sets the redirect policy.
-         *
-         * @param policy the policy
-         * @return this builder
-         */
-        Builder followRedirects(Redirect policy);
 
         /**
          * Sets the proxy selector.

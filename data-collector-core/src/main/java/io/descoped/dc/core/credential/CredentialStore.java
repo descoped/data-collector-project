@@ -241,6 +241,23 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     }
 
     /**
+     * Whether every secret a part of a request reads may go to an origin, as {@link #requireBound} checks it, without
+     * failing: a redirect leaves out what may not go to its origin.
+     *
+     * @param secrets the names of the secrets
+     * @param url     the URL
+     * @return {@code true} when every one may, or there is none
+     */
+    public boolean mayGo(Collection<String> secrets, String url) {
+        if (secrets.isEmpty()) {
+            return true;
+        }
+        Origin origin = Origin.of(url);
+        return origin != null && secrets.stream().allMatch(secret -> origins.getOrDefault(secret, Set.of())
+                .contains(origin));
+    }
+
+    /**
      * Appends the text of a secret a specification reads as a value ({@code secret 'name'}), which must be bound to
      * origins.
      *

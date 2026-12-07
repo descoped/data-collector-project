@@ -25,10 +25,9 @@ import java.util.Set;
  * The checks of {@link ModelChecks} on the limits of the source: each block of limits says what it says once, and
  * consistently (a start under its cap, no status both busy and blocked, no status of success, none dc reads itself
  * (401, 404 and 410) and none it reads as busy already); and each {@code limits for} block names, when its origin is
- * written in full, an origin, another host than the source's and than every other block's, and one a run reaches as far
- * as the text says: the host of the source, of an origin a login lists, or of a URL the text writes (by host, as the
- * limiter keys its gates). When the origin of a URL is not known from its text (it reads a value before its path),
- * whether an origin is reached is not decided here. The findings are about the specification: no address, and the field
+ * written in full, an origin, another host than the source's and than every other block's (by host, as the limiter
+ * keys its gates). Whether a run reaches the host of a block is not decided here: a redirect dc follows may lead to a
+ * host the text writes nowhere. The findings are about the specification: no address, and the field
  * {@code source.limits} or {@code source.limitsFor[i]}.
  */
 final class LimitChecks {
@@ -57,7 +56,6 @@ final class LimitChecks {
         }
         Origin own = source.url() instanceof Template template && !template.hasPlaceholders()
                 ? Origin.of(template.text()) : null;
-        Set<String> reached = reached(model, own);
         Map<String, Integer> hosts = new HashMap<>();
         for (int i = 0; i < source.limitsFor().size(); i++) {
             LimitsFor limits = source.limitsFor().get(i);
@@ -84,12 +82,6 @@ final class LimitChecks {
             if (before != null) {
                 findings.error(ModelCheckCodes.LIMITS_DUPLICATE_HOST, null, field, what + " is for the host of the"
                         + " limits for block " + (before + 1) + ": a host has one block of limits");
-                continue;
-            }
-            if (reached != null && !reached.contains(origin.host())) {
-                findings.error(ModelCheckCodes.LIMITS_UNREACHED_ORIGIN, null, field, what + " is for a host no"
-                        + " request of the specification goes to: neither the source's, nor that of an origin a login"
-                        + " lists, nor that of a URL it writes");
             }
         }
     }
@@ -139,49 +131,5 @@ final class LimitChecks {
             case Literal literal -> literal.text();
             default -> null;
         };
-    }
-
-    // the hosts a run of the model reaches, as far as its text says, or null when the origin of one of its URLs (or
-    // of one a login lists) is not known from its text; by host, as the limiter keys its gates: a scheme or a port
-    // does not make another host
-    private static Set<String> reached(Specification model, Origin source) {
-        Set<String> reached = new HashSet<>();
-        List<Value> urls = new ArrayList<>();
-        if (model.source() != null) {
-            urls.add(model.source().url());
-        }
-        for (Function function : model.functions().values()) {
-            switch (function) {
-                case Request request -> urls.add(request.url());
-                case Feed feed -> {
-                    urls.add(feed.url());
-                    if (feed.start().isRequest()) {
-                        urls.add(feed.start().url());
-                    }
-                }
-            }
-        }
-        for (Login login : model.logins()) {
-            if (!(login instanceof RequestLogin requests)) {
-                // the token endpoint of an oauth login is in its issuer's metadata, not in the text
-                return null;
-            }
-            requests.requests().stream().map(LoginRequest::url).forEach(urls::add);
-            for (Value origin : login.origins()) {
-                String text = written(origin);
-                if (text == null || !Origin.isOrigin(text)) {
-                    return null;
-                }
-                reached.add(Origin.of(text).host());
-            }
-        }
-        for (Value url : urls) {
-            Origin origin = HostBinding.target(url, source);
-            if (origin == null) {
-                return null;
-            }
-            reached.add(origin.host());
-        }
-        return reached;
     }
 }

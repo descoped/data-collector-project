@@ -87,7 +87,7 @@ public final class Fetched {
     }
 
     /**
-     * The URL the fetch ended at: the request's, or the one a redirect or a page's script led to.
+     * The URL the fetch ended at: the request's, or the one a page's script led to; a fetcher follows no redirect.
      *
      * @return the URL
      */

@@ -200,6 +200,19 @@ public class MetadataContent {
         }
 
         /**
+         * Sets where a fetch ended after the redirects dc followed: the URL of the last, and how many there were.
+         *
+         * @param finalUrl  the URL the fetch ended at
+         * @param redirects the redirects followed, more than 0
+         * @return this builder
+         */
+        public Builder redirected(String finalUrl, int redirects) {
+            metadataNode.put("final-url", finalUrl);
+            metadataNode.put("redirects", redirects);
+            return this;
+        }
+
+        /**
          * Sets the response status code.
          *
          * @param statusCode the status code

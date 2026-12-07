@@ -64,8 +64,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     <li><b>An interrupt answered.</b> An interrupted fetch ends at once: it throws an
  *     {@link InterruptedException}, or, whatever it does, keeps the thread's interrupt, so the run sees that it
  *     stopped.</li>
- *     <li><b>The request's headers only to the request's origin.</b> A redirect to another origin never carries
- *     them; a fetcher that sends no request (it answers from elsewhere) sends none to either origin.</li>
+ *     <li><b>No redirect followed, the request's headers only to the request's origin.</b> A fetcher gives a redirect
+ *     as its answer, its status and its {@code Location}, and never sends a request to where it leads: dc follows
+ *     it, one hop at a time, under its host limiter, the origins of the credentials and its address guard, with the
+ *     same fetcher. A fetcher that sends no request (it answers from elsewhere) sends none to either origin.</li>
  *     <li><b>A secret never shown.</b> A header's value (here a secret) is never in a line the fetcher logs (all its
  *     levels are read, {@link CapturedLog}), in a failure's message or its causes', in what it reports of the fetch
  *     ({@link Fetched#details()}, which the manifest writes) or in the text of what it gives.</li>
@@ -118,7 +120,8 @@ public abstract class FetcherContract {
          */
         FAIL,
         /**
-         * Fetch {@code /redirect}, which the site's origin answers with a redirect to its other origin.
+         * Fetch {@code /redirect}, which the site's origin answers with a redirect to its other origin: the fetcher
+         * gives the redirect, and follows it not.
          */
         REDIRECT
     }
@@ -455,12 +458,13 @@ public abstract class FetcherContract {
     }
 
     /**
-     * The headers of a request go only to its origin: a redirect to another origin never carries them, and a fetcher
-     * that sends no request sends none anywhere.
+     * The headers of a request go only to its origin, and a fetcher follows no redirect: it gives the redirect as its
+     * answer, with its status and its {@code Location}, and sends nothing to the other origin; a fetcher that sends no
+     * request sends none anywhere.
      */
     @Test
     @Timeout(60)
-    public void thatHeadersGoOnlyToTheOriginOfTheRequest() {
+    public void thatHeadersGoOnlyToTheOriginOfTheRequestAndNoRedirectIsFollowed() {
         Fetcher fetcher = provider().open(context());
         try {
             try {
@@ -474,10 +478,14 @@ public abstract class FetcherContract {
             Optional<FetchRequest> redirect = request(Ask.REDIRECT);
             if (redirect.isPresent()) {
                 try {
-                    fetch(fetcher, redirect.get());
+                    Fetched given = fetch(fetcher, redirect.get());
+                    body(given);
+                    assertEquals(OptionalInt.of(302), given.status(), "a fetcher gives the redirect as its answer");
+                    assertTrue(given.headers().entrySet().stream().anyMatch(header -> "location".equalsIgnoreCase(
+                            header.getKey()) && header.getValue().contains(site.otherUrl("/landing").toString())),
+                            "a fetcher gives the redirect's Location");
                 } catch (IOException e) {
-                    // a fetcher may refuse a redirect: what matters is where the headers went
-                    Leaks.assertNotShown(e, List.of(secret), "a fetch of a redirect");
+                    fail("the fetch of a redirect failed with " + e.getClass().getName(), e);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     fail("a fetch of a redirect was interrupted");
@@ -494,12 +502,7 @@ public abstract class FetcherContract {
         } else {
             assertEquals(List.of(), received, "a fetcher that sends no request sends none to either origin");
         }
-        for (Map<String, List<String>> headers : headersAt(received, "other")) {
-            assertFalse(headers.containsKey(SECRET_HEADER.toLowerCase(Locale.ROOT)),
-                    "a redirect to another origin carries none of the request's headers");
-            assertFalse(headers.values().stream().flatMap(List::stream).anyMatch(value -> value.contains(secret)),
-                    "a redirect to another origin carries no value of the request's headers");
-        }
+        assertEquals(List.of(), headersAt(received, "other"), "a fetcher follows no redirect to the other origin");
     }
 
     private static List<Map<String, List<String>>> headersAt(List<ContractSite.Received> received, String origin) {
@@ -577,7 +580,7 @@ public abstract class FetcherContract {
                         () -> "the content type is a media type: " + contentType);
                 fetched.details().forEach((name, value) -> assertFalse(name.isBlank(), "a detail has a name"));
                 FetchInfo info = new FetchInfo(provider.name(), List.of(), request.url().toString(),
-                        finalUrl.toString(), status, Map.of(), fetched.headers(),
+                        finalUrl.toString(), 0, status, Map.of(), fetched.headers(),
                         contentType == null ? "application/octet-stream" : contentType, took, fetched.details());
                 assertFalse(info.toString().contains(secret), "the record of a fetch shows no secret");
             }

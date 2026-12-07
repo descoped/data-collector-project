@@ -27,7 +27,7 @@ public class SimpleMoveItTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Logger LOG = LoggerFactory.getLogger(SimpleMoveItTest.class);
-    private static final Client client = Client.newClientBuilder().followRedirects(Client.Redirect.ALWAYS).version(Client.Version.HTTP_1_1).build();
+    private static final Client client = Client.newClientBuilder().version(Client.Version.HTTP_1_1).build();
     private static final DynamicConfiguration configuration = DynamicConfiguration.builder().classpath("application-ignore.properties").build();
     private static final byte[] AUTHORIZATION_DATA;
 

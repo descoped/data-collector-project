@@ -40,7 +40,6 @@ class MoveItDownloadTest {
             .value("rawdata.client.provider", "memory")
             .value("data.collector.worker.threads", "20")
             .value("data.collector.http.version", Client.Version.HTTP_1_1.name())
-            .value("data.collector.http.followRedirects", Client.Redirect.ALWAYS.name())
             .build();
 
     @Disabled("Needs a MoveIt account (moveIt.server.url, username and password in application-override.properties)")

@@ -806,7 +806,8 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `content.stream.connector` | `discarding` | Provider name of the content store the worker creates when none is given. |
 | `data.collector.worker.threads` | available processors + 2 | The most items a run works on at once. A page takes no place, and nothing else of a run counts. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
-| `data.collector.http.followRedirects` | not set (the `java.net.http` default, never) | `NEVER`, `ALWAYS` or `NORMAL`. |
+| `data.collector.http.redirects.max` | 10 | The most redirects a request follows; 0 follows none, and a redirect is the answer. The client follows none: dc follows each hop ([Redirects](language/api.md#redirects)). |
+| `data.collector.http.allowed-addresses` | not set | The addresses a redirect may reach although the address guard refuses them: CIDRs, single addresses and host names ([Administration](administration.md#redirects-and-the-address-guard)). |
 | `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. A mapped request keeps all its headers; the worker logs a warning with the number of mapped origins. Meant for tests against recorded sources. |
 | `data.collector.http.client.timeout.seconds` | 20 | Connect timeout. |
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |
@@ -1060,8 +1061,10 @@ public final class FilesFetcher implements FetcherProvider {
 - **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
   dc's `User-Agent` (never the source's or the worker's headers, and none that is secret), the body's bytes, the
   values of the options by their names (a setting that is not set is `null`) and which attempt it is, from 1. A
-  fetcher sends the headers only to the origin of the request's URL, never with a redirect or a sub-resource to
-  another origin. dc keeps everything around it:
+  fetcher sends the headers only to the origin of the request's URL, never with a sub-resource to another origin,
+  and follows no redirect: it gives the redirect (its status and `Location`) as its answer, and dc follows it, a new
+  attempt with the same fetcher under the host limiter, the origins of the credentials and the address guard
+  ([Redirects](language/api.md#redirects)). dc keeps everything around it:
   the order of the requests, where headers go, the limits of the host, the attempts and their waits, `accept` and
   `retry while`, and what is stored. A fetcher never writes the stream.
 - **What it gives** (`Fetched`): the URL it ended at, the status when the source gave one (`OptionalInt.empty()` for
@@ -1485,7 +1488,7 @@ API: a plug-in that fetches is a fetcher ([Fetchers](#fetchers)).
 | Type | Role |
 |---|---|
 | `Client` | `send`, `sendAsync` (each with an optional `BodyHandler`), `version()`, `close()`. `Client.newClient()` and `Client.newClientBuilder()` create the implementation. A `Worker` makes its own client and closes it when the run ends; `close()` aborts requests still in flight, so it never waits for a server. |
-| `Client.Builder` | `version`, `priority`, `authenticator`, `sslContext`, `sslParameters`, `x509TrustManager`, `executor`, `connectTimeout`, `followRedirects`, `proxy`. |
+| `Client.Builder` | `version`, `priority`, `authenticator`, `sslContext`, `sslParameters`, `x509TrustManager`, `executor`, `connectTimeout`, `proxy`. The client follows no redirect. |
 | `Request`, `Request.Builder` | URL, method (`GET`, `PUT`, `POST`, `DELETE`), headers, body (`byte[]` or `Flow.Publisher<ByteBuffer>`), `expectContinue`, `timeout`. `Request.newRequestBuilder()` creates the implementation. |
 | `Response`, `Response.Builder` | URL, headers, status code, body as `byte[]`, the `BodyHandler` that received the body, the previous response. |
 | `BodyHandler<T>` | A `Flow.Subscriber<List<ByteBuffer>>` that consumes the body and returns a result from `body()`. |

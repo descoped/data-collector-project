@@ -17,6 +17,7 @@ import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.limits.Caps;
@@ -81,6 +82,7 @@ public final class ModelEngine {
      *                        does not have
      * @param events          what the engine tells about the run
      * @param limiters        the limiters of the hosts the run reaches, shared with the runs that share them
+     * @param guard           the guard against addresses dc must not reach, which every request and redirect passes
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
@@ -88,7 +90,7 @@ public final class ModelEngine {
                         Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, CommittedPositions committed, Function<String, Processor> processors,
-                        EngineEvents events, HostLimiters limiters) {
+                        EngineEvents events, HostLimiters limiters, AddressGuard guard) {
 
         /**
          * Checks the setup.
@@ -111,6 +113,7 @@ public final class ModelEngine {
             Objects.requireNonNull(processors, "processors");
             Objects.requireNonNull(events, "events");
             Objects.requireNonNull(limiters, "limiters");
+            Objects.requireNonNull(guard, "guard");
             if (readAhead < 0) {
                 throw new IllegalArgumentException("readAhead is less than 0");
             }
@@ -124,7 +127,7 @@ public final class ModelEngine {
         public Setup withoutLimit() {
             entryCount.set(-1);
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    credentials, parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters);
+                    credentials, parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters, guard);
         }
 
         /**
@@ -135,7 +138,7 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters);
+                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters, guard);
         }
     }
 
@@ -246,7 +249,7 @@ public final class ModelEngine {
         }
         CertificateContext context = certificates.getCertificateContext(bundle);
         Client.Builder builder = Client.newClientBuilder().sslContext(context.sslContext())
-                .x509TrustManager(context.trustManager()).followRedirects(Client.Redirect.NEVER);
+                .x509TrustManager(context.trustManager());
         String timeout = configuration.asMap().get("data.collector.http.client.timeout.seconds");
         if (timeout != null && !timeout.isBlank()) {
             builder.connectTimeout(Duration.ofSeconds(Long.parseLong(timeout.strip())));
@@ -367,7 +370,20 @@ public final class ModelEngine {
         QueryRunner queries = new QueryRunner(setup.queries());
         String source = setup.model().source() == null ? null
                 : values.fillPublic(setup.model().source().url(), setup.parameters(), "source.url");
-        Origins origins = new Origins(source, setup.model().logins(), values, setup.parameters());
+        // what the text says of each host, filled in once from the source's URL as filled above; a run fails here when
+        // it cannot be had, and a dry run is told why
+        Map<String, HostRules> hostRules;
+        String refused = null;
+        try {
+            hostRules = rules(setup.model().source(), source, values, setup.parameters());
+        } catch (ExecutionException e) {
+            if (rehearsal == null) {
+                throw e;
+            }
+            hostRules = Map.of();
+            refused = e.getMessage();
+        }
+        Origins origins = new Origins(source, setup.model().logins(), values, setup.parameters(), hostRules.keySet());
         Logins logins = new Logins(setup.model().logins(), queries, values,
                 new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
                 bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle),
@@ -389,24 +405,19 @@ public final class ModelEngine {
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
-        // every attempt of the run passes the limiter of its host; what the text says of each host is its rules there,
-        // filled in once from the source's URL as filled above. A dry run sends nothing, and waits for nothing: it is
-        // given the rules, or why they cannot be had, to show. Made last, after what can refuse the run, so a run that
-        // never starts never joins a host (it would hold its caps there for good)
+        // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
+        // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after
+        // what can refuse the run, so a run that never starts never joins a host (it would hold its caps there for good)
         RunLimits limits = RunLimits.NONE;
         if (rehearsal == null) {
-            limits = RunLimits.of(setup.limiters(), rules(setup.model().source(), source, values, setup.parameters()),
-                    settings.places(), settings.limits(), new LimitEvents(events));
+            limits = RunLimits.of(setup.limiters(), hostRules, settings.places(), settings.limits(),
+                    new LimitEvents(events));
         } else {
-            try {
-                rehearsal.hostRules(rules(setup.model().source(), source, values, setup.parameters()), null);
-            } catch (ExecutionException e) {
-                rehearsal.hostRules(Map.of(), e.getMessage());
-            }
+            rehearsal.hostRules(hostRules, refused);
         }
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
-                limits, fetchers);
+                limits, fetchers, setup.guard());
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(),
                 new EntryLimit(setup.limit(), setup.entryCount()), new Places(settings.places()), events,
                 settings.batch());

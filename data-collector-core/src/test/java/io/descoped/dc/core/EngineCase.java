@@ -24,6 +24,8 @@ import io.descoped.dc.test.simulator.Simulator;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -61,6 +64,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Every run of a case shares the host limiters of the JVM, as the server's tasks do: two runs of a case on one host
  * press it together. A case starts them from nothing, and asserts when it closes that every place a run took at a
  * host was given back.
+ * <p>
+ * The worker's guard against addresses it must not reach resolves a host name with the case's resolver, never the
+ * system's: a name has the addresses a test gives it ({@link Settings#resolve}), and any other none. So no case
+ * resolves a real name.
  */
 final class EngineCase implements AutoCloseable {
 
@@ -568,6 +575,20 @@ final class EngineCase implements AutoCloseable {
         private Integer iterations;
         private Integer readAhead;
         private boolean debug;
+        private final Map<String, List<InetAddress>> addresses = new LinkedHashMap<>();
+
+        /**
+         * Gives a host name the addresses the worker's address guard resolves it to; a name no test gives one has
+         * none.
+         *
+         * @param host      the host name
+         * @param addresses the addresses, as literals
+         * @return these settings
+         */
+        Settings resolve(String host, String... addresses) {
+            this.addresses.put(host, Stream.of(addresses).map(InetAddress::ofLiteral).toList());
+            return this;
+        }
 
         /**
          * Adds a key of configuration, such as {@code spec.token}, which a specification reads as {@code setting 'token'}.
@@ -810,6 +831,14 @@ final class EngineCase implements AutoCloseable {
         }
 
         void applyTo(Worker.WorkerBuilder builder) {
+            Map<String, List<InetAddress>> given = Map.copyOf(addresses);
+            builder.addressResolver(host -> {
+                List<InetAddress> resolved = given.get(host);
+                if (resolved == null) {
+                    throw new UnknownHostException("a name the case gives no address");
+                }
+                return resolved;
+            });
             headers.forEach(builder::header);
             parameters.forEach(builder::parameter);
             processors.forEach(builder::processor);

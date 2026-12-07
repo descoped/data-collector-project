@@ -10,8 +10,10 @@ import java.util.UUID;
 
 /**
  * What dc records of the fetch of a piece of content, which the content store writes in its manifest: the fetcher,
- * the correlation ids, the URL of the request and the URL the fetch ended at, the status when there is one, the
- * headers sent and given (masked), the content type, how long the fetch took, and what the fetcher reports.
+ * the correlation ids, the URL of the request and the URL the fetch ended at, the redirects dc followed to it, the
+ * status when there is one, the headers sent and given (masked), the content type, how long the fetch took, and what
+ * the fetcher reports. The URL is the one the request asked for; when dc followed redirects, the final URL is the last
+ * one's, and the status and the headers given are its answer's.
  * <p>
  * A fetch through {@code http} is written as {@code http-info} (its status and headers) beside the metadata; a fetch
  * through any other fetcher as {@code fetch-info} (the fetcher, the final URL, the status when there is one, and what
@@ -21,6 +23,7 @@ import java.util.UUID;
  * @param correlationIds      the correlation ids
  * @param url                 the URL of the request, or {@code null}
  * @param finalUrl            the URL the fetch ended at, or {@code null}
+ * @param redirects           the redirects dc followed from the URL to the final URL, 0 when it followed none
  * @param status              the status, or empty when the fetch has none
  * @param requestHeaders      the headers sent, masked, by name; a name given twice has two values
  * @param responseHeaders     the headers given, masked, by name
@@ -28,7 +31,7 @@ import java.util.UUID;
  * @param durationNanoSeconds how long the fetch took, in nanoseconds
  * @param details             what the fetcher reports, by name; empty for {@code http}
  */
-public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, String finalUrl,
+public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, String finalUrl, int redirects,
                         OptionalInt status, Map<String, List<String>> requestHeaders,
                         Map<String, List<String>> responseHeaders, String contentType,
                         long durationNanoSeconds, Map<String, String> details) {
@@ -47,16 +50,21 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
      * @param correlationIds      the correlation ids
      * @param url                 the URL of the request, or {@code null}
      * @param finalUrl            the URL the fetch ended at, or {@code null}
+     * @param redirects           the redirects dc followed
      * @param status              the status, or empty
      * @param requestHeaders      the headers sent
      * @param responseHeaders     the headers given
      * @param contentType         the content type
      * @param durationNanoSeconds the duration, in nanoseconds
      * @param details             what the fetcher reports
-     * @throws NullPointerException if a part that is not optional is {@code null}
+     * @throws NullPointerException     if a part that is not optional is {@code null}
+     * @throws IllegalArgumentException if the redirects are fewer than 0
      */
     public FetchInfo {
         Objects.requireNonNull(fetcher, "fetcher");
+        if (redirects < 0) {
+            throw new IllegalArgumentException("redirects is less than 0");
+        }
         correlationIds = List.copyOf(Objects.requireNonNull(correlationIds, "correlationIds"));
         Objects.requireNonNull(status, "status");
         requestHeaders = headers(Objects.requireNonNull(requestHeaders, "requestHeaders"));
@@ -81,8 +89,21 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
                                  Map<String, List<String>> requestHeaders, Map<String, List<String>> responseHeaders,
                                  long durationNanoSeconds) {
         List<String> contentType = responseHeaders.getOrDefault("content-type", List.of());
-        return new FetchInfo(HTTP, correlationIds, url, url, OptionalInt.of(status), requestHeaders, responseHeaders,
-                contentType.isEmpty() ? OCTET_STREAM : contentType.getFirst(), durationNanoSeconds, Map.of());
+        return new FetchInfo(HTTP, correlationIds, url, url, 0, OptionalInt.of(status), requestHeaders,
+                responseHeaders, contentType.isEmpty() ? OCTET_STREAM : contentType.getFirst(), durationNanoSeconds,
+                Map.of());
+    }
+
+    /**
+     * The record with the URL the fetch ended at after the redirects dc followed.
+     *
+     * @param finalUrl  the URL of the last redirect
+     * @param redirects how many redirects were followed
+     * @return the record
+     */
+    public FetchInfo redirected(String finalUrl, int redirects) {
+        return new FetchInfo(fetcher, correlationIds, url, finalUrl, redirects, status, requestHeaders,
+                responseHeaders, contentType, durationNanoSeconds, details);
     }
 
     // an unmodifiable copy, in the order given
@@ -109,7 +130,8 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
      */
     @Override
     public String toString() {
-        return "FetchInfo[fetcher=" + fetcher + ", status=" + (status.isPresent() ? String.valueOf(status.getAsInt())
-                : "none") + ", contentType=" + contentType + ", details=" + details.keySet() + "]";
+        return "FetchInfo[fetcher=" + fetcher + ", redirects=" + redirects + ", status="
+                + (status.isPresent() ? String.valueOf(status.getAsInt()) : "none") + ", contentType=" + contentType
+                + ", details=" + details.keySet() + "]";
     }
 }

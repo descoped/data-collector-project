@@ -2,13 +2,16 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.Values;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +21,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * the origins each login lists ({@code for}), which its headers go to beside the source's. A login's origins are
  * filled in from the specification's parameters when a request first needs them; one that is not an origin fails that
  * request, and every request that needs it, with a message that names the login and never the value.
+ * <p>
+ * The hosts the text names ({@link #named}) are the author's choice, which the address guard lets a redirect reach:
+ * the host of the source's URL, those of its {@code limits for} blocks, those a login lists, and an {@code oauth}
+ * login's issuer's.
  */
 final class Origins {
 
@@ -26,6 +33,10 @@ final class Origins {
     private final Values values;
     private final Map<String, Object> parameters;
     private final Map<String, Set<Origin>> filled = new ConcurrentHashMap<>();
+    // the hosts of the source's limits for blocks, filled in
+    private final Set<String> limited;
+    // the host of each oauth login's issuer, filled in once; empty when it cannot be
+    private final Map<String, String> issuers = new ConcurrentHashMap<>();
 
     /**
      * The origins of a run.
@@ -36,12 +47,78 @@ final class Origins {
      * @param logins     the logins of the specification
      * @param values     what fills the origins of a login
      * @param parameters the values of the specification's parameters, which they read
+     * @param limited    the hosts of the source's {@code limits for} blocks, filled in, in lower case
      */
-    Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters) {
+    Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited) {
         this.source = Origin.of(source);
         logins.forEach(login -> this.logins.put(login.id(), login));
         this.values = values;
         this.parameters = parameters;
+        this.limited = Set.copyOf(limited);
+    }
+
+    /**
+     * Whether two URLs go to one origin.
+     *
+     * @param url   a URL, filled in
+     * @param other another
+     * @return {@code true} when both have an origin, and it is the same
+     */
+    static boolean sameOrigin(String url, String other) {
+        Origin origin = Origin.of(url);
+        return origin != null && origin.equals(Origin.of(other));
+    }
+
+    /**
+     * Whether the text names the host of a URL: the host of the source's URL, of a {@code limits for} block, of an
+     * origin a login lists, or of an {@code oauth} login's issuer. A login's origin or issuer that cannot be filled in
+     * names nothing here.
+     *
+     * @param url the URL, filled in
+     * @return {@code true} when it does
+     */
+    boolean named(String url) {
+        String host = host(url);
+        if (host == null) {
+            return false;
+        }
+        if (source != null && source.host().equals(host) || limited.contains(host)) {
+            return true;
+        }
+        for (Login login : logins.values()) {
+            try {
+                if (origins(login.id()).stream().anyMatch(origin -> origin.host().equals(host))) {
+                    return true;
+                }
+            } catch (ExecutionException _) {
+                // an origin that is not one names no host
+            }
+            if (login instanceof OAuthLogin oauth && host.equals(issuers.computeIfAbsent(oauth.id(),
+                    _ -> issuerHost(oauth)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the host of an oauth login's issuer, filled in, or empty when it cannot be
+    private String issuerHost(OAuthLogin login) {
+        try {
+            String host = host(values.fillPublic(login.issuer(), parameters, "the issuer of the login " + login.id()));
+            return host == null ? "" : host;
+        } catch (RuntimeException _) {
+            return "";
+        }
+    }
+
+    // the host of a URL in lower case, or null
+    private static String host(String url) {
+        try {
+            String host = url == null ? null : URI.create(url).getHost();
+            return host == null ? null : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
     }
 
     /**

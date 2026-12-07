@@ -7,15 +7,14 @@ import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.credential.SecretPlaces;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.HostMappingClient;
@@ -41,7 +40,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -68,13 +66,6 @@ public class Worker {
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
-    private static final String HTTP_FOLLOW_REDIRECTS = "data.collector.http.followRedirects";
-
-    /**
-     * The code of the refusal of a run whose specification sends credentials while the HTTP client follows redirects
-     * ({@code data.collector.http.followRedirects} {@code ALWAYS} or {@code NORMAL}).
-     */
-    public static final String REDIRECTS_WITH_CREDENTIALS = "security.redirects-with-credentials";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -502,6 +493,7 @@ public class Worker {
         private Supplier<? extends BusinessSSLResource> businessSSLResourceSupplier;
         private final Set<Class<? extends Processor>> processors = new LinkedHashSet<>();
         private boolean shareHostLimits;
+        private AddressGuard.Resolver addressResolver = AddressGuard.Resolver.SYSTEM;
 
         /**
          * Creates an empty builder.
@@ -713,6 +705,18 @@ public class Worker {
         }
 
         /**
+         * Gives the worker what resolves a host name for its guard against addresses it must not reach
+         * ({@link AddressGuard}), in place of the system's: a test's resolver, so that no test resolves a real name.
+         *
+         * @param resolver the resolver
+         * @return this builder
+         */
+        public WorkerBuilder addressResolver(AddressGuard.Resolver resolver) {
+            this.addressResolver = Objects.requireNonNull(resolver, "resolver");
+            return this;
+        }
+
+        /**
          * Makes {@link #build()} log the specification, as the canonical text of the model, with the values of secrets
          * masked, when the check finds no error.
          *
@@ -780,8 +784,9 @@ public class Worker {
 
             timeouts();
 
-            refuseRedirectsWithCredentials();
             configureClient();
+            // the guard against addresses dc must not reach: a configuration it cannot read fails the build
+            AddressGuard guard = AddressGuard.of(configurationMap.asMap(), addressResolver);
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)
@@ -809,7 +814,7 @@ public class Worker {
                     services.get(Client.class), configurationMap, read, compiled.queries(),
                     services.get(CertificateFactory.class), credentials, values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
-                    committed, processors(services), EngineEvents.NONE, limiters());
+                    committed, processors(services), EngineEvents.NONE, limiters(), guard);
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
         }
@@ -909,50 +914,11 @@ public class Worker {
             return madeContentStore;
         }
 
-        // the JDK's client follows a redirect inside one attempt, and dc never sees the next hop's origin: a run whose
-        // specification sends credentials (the source's or the worker's headers, a login, a signer) does not run with
-        // redirects followed, so that no credential reaches a host it is not for. A run without credentials follows
-        // them as configured
-        private void refuseRedirectsWithCredentials() {
-            if (!configurationMap.contains(HTTP_FOLLOW_REDIRECTS)) {
-                return;
-            }
-            String policy = configurationMap.get(HTTP_FOLLOW_REDIRECTS).toUpperCase(Locale.ROOT);
-            if (Client.Redirect.NEVER.name().equals(policy) || !sendsCredentials(model, !headers.asMap().isEmpty())) {
-                return;
-            }
-            throw new PlanException(List.of(Diagnostic.error(REDIRECTS_WITH_CREDENTIALS, null, null, "The"
-                    + " specification sends credentials (the source's or the worker's headers, a login, a signer or a"
-                    + " secret),"
-                    + " and " + HTTP_FOLLOW_REDIRECTS + " follows redirects: the HTTP client would follow a redirect"
-                    + " to another host with them. Set " + HTTP_FOLLOW_REDIRECTS + " to NEVER, or leave it out")));
-        }
-
-        // whether a specification sends credentials: headers of the source or of the worker, a login, a signer, or a
-        // secret (secret 'name'), which any value may read, directly, through a name or through a call
-        private static boolean sendsCredentials(Specification model, boolean workerHeaders) {
-            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()
-                    || !SecretPlaces.of(model).isEmpty()) {
-                return true;
-            }
-            if (model.source() != null && model.source().signer() != null) {
-                return true;
-            }
-            return model.functions().values().stream().anyMatch(function -> switch (function) {
-                case io.descoped.dc.api.model.Request request -> request.signer() != null;
-                case io.descoped.dc.api.model.Feed feed -> feed.signer() != null;
-            });
-        }
-
         private void configureClient() {
             Client.Builder clientBuilder = Client.newClientBuilder();
             if (configurationMap.contains("data.collector.http.version")) {
                 Client.Version httpVersion = Client.Version.valueOf(configurationMap.get("data.collector.http.version").toUpperCase());
                 clientBuilder.version(httpVersion);
-            }
-            if (configurationMap.contains(HTTP_FOLLOW_REDIRECTS)) {
-                Client.Redirect redirectPolicy = Client.Redirect.valueOf(configurationMap.get(HTTP_FOLLOW_REDIRECTS).toUpperCase());
-                clientBuilder.followRedirects(redirectPolicy);
             }
 
             CertificateFactory sslFactory = createSslFactory();

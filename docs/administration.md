@@ -193,8 +193,9 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 |---|---|---|
 | `data.collector.worker.threads` | available processors + 2 | The most entries each task works on at once. Its pages and entries run on virtual threads; a page takes no place. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2` (any case). |
-| `data.collector.http.followRedirects` | not set: the Java HTTP client's default, `NEVER` | `NEVER`, `ALWAYS`, or `NORMAL` (always, except from HTTPS to HTTP); any case. The client follows a redirect inside one attempt, where dc checks no origin, so a run whose specification sends credentials (the source's or the worker's headers, a login, or a signer) is refused with `ALWAYS` or `NORMAL` before it starts (`security.redirects-with-credentials`, a message that names the key); a run without credentials follows redirects as set. |
-| `data.collector.http.hostMapping` | not set | Sends every request for an origin (`scheme://host[:port]`) to another base URL instead: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. A mapped request keeps all its headers, credentials included, so each task logs a warning with the number of mapped origins (not the values). Meant for tests and staging against a recorded or simulated source; a redirect from the mapped server is not mapped. An origin may appear once. |
+| `data.collector.http.redirects.max` | `10` | The most redirects a request follows, a whole number from 0; `0` follows none, and a redirect is the request's answer. The client never follows one: dc follows each hop itself ([Redirects and the address guard](#redirects-and-the-address-guard)). |
+| `data.collector.http.allowed-addresses` | not set | The addresses a redirect may reach although the address guard refuses them: CIDRs (`10.20.0.0/16`, `fd00::/8`), single addresses and host names, separated by commas or spaces. A wrong entry refuses each task, naming the key and the entry's number. See [Redirects and the address guard](#redirects-and-the-address-guard). |
+| `data.collector.http.hostMapping` | not set | Sends every request for an origin (`scheme://host[:port]`) to another base URL instead: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. A mapped request keeps all its headers, credentials included, so each task logs a warning with the number of mapped origins (not the values). Meant for tests and staging against a recorded or simulated source; dc follows a redirect against the URL it asked for, so a redirect to a mapped origin is mapped too, and the address guard does not check a mapped origin (where it goes is the operator's choice). An origin may appear once. |
 | `data.collector.http.client.timeout.seconds` | `20` | Connect timeout of the HTTP client. |
 | `data.collector.http.request.timeout.seconds` | `15` | How long to wait for each response. |
 | `data.collector.http.request.retryCount` | `3` | Attempts per request, counting the first. |
@@ -211,6 +212,47 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.parallel.queueBuffer.threshold` | not set (off) | A value above `0` makes `items` wait for the entries it started to finish after every this many entries of a page, for a page split by a query. `json-items` and `xml-items` wait after every thousand entries, whatever the value. |
 | `data.collector.print-specification` | `false` | `true` logs each task's specification (the canonical text of its model, with the values of secret headers, parameters, arguments and query parameters masked; a secret written into another text, such as a body, is logged as written) when the task starts. |
 | `data.collector.secret-headers` | not set | Further secret headers, comma-separated, for services whose security schemes use headers of their own. See [Secrets in logs, messages and health](#secrets-in-logs-messages-and-health). |
+
+### Redirects and the address guard
+
+The HTTP client follows no redirect. dc follows each one itself, one hop at a time, at most
+`data.collector.http.redirects.max` (10) for a request: each hop takes a place at the host limiter's gate of its own
+host, carries only the credentials that may go to its origin (what is left out is logged at `INFO` by name and origin,
+never a value), and is refused from `https` to `http`, in a loop and past the most. [Redirects](language/api.md#redirects)
+says what is followed and how.
+
+**The address guard.** Before a hop is sent, dc resolves its host and checks the addresses. A redirect to a host the
+text does not name is refused (`address.refused`, the run's failure names the origin and the kind of address, never
+the address) when an address is:
+
+| Kind | Addresses |
+|---|---|
+| loopback | `127.0.0.0/8`, `::1` |
+| link-local | `169.254.0.0/16`, `fe80::/10` |
+| private | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` |
+| shared | `100.64.0.0/10` |
+| unspecified | `0.0.0.0/8`, `::` |
+| multicast or broadcast | `224.0.0.0/4`, `ff00::/8`, `255.255.255.255` |
+| a cloud's metadata service | `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name |
+
+An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, or behind the NAT64 prefix `64:ff9b::/96`) is read as the IPv4
+address. A name that cannot be resolved is refused for a redirect too (`address.unresolved`, an attempt that failed),
+since its address cannot be checked. A host the text names (the source's, a `limits for` block's, an origin a login
+lists, an `oauth` login's issuer, the host of the request's own URL) is the author's choice and passes, except a
+metadata service, which is refused on every request, by its name, its address literal and what its name resolves to
+(for a request a plug-in's fetcher fetches, by its name and literal only, since dc does not connect for it). An
+origin the host mapping sends elsewhere is not checked. Later, the crawl checks every link it finds the same way.
+
+**The allow list.** `data.collector.http.allowed-addresses` lets a deployment reach its own private services through a
+redirect: an address in a listed block, or a host listed by its name, passes, a metadata service too. Empty by default.
+
+**What the guard does not remove: a name whose address changes.** The check is made on the addresses dc resolves just
+before the hop is sent, and the JDK's HTTP client resolves the name again when it connects; `java.net.http` cannot be
+given the address that was checked (it has no resolver of its own per client, only the JVM's, and a request to the
+address itself would lose the TLS name check and SNI). A name whose DNS answer changes between the two, with a short
+time to live (DNS rebinding), can lead a redirect to an address the guard would refuse. Where that matters, run dc
+where its network cannot reach what it must not (an egress firewall or a network policy that blocks the private and
+metadata ranges), which also covers a plug-in's fetcher.
 
 ### The store of host state
 
@@ -405,8 +447,9 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   credential, which `secret` cannot read. A secret is secret wherever it goes: a parameter whose default reads one,
   and a header or an argument that reads one, is secret whatever its name; it is never written to the stream, a page
   mark, a query, a topic, a content key or a state value, nor into the source's URL, an issuer or an origin, and a
-  dry run shows `****` in its place and reads no secret. A specification with a secret, as one with any other
-  credential, is refused when `data.collector.http.followRedirects` follows redirects.
+  dry run shows `****` in its place and reads no secret. A redirect carries a secret only to an origin it is bound to:
+  a header that reads one is left out of a hop to another origin, and a hop whose body or URL would carry one there
+  fails before it is sent ([Redirects](language/api.md#redirects)).
 - **A token endpoint's error** is logged at `WARN` with its status, its `error` code and its `error_description`, every
   value the token request sent (the grant, the assertion, the client secret) masked out of the description; the run's
   failure holds the status and the code only.

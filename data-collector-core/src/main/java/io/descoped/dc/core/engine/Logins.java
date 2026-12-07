@@ -338,7 +338,8 @@ final class Logins {
                     List.of());
             Fetched fetched = sender.sendForLogin(function, variables,
                     request.method() == Method.GET ? request.retry() : null, cookies);
-            cookies.take(fetched.info().url(), headers(fetched, SET_COOKIE), Instant.now());
+            // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
+            cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
             byte[] body = fetched.body();
             Doc document = Doc.of(body);
             for (Next next : request.next()) {

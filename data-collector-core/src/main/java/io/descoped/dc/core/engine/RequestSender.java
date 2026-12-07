@@ -13,6 +13,7 @@ import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
+import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.Request;
@@ -36,6 +37,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -44,11 +46,13 @@ import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -102,6 +106,28 @@ import java.util.function.Supplier;
  * while the block holds ({@link HostBlockedException}); a {@code 401} that renews the request's login is the login's
  * expiry, no refusal of the host, while one after the login was renewed is a refusal.
  * <p>
+ * <b>Redirects.</b> The client follows none: dc follows a {@code 301}, {@code 302}, {@code 303}, {@code 307} or
+ * {@code 308} with a {@code Location} that neither {@code accept} nor {@code retry while} takes, one hop at a time,
+ * the {@code Location} resolved against the URL of the hop it answered (RFC 9110 15.4): a {@code 303}, and a
+ * {@code 301} or {@code 302} after a {@code post}, becomes a {@code get} without the body; a {@code 307} and a
+ * {@code 308} keep the method and the body. At most {@code data.collector.http.redirects.max} hops (10; 0 follows none,
+ * and the redirect is the answer); a hop past them, one back to a URL of the chain, one from {@code https} to
+ * {@code http} and a {@code Location} that is no http URL fail the request, with a {@code redirect.*} message that
+ * names origins only. Each hop is an exchange of its own: it takes a place at the gate of its own host, with the
+ * run's limits for that host, its answer is told to that host's limiter, and its address is checked by the
+ * {@link AddressGuard} (the request's own URL is the text's: only a metadata address is refused there; a hop to a
+ * host the text does not name is refused on any address dc must not reach). A failure on any hop fails the attempt,
+ * and the next attempt starts again at the request's own URL, within the retry budget of the host that failed. A hop
+ * carries what the hop before it carried that may go to its origin: the source's (or the worker's) headers and the
+ * signer, which signs it anew, only to the request's own origin; the login's session to the login's origins; a header
+ * line of the request's own that is secret by its name only to the request's origin, and one that reads a secret only
+ * to an origin the secret is bound to. What is left out is logged once a hop, by name and with the origin; a hop that
+ * would carry a secret in what cannot be left out (a body a {@code 307} or {@code 308} keeps, a URL that repeats the
+ * request's path and query, the options of a fetcher) to an origin the secret is not bound to fails the request before
+ * it is sent. A fetcher of a provider follows no redirect: one it gives is followed with the same fetcher. The cookies
+ * each hop of a login's request is given are the login's. Requests dc makes itself for an {@code oauth} login follow
+ * none. The manifest keeps the URL the request asked for, with the URL of the answer and the count of hops.
+ * <p>
  * Every request sends a {@code User-Agent}: the configuration's ({@code data.collector.http.user-agent}, by default
  * {@code data-collector/<version>}), unless the source's headers, the login's or the request's own set one.
  * <p>
@@ -131,7 +157,8 @@ import java.util.function.Supplier;
  * In a dry run each request made is told to the {@link Rehearsal} with its URL as the dry run shows it: each name that
  * is secret, each setting and each call of a function written as the mask, in the source's URL too. No signer is
  * called in a dry run: each header the signer adds is told as the mask. No fetcher is called in a dry run either: the
- * saved response is the answer of a request whatever it fetches through.
+ * saved response is the answer of a request whatever it fetches through. A saved response that is a redirect dc would
+ * follow is told to the rehearsal by the origin it leads to, and fails the request: a dry run follows nothing.
  * <p>
  * The requests dc makes itself for an {@code oauth} login, to the metadata of its issuer and to its token endpoint
  * ({@link #sendForOAuth}), are tried {@value #OAUTH_ATTEMPTS} times at most, and again only after a {@code 429}, a
@@ -147,6 +174,11 @@ final class RequestSender {
 
     private static final Logger LOG = LoggerFactory.getLogger(RequestSender.class);
     private static final int UNAUTHORIZED = 401;
+    private static final int MOVED = 301;
+    private static final int FOUND = 302;
+    private static final int SEE_OTHER = 303;
+    // the redirects dc follows (RFC 9110 15.4): 301, 302, 303, 307 and 308
+    private static final Set<Integer> REDIRECTS = Set.of(MOVED, FOUND, SEE_OTHER, 307, 308);
     private static final int TOO_MANY_REQUESTS = 429;
     private static final int UNAVAILABLE = 503;
     private static final int NOT_IMPLEMENTED = 501;
@@ -181,6 +213,8 @@ final class RequestSender {
     private final RunLimits limits;
     // the fetchers of the run, or null in a dry run, which calls none
     private final RunFetchers fetchers;
+    // the guard against addresses dc must not reach, which every hop of every request passes before it is sent
+    private final AddressGuard guard;
 
     /**
      * What a dry run is told of each request: the rehearsal, the source's URL as it is shown, and which names are
@@ -207,7 +241,7 @@ final class RequestSender {
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
                   RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
-                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers) {
+                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -224,6 +258,7 @@ final class RequestSender {
         this.shown = shown;
         this.limits = limits;
         this.fetchers = fetchers;
+        this.guard = guard;
     }
 
     /**
@@ -325,11 +360,9 @@ final class RequestSender {
         Prepared prepared = null;
         try {
             prepared = prepare(function, variables, ofALogin != null);
-            if (ofALogin != null && shown == null) {
-                String cookie = ofALogin.header(prepared.url, Instant.now());
-                if (cookie != null) {
-                    prepared.own.add(header(COOKIE, cookie));
-                }
+            if (shown == null) {
+                // the login's cookies go with each hop of the request where their rules and the login allow
+                prepared.cookies = ofALogin;
             }
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
@@ -389,20 +422,25 @@ final class RequestSender {
     // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
     private Prepared prepare(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
                              boolean ofALogin) {
-        Set<String> secrets = new LinkedHashSet<>();
+        Read read = new Read();
         RequestBodies.Body body = switch (function.method()) {
-            case POST, PUT -> bodies.body(function.body(), variables, secrets::add);
+            case POST, PUT -> bodies.body(function.body(), variables, read.body::add);
             case GET, DELETE -> null;
         };
-        List<Map.Entry<String, String>> own = new ArrayList<>();
-        fill(own, variables, function.headers(), "headers", secrets::add);
-        String url = url(values.fill(function.url(), variables, "url", secrets::add));
+        List<Line> own = new ArrayList<>();
+        function.headers().forEach((name, written) -> written.forEach(value -> {
+            Set<String> secrets = new LinkedHashSet<>();
+            String filled = values.fill(value, variables, "headers[" + name + "]", secrets::add);
+            own.add(new Line(name, filled, Set.copyOf(secrets)));
+        }));
+        String url = url(values.fill(function.url(), variables, "url", read.url::add));
+        Set<String> secrets = read.all(own);
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
             throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
             requireBound(secrets, url);
-            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true);
+            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true, read);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request; neither
@@ -423,9 +461,48 @@ final class RequestSender {
         if (signer == null && toSource) {
             signer = sourceSigner;
         }
-        Fetching fetching = fetchWith(function, signer, own, variables, secrets::add);
+        Fetching fetching = fetchWith(function, signer, own, variables, read.options::add);
+        secrets.addAll(read.options);
         requireBound(secrets, url);
-        return new Prepared(function, variables, body, shared, own, url, signer, fetching, false);
+        return new Prepared(function, variables, body, shared, own, url, signer, fetching, false, read);
+    }
+
+    /**
+     * The secrets each part of a request reads, by name: its body, its URL and the options of its fetcher. A redirect
+     * cannot leave them out, so a hop that would carry one to an origin it is not bound to fails.
+     */
+    private static final class Read {
+        private final Set<String> body = new LinkedHashSet<>();
+        private final Set<String> url = new LinkedHashSet<>();
+        private final Set<String> options = new LinkedHashSet<>();
+
+        // every secret the request reads but the source's headers', so far
+        Set<String> all(List<Line> own) {
+            Set<String> all = new LinkedHashSet<>(body);
+            own.forEach(line -> all.addAll(line.secrets()));
+            all.addAll(url);
+            return all;
+        }
+    }
+
+    /**
+     * A header line of a request's own, filled in, and the secrets it read, which go only to the origins they are bound
+     * to.
+     *
+     * @param name    the name
+     * @param value   the value
+     * @param secrets the names of the secrets it read
+     */
+    private record Line(String name, String value, Set<String> secrets) {
+
+        Map.Entry<String, String> entry() {
+            return header(name, value);
+        }
+
+        @Override
+        public String toString() {
+            return "Line[" + name + "]";
+        }
     }
 
     // in a run, every secret a request reads must be bound to its origin; a dry run sends nothing, and reads no secret
@@ -438,9 +515,8 @@ final class RequestSender {
     // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
     // which answers with the saved response. A request that a signer would sign, or with a login, fails: a fetcher
     // may make requests of its own, which dc cannot sign
-    private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer,
-                               List<Map.Entry<String, String>> own, Map<String, Object> variables,
-                               Consumer<String> read) {
+    private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer, List<Line> own,
+                               Map<String, Object> variables, Consumer<String> read) {
         Fetch fetch = function.fetch();
         if (fetch == null || fetchers == null) {
             return null;
@@ -452,10 +528,10 @@ final class RequestSender {
         }
         // a header that is secret by its name, or by what it holds (the run's masking knows both), never goes to a
         // fetcher of a provider: it may send it on to another origin
-        for (Map.Entry<String, String> header : own) {
-            if (settings.masking().isSecret(header.getKey())) {
+        for (Line header : own) {
+            if (settings.masking().isSecret(header.name())) {
                 throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has the secret"
-                        + " header " + header.getKey() + ": no secret goes to another fetcher than http");
+                        + " header " + header.name() + ": no secret goes to another fetcher than http");
             }
         }
         Map<String, Object> options = new LinkedHashMap<>();
@@ -560,16 +636,19 @@ final class RequestSender {
         }
         Masking masking = settings.masking();
         Request sent = attempts.request;
+        // the manifest keeps the URL the request asked for, and the URL of the answer and the redirects it followed
         if (response instanceof FetchedResponse fetched) {
             Headers given = masking.headers(fetched.headers());
             String contentType = attempts.contentType != null ? attempts.contentType
                     : given.firstValue("content-type").orElse("application/octet-stream");
             return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), List.of(),
-                    sent.url(), fetched.url(), fetched.status(), masking.headers(sent.headers().asMap()),
-                    given.asMap(), contentType, duration, attempts.details), attempts.file);
+                    sent.url(), fetched.url(), attempts.hops, fetched.status(),
+                    masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details),
+                    attempts.file);
         }
-        return new Fetched(response, FetchInfo.http(List.of(), sent.url(), response.statusCode(),
-                masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration),
+        FetchInfo info = FetchInfo.http(List.of(), sent.url(), response.statusCode(),
+                masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration);
+        return new Fetched(response, attempts.hops == 0 ? info : info.redirected(attempts.finalUrl, attempts.hops),
                 attempts.file);
     }
 
@@ -588,6 +667,31 @@ final class RequestSender {
     }
 
     /**
+     * A request as one hop sends it: the request's own URL, or a redirect's; its method; whether it carries the
+     * source's (or the worker's) headers, the session of its login and its signer's signature; and the request's own
+     * header lines that go there. What one hop leaves out, the hops after it leave out too.
+     *
+     * @param url     the URL, filled in
+     * @param method  the method; a {@code post} and a {@code put} carry the request's body
+     * @param shared  whether the source's (or the worker's) headers go
+     * @param session whether the session of the request's login goes
+     * @param signs   whether the request's signer signs it
+     * @param own     the request's own header lines that go
+     */
+    private record Hop(String url, Method method, boolean shared, boolean session, boolean signs, List<Line> own) {
+
+        // whether it carries the request's body
+        boolean carriesBody() {
+            return method == Method.POST || method == Method.PUT;
+        }
+
+        @Override
+        public String toString() {
+            return "Hop[" + method + " " + Masking.url(url) + "]";
+        }
+    }
+
+    /**
      * A request of a function made ready: its body, the headers the source gives it (none when it goes to another
      * origin), its own headers, its URL and its signer. A login's headers and a signature are added as it is built.
      */
@@ -596,21 +700,25 @@ final class RequestSender {
         private final Map<String, Object> variables;
         private final RequestBodies.Body body;
         private final List<Map.Entry<String, String>> shared;
-        private final List<Map.Entry<String, String>> own;
+        private final List<Line> own;
         private final String url;
         private final Signer signer;
         // the fetch through another fetcher than http, or null for http
         private final Fetching fetching;
         // whether it is a request of a login, which the size of a block page never reads
         private final boolean ofALogin;
+        // the secrets its body, its URL and its fetcher's options read
+        private final Read read;
         // the bytes of the body as a signer or a fetcher reads them, read once for every attempt of the request
         private byte[] bodyBytes;
         // the client of its own a request of an oauth login is sent with, or null for the run's
         private Client via;
+        // of a request of a login by requests, in a run: the login's cookies so far; else null
+        private LoginCookies cookies;
 
         Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
-                 List<Map.Entry<String, String>> shared, List<Map.Entry<String, String>> own, String url,
-                 Signer signer, Fetching fetching, boolean ofALogin) {
+                 List<Map.Entry<String, String>> shared, List<Line> own, String url, Signer signer,
+                 Fetching fetching, boolean ofALogin, Read read) {
             this.function = function;
             this.variables = variables;
             this.body = body;
@@ -620,6 +728,12 @@ final class RequestSender {
             this.signer = signer;
             this.fetching = fetching;
             this.ofALogin = ofALogin;
+            this.read = read;
+        }
+
+        // the request as it goes to its own URL, with everything it has
+        Hop first() {
+            return new Hop(url, function.method(), true, true, signer != null, own);
         }
 
         // the bytes of the body, read once; empty for a request without one
@@ -630,57 +744,75 @@ final class RequestSender {
             return bodyBytes;
         }
 
-        // the headers in the order they are sent, without a signature: the body's Content-Type, the source's, the
-        // login's, the request's own, then dc's User-Agent when none of them sets one (not in a dry run, which shows
-        // the headers the text gives)
-        List<Map.Entry<String, String>> headers(Logins.Session session) {
+        // the bytes of the body a hop carries; empty for one that carries none
+        byte[] bodyBytes(Hop hop) {
+            return hop.carriesBody() ? bodyBytes() : new byte[0];
+        }
+
+        // the headers in the order a hop sends them, without a signature: the body's Content-Type, the source's, the
+        // login's, the request's own, the cookies of the login a request of a login is of, then dc's User-Agent when
+        // none of them sets one (not in a dry run, which shows the headers the text gives)
+        List<Map.Entry<String, String>> headers(Hop hop, Logins.Session session) {
             List<Map.Entry<String, String>> headers = new ArrayList<>();
-            if (body != null && body.contentType() != null) {
+            if (hop.carriesBody() && body != null && body.contentType() != null) {
                 headers.add(header(CONTENT_TYPE, body.contentType()));
             }
-            headers.addAll(shared);
-            boolean userAgent = setsUserAgent(shared) || setsUserAgent(own);
-            if (session != null) {
+            List<Map.Entry<String, String>> sharedHere = hop.shared() ? shared : List.of();
+            List<Map.Entry<String, String>> ownHere = hop.own().stream().map(Line::entry).toList();
+            headers.addAll(sharedHere);
+            boolean userAgent = setsUserAgent(sharedHere) || setsUserAgent(ownHere);
+            if (session != null && hop.session()) {
                 session.headers().forEach((name, written) -> written.forEach(value -> headers.add(header(name,
                         value))));
                 userAgent |= session.headers().keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
-                String cookie = session.cookie(url);
+                String cookie = session.cookie(hop.url());
                 if (cookie != null) {
                     headers.add(header(COOKIE, cookie));
                 }
             }
-            headers.addAll(own);
+            headers.addAll(ownHere);
+            if (cookies != null) {
+                String cookie = cookies.header(hop.url(), Instant.now());
+                if (cookie != null) {
+                    headers.add(header(COOKIE, cookie));
+                }
+            }
             if (!userAgent && shown == null) {
                 headers.add(header(USER_AGENT, settings.userAgent()));
             }
             return headers;
         }
 
-        // the request with the headers of a session of its login, or without, and the signature last
+        // the request to its own URL with the headers of a session of its login, or without, and the signature last
         Request build(Logins.Session session, Map<String, String> signature) {
+            return build(first(), session, signature);
+        }
+
+        // the request of a hop with the headers of a session of its login, or without, and the signature last
+        Request build(Hop hop, Logins.Session session, Map<String, String> signature) {
             Request.Builder builder = Request.newRequestBuilder();
-            switch (function.method()) {
+            switch (hop.method()) {
                 case GET -> builder.GET();
                 case POST -> builder.POST(body.publisher());
                 case PUT -> builder.PUT(body.publisher());
                 case DELETE -> builder.DELETE();
             }
-            headers(session).forEach(header -> builder.header(header.getKey(), header.getValue()));
+            headers(hop, session).forEach(header -> builder.header(header.getKey(), header.getValue()));
             signature.forEach(builder::header);
-            builder.url(url);
+            builder.url(hop.url());
             return builder.build();
         }
 
-        // the headers that sign the request as it will be sent with the session
-        Map<String, String> sign(Logins.Session session, Request request) {
+        // the headers that sign a hop of the request as it will be sent with the session
+        Map<String, String> sign(Hop hop, Logins.Session session, Request request) {
             Map<String, List<String>> headers = new LinkedHashMap<>();
-            headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
+            headers(hop, session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
             // a secret an argument of the signer reads, and a key it signs with, must be bound to the request's origin,
             // checked before it is read
-            return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
-                    URI.create(request.url()), headers, bodyBytes()), secret -> requireBound(List.of(secret), url),
-                    key -> credentials.secrets().requireSigns(key, url));
+            return credentials.signing().sign(signer, variables, new SignedRequest(hop.method().name(),
+                    URI.create(request.url()), headers, bodyBytes(hop)), secret -> requireBound(List.of(secret),
+                    hop.url()), key -> credentials.secrets().requireSigns(key, hop.url()));
         }
     }
 
@@ -718,6 +850,11 @@ final class RequestSender {
         private Map<String, String> details = Map.of();
         // the place of the attempt sent last, which the host's retry budget reads
         private RunLimits.Pass lastPass;
+        // of the attempt sent last: the URL its answer came from, the redirects it followed to it, and whether the
+        // request that got that answer carried the login's session
+        private String finalUrl;
+        private int hops;
+        private boolean sessionSent;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
                  FileBodyHandler file, Supplier<Map<String, Object>> fresh, Refreshing refreshing) {
@@ -834,7 +971,7 @@ final class RequestSender {
         // 429, 503, or a status the text says its host answers to say it is busy (busy when status)
         private boolean isBusy(int status) {
             return status == TOO_MANY_REQUESTS || status == UNAVAILABLE
-                    || limits.signals(request.url()).busy().contains(status);
+                    || limits.signals(finalUrl).busy().contains(status);
         }
 
         // with Retry-After, none here: the host is paused until then, and the next attempt waits for it at the limiter;
@@ -946,7 +1083,7 @@ final class RequestSender {
         // a 401 of a resource that asks for a DPoP nonce (RFC 9449 9: WWW-Authenticate with use_dpop_nonce, and the
         // nonce), the first time; its nonce is kept, and the next proof carries it
         private boolean asksForNonce(Response response) {
-            if (statusless || nonceGiven || shown != null || session == null || session.dpop() == null
+            if (statusless || nonceGiven || shown != null || !sessionSent || session.dpop() == null
                     || response.statusCode() != UNAUTHORIZED) {
                 return false;
             }
@@ -959,23 +1096,211 @@ final class RequestSender {
                     asks |= header.getValue().stream().anyMatch(value -> value.contains("use_dpop_nonce"));
                 }
             }
-            return asks && session.dpop().nonce(request.url(), nonce);
+            return asks && session.dpop().nonce(finalUrl, nonce);
         }
 
         // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
         private boolean isUnauthorized(Response response) {
-            return !statusless && response.statusCode() == UNAUTHORIZED && session != null && logins.renews()
+            return !statusless && response.statusCode() == UNAUTHORIZED && sessionSent && logins.renews()
                     && !acceptance.takes(UNAUTHORIZED) && (retry == null || retry.status() != UNAUTHORIZED);
         }
 
-        // the failure of an attempt is the first one seen: the client's, as it completed the answer, or else the
-        // wait's. A signer signs each attempt once it has its place, so that a signature made with the time is fresh.
-        // The answer, or the failure of the fetch, is told to the limiter as the place is given back; an attempt given
-        // up by an interrupt, or one whose signer failed, tells nothing
+        // the answer of an attempt: of the request's own URL, or, when that is a redirect dc follows, of the last hop
+        // of its redirects (RFC 9110 15.4). Each hop is an exchange of its own, at the gate of its host; a redirect
+        // dc does not follow (a loop, one past the most, from https to http, one a dry run meets) fails the request
         private Response answer() {
+            Hop hop = prepared.first();
+            hops = 0;
+            Response response = exchange(hop, true);
+            Set<String> seen = new HashSet<>();
+            seen.add(seen(hop));
+            String location;
+            while ((location = location(response)) != null) {
+                URI target = target(hop, location);
+                String from = origin(hop.url());
+                String to = origin(target.toString());
+                if (shown != null) {
+                    // a dry run sends nothing, and follows nothing: the redirect is told
+                    shown.rehearsal().redirected(to);
+                    throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
+                            + " to " + to + ", which a dry run does not follow");
+                }
+                if (hops >= settings.redirects()) {
+                    throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
+                            + " more than the " + settings.redirects() + " a request follows"
+                            + " (data.collector.http.redirects.max)");
+                }
+                if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
+                        && "http".equalsIgnoreCase(target.getScheme())) {
+                    throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
+                            + " leaves https for http, which dc never follows");
+                }
+                if (prepared.cookies != null) {
+                    // a login by requests keeps the cookies each hop of its request is given
+                    prepared.cookies.take(hop.url(), values(response, "set-cookie"), Instant.now());
+                }
+                Hop next = next(hop, response.statusCode(), target.toString());
+                if (!seen.add(seen(next))) {
+                    throw refusedRedirect("redirect.loop", "The redirect from " + from + " to " + to + " leads back"
+                            + " to a URL the request was sent to before");
+                }
+                hops++;
+                if (LOG.isDebugEnabled()) {
+                    LOG.debug("A redirect {} from {} to {} is followed, hop {}", response.statusCode(), from, to,
+                            hops);
+                }
+                response = exchange(next, false);
+                hop = next;
+            }
+            return response;
+        }
+
+        // the Location of an answer that is a redirect dc follows: 301, 302, 303, 307 or 308, with a Location, which
+        // neither the request's accept nor its retry while takes; null for any other answer, for every answer of a
+        // request dc makes for an oauth login, and when no redirect is followed (data.collector.http.redirects.max 0)
+        private String location(Response response) {
+            if (statusless || fresh != null || settings.redirects() == 0) {
+                return null;
+            }
+            int status = response.statusCode();
+            if (!REDIRECTS.contains(status) || acceptance.takes(status) || retry != null && retry.status() == status) {
+                return null;
+            }
+            List<String> location = values(response, "location");
+            return location.isEmpty() || location.getFirst().isBlank() ? null : location.getFirst().strip();
+        }
+
+        // the URL a Location leads to, resolved against the URL of the hop it answered, without a fragment; one that
+        // is not an http or https URL with a host fails the request
+        private URI target(Hop hop, String location) {
+            URI base = URI.create(hop.url());
+            URI target;
+            try {
+                URI reference = new URI(location);
+                // a base without a path resolves as if its path were /
+                if (base.getRawPath() == null || base.getRawPath().isEmpty()) {
+                    base = new URI(base.getScheme(), base.getRawAuthority(), "/", null, null);
+                }
+                target = base.resolve(reference);
+                target = new URI(target.getScheme(), target.getRawAuthority(), target.getRawPath(),
+                        target.getRawQuery(), null);
+                target = URI.create(target.toString());
+            } catch (URISyntaxException | IllegalArgumentException _) {
+                throw refusedRedirect("redirect.bad-location", "The redirect from " + origin(hop.url()) + " has a"
+                        + " Location that is not a URL");
+            }
+            if (target.getHost() == null || !("http".equalsIgnoreCase(target.getScheme())
+                    || "https".equalsIgnoreCase(target.getScheme()))) {
+                throw refusedRedirect("redirect.bad-location", "The redirect from " + origin(hop.url()) + " has a"
+                        + " Location that is not an http or https URL with a host");
+            }
+            return target;
+        }
+
+        // the next hop: 303, and 301 or 302 after a post, become a get without the body; 307 and 308 keep the method
+        // and the body. It carries what the hop before it carried that may go to its origin: the source's (or the
+        // worker's) headers and the signer only to the request's own origin, the login's session to its origins, a
+        // header line of the request's own that is secret by its name only to the request's origin, and one that reads
+        // a secret only to an origin the secret is bound to. What is left out is logged by name. A body or a URL that
+        // reads a secret the origin is not bound to cannot be left out: the request fails before the hop is sent
+        private Hop next(Hop from, int status, String url) {
+            Method method = from.method();
+            if (status == SEE_OTHER && method != Method.GET || (status == MOVED || status == FOUND)
+                    && method == Method.POST) {
+                method = Method.GET;
+            }
+            boolean sameOrigin = Origins.sameOrigin(url, prepared.url);
+            boolean shared = from.shared() && sameOrigin;
+            boolean signs = from.signs() && sameOrigin;
+            boolean withSession = from.session() && session != null && credentials.origins()
+                    .forLogin(function.login(), url) && credentials.secrets().mayGo(session.secrets(), url);
+            List<Line> own = new ArrayList<>();
+            List<String> leftOut = new ArrayList<>();
+            for (Line line : from.own()) {
+                if ((sameOrigin || !settings.masking().isSecret(line.name()))
+                        && credentials.secrets().mayGo(line.secrets(), url)) {
+                    own.add(line);
+                } else {
+                    leftOut.add("the header " + line.name());
+                }
+            }
+            if (from.shared() && !shared && !prepared.shared.isEmpty()) {
+                leftOut.add(0, (sourceHeaders.isEmpty() ? "the worker's headers " : "the source's headers ")
+                        + prepared.shared.stream().map(Map.Entry::getKey).distinct().toList());
+            }
+            if (from.session() && session != null && !withSession) {
+                leftOut.add("the login " + function.login());
+            }
+            if (from.signs() && !signs) {
+                leftOut.add("the signer " + prepared.signer.provider() + "." + prepared.signer.name());
+            }
+            Hop next = new Hop(url, method, shared, withSession, signs, List.copyOf(own));
+            String to = origin(url);
+            if (next.carriesBody() && !credentials.secrets().mayGo(prepared.read.body, url)) {
+                throw refusedRedirect("redirect.secret", "The redirect " + status + " to " + to + " keeps the body,"
+                        + " which reads a secret that may not go there");
+            }
+            if (!prepared.read.url.isEmpty() && target(url).equals(target(prepared.url))
+                    && !credentials.secrets().mayGo(prepared.read.url, url)) {
+                throw refusedRedirect("redirect.secret", "The redirect to " + to + " repeats the request's path and"
+                        + " query, which read a secret that may not go there");
+            }
+            if (prepared.fetching != null && !credentials.secrets().mayGo(prepared.read.options, url)) {
+                throw refusedRedirect("redirect.secret", "The redirect to " + to + " is fetched with the options of"
+                        + " the fetcher " + prepared.fetching.fetcher() + ", which read a secret that may not go"
+                        + " there");
+            }
+            if (!leftOut.isEmpty() && LOG.isInfoEnabled()) {
+                LOG.info("The redirect to {} leaves out what may not go there: {}", to, String.join(", ", leftOut));
+            }
+            return next;
+        }
+
+        // the failure of a request whose redirect dc does not follow; no attempt follows it
+        private ExecutionException refusedRedirect(String code, String message) {
+            noMoreAttempts = true;
+            return new ExecutionException(code + ": " + message);
+        }
+
+        // what makes a hop the same as one before it: its method and its URL, its scheme and host in lower case and
+        // a default port left out
+        private static String seen(Hop hop) {
+            return hop.method() + " " + origin(hop.url()) + target(hop.url());
+        }
+
+        // the origin of a URL, as a message names it
+        private static String origin(String url) {
+            io.descoped.dc.api.plan.Origin origin = io.descoped.dc.api.plan.Origin.of(url);
+            return origin == null ? "a URL with no origin" : origin.toString();
+        }
+
+        // the path and query of a URL, the path / when it has none
+        private static String target(String url) {
+            URI uri = URI.create(url);
+            String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
+            return path + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        }
+
+        // the values of a header of an answer, whatever the case of its name
+        private static List<String> values(Response response, String name) {
+            return response.headers().asMap().entrySet().stream()
+                    .filter(header -> name.equalsIgnoreCase(header.getKey()))
+                    .flatMap(header -> header.getValue().stream()).toList();
+        }
+
+        // one exchange of a hop: its address checked, a place at the gate of its host, the request signed for it,
+        // sent, and its answer, or the failure of the fetch, told to the limiter as the place is given back; an
+        // exchange given up by an interrupt, or whose signer failed, tells nothing. The failure of
+        // the exchange is the first one seen: the client's, as it completed the answer, or else the wait's. A signer
+        // signs each hop once it has its place, so that a signature made with the time is fresh
+        private Response exchange(Hop hop, boolean first) {
+            if (shown == null) {
+                // before a place is taken: a host dc must not reach joins no gate
+                guarded(hop, first);
+            }
             RunLimits.Pass pass;
             try {
-                pass = limits.enter(request.url());
+                pass = limits.enter(hop.url());
                 lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -988,53 +1313,83 @@ final class RequestSender {
                 if (refreshing != null) {
                     requireLock();
                 }
-                if (shown == null && (prepared.signer != null || session != null && session.dpop() != null)) {
-                    signed();
+                boolean withSession = session != null && hop.session();
+                Request sending = first ? request : prepared.build(hop, withSession ? session : null, Map.of());
+                if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
+                    sending = signed(hop, sending, withSession);
+                    if (first) {
+                        request = sending;
+                    }
                 }
                 Response response;
                 try {
-                    response = answerInPlace();
+                    response = answerInPlace(sending, hop);
                 } catch (RuntimeException e) {
                     if (!Thread.currentThread().isInterrupted()) {
                         pass.answered(Outcomes.ofFailure(e));
                     }
                     throw e;
                 }
+                finalUrl = hop.url();
+                sessionSent = withSession;
                 if (shown != null) {
                     // a dry run's saved response is no host's word on dc
                     return response;
                 }
-                if (!statusless && session != null && session.dpop() != null) {
+                if (!statusless && withSession && session.dpop() != null) {
                     // a resource server may give a new DPoP nonce with any answer (RFC 9449 9)
                     response.headers().asMap().forEach((name, given) -> {
                         if (Dpop.NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
-                            session.dpop().nonce(request.url(), given.getFirst());
+                            session.dpop().nonce(hop.url(), given.getFirst());
                         }
                     });
                 }
-                Answer answer = outcome(response);
+                Answer answer = outcome(response, sending, hop.url());
                 pass.answered(answer);
                 if (answer.outcome() == Outcome.BLOCKED) {
                     // a block page is not the source's content: the request fails, and is not tried again
                     noMoreAttempts = true;
-                    throw new HostBlockedException(RunLimits.host(request.url()), answer.why(), false, null);
+                    throw new HostBlockedException(RunLimits.host(hop.url()), answer.why(), false, null);
                 }
                 return response;
             }
         }
 
+        // the address of a hop checked before it is sent: the request's own URL is the text's, and only a metadata
+        // address is refused there, as on a redirect to its host or to another host the text names (by its name and
+        // literal alone when a fetcher of a plug-in fetches it); a redirect to a host the text does not name is
+        // refused on any address dc must not reach. A refused address fails the request; a name that cannot be
+        // resolved fails the attempt
+        private void guarded(Hop hop, boolean first) {
+            boolean named = first || Objects.equals(RunLimits.host(hop.url()), RunLimits.host(prepared.url))
+                    || credentials.origins().named(hop.url());
+            try {
+                if (named && prepared.fetching != null) {
+                    // a fetcher of a plug-in connects on its own: a name the text gives is not resolved for it
+                    guard.checkName(hop.url());
+                } else {
+                    guard.check(hop.url(), named);
+                }
+            } catch (AddressGuard.AddressRefusedException e) {
+                if (e.getMessage().startsWith(AddressGuard.REFUSED)) {
+                    noMoreAttempts = true;
+                }
+                throw e;
+            }
+        }
+
         // the answer as the limiter reads it: its status, headers, content type and first bytes, and what the request
-        // accepts
-        private Answer outcome(Response response) {
+        // accepts, with the signals of the host it came from
+        private Answer outcome(Response response, Request sent, String url) {
             OptionalInt status = statusless ? OptionalInt.empty() : OptionalInt.of(response.statusCode());
             String type = contentType != null ? contentType
                     : response.headers().firstValue(CONTENT_TYPE).orElse(null);
-            List<String> accepts = request.headers().asMap().entrySet().stream()
+            List<String> accepts = sent.headers().asMap().entrySet().stream()
                     .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream()).toList();
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
-            Signals signals = limits.signals(request.url());
+            Signals signals = limits.signals(url);
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
                     accepts, renews, prepared.ofALogin ? signals.ofALogin() : signals, Instant.now());
         }
@@ -1081,34 +1436,35 @@ final class RequestSender {
             }
         }
 
-        // the request signed for this attempt, by its signer and with a new DPoP proof of its login's key; a signer
+        // a hop's request signed for this attempt, by its signer and with a new DPoP proof of its login's key; a signer
         // or a proof that fails is the request's failure, with no more attempts
-        private void signed() {
+        private Request signed(Hop hop, Request sending, boolean withSession) {
             try {
                 Map<String, String> added = new LinkedHashMap<>();
-                if (prepared.signer != null) {
-                    added.putAll(prepared.sign(session, request));
+                Logins.Session sent = withSession ? session : null;
+                if (hop.signs()) {
+                    added.putAll(prepared.sign(hop, sent, sending));
                 }
-                if (session != null && session.dpop() != null) {
-                    added.put(Dpop.HEADER, session.proof(function.method().name(), request.url()));
+                if (sent != null && sent.dpop() != null) {
+                    added.put(Dpop.HEADER, sent.proof(hop.method().name(), hop.url()));
                 }
-                request = prepared.build(session, added);
+                return prepared.build(hop, sent, added);
             } catch (RuntimeException e) {
                 noMoreAttempts = true;
                 throw e;
             }
         }
 
-        // the answer of an attempt that has its place among those the source allows at once: from http, or from the
-        // fetcher the request names
-        private Response answerInPlace() {
+        // the answer of a hop that has its place among those its host allows at once: from http, or from the fetcher
+        // the request names
+        private Response answerInPlace(Request sending, Hop hop) {
             if (prepared.fetching != null) {
-                return fetched();
+                return fetched(sending, hop);
             }
             AtomicReference<Throwable> failure = new AtomicReference<>();
             Client sender = prepared.via != null ? prepared.via : client;
-            CompletableFuture<Response> sent = file == null ? sender.sendAsync(request)
-                    : sender.sendAsync(request, handler());
+            CompletableFuture<Response> sent = file == null ? sender.sendAsync(sending)
+                    : sender.sendAsync(sending, handler());
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
                 failure.compareAndSet(null, throwable);
                 throw unchecked(throwable);
@@ -1129,8 +1485,9 @@ final class RequestSender {
         }
 
         // the answer of the fetcher of a provider, on a thread of its own, cancelled when it takes longer than the
-        // request timeout; its body to the file of an item stream, or into memory, and a file it gave deleted
-        private Response fetched() {
+        // request timeout; its body to the file of an item stream, or into memory, and a file it gave deleted. A
+        // fetcher follows no redirect: one it gives is followed by dc, with the same fetcher
+        private Response fetched(Request sending, Hop hop) {
             Fetching fetching = prepared.fetching;
             Fetcher fetcher;
             try {
@@ -1140,8 +1497,8 @@ final class RequestSender {
                 noMoreAttempts = true;
                 throw e;
             }
-            FetchRequest fetchRequest = new FetchRequest(request.method().name(), URI.create(request.url()),
-                    request.headers().asMap(), prepared.bodyBytes(), fetching.options(), attempt);
+            FetchRequest fetchRequest = new FetchRequest(sending.method().name(), URI.create(sending.url()),
+                    sending.headers().asMap(), prepared.bodyBytes(hop), fetching.options(), attempt);
             FetchTask task = new FetchTask(() -> fetcher.fetch(fetchRequest));
             Thread.ofVirtual().name("dc-fetch-" + fetching.fetcher()).start(task);
             io.descoped.dc.api.fetch.Fetched fetched;

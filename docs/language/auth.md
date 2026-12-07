@@ -181,7 +181,10 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
   ends at once removes it. The earliest end of a cookie is an end of the session, as an `expires` is: the login runs
   again before it. The cookies are kept in memory for the run only, never stored and never logged: `Cookie` and
   `Set-Cookie` are masked wherever a run masks a secret header. A request that does not use the login carries none of
-  its cookies, and dc keeps no cookie of any other answer.
+  its cookies, and dc keeps no cookie of any other answer. A redirect dc follows for one of the login's own requests
+  ([Redirects](api.md#redirects)) keeps the `Set-Cookie` of each hop by the same rules, and each hop carries the
+  cookies that go to its URL; a redirect of a request that uses the login carries its session only to the login's
+  origins.
 
 ## OAuth logins
 

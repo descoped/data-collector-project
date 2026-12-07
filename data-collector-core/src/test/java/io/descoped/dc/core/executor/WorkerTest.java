@@ -47,7 +47,6 @@ class WorkerTest {
                 .specification(specification(EVENTS))
                 .configuration(Map.of(
                         "data.collector.http.version", "http_1_1",
-                        "data.collector.http.followRedirects", "normal",
                         "data.collector.worker.threads", "2"))
                 .printConfiguration()
                 .build();
