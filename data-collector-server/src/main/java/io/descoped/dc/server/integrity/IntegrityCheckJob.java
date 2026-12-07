@@ -8,7 +8,7 @@ import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.SequenceKey;
 import org.slf4j.Logger;
@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Checks a topic for duplicate positions: indexes every message, then writes a summary and a report.
  */
 public class IntegrityCheckJob {
+
     private static final Logger LOG = LoggerFactory.getLogger(IntegrityCheckJob.class);
 
     private final DynamicConfiguration configuration;
@@ -144,7 +145,7 @@ public class IntegrityCheckJob {
         try {
             Path summaryFilenamePath = index.getDatabaseDir().resolve("report").resolve("summary.json");
             Files.createDirectories(summaryFilenamePath.getParent());
-            String jsonSummary = JsonParser.createJsonParser().toPrettyJSON(summary);
+            String jsonSummary = PrettyJson.of(summary);
             Files.write(summaryFilenamePath, jsonSummary.getBytes());
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -180,8 +181,8 @@ public class IntegrityCheckJob {
 
                 // if we got duplicates then write data
                 if (duplicatePositionAndIdSet.size() > 0 && (!prevSequenceKey.get().position().equals(sequenceKey.position()) || !hasNext)) {
-                    ObjectNode positionNode = writer.parser().createObjectNode();
-                    ArrayNode idArray = writer.parser().createArrayNode();
+                    ObjectNode positionNode = writer.mapper().createObjectNode();
+                    ArrayNode idArray = writer.mapper().createArrayNode();
                     Set<UUID> idSet = duplicatePositionAndIdSet.get(prevSequenceKey.get().position());
                     idSet.forEach(id -> {
                         idArray.add(id.toString());

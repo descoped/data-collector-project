@@ -1,7 +1,5 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Next;
@@ -10,7 +8,9 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.document.JsonTokenParser;
 import io.descoped.dc.core.document.XmlTokenParser;
 import io.descoped.dc.core.query.CompiledQueries;

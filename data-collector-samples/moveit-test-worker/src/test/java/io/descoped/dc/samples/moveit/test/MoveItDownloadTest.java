@@ -1,8 +1,8 @@
 package io.descoped.dc.samples.moveit.test;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.http.Client;
 import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

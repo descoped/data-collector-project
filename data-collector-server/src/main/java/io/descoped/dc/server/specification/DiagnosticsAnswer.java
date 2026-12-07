@@ -1,9 +1,10 @@
 package io.descoped.dc.server.specification;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.server.PrettyJson;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -19,7 +20,7 @@ import java.util.List;
  */
 public final class DiagnosticsAnswer {
 
-    private static final JsonParser JSON = JsonParser.createJsonParser();
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DIAGNOSTICS = "diagnostics";
 
     private DiagnosticsAnswer() {
@@ -48,14 +49,14 @@ public final class DiagnosticsAnswer {
     static String refusal(List<Diagnostic> diagnostics) {
         ObjectNode answer = JSON.createObjectNode();
         answer.set(DIAGNOSTICS, array(diagnostics));
-        return JSON.toPrettyJSON(answer);
+        return PrettyJson.of(answer);
     }
 
     static String validation(List<Diagnostic> diagnostics) {
         ObjectNode answer = JSON.createObjectNode();
         answer.put("valid", diagnostics.stream().noneMatch(Diagnostic::isError));
         answer.set(DIAGNOSTICS, array(diagnostics));
-        return JSON.toPrettyJSON(answer);
+        return PrettyJson.of(answer);
     }
 
     // the diagnostics as a JSON array, each an object as the class says

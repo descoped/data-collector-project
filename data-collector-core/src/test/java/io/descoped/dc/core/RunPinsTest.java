@@ -11,7 +11,6 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -214,7 +213,7 @@ class RunPinsTest {
     @Timeout(3600)
     void thatTheBrregDownloadIsReadWithJsonItems() throws Exception {
         // the store first, so it is closed last: the case stops a run that still writes before its store closes
-        try (ContentStore dropping = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of());
+        try (ContentStore dropping = ContentStoreInitializer.open("discarding", Map.of());
              EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings()
                     .configure("data.collector.http.client.timeout.seconds", "3600")

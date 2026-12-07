@@ -1,8 +1,8 @@
 package io.descoped.dc.core.credential;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.secrets.api.Secret;

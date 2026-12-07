@@ -1,10 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.core.metrics.MetricSamples;
 import org.junit.jupiter.api.Test;
 

@@ -1,11 +1,10 @@
 package io.descoped.dc.content.provider.discarding;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.content.ClosedContentStreamException;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.api.content.MetadataContent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,10 +74,7 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
             throw new ClosedContentStreamException();
         }
         // the manifest is a content of the position, as in a store that keeps it, so the sizes are the same
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        ArrayNode arrayNode = jsonParser.createArrayNode();
-        bufferBuilder.manifest().forEach(metadataContent -> arrayNode.add(metadataContent.getElementNode()));
-        bufferBuilder.buffer(MANIFEST_KEY, jsonParser.toJSON(arrayNode).getBytes(), null);
+        bufferBuilder.buffer(MANIFEST_KEY, MetadataContent.manifest(bufferBuilder.manifest()), null);
         bufferProduced(bufferBuilder.build());
         return this;
     }

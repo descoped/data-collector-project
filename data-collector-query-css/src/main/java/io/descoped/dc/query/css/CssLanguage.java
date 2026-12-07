@@ -1,13 +1,11 @@
 package io.descoped.dc.query.css;
 
-import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
+import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
-import io.descoped.dc.api.security.Masking;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -109,7 +107,7 @@ public final class CssLanguage implements QueryLanguage {
             attribute = matcher.group(2).strip();
             if (!ATTRIBUTE_NAME.matcher(attribute).matches()) {
                 throw new QuerySyntaxException("::attr( ) names no attribute",
-                        new Diagnostic.Range(matcher.start(2), matcher.end(2)), null);
+                        new QuerySyntaxException.Range(matcher.start(2), matcher.end(2)), null);
             }
         }
         if (selector.isBlank()) {
@@ -139,7 +137,9 @@ public final class CssLanguage implements QueryLanguage {
             document.outputSettings().prettyPrint(false).charset(StandardCharsets.UTF_8);
             return document;
         } catch (IOException | RuntimeException e) {
-            throw new QueryException("Error parsing " + Masking.body(bytes, HTML), e);
+            // the size and the type of the page, never its content
+            throw new QueryException("Error parsing " + (bytes == null ? "no body" : bytes.length + " bytes") + ", "
+                    + HTML, e);
         }
     }
 

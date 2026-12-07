@@ -11,7 +11,6 @@ import com.fasterxml.jackson.databind.node.LongNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
@@ -243,9 +242,9 @@ public final class JqLanguage implements QueryLanguage {
     }
 
     // the character at the line and the column jq gives, or the end of the text when the problem is that it ended
-    private static Diagnostic.Range range(String text, String problem) {
+    private static QuerySyntaxException.Range range(String text, String problem) {
         if (problem.startsWith(JQ_END)) {
-            return new Diagnostic.Range(text.length(), text.length());
+            return new QuerySyntaxException.Range(text.length(), text.length());
         }
         Matcher position = JQ_POSITION.matcher(problem);
         if (!position.find()) {
@@ -260,7 +259,7 @@ public final class JqLanguage implements QueryLanguage {
         if (offset < 0 || offset + column - 1 >= text.length()) {
             return null;
         }
-        return new Diagnostic.Range(offset + column - 1, offset + column);
+        return new QuerySyntaxException.Range(offset + column - 1, offset + column);
     }
 
     // the offset of the line after the one at the offset, as jq's parser counts lines (\n, \r or \r\n), or -1

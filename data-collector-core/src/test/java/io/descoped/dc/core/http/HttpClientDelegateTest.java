@@ -1,8 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.BodyHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

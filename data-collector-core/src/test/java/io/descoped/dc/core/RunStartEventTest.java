@@ -2,8 +2,8 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.RunEvent;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;

@@ -1,11 +1,10 @@
 package io.descoped.dc.content.provider.rawdata;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.content.ClosedContentStreamException;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.RawdataProducer;
 import io.descoped.rawdata.api.spi.RawdataLimits;
@@ -157,10 +156,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     }
 
     private ContentStreamBuffer prepareContentBuffer(ContentStreamBuffer.Builder bufferBuilder) {
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        ArrayNode arrayNode = jsonParser.createArrayNode();
-        bufferBuilder.manifest().forEach(metadataContent -> arrayNode.add(metadataContent.getElementNode()));
-        byte[] manifestJson = jsonParser.toJSON(arrayNode).getBytes();
+        byte[] manifestJson = MetadataContent.manifest(bufferBuilder.manifest());
 
         if (tryEncryptContent != null) {
             manifestJson = tryEncryptContent.apply(manifestJson);

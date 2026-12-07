@@ -1,7 +1,6 @@
 package io.descoped.dc.core.document;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.util.CompressUtils;
+import io.descoped.dc.core.http.BodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

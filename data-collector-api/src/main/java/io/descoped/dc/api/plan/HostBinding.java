@@ -1,6 +1,5 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Signer;

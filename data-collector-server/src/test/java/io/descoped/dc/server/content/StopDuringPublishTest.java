@@ -9,7 +9,6 @@ import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -127,7 +126,7 @@ class StopDuringPublishTest {
         Random random = new Random(seed);
         List<WorkerStatus> statuses = new ArrayList<>();
 
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
             AtomicInteger countdown = new AtomicInteger();
             AtomicReference<Worker> worker = new AtomicReference<>();
             ContentStore stopping = stopping(contentStore, countdown, worker);
@@ -143,7 +142,7 @@ class StopDuringPublishTest {
         statuses.forEach(status -> assertNotEquals(WorkerStatus.FAILED, status, () -> "seed " + seed + ": " + statuses));
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
         List<Long> positions;
-        try (ContentStore reader = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", reading)) {
+        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
             positions = CrashResumeTest.positions(reader, TOPIC);
         }
         // the feed gives a whole page from any position below its end, and a resumed run's pages start wherever it

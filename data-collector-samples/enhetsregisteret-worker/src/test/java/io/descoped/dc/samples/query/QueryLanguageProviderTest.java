@@ -8,7 +8,6 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -99,7 +98,7 @@ class QueryLanguageProviderTest {
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", ORIGIN + "=http://" + server.getAddress().getHostString() + ":"
                         + server.getAddress().getPort());
-        try (ContentStore store = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(ExampleSpecifications.read("lines.dc", SPECIFICATION))
                     .configuration(configuration)

@@ -1,8 +1,8 @@
 package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.health.HealthWorkerResource;
@@ -36,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @ExtendWith(TestServerExtension.class)
 class WorkerHealthPinTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Path GOLDEN = Path.of("src/test/resources/golden/health/worker.txt");
     static final String MASK = "*";
@@ -86,7 +88,7 @@ class WorkerHealthPinTest {
     }
 
     static ObjectNode rendered(HealthWorkerResource resource) {
-        return JsonParser.createJsonParser().mapper().convertValue(resource.resource(), ObjectNode.class);
+        return JSON.convertValue(resource.resource(), ObjectNode.class);
     }
 
     // every leaf of the document as "path = value"; an array's elements share the path of the array

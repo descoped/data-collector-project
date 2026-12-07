@@ -1,6 +1,7 @@
 package io.descoped.dc.samples.altinn3.test;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -8,14 +9,13 @@ import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.HttpStatus;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.util.CommonUtils;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
 import org.apache.tika.io.TikaInputStream;
@@ -40,7 +40,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +59,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * https://github.com/Altinn/altinn-cli/blob/master/AltinnCLI/Commands/Storage/StorageClientWrapper.cs#L45
  */
 public class SimpleAltinn3Test {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Logger LOG = LoggerFactory.getLogger(SimpleAltinn3Test.class);
     static final boolean LOG_ACCESS_TOKENS = false;
@@ -81,7 +82,7 @@ public class SimpleAltinn3Test {
 
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02) and the business certificate bundle")
     @Test
-    void collectAltinnData() throws IOException {
+    void collectAltinnData() throws Exception {
         String jwtGrant = createMaskinportenJwtGrant(configuration.getInt("ssb.jwtGrant.expiration"));
 
         // Request JWT access token from Maskinporten
@@ -117,7 +118,7 @@ public class SimpleAltinn3Test {
                 List<JsonNode> dataElements = elements(instance, "data");
 
                 String entryInstanceGuid = instanceId.substring(ownerPartyId.concat("/").length());
-                writeMetadataContent(entryInstanceGuid, JsonParser.createJsonParser().toPrettyJSON(instance).getBytes());
+                writeMetadataContent(entryInstanceGuid, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(instance).getBytes());
 
                 for (JsonNode dataElement : dataElements) {
                     String dataId = text(dataElement, "id");
@@ -172,7 +173,7 @@ public class SimpleAltinn3Test {
         return jwt.serialize();
     }
 
-    String getMaskinportenJwtAccessToken(String jwtGrant) {
+    String getMaskinportenJwtAccessToken(String jwtGrant) throws Exception {
         String payload = String.format("grant_type=%s&assertion=%s", "urn:ietf:params:oauth:grant-type:jwt-bearer", jwtGrant);
         Request request = Request.newRequestBuilder()
 //                .url("https://ver2.maskinporten.no/token")
@@ -182,7 +183,7 @@ public class SimpleAltinn3Test {
                 .build();
         Response response = client.send(request);
         assertEquals(200, response.statusCode(), getHttpError(response));
-        JsonNode jsonNode = JsonParser.createJsonParser().fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
+        JsonNode jsonNode = JSON.readValue(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
         String accessToken = jsonNode.get("access_token").asText();
         if (LOG_ACCESS_TOKENS) {
             LOG.debug("Acquired-Maskinporten-AccessToken: {}", accessToken);
@@ -215,21 +216,21 @@ public class SimpleAltinn3Test {
     }
 
     // the elements of the array at a path of fields of a JSON document: a response body or a node of one
-    static List<JsonNode> elements(Object data, String... fields) {
+    static List<JsonNode> elements(Object data, String... fields) throws Exception {
         List<JsonNode> elements = new ArrayList<>();
         at(data, fields).forEach(elements::add);
         return elements;
     }
 
     // the text at a path of fields of a JSON document, or null where it has none
-    static String text(Object data, String... fields) {
+    static String text(Object data, String... fields) throws Exception {
         JsonNode node = at(data, fields);
         return node.isMissingNode() || node.isNull() ? null : node.asText();
     }
 
-    static JsonNode at(Object data, String... fields) {
+    static JsonNode at(Object data, String... fields) throws Exception {
         JsonNode node = data instanceof JsonNode json ? json
-                : JsonParser.createJsonParser().fromJson(new String((byte[]) data, StandardCharsets.UTF_8), JsonNode.class);
+                : JSON.readValue(new String((byte[]) data, StandardCharsets.UTF_8), JsonNode.class);
         for (String field : fields) {
             node = node.path(field);
         }

@@ -1,9 +1,9 @@
 package io.descoped.dc.samples.enhetsregisteret;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.rawdata.api.RawdataClientInitializer;
@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -25,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
  * https://data.brreg.no/enhetsregisteret/api/docs/index.html
  */
 class EnhetsregisteretUpdatesWorkerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final DynamicConfiguration configuration = DynamicConfiguration.builder()
             .value("content.stream.connector", "rawdata")
@@ -59,8 +63,13 @@ class EnhetsregisteretUpdatesWorkerTest {
     @Test
     void consumeLocalRawdataStore() throws Exception {
         int pos = 0;
-        var jsonParser = JsonParser.createJsonParser();
-        Function<byte[], String> toJson = bytes -> jsonParser.toPrettyJSON(jsonParser.fromJson(new String(bytes), ObjectNode.class));
+        Function<byte[], String> toJson = bytes -> {
+            try {
+                return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(JSON.readValue(new String(bytes), ObjectNode.class));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
         var dashLine = IntStream.range(0, 80).mapToObj(i -> "-").reduce("", String::concat);
 
         try (var client = ProviderConfigurator.configure(RawdataClientInitializer.class, configuration.find("rawdata.client.provider").orElse(null), configuration.asMap())) {

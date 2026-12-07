@@ -1,6 +1,5 @@
 package io.descoped.dc.core.value;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.function.ValueFunction;
 import io.descoped.dc.api.model.FunctionArgument;
@@ -11,7 +10,8 @@ import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

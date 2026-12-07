@@ -1,12 +1,8 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
@@ -15,11 +11,13 @@ import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostEvents;
@@ -31,8 +29,10 @@ import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 

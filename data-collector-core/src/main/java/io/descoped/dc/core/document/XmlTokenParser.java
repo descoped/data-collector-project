@@ -1,8 +1,7 @@
 package io.descoped.dc.core.document;
 
-import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.handler.QueryException;
+import io.descoped.dc.api.query.QueryException;
+import io.descoped.dc.core.security.Masking;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;

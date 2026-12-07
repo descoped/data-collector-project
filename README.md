@@ -51,6 +51,7 @@ make stop-filesystem-dev
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
 | [Developer guide](docs/developer-guide.md) | Building, testing, using dc as a library, writing connectors |
+| [The SDK](docs/sdk.md) | The plug-in API and its stable packages, and how a plug-in is built |
 | [Examples](examples/README.md) | Compose setups, configuration profiles and real-world specifications |
 | [Changelog](CHANGELOG.md) | What changed in each release |
 | [Roadmap](ROADMAP.md) | What comes next |
@@ -63,7 +64,7 @@ Import `data-collector-bom` to align their versions.
 
 | Module | JPMS module | Role |
 |---|---|---|
-| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The model of a specification, its checks, and the service interfaces |
+| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements, the model of a specification, and its checks ([The SDK](docs/sdk.md)) |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification, the functions and the request signers a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |

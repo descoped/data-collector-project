@@ -12,8 +12,6 @@ module io.descoped.dc.content.rawdata {
     requires io.descoped.secrets.api;
 
     requires org.slf4j;
-    requires com.fasterxml.jackson.databind;
-    requires com.fasterxml.jackson.annotation;
 
     provides ContentStoreInitializer with io.descoped.dc.content.provider.rawdata.RawdataClientContentStoreInitializer;
 

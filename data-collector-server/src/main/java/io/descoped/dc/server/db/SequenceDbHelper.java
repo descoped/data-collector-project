@@ -3,7 +3,7 @@ package io.descoped.dc.server.db;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.recovery.PositionAndIdVersion;
 import io.descoped.rawdata.api.RawdataTopics;
 import org.lmdbjava.CursorIterable;

@@ -1,9 +1,9 @@
 package io.descoped.dc.test.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.api.query.QueryException;
 import io.undertow.server.HttpServerExchange;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -11,6 +11,7 @@ import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
 
+import java.io.UncheckedIOException;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -36,6 +37,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 abstract class AbstractResource {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final String APPLICATION_JSON = "application/json";
     static final String APPLICATION_XML = "application/xml";
@@ -153,10 +156,12 @@ abstract class AbstractResource {
     }
 
     String compactJson(String json) {
-        JsonParser jsonParser = JsonParser.createJsonParser();
         Class<?> aClass = json.startsWith("[") ? ArrayNode.class : ObjectNode.class;
-        json = jsonParser.toJSON(jsonParser.fromJson(json, aClass));
-        return json;
+        try {
+            return JSON.writeValueAsString(JSON.readValue(json, aClass));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
 }

@@ -1,9 +1,9 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.SpecificationSource;
 import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.http.Client;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -7,7 +7,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;

@@ -1,11 +1,11 @@
 package io.descoped.dc.samples.ske.freg;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
 import org.junit.jupiter.api.Disabled;
@@ -30,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // https://skatteetaten.github.io/folkeregisteret-api-dokumentasjon/uttrekk/
 public class SimpleFregKomplettUttrekkTest {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     static final Logger LOG = LoggerFactory.getLogger(SimpleFregKomplettUttrekkTest.class);
     static final DynamicConfiguration configuration = DynamicConfiguration.builder()
             .classpath("application-override.properties") // gitignored
@@ -40,7 +42,7 @@ public class SimpleFregKomplettUttrekkTest {
 
     @Disabled("Needs SKE's production certificate bundle (ske-prod-certs) and Google Secret Manager or the business certificate volume, and Maskinporten")
     @Test
-    void getUttrekkKomplett() throws InterruptedException {
+    void getUttrekkKomplett() throws Exception {
         String jobId = "599a8baf-b7ff-469a-9eca-538a15bf6e97";
 
         int batchNr = 0;
@@ -68,7 +70,7 @@ public class SimpleFregKomplettUttrekkTest {
         IntStream.range(0, 150).forEach(i -> assertTrue(pattern.matcher(String.format("Batch med id=%s er enda ikke klar", i)).matches()));
     }
 
-    String createJobIdForUttrekkKomplett() {
+    String createJobIdForUttrekkKomplett() throws Exception {
         Response response = doRequest("https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1/uttrekk/komplett?feedsekvensnr=0");
         assertEquals(200, response.statusCode(), new String(response.body()));
         String jobId = json(response).path("jobbId").asText();
@@ -76,7 +78,7 @@ public class SimpleFregKomplettUttrekkTest {
         return jobId;
     }
 
-    List<JsonNode> getUttrekkBatch(String jobId, int batchNr) throws InterruptedException {
+    List<JsonNode> getUttrekkBatch(String jobId, int batchNr) throws Exception {
         Response response;
         while ((response = doRequest(String.format("https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1/uttrekk/%s/batch/%s", jobId, batchNr))).statusCode() == 404) {
             LOG.warn("retry in 15 sec - {} -- {}", response.statusCode(), new String(response.body()));
@@ -88,11 +90,11 @@ public class SimpleFregKomplettUttrekkTest {
         return personDocumentIds;
     }
 
-    static JsonNode json(Response response) {
-        return JsonParser.createJsonParser().fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
+    static JsonNode json(Response response) throws Exception {
+        return JSON.readValue(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
     }
 
-    Response getPersonDocument(String personDocumentId) {
+    Response getPersonDocument(String personDocumentId) throws Exception {
         Response response = doRequest(String.format("https://folkeregisteret.api.skatteetaten.no/folkeregisteret/offentlig-med-hjemmel/api/v1/personer/arkiv/%s?part=person-basis&part=identitetsgrunnlag-utvidet&part=relasjon-utvidet&part=utlendingsmyndighetenesIdentifikasjonsnummer&part=innflytting&part=utflytting&part=foedselINorge&part=opphold&part=forholdTilSametingetsValgmanntall",
                         personDocumentId),
                 "application/xml"
@@ -110,17 +112,17 @@ public class SimpleFregKomplettUttrekkTest {
         return factory.getCertificateContext("ske-prod-certs").sslContext();
     }
 
-    static String getAccessToken() {
+    static String getAccessToken() throws Exception {
         MaskinportenAuth auth = new MaskinportenAuth(MaskinportenAuth.TEST_MASKINPORTEN_NO, configuration.find("ssb.ske.freg.test.clientId").orElse(null), Paths.get("/Volumes/SSB BusinessSSL/certs"), "ske-prod-certs");
         String jwtGrant = auth.createMaskinportenJwtGrant();
         return auth.getMaskinportenJwtAccessToken(jwtGrant);
     }
 
-    static Response doRequest(String url) {
+    static Response doRequest(String url) throws Exception {
         return doRequest(url, null);
     }
 
-    static Response doRequest(String url, String contentType) {
+    static Response doRequest(String url, String contentType) throws Exception {
         Request.Builder requestBuilder = Request.newRequestBuilder().url(url);
         if (contentType != null) {
             requestBuilder.header("Accept", contentType);

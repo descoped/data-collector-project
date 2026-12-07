@@ -1,6 +1,5 @@
 package io.descoped.dc.core.document;
 
-import io.descoped.dc.api.handler.DocumentParserFeature;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;

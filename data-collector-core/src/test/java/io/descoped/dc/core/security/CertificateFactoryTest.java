@@ -1,7 +1,6 @@
 package io.descoped.dc.core.security;
 
-import io.descoped.dc.api.security.BusinessSSLResource;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;

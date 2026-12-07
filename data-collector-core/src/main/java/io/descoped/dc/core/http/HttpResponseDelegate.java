@@ -1,9 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Response;
 
 import javax.net.ssl.SSLSession;
 import java.net.http.HttpResponse;

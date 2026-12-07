@@ -18,7 +18,6 @@ import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -136,7 +135,7 @@ final class CaseRunner {
     }
 
     private ContentStore open() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
+        return ContentStoreInitializer.open("rawdata", configuration);
     }
 
     // one run of a text on a store, with the fault given

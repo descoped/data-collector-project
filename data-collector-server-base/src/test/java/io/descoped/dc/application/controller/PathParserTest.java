@@ -1,8 +1,8 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
+import io.undertow.util.StatusCodes;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,43 +91,43 @@ class PathParserTest {
     void pathDispatcher() {
         PathDispatcher pathDispatcher = PathDispatcher.create();
 
-        pathDispatcher.bind("/check-integrity", Request.Method.GET, this::handleCheckIntegrity);
-        pathDispatcher.bind("/check-integrity/{topic}/full", Request.Method.GET, this::handleFullSummary);
-        pathDispatcher.bind("/check-integrity/{topic}", Request.Method.GET, this::handleCheckIntegrityTopic);
-        pathDispatcher.bind("/check-integrity/{foo}", Request.Method.PUT, this::handleCheckIntegrityTopic);
-        pathDispatcher.bind("/check-integrity/{topic}", Request.Method.DELETE, this::handleDeleteCheckIntegrityTopic);
+        pathDispatcher.bind("/check-integrity", HttpMethod.GET, this::handleCheckIntegrity);
+        pathDispatcher.bind("/check-integrity/{topic}/full", HttpMethod.GET, this::handleFullSummary);
+        pathDispatcher.bind("/check-integrity/{topic}", HttpMethod.GET, this::handleCheckIntegrityTopic);
+        pathDispatcher.bind("/check-integrity/{foo}", HttpMethod.PUT, this::handleCheckIntegrityTopic);
+        pathDispatcher.bind("/check-integrity/{topic}", HttpMethod.DELETE, this::handleDeleteCheckIntegrityTopic);
         pathDispatcher.dispatchHandlers().forEach((key, value) -> LOG.trace("{}", key));
 
         HttpServerExchange mockExchange = new HttpServerExchange(null);
-        assertEquals(true, pathDispatcher.dispatch("/check-integrity", Request.Method.GET, mockExchange).outcome().get("INVOKED"));
-        assertEquals(true, pathDispatcher.dispatch("/check-integrity/some-topic", Request.Method.GET, mockExchange).outcome().get("INVOKED"));
-        assertEquals(true, pathDispatcher.dispatch("/check-integrity/some-topic", Request.Method.DELETE, mockExchange).outcome().get("INVOKED"));
-        assertEquals(true, pathDispatcher.dispatch("/check-integrity/put-topic", Request.Method.PUT, mockExchange).outcome().get("INVOKED"));
-        assertEquals(true, pathDispatcher.dispatch("/check-integrity/another-topic/full", Request.Method.GET, mockExchange).outcome().get("INVOKED"));
+        assertEquals(true, pathDispatcher.dispatch("/check-integrity", HttpMethod.GET, mockExchange).outcome().get("INVOKED"));
+        assertEquals(true, pathDispatcher.dispatch("/check-integrity/some-topic", HttpMethod.GET, mockExchange).outcome().get("INVOKED"));
+        assertEquals(true, pathDispatcher.dispatch("/check-integrity/some-topic", HttpMethod.DELETE, mockExchange).outcome().get("INVOKED"));
+        assertEquals(true, pathDispatcher.dispatch("/check-integrity/put-topic", HttpMethod.PUT, mockExchange).outcome().get("INVOKED"));
+        assertEquals(true, pathDispatcher.dispatch("/check-integrity/another-topic/full", HttpMethod.GET, mockExchange).outcome().get("INVOKED"));
     }
 
-    private HttpStatus handleCheckIntegrity(PathHandler pathHandler) {
+    private int handleCheckIntegrity(PathHandler pathHandler) {
         LOG.trace("handleCheckIntegrity invoked: {}", pathHandler.parameters());
         pathHandler.outcome().put("INVOKED", true);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
-    private HttpStatus handleCheckIntegrityTopic(PathHandler pathHandler) {
+    private int handleCheckIntegrityTopic(PathHandler pathHandler) {
         LOG.trace("handleCheckIntegrityTopic invoked: {}", pathHandler.parameters());
         pathHandler.outcome().put("INVOKED", true);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
-    private HttpStatus handleDeleteCheckIntegrityTopic(PathHandler pathHandler) {
+    private int handleDeleteCheckIntegrityTopic(PathHandler pathHandler) {
         LOG.trace("handleDeleteCheckIntegrityTopic invoked: {}", pathHandler.parameters());
         pathHandler.outcome().put("INVOKED", true);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
-    private HttpStatus handleFullSummary(PathHandler pathHandler) {
+    private int handleFullSummary(PathHandler pathHandler) {
         LOG.trace("handleFullSummary invoked: {}", pathHandler.parameters());
         pathHandler.outcome().put("INVOKED", true);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
 }

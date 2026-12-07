@@ -1,15 +1,15 @@
 package io.descoped.dc.server.recovery;
 
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.controller.PathDispatcher;
 import io.descoped.dc.application.controller.PathHandler;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
+import io.descoped.dc.core.util.CommonUtils;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.rawdata.api.RawdataTopics;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
+import io.undertow.util.StatusCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,14 +17,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-import static io.descoped.dc.api.http.Request.Method.DELETE;
-import static io.descoped.dc.api.http.Request.Method.GET;
-import static io.descoped.dc.api.http.Request.Method.PUT;
+import static io.descoped.dc.application.spi.HttpMethod.DELETE;
+import static io.descoped.dc.application.spi.HttpMethod.GET;
+import static io.descoped.dc.application.spi.HttpMethod.PUT;
 
 /**
  * Serves {@code /recovery}: copies a topic to another without duplicate positions.
  */
 public class RecoveryController implements Controller {
+
 
     private static final Logger LOG = LoggerFactory.getLogger(RecoveryController.class);
 
@@ -55,7 +56,7 @@ public class RecoveryController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
+    public Set<HttpMethod> allowedMethods() {
         return Set.of(GET, PUT, DELETE);
     }
 
@@ -64,11 +65,11 @@ public class RecoveryController implements Controller {
         try {
             PathHandler handler = dispatcher.dispatch(
                     exchange.getRequestPath(),
-                    Request.Method.valueOf(exchange.getRequestMethod().toString().toUpperCase()),
+                    HttpMethod.valueOf(exchange.getRequestMethod().toString().toUpperCase()),
                     exchange);
 
             if (!exchange.isComplete()) {
-                exchange.setStatusCode(handler.statusCode().code());
+                exchange.setStatusCode(handler.statusCode());
             }
 
         } catch (Exception e) {
@@ -102,61 +103,61 @@ public class RecoveryController implements Controller {
     }
 
     // PUT /recovery/{topic}?toTopic=TARGET_TOPIC
-    private HttpStatus createWorker(PathHandler handler) {
+    private int createWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
         if (!RawdataTopics.isValid(fromTopic)) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         if (isRunning(fromTopic)) {
-            return HttpStatus.HTTP_CONFLICT;
+            return StatusCodes.CONFLICT;
         }
         if (!handler.exchange().getQueryParameters().containsKey("toTopic")) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         String toTopic = handler.exchange().getQueryParameters().get("toTopic").getFirst();
         if (!RawdataTopics.isValid(toTopic)) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         // another request may have started a recovery of the topic since the check above
-        return service.createRecoveryWorker(fromTopic, toTopic) ? HttpStatus.HTTP_CREATED : HttpStatus.HTTP_CONFLICT;
+        return service.createRecoveryWorker(fromTopic, toTopic) ? StatusCodes.CREATED : StatusCodes.CONFLICT;
     }
 
     // GET /recovery
-    private HttpStatus getWorkerList(PathHandler handler) {
+    private int getWorkerList(PathHandler handler) {
         List<String> list = service.getSequenceDatabaseList().stream().map(path -> path.getFileName().toString()).toList();
-        String indexListJson = JsonParser.createJsonParser().toPrettyJSON(list);
+        String indexListJson = PrettyJson.of(list);
         handler.exchange().getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
         handler.exchange().getResponseSender().send(indexListJson);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
     // GET /recovery/{topic}: the summary of the topic's recovery
-    private HttpStatus getWorkerSummary(PathHandler handler) {
+    private int getWorkerSummary(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
         if (!RawdataTopics.isValid(fromTopic)) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         RecoveryWorker recoveryWorker = service.jobs.get(fromTopic);
         if (recoveryWorker == null) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         RecoveryMonitor.Summary summary = recoveryWorker.summary();
-        String summaryJson = JsonParser.createJsonParser().toPrettyJSON(summary);
+        String summaryJson = PrettyJson.of(summary);
         handler.exchange().getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
         handler.exchange().getResponseSender().send(summaryJson);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 
     // DELETE /recovery/{topic}: cancels the topic's recovery
-    private HttpStatus cancelWorker(PathHandler handler) {
+    private int cancelWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
         if (!RawdataTopics.isValid(fromTopic)) {
-            return HttpStatus.HTTP_BAD_REQUEST;
+            return StatusCodes.BAD_REQUEST;
         }
         if (!isRunning(fromTopic)) {
-            return HttpStatus.HTTP_NOT_FOUND;
+            return StatusCodes.NOT_FOUND;
         }
         service.cancel(fromTopic);
-        return HttpStatus.HTTP_OK;
+        return StatusCodes.OK;
     }
 }

@@ -4,7 +4,6 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.application.spi.Component;
-import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,7 +45,7 @@ public class ContentStoreComponent implements Component {
         if (isOpen()) {
             return;
         }
-        contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configuration.find("content.stream.connector").orElse(null), configuration.asMap());
+        contentStore = ContentStoreInitializer.open(configuration.find("content.stream.connector").orElse(null), configuration.asMap());
         closed.set(false);
     }
 

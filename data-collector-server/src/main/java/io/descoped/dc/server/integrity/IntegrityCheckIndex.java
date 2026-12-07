@@ -1,6 +1,5 @@
 package io.descoped.dc.server.integrity;
 
-import io.descoped.dc.api.handler.Tuple;
 import io.descoped.dc.server.db.DirectByteBufferPool;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceKey;

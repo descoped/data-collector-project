@@ -1,6 +1,5 @@
 package io.descoped.dc.content.provider.rawdata;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStream;
@@ -8,7 +7,6 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataMessage;
@@ -35,9 +33,9 @@ class ContentStreamTest {
     void thatContentStoreInitializer(@TempDir Path secrets) {
         Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets, "password", "salt"));
         configuration.put("rawdata.client.provider", "memory");
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
+        ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration);
         assertNotNull(contentStore);
-        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
         contentStore.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(), fetchInfo);
         assertEquals(1, contentStore.contentKeys("topic", "1").size());
         contentStore.publish("topic", "1");
@@ -46,9 +44,9 @@ class ContentStreamTest {
     // content buffered and not published is dropped, so a later publish of the position carries only its own (#72)
     @Test
     void thatDiscardedContentIsNeverPublished() throws Exception {
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of(
+        ContentStore contentStore = ContentStoreInitializer.open("rawdata", Map.of(
                 "rawdata.client.provider", "memory"));
-        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
         contentStore.bufferDocument("topic", "1", "stale", "STALE".getBytes(StandardCharsets.UTF_8), fetchInfo);
         contentStore.bufferDocument("topic", "2", "stale", "STALE".getBytes(StandardCharsets.UTF_8), fetchInfo);
         contentStore.bufferDocument("other", "1", "kept", "KEPT".getBytes(StandardCharsets.UTF_8), fetchInfo);
@@ -88,6 +86,7 @@ class ContentStreamTest {
         RawdataMessage message = client.lastMessage("ns");
         assertEquals("1", message.position());
         assertEquals(Set.of("a", "b", "manifest.json"), message.data().keySet());
+        assertEquals("1", contentStream.lastPosition("ns"));
     }
 
     static void consumeMessages(ContentStream client) {
@@ -124,7 +123,7 @@ class ContentStreamTest {
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory"
         );
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configuration.get("content.stream.connector"), configuration);
+        ContentStore contentStore = ContentStoreInitializer.open(configuration.get("content.stream.connector"), configuration);
         ContentStream contentStream = contentStore.contentStream();
 
         Thread consumerThread = new Thread(() -> consumeMessages(contentStream));
@@ -141,12 +140,12 @@ class ContentStreamTest {
     // positions of about 300 bytes each against a limit of 1000 bytes. One message the limit cannot hold is refused.
     @Test
     void thatAPublishOverThePublishLimitIsSplit() throws Exception {
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of(
+        ContentStore contentStore = ContentStoreInitializer.open("rawdata", Map.of(
                 "rawdata.client.provider", "memory",
                 "rawdata.limits.max-position-bytes", "100",
                 "rawdata.limits.max-publish-bytes", "1000"));
         try {
-            FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+            FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
             List<String> positions = new ArrayList<>();
             for (int position = 1; position <= 10; position++) {
                 positions.add(String.valueOf(position));

@@ -1,6 +1,5 @@
 package io.descoped.dc.query.css;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
@@ -138,7 +137,7 @@ class CssLanguageTest {
 
         QuerySyntaxException name = assertThrows(QuerySyntaxException.class, () -> css.compile("a::attr(a b)"));
         assertEquals("::attr( ) names no attribute", name.problem());
-        assertEquals(new Diagnostic.Range(8, 11), name.range());
+        assertEquals(new QuerySyntaxException.Range(8, 11), name.range());
 
         QuerySyntaxException elsewhere = assertThrows(QuerySyntaxException.class, () -> css.compile("a::attr(href) b"));
         assertTrue(elsewhere.problem().contains("unknown node type '::attr'"), elsewhere.problem());

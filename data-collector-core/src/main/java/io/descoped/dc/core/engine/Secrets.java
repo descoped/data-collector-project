@@ -1,6 +1,5 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
@@ -16,9 +15,10 @@ import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.ProvidedSigner;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.Values;
 
 import java.util.ArrayList;

@@ -1,6 +1,5 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.HttpStatus;
 import io.undertow.server.HttpServerExchange;
 
 import java.util.Map;
@@ -14,7 +13,7 @@ public class PathHandler {
     private final HttpServerExchange exchange;
     private final Map<String, String> parameters;
     private final Map<String, Object> outcome = new ConcurrentHashMap<>();
-    private HttpStatus statusCode;
+    private int statusCode;
 
     /**
      * Creates the handler.
@@ -59,7 +58,7 @@ public class PathHandler {
      *
      * @return the status code
      */
-    public HttpStatus statusCode() {
+    public int statusCode() {
         return this.statusCode;
     }
 
@@ -68,7 +67,7 @@ public class PathHandler {
      *
      * @param statusCode the status code
      */
-    public void statusCode(HttpStatus statusCode) {
+    public void statusCode(int statusCode) {
         this.statusCode = statusCode;
     }
 }

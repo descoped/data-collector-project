@@ -1,14 +1,15 @@
 package io.descoped.dc.server.language;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.dsl.language.Version;
+import io.descoped.dc.server.PrettyJson;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -27,8 +28,9 @@ import java.util.Set;
  */
 public class LanguageController implements Controller {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private static final String LANGUAGE = "/language";
-    private static final JsonParser JSON = JsonParser.createJsonParser();
     private static final String JSON_TYPE = "application/json";
 
     /**
@@ -44,8 +46,8 @@ public class LanguageController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override
@@ -57,7 +59,7 @@ public class LanguageController implements Controller {
         LanguageFeatures features = LanguageFeatures.installed();
         String path = exchange.getRequestPath();
         if (path.equals(LANGUAGE) || path.equals(LANGUAGE + "/")) {
-            send(exchange, 200, JSON.toPrettyJSON(list(features.features())));
+            send(exchange, 200, PrettyJson.of(list(features.features())));
             return;
         }
         Optional<Feature> found = find(features, path.substring(LANGUAGE.length() + 1));
@@ -68,7 +70,7 @@ public class LanguageController implements Controller {
         ObjectNode missing = list(features.features());
         missing.put("message", "This server has no feature of that name in a version that reads the one asked for:"
                 + " the features it has are listed, each with the path of its document");
-        send(exchange, 404, JSON.toPrettyJSON(missing));
+        send(exchange, 404, PrettyJson.of(missing));
     }
 
     // the feature a path names as <feature>/<version>, in the version the server has when that version reads the one

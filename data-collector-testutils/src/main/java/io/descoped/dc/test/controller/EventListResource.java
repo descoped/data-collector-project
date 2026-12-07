@@ -1,13 +1,14 @@
 package io.descoped.dc.test.controller;
 
-import io.descoped.dc.api.util.CompressUtils;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPOutputStream;
 
 class EventListResource extends AbstractResource {
 
@@ -56,8 +58,7 @@ class EventListResource extends AbstractResource {
             exchange.setStatusCode(200);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, APPLICATION_JSON);
             if (gzip) {
-                ByteBuffer buf = ByteBuffer.wrap(CompressUtils.gzip(payload.getBytes(), new ByteArrayOutputStream()).toByteArray());
-                exchange.getResponseSender().send(buf);
+                exchange.getResponseSender().send(ByteBuffer.wrap(gzip(payload.getBytes())));
             } else {
                 exchange.getResponseSender().send(payload);
             }
@@ -72,8 +73,7 @@ class EventListResource extends AbstractResource {
             exchange.setStatusCode(200);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, APPLICATION_XML);
             if (gzip) {
-                ByteBuffer buf = ByteBuffer.wrap(CompressUtils.gzip(payload.getBytes(), new ByteArrayOutputStream()).toByteArray());
-                exchange.getResponseSender().send(buf);
+                exchange.getResponseSender().send(ByteBuffer.wrap(gzip(payload.getBytes())));
             } else {
                 exchange.getResponseSender().send(payload);
             }
@@ -110,4 +110,15 @@ class EventListResource extends AbstractResource {
         return compactJson(json);
     }
 
+
+    // the bytes gzip compressed
+    static byte[] gzip(byte[] data) {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(compressed)) {
+            gzip.write(data);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return compressed.toByteArray();
+    }
 }

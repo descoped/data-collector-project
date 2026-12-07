@@ -2,7 +2,6 @@ package io.descoped.dc.test.content;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ClosedContentStreamException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
@@ -12,7 +11,6 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -96,7 +94,7 @@ public abstract class ContentStoreContract {
     }
 
     private static FetchInfo request() {
-        return FetchInfo.http(CorrelationIds.create(), "http://localhost/contract", 200, new Headers(), new Headers(), 1);
+        return FetchInfo.http(List.of(), "http://localhost/contract", 200, Map.of(), Map.of(), 1);
     }
 
     private static byte[] bytes(String content) {

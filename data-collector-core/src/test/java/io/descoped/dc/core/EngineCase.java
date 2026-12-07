@@ -1,7 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
@@ -9,6 +8,7 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.health.HealthWorkerResource;
@@ -21,7 +21,6 @@ import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.OAuthProvider;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -98,7 +97,7 @@ final class EngineCase implements AutoCloseable {
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put("data.collector.http.hostMapping", Simulator.hostMapping(testServer, ORIGIN, ScriptedSource.NAME));
-        store = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
+        store = ContentStoreInitializer.open("rawdata", configuration);
     }
 
     /**

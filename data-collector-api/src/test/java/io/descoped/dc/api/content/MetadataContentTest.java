@@ -1,7 +1,7 @@
 package io.descoped.dc.api.content;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.http.Headers;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -15,23 +15,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MetadataContentTest {
 
+    static final ObjectMapper JSON = new ObjectMapper();
+
+    // the metadata as the manifest of a store has it
+    static JsonNode element(MetadataContent metadata) throws Exception {
+        return JSON.readTree(MetadataContent.manifest(List.of(metadata))).get(0);
+    }
+
     @Test
-    void thatMetadataHttpInfoAndStateAreBuilt() {
+    void thatMetadataHttpInfoAndStateAreBuilt() throws Exception {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("text", "a");
         state.put("number", 1);
         state.put("flag", true);
 
-        ObjectNode element = new MetadataContent.Builder()
+        JsonNode element = element(new MetadataContent.Builder()
                 .topic("topic")
                 .position("1")
                 .resourceType(MetadataContent.ResourceType.ENTRY)
                 .statusCode(200)
-                .requestHeaders(new Headers(Map.of("Accept", List.of("a", "b"))))
-                .responseHeaders(new Headers(Map.of("Content-Type", List.of("application/json"))))
+                .requestHeaders(Map.of("Accept", List.of("a", "b")))
+                .responseHeaders(Map.of("Content-Type", List.of("application/json")))
                 .state(state)
-                .build()
-                .getElementNode();
+                .build());
 
         assertEquals("topic", element.get("metadata").get("topic").textValue());
         assertEquals("1", element.get("metadata").get("position").textValue());
@@ -45,9 +51,20 @@ class MetadataContentTest {
     }
 
     @Test
-    void thatNoStateLeavesTheStateOut() {
-        ObjectNode element = new MetadataContent.Builder().state(null).build().getElementNode();
+    void thatNoStateLeavesTheStateOut() throws Exception {
+        JsonNode element = element(new MetadataContent.Builder().state(null).build());
         assertFalse(element.has("state"));
+    }
+
+    @Test
+    void thatTheManifestIsAnArrayOfTheMetadataInOrder() throws Exception {
+        JsonNode manifest = JSON.readTree(MetadataContent.manifest(List.of(
+                new MetadataContent.Builder().position("1").build(),
+                new MetadataContent.Builder().position("2").build())));
+        assertTrue(manifest.isArray());
+        assertEquals("1", manifest.get(0).get("metadata").get("position").textValue());
+        assertEquals("2", manifest.get(1).get("metadata").get("position").textValue());
+        assertEquals(new MetadataContent.Builder().position("1").build().toJSON(), manifest.get(0).toString());
     }
 
     @Test

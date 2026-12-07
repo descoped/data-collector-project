@@ -2,12 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Message;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;

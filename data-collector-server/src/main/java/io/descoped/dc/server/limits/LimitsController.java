@@ -1,12 +1,13 @@
 package io.descoped.dc.server.limits;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.health.HealthHostLimitsResource;
 import io.descoped.dc.core.health.HostLimits;
+import io.descoped.dc.server.PrettyJson;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -30,8 +31,9 @@ import java.util.Set;
  */
 public class LimitsController implements Controller {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private static final String LIMITS = "/limits";
-    private static final JsonParser JSON = JsonParser.createJsonParser();
     private static final String JSON_TYPE = "application/json";
     private static final String MESSAGE = "message";
 
@@ -48,8 +50,8 @@ public class LimitsController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET, Request.Method.DELETE);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET, HttpMethod.DELETE);
     }
 
     @Override
@@ -151,6 +153,6 @@ public class LimitsController implements Controller {
     private static void send(HttpServerExchange exchange, int status, ObjectNode answer) {
         exchange.setStatusCode(status);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, JSON_TYPE);
-        exchange.getResponseSender().send(JSON.toPrettyJSON(answer));
+        exchange.getResponseSender().send(PrettyJson.of(answer));
     }
 }

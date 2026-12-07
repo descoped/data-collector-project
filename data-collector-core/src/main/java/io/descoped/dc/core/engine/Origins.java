@@ -1,9 +1,9 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.Values;
 
 import java.util.LinkedHashMap;

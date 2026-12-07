@@ -1,9 +1,9 @@
 package io.descoped.dc.core.health;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.health.HealthRenderPriority;
 import io.descoped.dc.api.health.HealthResource;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.WorkerException;
 
 import java.util.ArrayList;
@@ -21,6 +21,8 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 @HealthRenderPriority(priority = 15)
 public class HealthWorkerHistoryResource implements HealthResource {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final int MAX_HISTORY_CAPACITY = 25;
 
@@ -76,8 +78,7 @@ public class HealthWorkerHistoryResource implements HealthResource {
             throw new WorkerException(e);
         }
         try {
-            JsonParser jsonParser = JsonParser.createJsonParser();
-            ObjectNode convertedNode = jsonParser.mapper().convertValue(workerResource.resource(), ObjectNode.class);
+            ObjectNode convertedNode = JSON.convertValue(workerResource.resource(), ObjectNode.class);
             // the latest MAX_HISTORY_CAPACITY workers: the oldest goes first
             while (historyList.size() >= MAX_HISTORY_CAPACITY) {
                 historyList.remove(0);

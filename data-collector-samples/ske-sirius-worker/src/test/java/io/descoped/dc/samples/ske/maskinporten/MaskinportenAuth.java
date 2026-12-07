@@ -1,17 +1,17 @@
 package io.descoped.dc.samples.ske.maskinporten;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.HttpStatus;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.samples.ske.freg.SimpleFregMaskinportenTest;
@@ -27,7 +27,6 @@ import java.sql.Date;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,6 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MaskinportenAuth {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Logger LOG = LoggerFactory.getLogger(SimpleFregMaskinportenTest.class);
     static final boolean LOG_ACCESS_TOKENS = false;
@@ -94,7 +95,7 @@ public class MaskinportenAuth {
         return jwt.serialize();
     }
 
-    public String getMaskinportenJwtAccessToken(String jwtGrant) {
+    public String getMaskinportenJwtAccessToken(String jwtGrant) throws Exception {
         String payload = String.format("grant_type=%s&assertion=%s", "urn:ietf:params:oauth:grant-type:jwt-bearer", jwtGrant);
         Request request = Request.newRequestBuilder()
                 .url(maskinportenURL + "token")
@@ -104,7 +105,7 @@ public class MaskinportenAuth {
                 .build();
         Response response = client.send(request);
         assertEquals(200, response.statusCode(), getHttpError(response));
-        JsonNode jsonNode = JsonParser.createJsonParser().fromJson(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
+        JsonNode jsonNode = JSON.readValue(new String(response.body(), StandardCharsets.UTF_8), JsonNode.class);
         String accessToken = jsonNode.get("access_token").asText();
         if (LOG_ACCESS_TOKENS) {
             LOG.debug("Acquired-Maskinporten-AccessToken: {}", accessToken);

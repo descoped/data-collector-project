@@ -1,7 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Request;
 
 import java.net.URI;
 import java.net.http.HttpRequest;

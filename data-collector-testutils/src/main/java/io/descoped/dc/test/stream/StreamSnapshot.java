@@ -85,7 +85,7 @@ public final class StreamSnapshot {
             }
         }
         for (MetadataContent entry : buffer.manifest()) {
-            text.append("  manifest ").append(masked(entry.getElementNode())).append('\n');
+            text.append("  manifest ").append(masked(element(entry))).append('\n');
         }
     }
 
@@ -109,6 +109,15 @@ public final class StreamSnapshot {
                 return;
             }
             assertEquals(Files.readString(goldenFile, StandardCharsets.UTF_8), actual, "the stream differs from " + goldenFile);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    // the metadata of a content as a JSON object
+    static ObjectNode element(MetadataContent metadata) {
+        try {
+            return (ObjectNode) MAPPER.readTree(metadata.toJSON());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

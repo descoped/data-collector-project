@@ -4,7 +4,6 @@ import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.test.limits.HostStateStoreContract;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,7 +110,7 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
     }
 
     private static HostStateStore open(Map<String, String> configuration) {
-        return ProviderConfigurator.configure(HostStateStoreInitializer.class, "postgres", configuration);
+        return HostStateStoreInitializer.open("postgres", configuration);
     }
 
     @Override

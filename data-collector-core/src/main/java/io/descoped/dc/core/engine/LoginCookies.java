@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.http.Origin;
+import io.descoped.dc.api.plan.Origin;
 
 import java.net.HttpCookie;
 import java.net.URI;

@@ -1,9 +1,9 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.core.document.FileBodyHandler;
+import io.descoped.dc.core.http.BodyHandler;
+import io.descoped.dc.core.http.Headers;
+import io.descoped.dc.core.http.Response;
 
 import java.util.Optional;
 import java.util.OptionalInt;

@@ -22,7 +22,7 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.security.Masking;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;

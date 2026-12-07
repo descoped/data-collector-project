@@ -1,8 +1,8 @@
 package io.descoped.dc.test.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
-import io.descoped.dc.api.util.JsonParser;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RenderEventListTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static EventListResource listResource;
     private static EventItemResource itemResource;
@@ -38,18 +40,18 @@ class RenderEventListTest {
     }
 
     @Test
-    void renderJsonList() {
+    void renderJsonList() throws Exception {
         StringWriter output = listResource.renderTemplate("event-list-json.ftl", listResource.getListDataModel(1, 10, -1));
         String json = output.toString();
         json = listResource.compactJson(json);
-        assertEquals(10, JsonParser.createJsonParser().fromJson(json, ArrayNode.class).size());
+        assertEquals(10, JSON.readValue(json, ArrayNode.class).size());
     }
 
     @Test
-    void renderJsonItem() {
+    void renderJsonItem() throws Exception {
         StringWriter output = listResource.renderTemplate("event-list-item-json.ftl", itemResource.getItemDataModel(1, true, 250, 8, 200));
         String json = output.toString();
         json = listResource.compactJson(json);
-        assertEquals("1", JsonParser.createJsonParser().fromJson(json, JsonNode.class).get("id").asText());
+        assertEquals("1", JSON.readValue(json, JsonNode.class).get("id").asText());
     }
 }

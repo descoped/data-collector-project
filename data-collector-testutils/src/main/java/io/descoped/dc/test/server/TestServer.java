@@ -3,8 +3,6 @@ package io.descoped.dc.test.server;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.application.security.BearerTokenAuthenticator;
 import io.descoped.dc.application.server.UndertowApplication;
-import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
-import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +14,6 @@ import java.util.Comparator;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -60,19 +57,7 @@ public class TestServer implements TestUriResolver {
                 .build();
         this.configuration = configuration;
         this.authorization = "Bearer " + effective.find(BearerTokenAuthenticator.TOKEN_KEY).orElse(token);
-
-        /*
-         * The certificate bundle from a secrets provider (data.collector.sslBundle.secrets.provider: any provider of
-         * secrets-client the image ships) is read here, so the core does not depend on a secret store. The supplier is
-         * wrapped by the BusinessSSLResourceSupplier and passes a BusinessSSLResource to
-         * Worker.useBusinessSSLResourceSupplier() in the core module.
-         */
-
-        String businessSslResourceProvider = effective.find(SecretManagerSSLResource.PROVIDER_KEY).orElse(null);
-        Supplier<SecretManagerSSLResource> sslResourceSupplier = () -> new SecretManagerSSLResource(effective);
-
-        application = UndertowApplication.initializeUndertowApplication(effective, testServerServicePort,
-                businessSslResourceProvider != null ? new BusinessSSLResourceSupplier(sslResourceSupplier) : null);
+        application = UndertowApplication.initializeUndertowApplication(effective, testServerServicePort);
     }
 
     // removes the store of host state the test servers of an earlier JVM left

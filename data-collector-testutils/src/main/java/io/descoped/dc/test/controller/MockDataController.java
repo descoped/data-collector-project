@@ -1,7 +1,7 @@
 package io.descoped.dc.test.controller;
 
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -31,16 +31,16 @@ public class MockDataController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET, Request.Method.POST);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET, HttpMethod.POST);
     }
 
-    boolean isNotMethod(HttpServerExchange exchange, Request.Method... method) {
-        return List.of(method).stream().noneMatch(m -> m == Request.Method.valueOf(exchange.getRequestMethod().toString()));
+    boolean isNotMethod(HttpServerExchange exchange, HttpMethod... method) {
+        return List.of(method).stream().noneMatch(m -> m == HttpMethod.valueOf(exchange.getRequestMethod().toString()));
     }
 
     boolean isAuthorizeResourceWithAccessTokenContext(HttpServerExchange exchange, String endsWithContext) {
-        if (isNotMethod(exchange, Request.Method.POST)) {
+        if (isNotMethod(exchange, HttpMethod.POST)) {
             return false;
         }
         String requestPath = exchange.getRequestPath();
@@ -49,7 +49,7 @@ public class MockDataController implements Controller {
     }
 
     boolean isListResourceWithContext(HttpServerExchange exchange, String endsWithContext) {
-        if (isNotMethod(exchange, Request.Method.GET)) {
+        if (isNotMethod(exchange, HttpMethod.GET)) {
             return false;
         }
         String requestPath = exchange.getRequestPath();
@@ -58,7 +58,7 @@ public class MockDataController implements Controller {
     }
 
     boolean isItemResourceWithContext(HttpServerExchange exchange, String startsWithContext, int expectedPathElementCount) {
-        if (isNotMethod(exchange, Request.Method.GET)) {
+        if (isNotMethod(exchange, HttpMethod.GET)) {
             return false;
         }
         String requestPath = exchange.getRequestPath();

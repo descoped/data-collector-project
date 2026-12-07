@@ -33,7 +33,6 @@ class HealthModuleInfoResourceControllerTest {
         assertTrue(names.containsAll(Set.of(
                         "io.descoped.dc.application",
                         "io.descoped.dc.api",
-                        "io.descoped.service.provider.api",
                         "io.descoped.dynamic.config")),
                 () -> "missing modules in " + names);
         assertTrue(names.stream().allMatch(name -> name.startsWith("io.descoped")), () -> "not an io.descoped module in " + names);

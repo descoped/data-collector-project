@@ -1,16 +1,18 @@
 package io.descoped.dc.application.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.health.HealthResource;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
+import io.undertow.util.StatusCodes;
 
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -19,6 +21,8 @@ import java.util.function.Predicate;
  * Serves {@code /health}, {@code /health/alive} and {@code /health/ready}.
  */
 public class HealthController implements Controller {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final HealthResourceFactory healthResourceFactory;
 
@@ -37,8 +41,8 @@ public class HealthController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override
@@ -60,8 +64,7 @@ public class HealthController implements Controller {
     }
 
     private void dealWithHealthInfo(HttpServerExchange exchange) {
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        ObjectNode rootNode = jsonParser.createObjectNode();
+        ObjectNode rootNode = JSON.createObjectNode();
 
         List<HealthResource> healthResourcesUp = healthResourceFactory.getHealthResources();
         Predicate<HealthResource> resourceSupportsServiceUp = healthResource -> healthResource.isUp().orElse(true);
@@ -74,21 +77,26 @@ public class HealthController implements Controller {
             }
 
             if (healthResource.isList()) {
-                ArrayNode arrayNode = jsonParser.createArrayNode();
+                ArrayNode arrayNode = JSON.createArrayNode();
                 List<?> list = (List<?>) healthResource.resource();
                 for (Object item : list) {
-                    ObjectNode convertedNode = jsonParser.mapper().convertValue(item, ObjectNode.class);
+                    ObjectNode convertedNode = JSON.convertValue(item, ObjectNode.class);
                     arrayNode.add(convertedNode);
                 }
                 rootNode.set(healthResource.name(), arrayNode);
 
             } else {
-                ObjectNode convertedNode = jsonParser.mapper().convertValue(healthResource.resource(), ObjectNode.class);
+                ObjectNode convertedNode = JSON.convertValue(healthResource.resource(), ObjectNode.class);
                 rootNode.set(healthResource.name(), convertedNode);
             }
         }
 
-        String payload = jsonParser.toPrettyJSON(rootNode);
+        String payload;
+        try {
+            payload = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(rootNode);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
 
         exchange.setStatusCode(200);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
@@ -97,7 +105,7 @@ public class HealthController implements Controller {
 
 
     private void checkIfServiceIsAlive(HttpServerExchange exchange) {
-        exchange.setStatusCode(HttpStatus.HTTP_OK.code());
+        exchange.setStatusCode(StatusCodes.OK);
     }
 
     private void checkIfServiceIsReady(HttpServerExchange exchange) {
@@ -105,7 +113,7 @@ public class HealthController implements Controller {
         // only resources that should take part in service readiness must be advised
         Predicate<HealthResource> resourceSupportsServiceUp = healthResource -> healthResource.isUp().orElse(true);
         boolean isHealthy = healthResourcesUp.stream().allMatch(resourceSupportsServiceUp);
-        int statusCode = isHealthy ? HttpStatus.HTTP_OK.code() : HttpStatus.HTTP_UNAVAILABLE.code();
+        int statusCode = isHealthy ? StatusCodes.OK : StatusCodes.SERVICE_UNAVAILABLE;
         exchange.setStatusCode(statusCode);
     }
 

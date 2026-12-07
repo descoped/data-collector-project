@@ -1,11 +1,12 @@
 package io.descoped.dc.server.integrity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.content.TopicClaims;
@@ -41,6 +42,8 @@ import static io.descoped.dc.server.db.SequenceDbHelper.getSequenceDatabaseLocat
  * Runs integrity checks of topics, one job per topic.
  */
 public class IntegrityCheckService implements Service {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final String SUMMARY_FILE = "summary.json";
     private static final Pattern DUPLICATES_FILE = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.json");
@@ -274,7 +277,7 @@ public class IntegrityCheckService implements Service {
 
         try {
             IntegrityCheckJobSummary.Summary summary = new IntegrityCheckJobSummary.Summary(reportPath, duplicatesFile(reportPath, topic));
-            return JsonParser.createJsonParser().mapper().readerForUpdating(summary).readValue(Files.readString(summaryPath));
+            return JSON.readerForUpdating(summary).readValue(Files.readString(summaryPath));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -300,8 +303,7 @@ public class IntegrityCheckService implements Service {
          */
 
         Path reportFilePath = summary.reportPath.resolve(summary.reportId);
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        String jsonSummaryResponseBody = jsonParser.toPrettyJSON(summary);
+        String jsonSummaryResponseBody = PrettyJson.of(summary);
 
         try (BufferedReader jsonSummaryReader = new BufferedReader(new StringReader(jsonSummaryResponseBody))) {
             try (FileWriter jsonSummaryFileWriter = new FileWriter(summaryReportFilePath.toFile(), true)) {

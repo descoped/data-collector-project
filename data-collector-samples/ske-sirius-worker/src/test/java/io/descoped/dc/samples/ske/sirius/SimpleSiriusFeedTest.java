@@ -1,15 +1,15 @@
 package io.descoped.dc.samples.ske.sirius;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.content.MetadataContent;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.util.CommonUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,6 +69,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * SKE doc: https://skatteetaten.github.io/datasamarbeid-api-dokumentasjon/reference_skattemelding
  */
 class SimpleSiriusFeedTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Logger LOG = LoggerFactory.getLogger(SimpleSiriusFeedTest.class);
     static final String TEST_BASE_URL = "https://api-at.sits.no";
@@ -181,11 +183,11 @@ class SimpleSiriusFeedTest {
 
                                         LOG.trace("Write: {} - duration: {} millis", sekvensnummer, duration2);
                                         FetchInfo fetchInfo = FetchInfo.http(
-                                                null, // no correlation ids: the requests are sent without a worker
+                                                List.of(), // no correlation ids: the requests are sent without a worker
                                                 response.url(),
                                                 response.statusCode(),
-                                                requestAndResponse.request.headers(),
-                                                response.headers(),
+                                                requestAndResponse.request.headers().asMap(),
+                                                response.headers().asMap(),
                                                 duration2);
                                         String timestampAsString = FileWriter.getTimestampAsString();
                                         fileWriter.writeSkattemeldingMetadata(Integer.parseInt(sekvensnummer), fetchInfo, response.body(), timestampAsString);
@@ -294,7 +296,7 @@ class SimpleSiriusFeedTest {
                 Path filenamePath = outputPath.resolve(filename);
                 positionAndFilenameMap.put(sequenceInclusive.toString() + "mf", filenamePath);
                 BufferedWriter writer = Files.newBufferedWriter(filenamePath, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-                writer.write(JsonParser.createJsonParser().toPrettyJSON(JsonParser.createJsonParser().fromJson(mc.toJSON(), ObjectNode.class)));
+                writer.write(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(JSON.readValue(mc.toJSON(), ObjectNode.class)));
                 writer.flush();
             } catch (IOException e) {
                 throw new RuntimeException(e);

@@ -1,6 +1,5 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Login;

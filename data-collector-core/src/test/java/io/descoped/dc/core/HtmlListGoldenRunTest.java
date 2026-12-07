@@ -7,7 +7,6 @@ import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -73,7 +72,7 @@ class HtmlListGoldenRunTest {
     }
 
     ContentStore store() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
+        return ContentStoreInitializer.open("rawdata", configuration());
     }
 
     static void assertNoMiss() {

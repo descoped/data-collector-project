@@ -1,8 +1,8 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.ConfigurationMap;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.limits.LimitSettings;
+import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.lang.module.ModuleDescriptor;
 import java.time.Duration;

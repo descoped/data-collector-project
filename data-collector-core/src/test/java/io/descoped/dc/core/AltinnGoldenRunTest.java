@@ -10,7 +10,6 @@ import io.descoped.dc.test.simulator.AltinnSimulator;
 import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,7 +78,7 @@ class AltinnGoldenRunTest {
     @Test
     @Timeout(120)
     void altinn3Test() throws Exception {
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
+        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration())) {
             CompiledRun.run(Worker.newBuilder()
                     .specification(SpecificationSource.example("altinn3-test"))
                     .configuration(configuration())

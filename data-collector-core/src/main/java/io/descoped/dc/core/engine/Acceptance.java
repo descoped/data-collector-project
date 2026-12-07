@@ -1,13 +1,13 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.StatusRange;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.http.HttpErrorException;
+import io.descoped.dc.core.http.HttpStatus;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
+import io.descoped.dc.core.security.Masking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

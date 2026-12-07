@@ -3,7 +3,6 @@ package io.descoped.dc.content.provider.rawdata;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.test.content.ContentStoreContract;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -30,7 +29,7 @@ class RawdataFilesystemContentStoreContractTest extends ContentStoreContract {
         configuration.put("avro-file.max.bytes", "67108864");
         configuration.put("avro-file.sync.interval", "200");
         configuration.put("listing.min-interval-seconds", "0");
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration);
+        return ContentStoreInitializer.open("rawdata", configuration);
     }
 
     private String directory(String name) {

@@ -1,19 +1,18 @@
 package io.descoped.dc.core.compile;
 
-import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.function.ArgumentType;
+import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.FunctionArgument;
-import io.descoped.dc.api.model.Signer;
-import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.ResponseBody;
+import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -22,13 +21,14 @@ import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
+import io.descoped.dc.api.signing.ProvidedSigner;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryCodes;
 import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.value.FunctionProviders;
-import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.SpecCodes;
 
@@ -336,7 +336,7 @@ final class TextTable {
         try {
             texts.put(text, Objects.requireNonNull(language.compile(text), "compiled query"));
         } catch (QuerySyntaxException e) {
-            report(at, QUERY_TEXT, QueryCodes.SYNTAX, e.range(), "The " + language.title() + " \"" + text
+            report(at, QUERY_TEXT, QueryCodes.SYNTAX, range(e.range()), "The " + language.title() + " \"" + text
                     + "\" does not compile: " + e.problem());
         } catch (RuntimeException e) {
             // a provider that fails otherwise: its message is not shown, since it may hold anything, so the class of
@@ -442,5 +442,10 @@ final class TextTable {
 
     // where a problem is: the address and field of what holds the text, the code and the offsets
     private record Place(StepAddress at, String field, String code, Diagnostic.Range range) {
+    }
+
+    // the place of a query's problem in its text, as a diagnostic gives it
+    private static Diagnostic.Range range(QuerySyntaxException.Range range) {
+        return range == null ? null : new Diagnostic.Range(range.start(), range.end());
     }
 }

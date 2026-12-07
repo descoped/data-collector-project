@@ -11,7 +11,6 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.fetch.FilesFetcher;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -91,7 +90,7 @@ class FetchersTest {
         Map<String, String> configuration = Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory");
-        try (ContentStore store = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata",
+        try (ContentStore store = ContentStoreInitializer.open("rawdata",
                 configuration)) {
             Worker.newBuilder()
                     .specification(ExampleSpecifications.read("files.dc", text(SPECIFICATION, root)))

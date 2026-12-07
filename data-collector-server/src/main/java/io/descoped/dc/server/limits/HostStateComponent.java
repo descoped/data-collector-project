@@ -5,12 +5,11 @@ import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.core.health.HostLimits;
-import io.descoped.service.provider.api.ProviderConfigurator;
-import io.descoped.service.provider.api.ProviderException;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import java.util.ServiceConfigurationError;
 import java.util.Set;
 
 /**
@@ -77,15 +76,15 @@ public class HostStateComponent implements Component {
         if (name.isEmpty() || name.equals("local")) {
             return LmdbHostStateStore.open(configuration);
         }
-        Set<String> names = ProviderConfigurator.providerNames(HostStateStoreInitializer.class);
+        Set<String> names = HostStateStoreInitializer.names();
         if (!names.contains(name)) {
             throw new IllegalArgumentException(STORE + " names no store of host state this server has; it has local"
                     + (names.isEmpty() ? "" : " and " + String.join(", ", names)));
         }
         try {
             // a setting the provider requires that is missing, or one it refuses, is named by its key in what it throws
-            return ProviderConfigurator.configure(HostStateStoreInitializer.class, name, configuration.asMap());
-        } catch (ProviderException _) {
+            return HostStateStoreInitializer.open(name, configuration.asMap());
+        } catch (ServiceConfigurationError _) {
             throw new IllegalArgumentException(STORE + " names a store of host state that more than one provider"
                     + " on the module path has");
         }

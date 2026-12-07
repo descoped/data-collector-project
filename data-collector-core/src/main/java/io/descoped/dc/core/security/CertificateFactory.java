@@ -1,6 +1,5 @@
 package io.descoped.dc.core.security;
 
-import io.descoped.dc.api.security.BusinessSSLResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

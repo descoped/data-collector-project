@@ -1,7 +1,7 @@
 package io.descoped.dc.server.db;
 
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.integrity.IntegrityCheckIndex;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;

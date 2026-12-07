@@ -1,21 +1,20 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.HttpStatus;
 
 import java.util.Objects;
-import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 class PathAction {
 
     final PathParser templateParser;
-    final Function<PathHandler, HttpStatus> pathHandler;
+    final ToIntFunction<PathHandler> pathHandler;
 
-    private PathAction(PathParser templateParser, Function<PathHandler, HttpStatus> pathHandler) {
+    private PathAction(PathParser templateParser, ToIntFunction<PathHandler> pathHandler) {
         this.templateParser = templateParser;
         this.pathHandler = pathHandler;
     }
 
-    static PathAction of(PathParser templateParser, Function<PathHandler, HttpStatus> pathHandler) {
+    static PathAction of(PathParser templateParser, ToIntFunction<PathHandler> pathHandler) {
         return new PathAction(templateParser, pathHandler);
     }
 

@@ -1,11 +1,8 @@
 package io.descoped.dc.server.content;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -30,9 +27,9 @@ class InterruptedThreadTest {
         Path root = Path.of("target", "interrupted-thread-test", UUID.randomUUID().toString()).toAbsolutePath();
         Path store = Files.createDirectories(root.resolve("store"));
         Map<String, String> configuration = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp")));
-        FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
 
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration)) {
+        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
             for (String position : List.of("1", "2", "3")) {
                 contentStore.bufferDocument("interrupted", position, "entry", position.getBytes(StandardCharsets.UTF_8), fetchInfo);
                 contentStore.publish("interrupted", position);
@@ -49,7 +46,7 @@ class InterruptedThreadTest {
 
         // a reader with a buffer folder of its own sees only what the closed topic uploaded
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
-        try (ContentStore reader = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", reading)) {
+        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
             assertEquals(List.of(1L, 2L, 3L), CrashResumeTest.positions(reader, "interrupted"));
         }
     }

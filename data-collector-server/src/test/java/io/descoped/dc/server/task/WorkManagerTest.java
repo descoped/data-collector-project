@@ -1,6 +1,6 @@
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.api.TerminationException;
+import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;

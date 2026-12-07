@@ -1,14 +1,14 @@
 package io.descoped.dc.server.integrity;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.rawdata.api.RawdataTopics;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
+import io.undertow.util.StatusCodes;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,6 +23,7 @@ import java.util.Set;
  * Serves {@code /check-integrity}: starts, reports and cancels integrity checks of topics.
  */
 public class IntegrityCheckController implements Controller {
+
 
     private static final String APPLICATION_JSON = "application/json";
 
@@ -46,8 +47,8 @@ public class IntegrityCheckController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET, Request.Method.PUT, Request.Method.DELETE);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.DELETE);
     }
 
     @Override
@@ -101,20 +102,18 @@ public class IntegrityCheckController implements Controller {
             return;
         }
         if (service.isJobRunning(topic)) {
-            exchange.setStatusCode(HttpStatus.HTTP_CONFLICT.code());
+            exchange.setStatusCode(StatusCodes.CONFLICT);
             return;
         }
         service.removeJobIfClosed(topic);
         // another request may have started the topic's job since the check above
-        exchange.setStatusCode(service.createJob(topic) ? 201 : HttpStatus.HTTP_CONFLICT.code());
+        exchange.setStatusCode(service.createJob(topic) ? 201 : StatusCodes.CONFLICT);
     }
 
     // GET /check-integrity
     void getJobList(HttpServerExchange exchange) {
         List<IntegrityCheckService.JobStatus> runningJobs = service.getJobs();
-
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        String responseBody = jsonParser.toPrettyJSON(runningJobs);
+        String responseBody = PrettyJson.of(runningJobs);
 
         exchange.setStatusCode(200);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, APPLICATION_JSON);
@@ -139,8 +138,7 @@ public class IntegrityCheckController implements Controller {
             exchange.setStatusCode(404);
             return;
         }
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        String responseBody = jsonParser.toPrettyJSON(summary);
+        String responseBody = PrettyJson.of(summary);
 
         exchange.setStatusCode(200);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, APPLICATION_JSON);

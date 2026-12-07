@@ -3,10 +3,10 @@ package io.descoped.dc.application.health;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.descoped.dc.api.health.HealthRenderPriority;
 import io.descoped.dc.api.health.HealthResource;
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.controller.CORSHandler;
 import io.descoped.dc.application.controller.DispatchController;
 import io.descoped.dc.application.controller.PingController;
+import io.descoped.dc.application.spi.HttpMethod;
 
 import java.util.ArrayList;
 import java.util.Deque;
@@ -27,9 +27,9 @@ public class HealthContextsResource implements HealthResource {
      * Creates the resource.
      */
     public HealthContextsResource() {
-        add("", Set.of(Request.Method.OPTIONS), CORSHandler.class);
-        add("", Set.of(Request.Method.values()), DispatchController.class);
-        add("/ping", Set.of(Request.Method.GET), PingController.class);
+        add("", Set.of(HttpMethod.OPTIONS), CORSHandler.class);
+        add("", Set.of(HttpMethod.values()), DispatchController.class);
+        add("/ping", Set.of(HttpMethod.GET), PingController.class);
     }
 
     @Override
@@ -64,7 +64,7 @@ public class HealthContextsResource implements HealthResource {
      * @param allowedMethods the methods it serves
      * @param controller     its class
      */
-    public void add(String contextPath, Set<Request.Method> allowedMethods, Class<?> controller) {
+    public void add(String contextPath, Set<HttpMethod> allowedMethods, Class<?> controller) {
         contexts.add(new ControllerContext(contextPath, allowedMethods, controller));
     }
 
@@ -72,11 +72,11 @@ public class HealthContextsResource implements HealthResource {
         @JsonProperty
         public final String contextPath;
         @JsonProperty
-        public final Set<Request.Method> allowedMethods;
+        public final Set<HttpMethod> allowedMethods;
         @JsonProperty
         public final Class<?> controller;
 
-        ControllerContext(String contextPath, Set<Request.Method> allowedMethods, Class<?> controller) {
+        ControllerContext(String contextPath, Set<HttpMethod> allowedMethods, Class<?> controller) {
             this.contextPath = contextPath;
             this.allowedMethods = allowedMethods;
             this.controller = controller;

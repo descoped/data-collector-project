@@ -1,10 +1,10 @@
 package io.descoped.dc.samples.altinn3.test;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.util.JsonParser;
-import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.security.SecretManagerSSLResource;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
@@ -16,6 +16,8 @@ import org.slf4j.LoggerFactory;
 
 // runs examples/specs/altinn3-test-spec.dc, the text core's golden run (AltinnGoldenRunTest) replays
 class AltinnProdWorkerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Logger LOG = LoggerFactory.getLogger(AltinnProdWorkerTest.class);
 
@@ -62,14 +64,14 @@ class AltinnProdWorkerTest {
 
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")
     @Test
-    void collectAndWriteToOutput() throws InterruptedException {
+    void collectAndWriteToOutput() throws Exception {
         TestServer testServer = TestServer.create(configuration);
         TestClient testClient = TestClient.create(testServer);
         testServer.start();
         testClient.put("/tasks", ExampleSpecifications.text("altinn3-test"));
         while (true) {
             ResponseHelper<String> response = testClient.get("/tasks");
-            ArrayNode list = JsonParser.createJsonParser().fromJson(response.body(), ArrayNode.class);
+            ArrayNode list = JSON.readValue(response.body(), ArrayNode.class);
             if (list.size() > 0) {
                 Thread.sleep(250);
                 continue;

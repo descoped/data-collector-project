@@ -7,7 +7,6 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,7 +75,7 @@ class PageTestGoldenRunTest {
     @Test
     @Timeout(120)
     void pageTest() throws Exception {
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration())) {
+        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration())) {
             run(contentStore);
             assertEquals(List.of(1L, "11", "21"), positions(contentStore, "topic-pages").stream()
                     .map(position -> PageMark.parse(position).page()).toList());

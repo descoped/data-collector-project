@@ -1,8 +1,5 @@
 package io.descoped.dc.api.query;
 
-import io.descoped.dc.api.handler.QueryException;
-import io.descoped.dc.api.plan.Diagnostic;
-
 import java.io.Serial;
 
 /**
@@ -19,7 +16,7 @@ public class QuerySyntaxException extends QueryException {
     /**
      * Where in the text the problem is, or {@code null} when the language does not say.
      */
-    private final transient Diagnostic.Range range;
+    private final transient Range range;
 
     /**
      * Creates the exception.
@@ -28,7 +25,7 @@ public class QuerySyntaxException extends QueryException {
      * @param range   the offsets in the query's text of the problem, or {@code null} when the language does not say
      * @param cause   the language's own exception, or {@code null}
      */
-    public QuerySyntaxException(String problem, Diagnostic.Range range, Throwable cause) {
+    public QuerySyntaxException(String problem, Range range, Throwable cause) {
         super(problem, cause);
         this.range = range;
     }
@@ -47,7 +44,17 @@ public class QuerySyntaxException extends QueryException {
      *
      * @return the range, or {@code null} when the language gives no position
      */
-    public Diagnostic.Range range() {
+    public Range range() {
         return range;
+    }
+
+    /**
+     * Where in the text of a query its problem is: the offset of the first character and of the character after the
+     * last, from {@code 0}.
+     *
+     * @param start the offset where the problem starts
+     * @param end   the offset after where it ends; {@code start} when it is at one place
+     */
+    public record Range(int start, int end) {
     }
 }

@@ -1,6 +1,5 @@
 package io.descoped.dc.core.value;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.function.ValueFunction;
@@ -11,7 +10,8 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.util.ConfigurationMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

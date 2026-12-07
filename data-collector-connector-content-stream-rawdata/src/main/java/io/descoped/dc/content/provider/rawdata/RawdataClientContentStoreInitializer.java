@@ -8,7 +8,6 @@ import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
-import io.descoped.service.provider.api.ProviderName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,7 +19,6 @@ import java.util.Set;
  * Creates the {@code rawdata} content store from the configuration: the rawdata client provider and, optionally, the
  * secrets provider that holds the encryption key and salt.
  */
-@ProviderName("rawdata")
 public class RawdataClientContentStoreInitializer implements ContentStoreInitializer {
 
     /**
@@ -28,6 +26,11 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
      */
     public RawdataClientContentStoreInitializer() {
         // no state
+    }
+
+    @Override
+    public String name() {
+        return "rawdata";
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(RawdataClientContentStoreInitializer.class);

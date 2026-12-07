@@ -1,9 +1,9 @@
 package io.descoped.dc.core.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -14,14 +14,16 @@ import static java.net.HttpURLConnection.HTTP_OK;
 
 public class LoopbackController implements Controller {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     @Override
     public String contextPath() {
         return "/echo";
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override
@@ -30,12 +32,10 @@ public class LoopbackController implements Controller {
             exchange.dispatch(this);
             return;
         }
-
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        ObjectNode objectNode = jsonParser.createObjectNode();
+        ObjectNode objectNode = JSON.createObjectNode();
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.getRequestHeaders().getHeaderNames().forEach(h -> {
                 exchange.getRequestHeaders().eachValue(h).forEach(v -> {
                     childObjectNode.put(h.toString(), v);
@@ -45,7 +45,7 @@ public class LoopbackController implements Controller {
         }
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             childObjectNode.put("uri", exchange.getRequestURI());
             childObjectNode.put("method", exchange.getRequestMethod().toString());
             childObjectNode.put("statusCode", String.valueOf(exchange.getStatusCode()));
@@ -55,7 +55,7 @@ public class LoopbackController implements Controller {
         }
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.requestCookies().forEach(cookie -> {
                 childObjectNode.put(cookie.getName(), cookie.getValue());
             });
@@ -63,7 +63,7 @@ public class LoopbackController implements Controller {
         }
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.getPathParameters().entrySet().forEach(e -> {
                 childObjectNode.put(e.getKey(), e.getValue().element());
             });
@@ -72,7 +72,7 @@ public class LoopbackController implements Controller {
 
         {
             objectNode.put("queryString", exchange.getQueryString());
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.getQueryParameters().entrySet().forEach(e -> {
                 childObjectNode.put(e.getKey(), e.getValue().element());
             });
@@ -81,13 +81,13 @@ public class LoopbackController implements Controller {
 
         {
             objectNode.put("contentLength", String.valueOf(exchange.getRequestContentLength()));
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.getRequestReceiver().receiveFullBytes((httpServerExchange, bytes) -> childObjectNode.put("payload", new String(bytes)));
             objectNode.set("request-body", childObjectNode);
         }
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.getResponseHeaders().getHeaderNames().forEach(h -> {
                 exchange.getResponseHeaders().eachValue(h).forEach(v -> {
                     childObjectNode.put(h.toString(), v);
@@ -97,7 +97,7 @@ public class LoopbackController implements Controller {
         }
 
         {
-            ObjectNode childObjectNode = jsonParser.createObjectNode();
+            ObjectNode childObjectNode = JSON.createObjectNode();
             exchange.responseCookies().forEach(cookie -> {
                 childObjectNode.put(cookie.getName(), cookie.getValue());
             });
@@ -112,6 +112,6 @@ public class LoopbackController implements Controller {
             throw new UnsupportedOperationException("Method " + exchange.getRequestMethod() + " not supported!");
 
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-        exchange.getResponseSender().send(jsonParser.toPrettyJSON(objectNode));
+        exchange.getResponseSender().send(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(objectNode));
     }
 }

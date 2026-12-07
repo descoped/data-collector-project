@@ -1,8 +1,8 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.core.document.FileBodyHandler;
+import io.descoped.dc.core.http.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

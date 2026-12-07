@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SequenceWriter;
-import io.descoped.dc.api.util.JsonParser;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -16,12 +15,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Writes JSON nodes to a file as one JSON array, flushing every few nodes.
  */
 public class JsonArrayWriter implements AutoCloseable {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final FileOutputStream out;
     private final SequenceWriter sequenceWriter;
     private final int flushBufferCount;
     private final AtomicInteger counter = new AtomicInteger(0);
-    private final ObjectMapper mapper;
-    private final JsonParser jsonParser;
 
     /**
      * Opens the file.
@@ -35,9 +34,7 @@ public class JsonArrayWriter implements AutoCloseable {
         try {
             Files.createDirectories(workPath);
             out = new FileOutputStream(workPath.resolve(filename).toFile());
-            jsonParser = JsonParser.createJsonParser();
-            mapper = jsonParser.mapper();
-            ObjectWriter writer = mapper.writerWithDefaultPrettyPrinter();
+            ObjectWriter writer = JSON.writerWithDefaultPrettyPrinter();
             sequenceWriter = writer.writeValues(out);
             sequenceWriter.init(true);
         } catch (IOException e) {
@@ -46,21 +43,12 @@ public class JsonArrayWriter implements AutoCloseable {
     }
 
     /**
-     * The JSON parser.
-     *
-     * @return the parser
-     */
-    public JsonParser parser() {
-        return jsonParser;
-    }
-
-    /**
-     * The parser's object mapper.
+     * The object mapper of the nodes it writes.
      *
      * @return the mapper
      */
     public ObjectMapper mapper() {
-        return mapper;
+        return JSON;
     }
 
     /**

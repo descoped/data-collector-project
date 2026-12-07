@@ -1,7 +1,7 @@
 package io.descoped.dc.core.query;
 
-import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.query.QueryBinding;
+import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.value.SecretText;
 

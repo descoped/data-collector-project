@@ -525,7 +525,7 @@ an odd behaviour (a defect or an accident it is pinned with) carries `@Tag("odd"
 
 A test of something that is not a run builds its input from the text of a specification (`EngineCase`, or
 `TextModels` for a model), or calls the thing with plain values, as the engine calls it
-(`Values.of(settings, functions)`, `CorrelationIds.create()`, the parsers of
+(`Values.of(settings, functions)`, the parsers of
 `io.descoped.dc.core.document`, `CompiledModel.compile(model)`, `QueryBindings`); it reads a worker's services through
 `Worker.services()`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils),
 which a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`).
@@ -692,7 +692,6 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.service.provider.api.ProviderConfigurator;
 
 import java.util.Map;
 
@@ -727,8 +726,8 @@ public class Collect {
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory");
 
-        try (ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class,
-                configuration.get("content.stream.connector"), configuration)) {
+        try (ContentStore contentStore = ContentStoreInitializer.open(configuration.get("content.stream.connector"),
+                configuration)) {
             Worker.newBuilder()
                     .specification(read.specification())
                     .configuration(configuration)
@@ -753,7 +752,7 @@ public class Collect {
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
-| `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource`. |
+| `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource` (`io.descoped.dc.core.security`). |
 | `stopAtNumberOfIterations(Integer)` | The task's entry limit (`PUT /tasks?limit=`): the stream ends early. The count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. `null`, or not called: the configuration's `data.collector.task.limit`, or no limit. |
 | `readAhead(Integer)` | The task's read-ahead (`PUT /tasks?read-ahead=`): how many positions a feed reads ahead of what is published. `null`, or not called: the configuration's `data.collector.task.read-ahead`, or 0. |
 | `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
@@ -835,7 +834,7 @@ The content store decides where published positions go:
   content, with the key and salt from a secrets provider (a secrets-client provider on the path); see
   [Administration](administration.md#encryption-of-rawdata-content).
 
-Create the store once with `ProviderConfigurator.configure(ContentStoreInitializer.class, name, configuration)`, pass
+Create the store once with `ContentStoreInitializer.open(name, configuration)`, pass
 it to each worker with `contentStore(...)`, and close it when you are done. `ContentStore` is `AutoCloseable`.
 
 ### Metrics
@@ -1470,23 +1469,21 @@ recorded in the manifest as `http-info` ([Fetchers](#fetchers) for the others).
 
 ### Abstractions
 
-The API (`io.descoped.dc.api.http`) defines the client the engine uses:
+Core (`io.descoped.dc.core.http`) defines the client the engine uses. It is core's own, not a part of the plug-in
+API: a plug-in that fetches is a fetcher ([Fetchers](#fetchers)).
 
 | Type | Role |
 |---|---|
-| `Client` | `send`, `sendAsync` (each with an optional `BodyHandler`), `version()`, `close()`. `Client.newClient()` and `Client.newClientBuilder()` load the implementation. A `Worker` makes its own client and closes it when the run ends; `close()` aborts requests still in flight, so it never waits for a server. |
+| `Client` | `send`, `sendAsync` (each with an optional `BodyHandler`), `version()`, `close()`. `Client.newClient()` and `Client.newClientBuilder()` create the implementation. A `Worker` makes its own client and closes it when the run ends; `close()` aborts requests still in flight, so it never waits for a server. |
 | `Client.Builder` | `version`, `priority`, `authenticator`, `sslContext`, `sslParameters`, `x509TrustManager`, `executor`, `connectTimeout`, `followRedirects`, `proxy`. |
-| `Request`, `Request.Builder` | URL, method (`GET`, `PUT`, `POST`, `DELETE`), headers, body (`byte[]` or `Flow.Publisher<ByteBuffer>`), `expectContinue`, `timeout`. `Request.newRequestBuilder()` loads the implementation. |
+| `Request`, `Request.Builder` | URL, method (`GET`, `PUT`, `POST`, `DELETE`), headers, body (`byte[]` or `Flow.Publisher<ByteBuffer>`), `expectContinue`, `timeout`. `Request.newRequestBuilder()` creates the implementation. |
 | `Response`, `Response.Builder` | URL, headers, status code, body as `byte[]`, the `BodyHandler` that received the body, the previous response. |
 | `BodyHandler<T>` | A `Flow.Subscriber<List<ByteBuffer>>` that consumes the body and returns a result from `body()`. |
 | `Headers` | Request and response headers. |
 
-The three builders are services. `io.descoped.dc.api` declares `uses Client.Builder`, `uses Request.Builder` and
-`uses Response.Builder`; the static factories call `ServiceLoader.load(...).findFirst()`.
-
 ### Implementation
 
-`io.descoped.dc.core` provides them, with `provides` in `module-info.java` and files in `META-INF/services`:
+The static factories create these builders:
 
 - `HttpClientDelegate.ClientBuilder` builds an `HttpClientDelegate` around a `java.net.http.HttpClient`. The default
   version is HTTP/2. The `x509TrustManager` it is given is not used; the trust manager comes with the `SSLContext`.
@@ -1525,10 +1522,10 @@ loaded. The server uses the directory `data.collector.certs.directory`; when the
 and refuses a specification that names a bundle. See [`examples/README.md`](../examples/README.md) for the layout used with Docker Compose.
 
 From a secret store, with `WorkerBuilder.useBusinessSSLResourceSupplier(Supplier)`: the supplier returns a
-`io.descoped.dc.api.security.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key, archive,
+`io.descoped.dc.core.security.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key, archive,
 passphrase, and optional trust anchors, `trustCertificates()`). The server's implementation is
-`io.descoped.dc.application.ssl.SecretManagerSSLResource`, used when `data.collector.sslBundle.secrets.provider` is
-set; it reads the `data.collector.sslBundle.*` keys and gives the provider the `data.collector.sslBundle.secrets.*`
+`io.descoped.dc.core.security.SecretManagerSSLResource`, which the server's `BusinessSSLResourceComponent` gives the
+workers when `data.collector.sslBundle.secrets.provider` is set; it reads the `data.collector.sslBundle.*` keys and gives the provider the `data.collector.sslBundle.secrets.*`
 keys as `secrets.*`. Each value it returns is a copy that the certificate factory wipes once the bundle's
 `SSLContext` is built. See [Administration](administration.md#from-a-secrets-provider).
 
@@ -1548,30 +1545,35 @@ never trusted by comparing it with the bundle's own certificate.
 
 ## Writing a content store connector
 
-A connector is a module that provides `io.descoped.dc.api.content.ContentStoreInitializer`.
+A connector is a module that provides `io.descoped.dc.api.content.ContentStoreInitializer`: a plug-in, which needs
+the plug-in API and its own libraries only ([The SDK](sdk.md)).
 
 ### The SPI
 
-`ContentStoreInitializer` extends `io.descoped.service.provider.api.ProviderInitializer<ContentStore>`:
+`ContentStoreInitializer` has:
 
-- `Set<String> configurationKeys()`: the keys the provider requires. `ProviderConfigurator` fails with an
+- `String name()`: the name the provider is chosen by, what `content.stream.connector` selects. Two providers with
+  the same name are an error.
+- `Set<String> configurationKeys()`: the keys the provider requires. `ContentStoreInitializer.open` fails with an
   `IllegalArgumentException` when one is missing. Optional keys are not listed. The default is an empty set.
 - `ContentStore initialize(Map<String, String> configuration)`: creates the store. The map is unmodifiable and holds
   the whole configuration given to the worker or the server.
 
-The class needs a public no-argument constructor and `@ProviderName("<name>")`. The name is what
-`content.stream.connector` selects. Two providers with the same name are an error.
+The class needs a public no-argument constructor.
 
 ```java
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.service.provider.api.ProviderName;
 
 import java.util.Map;
 import java.util.Set;
 
-@ProviderName("my-store")
 public class MyContentStoreInitializer implements ContentStoreInitializer {
+
+    @Override
+    public String name() {
+        return "my-store";
+    }
 
     @Override
     public Set<String> configurationKeys() {
@@ -1629,7 +1631,6 @@ Register the initializer both ways, as the existing connectors do:
 
 ```java
 module com.example.dc.store {
-    requires io.descoped.service.provider.api;
     requires transitive io.descoped.dc.api;
 
     provides io.descoped.dc.api.content.ContentStoreInitializer with com.example.dc.store.MyContentStoreInitializer;
@@ -1645,11 +1646,11 @@ com.example.dc.store.MyContentStoreInitializer
 ```
 
 `provides` serves the module path; the `META-INF/services` file serves the class path and automatic modules.
-`ProviderConfigurator.configure` adds the `uses` at run time, but on the module path it does not resolve modules: the
-connector module must be required by a module, or added with `--add-modules`.
+`io.descoped.dc.api` declares `uses io.descoped.dc.api.content.ContentStoreInitializer`, so on the module path the
+connector module is resolved without being required.
 
 Then select it with `content.stream.connector=my-store`, or create it yourself with
-`ProviderConfigurator.configure(ContentStoreInitializer.class, "my-store", configuration)`.
+`ContentStoreInitializer.open("my-store", configuration)`.
 
 ## Extending the server
 
@@ -1670,15 +1671,15 @@ com.example.dc.StatusController
 
 `UndertowApplication` reads these files with ClassGraph from the class path and the module path, and loads each class
 with `Class.forName`. It does not use `ServiceLoader`, so no `provides` clause is involved. Classes are created in the
-order they are found. Because they are created by reflection from `io.descoped.dc.api` (`ObjectCreator`), the class and
+order they are found. Because they are created by reflection from `io.descoped.dc.application` (`InjectionParameters`), the class and
 its constructor must be public, and its package exported; `data-collector-server` exports the packages that hold its
 components, services and controllers.
 
-`ObjectCreator` uses the first public constructor whose parameter types are all registered:
+`InjectionParameters` uses the first public constructor whose parameter types are all registered:
 
 | Kind | Can take |
 |---|---|
-| `Component` | `DynamicConfiguration`, `BusinessSSLResourceSupplier` (null when not configured), components created before it |
+| `Component` | `DynamicConfiguration`, components created before it |
 | `Service` | everything a component can take, every component, `HealthResourceFactory` |
 | `Controller` | everything a service can take, and every enabled service |
 
@@ -1694,9 +1695,9 @@ dispatches off the IO thread before blocking work. This one answers on `/status`
 ```java
 package com.example.dc;
 
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.server.task.WorkerService;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
@@ -1704,6 +1705,8 @@ import io.undertow.util.Headers;
 import java.util.Set;
 
 public class StatusController implements Controller {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final WorkerService workerService;
 
@@ -1717,8 +1720,8 @@ public class StatusController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override
@@ -1730,7 +1733,7 @@ public class StatusController implements Controller {
         if ("GET".equalsIgnoreCase(exchange.getRequestMethod().toString()) && "/status".equals(exchange.getRequestPath())) {
             exchange.setStatusCode(200);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-            exchange.getResponseSender().send(JsonParser.createJsonParser().toPrettyJSON(workerService.list()));
+            exchange.getResponseSender().send(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(workerService.list()));
             return;
         }
         exchange.setStatusCode(400);

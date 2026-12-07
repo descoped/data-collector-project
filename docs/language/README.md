@@ -3,6 +3,8 @@
 dc's specification language is governed as a set of specifications, as a standard is: a small core, which every text
 is, and features, each with a name and a version, which a text names on its `uses` line (`uses api 1, jq 1`). Each
 spec has a document for people, below, and a JSON document for tools, written from the tables the parser reads.
+A feature a deployment adds (a query language, a provider of functions or signers, a fetcher) is a plug-in, built on
+the plug-in API alone ([The SDK](../sdk.md)).
 
 | Spec | Version | What it is | For tools |
 |---|---|---|---|

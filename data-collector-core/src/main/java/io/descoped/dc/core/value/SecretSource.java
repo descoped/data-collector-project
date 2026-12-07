@@ -1,6 +1,6 @@
 package io.descoped.dc.core.value;
 
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.security.Masking;
 
 /**
  * Where the secrets a specification names with {@code secret 'name'} are read: the worker's secrets provider. A

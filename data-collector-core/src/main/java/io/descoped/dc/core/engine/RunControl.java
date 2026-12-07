@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.TerminationException;
+import io.descoped.dc.core.executor.TerminationException;
 
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;

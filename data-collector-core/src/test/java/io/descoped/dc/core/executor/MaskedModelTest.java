@@ -1,7 +1,7 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.model.SpecificationDump;
-import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import org.junit.jupiter.api.Test;

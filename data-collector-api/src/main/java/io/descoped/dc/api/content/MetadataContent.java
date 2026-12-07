@@ -1,14 +1,17 @@
 package io.descoped.dc.api.content;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.databind.node.ValueNode;
-import io.descoped.dc.api.CorrelationIds;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.util.JsonParser;
 
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -21,24 +24,12 @@ import java.util.stream.Collectors;
  */
 public class MetadataContent {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final ObjectNode elementNode;
 
-    /**
-     * Creates the metadata on a JSON object.
-     *
-     * @param elementNode the object
-     */
-    public MetadataContent(ObjectNode elementNode) {
+    private MetadataContent(ObjectNode elementNode) {
         this.elementNode = elementNode;
-    }
-
-    /**
-     * The JSON object.
-     *
-     * @return the object
-     */
-    public ObjectNode getElementNode() {
-        return elementNode;
     }
 
     /**
@@ -47,7 +38,28 @@ public class MetadataContent {
      * @return the JSON
      */
     public String toJSON() {
-        return JsonParser.createJsonParser().toJSON(elementNode);
+        return text(elementNode);
+    }
+
+    /**
+     * The manifest of a position, as every content store writes it: a JSON array of the metadata of its contents, in
+     * their order, as UTF-8.
+     *
+     * @param manifest the metadata of the contents
+     * @return the bytes of the JSON
+     */
+    public static byte[] manifest(List<MetadataContent> manifest) {
+        ArrayNode array = JSON.createArrayNode();
+        manifest.forEach(metadata -> array.add(metadata.elementNode));
+        return text(array).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String text(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -73,11 +85,11 @@ public class MetadataContent {
      */
     public static class Builder {
 
-        private final ObjectNode metadataNode = JsonParser.createJsonParser().createObjectNode();
-        private final ObjectNode requestHeaderNode = JsonParser.createJsonParser().createObjectNode();
-        private final ObjectNode responseHeaderNode = JsonParser.createJsonParser().createObjectNode();
-        private final ObjectNode httpInfoNode = JsonParser.createJsonParser().createObjectNode();
-        private final ObjectNode stateNode = JsonParser.createJsonParser().createObjectNode();
+        private final ObjectNode metadataNode = JSON.createObjectNode();
+        private final ObjectNode requestHeaderNode = JSON.createObjectNode();
+        private final ObjectNode responseHeaderNode = JSON.createObjectNode();
+        private final ObjectNode httpInfoNode = JSON.createObjectNode();
+        private final ObjectNode stateNode = JSON.createObjectNode();
         // the fetch info of a fetch through another fetcher than http, or null for http
         private ObjectNode fetchInfoNode;
 
@@ -94,8 +106,8 @@ public class MetadataContent {
          * @param correlationIds the correlation ids, or {@code null}
          * @return this builder
          */
-        public Builder correlationId(CorrelationIds correlationIds) {
-            metadataNode.put("correlation-id", (correlationIds == null ? null : correlationIds.get().stream().map(UUID::toString).collect(Collectors.joining(","))));
+        public Builder correlationId(List<UUID> correlationIds) {
+            metadataNode.put("correlation-id", (correlationIds == null ? null : correlationIds.stream().map(UUID::toString).collect(Collectors.joining(","))));
             return this;
         }
 
@@ -201,22 +213,22 @@ public class MetadataContent {
         /**
          * Adds the request headers, each header's values comma separated.
          *
-         * @param requestHeaders the headers
+         * @param requestHeaders the headers, by name
          * @return this builder
          */
-        public Builder requestHeaders(Headers requestHeaders) {
-            requestHeaders.asMap().forEach((key, value) -> requestHeaderNode.put(key, String.join(",", value)));
+        public Builder requestHeaders(Map<String, List<String>> requestHeaders) {
+            requestHeaders.forEach((key, value) -> requestHeaderNode.put(key, String.join(",", value)));
             return this;
         }
 
         /**
          * Adds the response headers, each header's values comma separated.
          *
-         * @param responseHeaders the headers
+         * @param responseHeaders the headers, by name
          * @return this builder
          */
-        public Builder responseHeaders(Headers responseHeaders) {
-            responseHeaders.asMap().forEach((key, value) -> responseHeaderNode.put(key, String.join(",", value)));
+        public Builder responseHeaders(Map<String, List<String>> responseHeaders) {
+            responseHeaders.forEach((key, value) -> responseHeaderNode.put(key, String.join(",", value)));
             return this;
         }
 
@@ -232,7 +244,7 @@ public class MetadataContent {
          * @return this builder
          */
         public Builder fetchInfo(String fetcher, String finalUrl, OptionalInt status, Map<String, String> details) {
-            ObjectNode node = JsonParser.createJsonParser().createObjectNode();
+            ObjectNode node = JSON.createObjectNode();
             node.put("fetcher", fetcher);
             node.put("final-url", finalUrl);
             if (status.isPresent()) {
@@ -275,8 +287,7 @@ public class MetadataContent {
          * @return the metadata
          */
         public MetadataContent build() {
-            JsonParser jsonParser = JsonParser.createJsonParser();
-            ObjectNode elementNode = jsonParser.createObjectNode();
+            ObjectNode elementNode = JSON.createObjectNode();
             elementNode.set("metadata", metadataNode);
             if (fetchInfoNode != null) {
                 elementNode.set("fetch-info", fetchInfoNode);

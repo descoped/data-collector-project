@@ -3,8 +3,6 @@ package io.descoped.dc.samples.engine;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStream;
-import io.descoped.service.provider.api.ProviderConfigurator;
-import io.descoped.service.provider.api.ProviderName;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -21,7 +19,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * so a test can see what a worker does with a store it makes itself. Registered in this module's test resources, on
  * the class path, as a deployment registers its own provider.
  */
-@ProviderName("recording")
 public class RecordingContentStoreInitializer implements ContentStoreInitializer {
 
     static final List<String> CALLS = new CopyOnWriteArrayList<>();
@@ -39,13 +36,18 @@ public class RecordingContentStoreInitializer implements ContentStoreInitializer
     }
 
     @Override
+    public String name() {
+        return "recording";
+    }
+
+    @Override
     public Set<String> configurationKeys() {
         return Set.of();
     }
 
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
-        ContentStore store = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", configuration);
+        ContentStore store = ContentStoreInitializer.open("discarding", configuration);
         CALLS.add("made");
         ContentStream stream = store.contentStream();
         ContentStream recordingStream = proxy(ContentStream.class, (proxy, method, args) -> {
