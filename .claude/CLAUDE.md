@@ -81,7 +81,10 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   change to a feature's words changes its documents and its version in the same pull request.
 - **The crawl** (owner's decision, 2026-12-06; the crawl plan in the owner's notes): a crawl is a feature of its own,
   `crawl 1`, never folded into `api`. Core holds the web standards and what every crawl needs: the fetcher interface
-  and its `http` fetcher, URLs and their canonical form, `robots.txt` (always obeyed), sitemaps, the kind of a document
+  and its `http` fetcher, URLs and their canonical form, `robots.txt` (obeyed, as a page's `noindex` and `nofollow` are, except where a crawl's `robots allow` applies on a
+  host the operator lists in `data.collector.crawl.robots-override-hosts`; a `robots allow` of an origin's root bypasses
+  its `robots.txt`, an unreachable one then failing nothing, `crawl-delay` still a cap when read; owner's decisions,
+  2026-12-06 and 2026-12-07), sitemaps, the kind of a document
   from its `Content-Type` and its first bytes (never from its URL), the frontier, limits per host, redirects followed
   by dc one hop at a time, and the guard against loopback, private and metadata addresses. What talks to an outside
   engine is a plug-in: the `browser` fetcher speaks the Chrome DevTools Protocol with the JDK's WebSocket to
