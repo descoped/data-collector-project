@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * The business certificate bundle read from the secrets provider named in {@value #PROVIDER_KEY}, configured with the
@@ -36,10 +37,13 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
      * @param configuration the configuration, copied: the {@code data.collector.sslBundle.*} keys, which name the
      *                      bundle, its type and the secrets that hold it
      * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set, or names no secrets provider
-     * @throws NullPointerException  when the configuration, or a key or value in it, is {@code null}
+     * @throws NullPointerException  when the configuration is {@code null}, or a bundle key in it has a {@code null}
+     *                               value
      */
     public SecretManagerSSLResource(Map<String, String> configuration) {
-        this.configuration = Map.copyOf(configuration);
+        this.configuration = configuration.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(BUNDLE))
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
         Map<String, String> secretsConfiguration = secretsConfiguration(this.configuration);
         String provider = secretsConfiguration.get("secrets.provider");
         if (provider == null) {

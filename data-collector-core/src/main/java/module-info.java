@@ -47,6 +47,8 @@ module io.descoped.dc.core {
     // and surefire opens only the packages of the tests it selects. Opened, never exported: no application compiles
     // against them
     opens io.descoped.dc.core;
+    // controller and service hold only the tests' class CircumventIllegalModulePackage: anything real put there
+    // would be open to every module by reflection
     opens io.descoped.dc.core.controller;
     opens io.descoped.dc.core.server;
     opens io.descoped.dc.core.service;

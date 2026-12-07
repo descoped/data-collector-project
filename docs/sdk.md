@@ -135,6 +135,9 @@ is a list of media ranges, the same each time.
 
 ## Embedding dc
 
+The records the embedding API gives are for an application to read: a minor version may add a component to one, so
+build none and match none by record pattern.
+
 A Java application uses dc without the server: `SpecificationReader` reads the text of a specification,
 `SpecificationCheck` checks it, a `Worker` runs it with a content store, and `DryRun` tries one page against a saved
 response. [`data-collector-samples/embedding`](../data-collector-samples/embedding) is such an application, a named
