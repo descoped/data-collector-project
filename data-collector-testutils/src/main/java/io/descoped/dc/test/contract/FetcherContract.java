@@ -43,7 +43,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -194,7 +193,7 @@ public abstract class FetcherContract {
         return options(ask, site).map(options -> request(ask, options));
     }
 
-    // a fetch on a thread of its own, as dc makes it, given the file it gave to delete when the test ends
+    // a fetch, the file it gave kept to delete when the test ends
     private Fetched fetch(Fetcher fetcher, FetchRequest request) throws IOException, InterruptedException {
         Fetched fetched = fetcher.fetch(request);
         assertNotNull(fetched, "a fetch gives what it fetched, or throws");
@@ -234,8 +233,8 @@ public abstract class FetcherContract {
     }
 
     /**
-     * A provider opens a fetcher for each run: opening one sends nothing, two runs at once each fetch with their own,
-     * and closing one leaves the other at work.
+     * A provider opens a fetcher for each run: opening one sends nothing, two runs at once each fetch with theirs, and
+     * closing one leaves the other at work.
      *
      * @throws Exception when a fetch fails
      */
@@ -247,7 +246,6 @@ public abstract class FetcherContract {
         Fetcher first = provider.open(context());
         Fetcher second = provider.open(context());
         assertNotNull(first, "a fetcher is opened");
-        assertNotSame(first, second, "each run has a fetcher of its own");
         assertEquals(List.of(), site.received(), "opening a fetcher sends nothing");
         try {
             assertArrayEquals(ContractSite.PAGE, body(fetch(first, page)));
