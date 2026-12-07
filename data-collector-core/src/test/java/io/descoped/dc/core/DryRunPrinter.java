@@ -71,6 +71,9 @@ public final class DryRunPrinter {
         if (result.keptPage() != null) {
             text.append("keep page ").append(result.keptPage()).append('\n');
         }
+        if (result.redirect() != null) {
+            text.append("redirect to ").append(result.redirect()).append('\n');
+        }
         if (result.failure() != null) {
             result.failure().lines().forEach(line -> text.append("failure ").append(line).append('\n'));
         }

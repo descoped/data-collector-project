@@ -100,7 +100,8 @@ public class HttpClientDelegate implements Client {
     }
 
     /**
-     * Builds an {@link HttpClientDelegate}; the provider of {@link Client.Builder}. The default version is HTTP/2.
+     * Builds an {@link HttpClientDelegate}; the provider of {@link Client.Builder}. The default version is HTTP/2. The
+     * client never follows a redirect.
      * The trust manager is not kept: the client takes its trust managers from the SSL context.
      */
     public static class ClientBuilder implements Builder {
@@ -112,7 +113,6 @@ public class HttpClientDelegate implements Client {
         private SSLParameters sslParameters;
         private Executor executor;
         private Duration duration;
-        private Redirect redirectPolicy;
         private ProxySelector proxySelector;
 
         /**
@@ -171,12 +171,6 @@ public class HttpClientDelegate implements Client {
         }
 
         @Override
-        public Builder followRedirects(Redirect policy) {
-            redirectPolicy = policy;
-            return this;
-        }
-
-        @Override
         public Builder proxy(ProxySelector proxySelector) {
             this.proxySelector = proxySelector;
             return this;
@@ -212,23 +206,8 @@ public class HttpClientDelegate implements Client {
 
             if (duration != null) httpClientBuilder.connectTimeout(duration);
 
-            if (redirectPolicy != null) {
-                switch (redirectPolicy) {
-                    case NEVER:
-                        httpClientBuilder.followRedirects(HttpClient.Redirect.NEVER);
-                        break;
-
-                    case ALWAYS:
-                        httpClientBuilder.followRedirects(HttpClient.Redirect.ALWAYS);
-                        break;
-
-                    case NORMAL:
-                        httpClientBuilder.followRedirects(HttpClient.Redirect.NORMAL);
-                        break;
-                    default:
-                        throw new IllegalStateException();
-                }
-            }
+            // the client follows no redirect: dc follows each hop itself
+            httpClientBuilder.followRedirects(HttpClient.Redirect.NEVER);
 
             if (proxySelector != null) httpClientBuilder.proxy(proxySelector);
 

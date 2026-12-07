@@ -55,10 +55,12 @@ public final class Rehearsal implements Page.Listener {
      * @param refused     why the limits of the text cannot be had (a {@code limits for} whose origin, filled in, is
      *                    not an origin or names a host another block has), as a run would fail before its first
      *                    request; or {@code null}
+     * @param redirect    the origin the saved response redirects to, which a run would follow and a dry run does not,
+     *                    or {@code null} when it is no redirect dc follows
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
                           Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls,
-                          Map<String, HostRules> hostRules, String refused) {
+                          Map<String, HostRules> hostRules, String refused, String redirect) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
@@ -66,6 +68,8 @@ public final class Rehearsal implements Page.Listener {
     private final Map<Request, String> urls = Collections.synchronizedMap(new IdentityHashMap<>());
     // the rules of the hosts and why they could not be had, set together, once
     private final AtomicReference<HostLimitsGiven> limits = new AtomicReference<>(new HostLimitsGiven(Map.of(), null));
+    // the origin a saved response redirects to, or null
+    private final AtomicReference<String> redirect = new AtomicReference<>();
 
     // what the text says of each host, filled in as a run fills it, and why it could not be (or null)
     private record HostLimitsGiven(Map<String, HostRules> rules, String refused) {
@@ -87,6 +91,11 @@ public final class Rehearsal implements Page.Listener {
         urls.put(request, url);
     }
 
+    // the origin a saved response redirects to, which a dry run does not follow
+    void redirected(String origin) {
+        redirect.compareAndSet(null, origin);
+    }
+
     // what the text says of each host, as the engine filled it in, or why it could not
     void hostRules(Map<String, HostRules> rules, String why) {
         limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
@@ -105,7 +114,7 @@ public final class Rehearsal implements Page.Listener {
                 HostLimitsGiven given = limits.get();
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
                         failure == null ? ends : null, failure == null ? keptPage : null, failure, shown,
-                        given.rules(), given.refused());
+                        given.rules(), given.refused(), redirect.get());
             }
         }
     }

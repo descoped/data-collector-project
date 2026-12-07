@@ -141,13 +141,6 @@ public final class ModelCheckCodes {
     public static final String LIMITS_DUPLICATE_HOST = "limits.duplicate-host";
 
     /**
-     * A {@code limits for} block whose host, as far as the text says, no request of a run reaches: neither the
-     * source's, nor that of an origin a login lists, nor that of a URL the text writes; hosts are compared, as the
-     * limiter keys its gates, so a scheme or a port does not make another. dc never limits a host it does not send to.
-     */
-    public static final String LIMITS_UNREACHED_ORIGIN = "limits.unreached-origin";
-
-    /**
      * One status both in {@code busy when status} and in {@code blocked when status} of a block.
      */
     public static final String LIMITS_BUSY_AND_BLOCKED = "limits.busy-and-blocked";

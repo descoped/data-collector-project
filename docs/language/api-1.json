@@ -323,7 +323,7 @@
       "excludes": [],
       "default": null,
       "meaning": "What a host allows and how it speaks: without for, the host of the source's URL; with for, the host of the origin, another host a run reaches. dc's host limiter holds it for every request of the run to that host, those of the logins too; the source has one block for its own host and one for each other host.",
-      "codes": ["model.duplicate-limits", "limits.not-an-origin", "limits.own-host", "limits.duplicate-host", "limits.unreached-origin"]
+      "codes": ["model.duplicate-limits", "limits.not-an-origin", "limits.own-host", "limits.duplicate-host"]
     },
     {
       "word": "at",
@@ -1370,7 +1370,6 @@
     {"code": "limits.not-an-origin", "meaning": "A limits for, written in full, that is not for an origin."},
     {"code": "limits.own-host", "meaning": "A limits for the host of the source's URL, whose limits are the source's own block."},
     {"code": "limits.duplicate-host", "meaning": "Two limits for blocks for one host."},
-    {"code": "limits.unreached-origin", "meaning": "A limits for an origin whose host, as far as the text says, no request goes to: neither the source's, nor that of an origin a login lists, nor that of a URL it writes."},
     {"code": "limits.busy-and-blocked", "meaning": "One status in both busy when and blocked when of a block."},
     {"code": "limits.success-status", "meaning": "A status 2xx or 3xx in busy when or blocked when."},
     {"code": "limits.built-in-busy", "meaning": "429 or 503 in busy when: dc reads both as busy already."},

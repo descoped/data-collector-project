@@ -226,6 +226,38 @@ class FetchAttemptsTest {
         assertTrue(waited.compareTo(Duration.ofMillis(900)) >= 0, "waited " + waited);
     }
 
+    // a fetcher follows no redirect: the one it gives dc follows, with the same fetcher and the request's own
+    // headers, and the manifest keeps the URL asked for with the URL the fetch ended at and the count of hops
+    @Test
+    @Timeout(60)
+    void thatARedirectAFetcherGivesIsFollowedWithTheSameFetcher() throws Exception {
+        String journal = journalName();
+        Outcome outcome = run(page("location = 'https://site.example.test/landing', " + ITEMS,
+                "header Accept = \"application/json\"", ""), journal, Map.of());
+
+        assertNull(outcome.failure(), outcome::causes);
+        assertEquals(List.of("position 1", "position 2"), outcome.positions());
+        List<Call> calls = ScriptedFetcher.journal(journal).calls();
+        assertEquals(List.of("https://site.example.test/items", "https://site.example.test/landing"),
+                calls.stream().map(Call::url).toList());
+        assertEquals(List.of("application/json"), calls.get(1).headers().get("Accept"));
+        assertTrue(outcome.lines().stream().anyMatch(line -> line.contains("\"final-url\":\"https://site.example.test"
+                + "/landing\"") && line.contains("\"redirects\":1")), outcome.lines()::toString);
+    }
+
+    // a redirect a fetcher gives to a private address of a host the text does not name is refused before the fetcher
+    // is asked for it
+    @Test
+    @Timeout(60)
+    void thatARedirectAFetcherGivesToAPrivateAddressIsRefused() throws Exception {
+        String journal = journalName();
+        Outcome outcome = run(page("location = 'https://10.0.0.1/landing', " + ITEMS, "", ""), journal, Map.of());
+
+        assertTrue(outcome.causes().contains("address.refused"), outcome::causes);
+        assertEquals(List.of("https://site.example.test/items"), ScriptedFetcher.journal(journal).calls().stream()
+                .map(Call::url).toList());
+    }
+
     // a body given as a file is written into the item stream, split there, and the file deleted
     @Test
     @Timeout(60)

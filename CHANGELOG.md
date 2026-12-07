@@ -114,9 +114,9 @@ may change. Every such change is listed here.
   secret bound to no origin refuses the run before anything is sent, and a request that reads one, directly, through
   a name, through a name made of it or through an argument of a call, in its URL, a header or its body (a login's
   requests and headers too), fails before it is sent when its origin is not bound ("The secret name may not go to
-  https://host"). A name bound to issuers only is a login's credential, which `secret` cannot read. A specification
-  with a secret is refused when `data.collector.http.followRedirects` follows redirects, as one with any other
-  credential. The MoveIt example's password is `secret 'moveIt.server.password'`, no longer a setting, bound to
+  https://host"). A name bound to issuers only is a login's credential, which `secret` cannot read. A redirect carries
+  a secret only to an origin it is bound to (see *Redirects are followed by dc* under Changed). The MoveIt example's
+  password is `secret 'moveIt.server.password'`, no longer a setting, bound to
   `https://moveitapitest.ssb.no` in its profile. See [the core](docs/language/core.md#values).
 - **A signer may take a key**: an argument of the type `key` names a private key in the worker's secrets provider, and
   the signer gets a `SigningKey` (`io.descoped.dc.api.signing`), which signs bytes and never gives the key. A key is
@@ -395,9 +395,9 @@ may change. Every such change is listed here.
   (`model.out-of-range`). The checks of the model (`limits.*`) refuse a `start with` above the block's cap
   (`limits.start-above-cap`), a status both busy and blocked (`limits.busy-and-blocked`), a 2xx or 3xx as either
   (`limits.success-status`), a 401, 404 or 410 as either, which dc reads itself (`limits.reserved-status`), 429 or 503
-  as busy (`limits.built-in-busy`), and a `limits for` that is not for an origin (`limits.not-an-origin`), is for the
-  source's host (`limits.own-host`) or another block's (`limits.duplicate-host`), or, as far as the text says, for a
-  host no request goes to (`limits.unreached-origin`); hosts are compared, not origins, as the limiter keys its gates.
+  as busy (`limits.built-in-busy`), and a `limits for` that is not for an origin (`limits.not-an-origin`), or is for
+  the source's host (`limits.own-host`) or another block's (`limits.duplicate-host`); hosts are compared, not
+  origins, as the limiter keys its gates.
   The size of a block page is never read in a login's answer, nor in a 204 or a 205. A text's caps combine with
   those of the tasks running on the host, the strictest of each, and its signals read its own answers, while what they
   cause is the host's. A request waits its turn in the order the requests come, and a stop ends the wait at once. The
@@ -544,6 +544,34 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **Redirects are followed by dc, one hop at a time; the HTTP client follows none.** A `301`, `302`, `303`, `307` or
+  `308` with a `Location` that neither `accept` nor `retry while` takes is followed to its `Location`, resolved
+  against the URL of the hop it answered (RFC 9110 15.4): a `303`, and a `301` or `302` after a `post`, becomes a
+  `get` without the body; a `307` and a `308` keep the method and the body. At most
+  `data.collector.http.redirects.max` hops (new, 10; `0` follows none, and the redirect is the answer, as the client's
+  default was); a hop past them, one back to a URL of the chain (`redirect.loop`), one from `https` to `http` (always)
+  and a `Location` that is no `http` URL fail the request at once, with `redirect.*` messages that name origins only.
+  Each hop is an exchange of its own: it takes a place at the gate of its own host, with the run's limits for that
+  host (the source's, its `limits for`, or the defaults), its answer is told to that host's limiter, and a failure
+  anywhere fails the attempt, whose next try starts again at the request's own URL within the retry budget of the
+  host that failed. A hop carries what the hop before it carried that may go to its origin: the source's (or the
+  worker's) headers and the signer, which signs it anew, only to the request's own origin; a login's session to its
+  origins; a request's own header that is secret by its name only to the request's origin, one that reads a secret
+  only to an origin the secret is bound to, and one that holds a setting or a call and reads no secret only to the
+  request's origin. What is left out is never sent and is logged once a hop at INFO,
+  by name and with the origin. A login by requests keeps the cookies each hop of its own requests is given. The
+  requests dc makes for an `oauth` login follow none, as before. A fetcher of a plug-in follows none either (the
+  `FetcherContract` now holds it: a fetcher gives the redirect, its status and `Location`, and sends nothing to where
+  it leads); dc follows one it gives, with the same fetcher, under the same rules. The manifest keeps the URL the
+  request asked for, and gains `final-url` and `redirects` in its metadata when a redirect was followed
+  (`FetchInfo.redirects()`, `FetchInfo.redirected(...)`, `MetadataContent.Builder.redirected(...)`); a page's `next`
+  and the queries read the last hop's answer. A dry run follows nothing: a saved redirect is told by the origin it
+  leads to (`DryRun.Result.redirect()`, `redirect` in the answer of `POST /specifications/dry-run`), and its steps do
+  not run. The host mapping maps a redirect too, since dc resolves it against the URL it asked for. The golden runs
+  and the made-up cases are unchanged. See [Redirects](docs/language/api.md#redirects).
+- **A `limits for` may name a host no URL of the text goes to**, as a host a redirect leads to (a CDN of a source's
+  files): `limits.unreached-origin` is gone, since a redirect dc follows can reach a host the text writes nowhere.
+  A block for a host the run never sends to still limits nothing.
 - **A query that fails at run time fails with a `QueryException`, in every language**, as the contract of a query
   language holds. `jq` failed with an `IllegalStateException` (a value), a `RuntimeException` wrapping jq's own
   exception (a split, whose message could show a value of the document; jq's message is not shown,
@@ -629,10 +657,8 @@ may change. Every such change is listed here.
   headers. Without a source, the worker's headers still go with every request of a function, never with a login's
   own requests. A specification without a source whose requests use `auth` must list with `for` each origin those
   requests go to, or each such request is refused: with no source, a login's headers go only to the origins it
-  lists. With `data.collector.http.followRedirects` `ALWAYS` or `NORMAL`, under which the HTTP client follows a
-  redirect where no origin is checked, a run whose specification sends credentials (the source's or the worker's
-  headers, a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, a message that
-  names the key); a run without credentials follows redirects as before. The client certificate of a bundle is
+  lists. A redirect carries only what may go to the origin it leads to (see *Redirects are followed by dc*). The
+  client certificate of a bundle is
   still offered to any server that asks; it is not a secret. The golden runs are unchanged: every example sends its
   credentials to its source's origin or in a login's own requests. See
   [Where credentials go](docs/language/api.md#where-credentials-go).
@@ -947,6 +973,10 @@ may change. Every such change is listed here.
 
 ### Removed
 
+- **`data.collector.http.followRedirects`**, the client's redirect policy (`Client.Redirect`,
+  `Client.Builder.followRedirects`), and the refusal of a run with credentials when it was set
+  (`security.redirects-with-credentials`, `Worker.REDIRECTS_WITH_CREDENTIALS`): the client never follows a redirect,
+  and dc follows each hop under the origins of the credentials, so the refusal is no longer needed.
 - **`JsonParser`** (data-collector-api): dc's code uses Jackson's `ObjectMapper` itself. **`CorrelationIds`**, which
   was always empty: a list of ids. `MetadataContent.getElementNode()`, and the gzip half of `CompressUtils`, which
   nothing used.
@@ -1099,6 +1129,38 @@ may change. Every such change is listed here.
   `finally` block of the one before it, so the failure of a later close replaced the earlier one and the first was
   lost. The worker's close path throws nothing of its own any more: every failure at the end of a run is added to
   the run's failure, the first one thrown.
+
+### Security
+
+- **The address guard** (`io.descoped.dc.core.http.AddressGuard`). Before each hop of a request to a host the text
+  does not write is sent, the first hop included (a host a value, a setting or a call fills in, such as a link from
+  the source's answer, or one a redirect leads to), its name is resolved and the hop is refused (`address.refused`,
+  naming the origin and the kind of address, never the address) on a loopback, link-local, private (`10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16`,
+  `fc00::/7`), shared (`100.64.0.0/10`), unspecified, multicast or broadcast address, or a cloud's metadata service
+  (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, `metadata.google.internal` by name); an IPv4 address inside
+  an IPv6 one (mapped, compatible or NAT64) is read as the IPv4 address, an IPv6 literal in its canonical form, and a
+  name that cannot be resolved is refused too (`address.unresolved`). A host that is a number but not an IPv4 address
+  in its canonical form (`2852039166`, `169.254.43518`, `0xa9.0xfe.0xa9.0xfe`, `0251.0376.0251.0376`, which a
+  browser or the C library reads as `169.254.169.254`) is refused on every request, read from the URL's authority
+  when `java.net.URI` gives no host. An `oauth` login's token endpoint and its mTLS alias are the metadata's, not
+  the text's: on a private address and another host than the issuer's, one needs
+  `data.collector.http.allowed-addresses`.
+  A host the text writes (the source's, a `limits for` block's, a login's origins and an `oauth` issuer's, and the
+  host of a request's URL whose scheme and host come before its first `${`) passes, so a private service the text
+  writes needs nothing; a metadata service is refused on every request. The operator lets a deployment reach its own
+  private services through a host the text does not write, or a redirect, with
+  `data.collector.http.allowed-addresses` (new: CIDRs, addresses and host names). An origin the host mapping sends
+  elsewhere is not checked. The JDK's client resolves a name again when it connects and cannot be given the checked
+  address; both read the JVM's cache of names (`networkaddress.cache.ttl`), so the window is an entry that ends
+  between the check and the connection, and a DNS answer that changes then (rebinding) is a risk the guard does not
+  remove; [Administration](docs/administration.md#redirects-and-the-address-guard) says so, and
+  how to close it with the network. Tests give the guard a resolver of their own (`WorkerBuilder.addressResolver`),
+  so no test resolves a real name.
+- **A redirect never carries a credential to an origin it is not for**: before, with
+  `data.collector.http.followRedirects` set, the client followed a redirect inside one attempt with every header of
+  the request, which dc refused for a run with credentials; now every hop is checked by dc (see *Redirects are
+  followed by dc* under Changed).
 
 ## [3.0.0] - Unreleased
 

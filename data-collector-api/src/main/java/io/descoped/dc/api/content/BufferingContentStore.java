@@ -148,13 +148,16 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a
-    // fetch through any other fetcher its fetch-info
+    // fetch through any other fetcher its fetch-info; a fetch that followed redirects has its final URL and their count
     private static MetadataContent metadata(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
                                             FetchInfo fetchInfo, Map<String, Object> state) {
         MetadataContent.Builder builder = new MetadataContent.Builder()
                 .resourceType(resourceType)
                 .correlationId(fetchInfo.correlationIds())
                 .url(fetchInfo.url());
+        if (fetchInfo.redirects() > 0) {
+            builder.redirected(fetchInfo.finalUrl(), fetchInfo.redirects());
+        }
         if (fetchInfo.isHttp()) {
             builder.statusCode(fetchInfo.status().orElse(-1));
         } else {

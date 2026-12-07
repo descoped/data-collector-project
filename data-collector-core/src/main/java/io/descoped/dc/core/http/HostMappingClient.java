@@ -17,8 +17,8 @@ import java.util.concurrent.CompletableFuture;
  * A {@link Client} that sends a request for one origin to another base URL, as the setting
  * {@code data.collector.http.hostMapping} says. Tests run specifications with absolute production hosts against a
  * recorded source this way, and a runner can be given the same mapping as data. The request is rewritten just before
- * it is sent, so the manifest keeps the URL the specification asked for. A redirect the mapped server answers is
- * followed as the client is configured, and is not mapped.
+ * it is sent, so the manifest keeps the URL the specification asked for. dc follows a redirect the mapped server
+ * answers against the URL it asked for, so a redirect's URL is mapped as any other.
  */
 public final class HostMappingClient implements Client {
 

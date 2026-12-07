@@ -19,6 +19,7 @@ import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.health.HealthHostLimitsResource;
+import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
@@ -60,7 +61,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ul>
  *     <li>No request leaves: the HTTP client answers the function's own request with the saved response, once. A
  *     {@code call} is told, with its arguments and the request its function would send first, and not followed. An
- *     answer that {@code accept} refuses fails at once, without a second attempt.</li>
+ *     answer that {@code accept} refuses fails at once, without a second attempt. A saved response that is a
+ *     redirect a run would follow is told by the origin it leads to, and not followed: the steps do not run.</li>
  *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
  *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
  *     <li>The entry limit is not applied, and no response is logged.</li>
@@ -249,10 +251,12 @@ public final class DryRun {
      *                    the steps did before it is in the other fields
      * @param limits      the limits that would hold for the host of the function's request, or {@code null} when the
      *                    request was not made or its URL has no host
+     * @param redirect    the origin the saved response redirects to, which a run would follow and a dry run does not
+     *                    (the steps do not run: the failure says so), or {@code null} when it is no redirect dc follows
      */
     public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
                          Object next, boolean endOfStream, Boolean ends, String keptPage,
-                         String failure, HostLimitsPreview limits) {
+                         String failure, HostLimitsPreview limits, String redirect) {
     }
 
     /**
@@ -309,13 +313,13 @@ public final class DryRun {
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
                 read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
-                // a dry run takes no place at any host
-                new HostLimiters());
+                // a dry run takes no place at any host, and checks no address: it sends nothing
+                new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM));
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         Result result = result(model, function, outcome, client, store, secrets);
         return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),
                 result.endOfStream(), result.ends(), result.keptPage(), result.failure(), limits(outcome,
-                configurationMap, secrets, client, result.request()));
+                configurationMap, secrets, client, result.request()), outcome.redirect());
     }
 
     // the limits that would hold for the host of the request the saved response answered, as the server's tasks
@@ -448,7 +452,7 @@ public final class DryRun {
                 List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), secrets.in(function)),
                 outcome.endOfStream(), outcome.ends(),
                 keptPage(model.functions().get(function), outcome.keptPage(), secrets.in(function)),
-                failure(outcome.failure()), null);
+                failure(outcome.failure()), null, outcome.redirect());
     }
 
     // the next paging value of a feed, masked when its name is secret

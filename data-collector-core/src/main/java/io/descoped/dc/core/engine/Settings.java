@@ -29,7 +29,12 @@ import java.time.format.DateTimeParseException;
  *                       plus two)
  * @param batch          how many items of a response split by a query start before they are waited for
  *                       ({@code data.collector.parallel.queueBuffer.threshold}, 0 for no wait, the default)
+ * @param redirects      the most redirects a request follows ({@code data.collector.http.redirects.max}, 10); 0
+ *                       follows none, and a redirect is the answer
  * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
+ * @param names          the headers secret by their names alone: those dc knows and the configuration's
+ *                       ({@code data.collector.secret-headers}), without those the specification makes secret by what
+ *                       they hold
  * @param limits         the host limiter's settings: {@code data.collector.limits.block-cool-down} (15 minutes),
  *                       {@code data.collector.limits.idle} (10 minutes), {@code data.collector.limits.wait-for-block}
  *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2),
@@ -37,7 +42,8 @@ import java.time.format.DateTimeParseException;
  *                       {@code retryAfterMax}
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
-                Duration backoffMax, String userAgent, int places, int batch, Masking masking, LimitSettings limits) {
+                Duration backoffMax, String userAgent, int places, int batch, int redirects, Masking masking,
+                Masking names, LimitSettings limits) {
 
     private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
@@ -48,6 +54,7 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
     private static final String USER_AGENT = "data.collector.http.user-agent";
     private static final String THREADS = "data.collector.worker.threads";
     private static final String BATCH = "data.collector.parallel.queueBuffer.threshold";
+    private static final String REDIRECTS_MAX = "data.collector.http.redirects.max";
     private static final String BLOCK_COOL_DOWN = "data.collector.limits.block-cool-down";
     private static final String IDLE = "data.collector.limits.idle";
     private static final String WAIT_FOR_BLOCK = "data.collector.limits.wait-for-block";
@@ -63,7 +70,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
      *                                  of the back-off is longer than its longest, or
      *                                  {@code data.collector.limits.wait-for-block} is not {@code true} or
      *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1, or
-     *                                  {@code data.collector.limits.forget} is not above zero; the
+     *                                  {@code data.collector.limits.forget} is not above zero, or
+     *                                  {@code data.collector.http.redirects.max} is under 0; the
      *                                  message names the key, never the value
      */
     static Settings of(ConfigurationMap configuration, Masking masking) {
@@ -92,7 +100,9 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 userAgent,
                 places(number(configuration, THREADS, -1)),
                 Math.max(0, number(configuration, BATCH, 0)),
+                redirects(number(configuration, REDIRECTS_MAX, 10)),
                 masking,
+                Masking.of(configuration),
                 limits);
     }
 
@@ -114,6 +124,14 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
             throw new IllegalArgumentException(BLOCKS_PER_RUN + " is under 1");
         }
         return blocks;
+    }
+
+    // the most redirects a request follows: 0 or more
+    private static int redirects(int redirects) {
+        if (redirects < 0) {
+            throw new IllegalArgumentException(REDIRECTS_MAX + " is under 0");
+        }
+        return redirects;
     }
 
     // -1, or no setting: the processors plus two

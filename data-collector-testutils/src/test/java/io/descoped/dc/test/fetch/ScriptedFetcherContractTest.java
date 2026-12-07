@@ -35,10 +35,8 @@ class ScriptedFetcherContractTest extends FetcherContract {
             }
             case SLOW -> options.put("delay", 60_000L);
             case FAIL -> options.put("failures", 1_000L);
-            // it follows nothing
-            case REDIRECT -> {
-                return Optional.empty();
-            }
+            // it answers with the redirect, and follows nothing
+            case REDIRECT -> options.put("location", site.otherUrl("/landing").toString());
         }
         return Optional.of(options);
     }

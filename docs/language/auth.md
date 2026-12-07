@@ -181,7 +181,10 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
   ends at once removes it. The earliest end of a cookie is an end of the session, as an `expires` is: the login runs
   again before it. The cookies are kept in memory for the run only, never stored and never logged: `Cookie` and
   `Set-Cookie` are masked wherever a run masks a secret header. A request that does not use the login carries none of
-  its cookies, and dc keeps no cookie of any other answer.
+  its cookies, and dc keeps no cookie of any other answer. A redirect dc follows for one of the login's own requests
+  ([Redirects](api.md#redirects)) keeps the `Set-Cookie` of each hop by the same rules, and each hop carries the
+  cookies that go to its URL; a redirect of a request that uses the login carries its session only to the login's
+  origins.
 
 ## OAuth logins
 
@@ -265,6 +268,12 @@ issuer"). From it dc takes:
 - `dpop_signing_alg_values_supported`, the algorithms the issuer takes for a DPoP proof ([DPoP](#dpop));
 - `tls_client_certificate_bound_access_tokens`, whether the issuer binds tokens to certificates
   ([Certificate-bound tokens](#certificate-bound-tokens)).
+
+The token endpoint, and its mTLS alias, are the metadata's, not the text's: on a host other than the issuer's they
+pass dc's [address guard](../administration.md#redirects-and-the-address-guard) as any host the text does not write.
+One on a private, loopback or link-local address (an issuer inside the deployment's network) is refused
+(`address.refused`) unless the operator allows its address with `data.collector.http.allowed-addresses`; the
+metadata request to the issuer's own host, which the text writes, passes.
 
 ### The client
 

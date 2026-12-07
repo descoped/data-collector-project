@@ -67,6 +67,7 @@ final class DryRunAnswer {
         value(answer, "ends", result.ends());
         answer.put("keptPage", result.keptPage());
         answer.put("failure", result.failure());
+        answer.put("redirect", result.redirect());
         limits(answer, result.limits());
         answer.set("diagnostics", DiagnosticsAnswer.array(diagnostics));
         return answer;

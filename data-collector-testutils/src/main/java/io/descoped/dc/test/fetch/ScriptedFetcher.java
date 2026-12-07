@@ -48,7 +48,9 @@ import java.util.concurrent.locks.LockSupport;
  *     <li>{@code file}: {@code true} gives the body as a file, in {@code folder} when it is given;</li>
  *     <li>{@code delay}: the milliseconds it waits before it answers; with {@code stubborn = true} it waits them out
  *     even when its thread is interrupted, and answers after;</li>
- *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException}.</li>
+ *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException};</li>
+ *     <li>{@code location}: a URL that every other URL is redirected to, a {@code 302} with it as the
+ *     {@code Location}: the fetcher follows no redirect, dc does.</li>
  * </ul>
  * With {@value #FAIL_OPEN_KEY} {@code true} in the configuration, its provider fails to open it.
  */
@@ -114,7 +116,8 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("folder", ArgumentType.TEXT, "the folder of the files", false),
                 new FetcherOption("delay", ArgumentType.WHOLE_NUMBER, "the milliseconds before the answer", false),
                 new FetcherOption("stubborn", ArgumentType.BOOLEAN, "whether the delay outlasts an interrupt", false),
-                new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false));
+                new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false),
+                new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false));
     }
 
     @Override
@@ -229,6 +232,10 @@ public final class ScriptedFetcher implements FetcherProvider {
             OptionalInt status = status(options.get("status"), call);
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers.put("Content-Type", List.of(contentType));
+            if (options.get("location") instanceof String location && !location.equals(url)) {
+                status = OptionalInt.of(302);
+                headers.put("Location", List.of(location));
+            }
             int retryAfter = whole(options.get("retryAfter"), -1);
             if (retryAfter >= 0 && status.isPresent() && (status.getAsInt() == 429 || status.getAsInt() == 503)) {
                 headers.put("Retry-After", List.of(String.valueOf(retryAfter)));

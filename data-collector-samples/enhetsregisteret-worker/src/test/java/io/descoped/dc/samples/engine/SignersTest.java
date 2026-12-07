@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,8 +91,15 @@ class SignersTest {
         private final HttpServer server;
         private final List<Got> got = new CopyOnWriteArrayList<>();
         private final AtomicBoolean busy = new AtomicBoolean(true);
+        // the Location of each path and query the source redirects
+        private final Map<String, String> redirects;
 
         SignedSource() {
+            this(Map.of());
+        }
+
+        SignedSource(Map<String, String> redirects) {
+            this.redirects = redirects;
             try {
                 server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             } catch (IOException e) {
@@ -119,7 +127,13 @@ class SignersTest {
                     exchange.getRequestHeaders().getFirst(TestSigners.SIGNATURE), body));
             int status = 200;
             String answer = "{\"id\": \"document\"}";
-            if (target.startsWith("/items?")) {
+            if (redirects.containsKey(target)) {
+                status = 302;
+                exchange.getResponseHeaders().add("Location", redirects.get(target));
+                answer = "";
+            } else if (target.startsWith("/landing")) {
+                answer = "{\"items\": [{\"id\": \"1\"}]}";
+            } else if (target.startsWith("/items?")) {
                 if (busy.getAndSet(false)) {
                     status = 503;
                     exchange.getResponseHeaders().add("Retry-After", "0");
@@ -130,7 +144,7 @@ class SignersTest {
             }
             byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(bytes);
             }
@@ -178,6 +192,45 @@ class SignersTest {
                 assertNull(request.signature(), "another origin gets no signature");
                 assertNull(request.keyId());
             }
+        }
+    }
+
+    // a redirect dc follows to the source's origin is signed anew, for the hop's own path, with a number of its own; one
+    // to another origin carries no header of the signer
+    @Test
+    @Timeout(60)
+    void thatEachHopOfARedirectToTheSourceIsSignedAnewAndAnotherOriginGetsNoSignature() {
+        try (SignedSource source = new SignedSource(Map.of("/moved", "/landing/here",
+                "/away", OTHER + "/landing/there"))) {
+            for (String path : List.of("/moved", "/away")) {
+                worker(source, """
+                        specification SIGNED "signed redirects" {
+                          uses api 1, jq 1, hmac 1
+                          topic "signed"
+                          source "https://api.example.test" {
+                            signed by hmac.sha256(keyId = 'sample-key', secret = setting 'hmac.secret')
+                          }
+
+                          get page "%s" {
+                            items jq '.items[]' key jq '.id' {
+                              store item
+                            }
+                          }
+                        }
+                        """.formatted(path)).run();
+            }
+
+            Got moved = source.got("/moved").getFirst();
+            Got here = source.got("/landing/here").getFirst();
+            assertEquals(moved.expected(), moved.signature(), moved::toString);
+            assertEquals(here.expected(), here.signature(), "the hop is signed for its own path");
+            assertEquals(KEY_ID, here.keyId());
+            assertNotEquals(moved.nonce(), here.nonce(), "each hop is signed anew");
+            assertNotNull(source.got("/away").getFirst().signature());
+            Got there = source.got("/landing/there").getFirst();
+            assertNull(there.signature(), "another origin gets no signature");
+            assertNull(there.keyId());
+            assertNull(there.nonce());
         }
     }
 

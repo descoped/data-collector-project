@@ -1,10 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -24,7 +21,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -32,8 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (data.collector.credentials.<name>.origins): a secret bound to no origin refuses the run before anything is sent, a
  * name bound to issuers only is a login's credential and no value, and every request is checked before it is sent,
  * whether it reads the secret directly, through a name that holds it, or through a name made of it; in its URL, a
- * header or its body; and a login's own requests and the headers a login gives too. A specification with a secret does
- * not run with redirects followed by the client. Each failure names the secret and the origin, never the value.
+ * header or its body; and a login's own requests and the headers a login gives too. What a redirect does with a secret
+ * is RedirectsTest's. Each failure names the secret and the origin, never the value.
  */
 @ExtendWith(TestServerExtension.class)
 class SecretOriginsTest {
@@ -176,26 +172,6 @@ class SecretOriginsTest {
             assertEquals(Status.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("is bound to no origin"), ending.causes()::toString);
             assertTrue(ending.causes().toString().contains("bound to issuers"), ending.causes()::toString);
-            assertEquals(List.of(), engineCase.source().lines());
-        }
-    }
-
-    // the client follows a redirect inside one attempt, where no origin is checked: a specification with a secret is
-    // refused with redirects followed, as one with any other credential is
-    @Test
-    @Timeout(60)
-    void thatARunWithASecretIsRefusedWhenRedirectsAreFollowed() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", SOURCE)
-                    .configure("data.collector.http.followRedirects", "ALWAYS");
-
-            PlanException refused = assertThrows(PlanException.class, () -> engineCase.start(
-                    SPECIFICATION.formatted("get page \"/page\" {\n    header Authorization = \"Bearer ${p}\"\n  }")));
-
-            assertEquals(List.of(Worker.REDIRECTS_WITH_CREDENTIALS), refused.diagnostics().stream()
-                    .map(Diagnostic::code).toList());
-            assertTrue(refused.diagnostics().getFirst().message().contains("secret"),
-                    refused.diagnostics().getFirst().message());
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

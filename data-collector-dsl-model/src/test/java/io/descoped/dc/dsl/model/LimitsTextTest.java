@@ -234,73 +234,12 @@ class LimitsTextTest {
                 }""")));
     }
 
+    // a redirect dc follows may lead to a host the text writes nowhere, such as a CDN: its limits are taken
     @Test
-    void aLimitsForAnOriginNoRequestReachesIsRefused() {
-        assertEquals(List.of(ModelCheckCodes.LIMITS_UNREACHED_ORIGIN + " source.limitsFor[0] 6:5"), checks(source("""
+    void aLimitsForAHostOnlyARedirectReachesIsTaken() {
+        assertEquals(List.of(), checks(source("""
                 limits for "https://cdn.example.no" {
                   at most 1 at once
                 }""")));
-        assertEquals(List.of(), checks(source("""
-                limits for "https://files.example.no" {
-                  at most 1 at once
-                }""")), "the origin of a URL the text writes");
-        assertEquals(List.of(), checks(source("""
-                limits for "http://files.example.no" {
-                  at most 1 at once
-                }""")), "the host of a URL the text writes, by another scheme");
-        assertEquals(List.of(), checks(source("""
-                limits for "https://files.example.no:8443" {
-                  at most 1 at once
-                }""")), "the host of a URL the text writes, by another port");
-    }
-
-    @Test
-    void anOriginReachedOnlyAsTheRunFillsItIsNotDecided() {
-        String text = """
-                specification S "s" {
-                  uses api 1
-                  topic "t"
-                  parameter files = "https://files.example.no"
-
-                  source "https://www.example.no" {
-                    limits for "https://cdn.example.no" {
-                      at most 1 at once
-                    }
-                  }
-
-                  get page "${files}/books" {
-                  }
-                }
-                """;
-        assertEquals(List.of(), checks(text), "a URL whose origin reads a value may go anywhere");
-    }
-
-    @Test
-    void theOriginOfALoginIsReached() {
-        String text = """
-                specification S "s" {
-                  uses api 1, auth 1, jq 1
-                  topic "t"
-
-                  source "https://www.example.no" {
-                    limits for "https://login.example.no" {
-                      at most 1 at once
-                    }
-                  }
-
-                  auth api {
-                    post "https://login.example.no/token" {
-                      body form "grant_type=client_credentials"
-                      next token = jq '.access_token'
-                    }
-                    header Authorization = "Bearer ${token}"
-                  }
-
-                  get page "/books" {
-                    auth api
-                  }
-                }
-                """;
-        assertEquals(List.of(), checks(text));
     }
 }

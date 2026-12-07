@@ -191,8 +191,8 @@ public final class ApiFeature {
                         + " the host of the origin, another host a run reaches. dc's host limiter holds it for every"
                         + " request of the run to that host, those of the logins too; the source has one block for"
                         + " its own host and one for each other host.")
-                .codes("model.duplicate-limits", "limits.not-an-origin", "limits.own-host", "limits.duplicate-host",
-                        "limits.unreached-origin").build());
+                .codes("model.duplicate-limits", "limits.not-an-origin", "limits.own-host", "limits.duplicate-host")
+                .build());
         // a block of limits
         words.add(word(AT, LIMITS, LIMIT_GROUP, 0)
                 .follows(keyword("most"), slot("number", "the most requests, a whole number from 1"), choice(
@@ -496,9 +496,6 @@ public final class ApiFeature {
                 new DiagnosticCode("limits.own-host", "A limits for the host of the source's URL, whose limits are"
                         + " the source's own block."),
                 new DiagnosticCode("limits.duplicate-host", "Two limits for blocks for one host."),
-                new DiagnosticCode("limits.unreached-origin", "A limits for an origin whose host, as far as the text"
-                        + " says, no request goes to: neither the source's, nor that of an origin a login lists, nor"
-                        + " that of a URL it writes."),
                 new DiagnosticCode("limits.busy-and-blocked", "One status in both busy when and blocked when of a"
                         + " block."),
                 new DiagnosticCode("limits.success-status", "A status 2xx or 3xx in busy when or blocked when."),

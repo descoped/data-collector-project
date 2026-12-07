@@ -555,12 +555,7 @@ scheme, host and port come before its first `${`), and the source's URL has none
 (`check.not-for-host`, at the URL); a URL whose origin a value gives is checked when it is filled in. A request with a
 signer of its own in a specification without a source is refused too (`check.no-source`).
 
-**Redirects.** dc follows no redirect itself: a `3xx` is an answer as any other, which `accept` takes or refuses. With
-`data.collector.http.followRedirects` `ALWAYS` or `NORMAL` the HTTP client follows one inside an attempt, and no
-origin is checked on the way, so a run whose specification sends credentials (the source's or the worker's headers,
-a login, a signer, or a secret anywhere in it) is refused before it starts (`security.redirects-with-credentials`, with a message that names
-the key, never a value); a run without credentials follows redirects as configured
-([Configuration](../administration.md)).
+**Redirects** carry only what may go to the origin they lead to ([Redirects](#redirects)).
 
 **Logins**, by requests or `oauth`, are [`auth`](auth.md)'s; [Where its session goes](auth.md#where-its-session-goes)
 says the same from the login's side.
@@ -581,6 +576,62 @@ its TLS engine); with the host mapping of tests and runners, which sends a reque
 names, and one TLS context for each bundle that every worker shares, that is more than this row of work takes on. The
 certificate is not a secret: its private key never leaves dc, and a server that is sent it learns who dc is, nothing
 it could sign with.
+
+## Redirects
+
+The HTTP client follows no redirect: **dc follows each one itself, one hop at a time**, so that every hop is under the
+host limiter, the origins of the credentials and the address guard.
+
+- **What is followed.** An answer `301`, `302`, `303`, `307` or `308` with a `Location`, which neither the request's
+  `accept` nor its `retry while` takes, is followed to its `Location`, resolved against the URL of the hop it answered
+  (RFC 9110 15.4). A `303`, and a `301` or `302` after a `post`, becomes a `get` without the body; a `307` and a `308`
+  keep the method and the body. Any other `3xx`, a `3xx` without a `Location`, a `304`, and a `3xx` that `accept`
+  takes are answers, which `accept` takes or refuses. With `data.collector.http.redirects.max` `0` no redirect is
+  followed, and a redirect is the answer.
+- **What fails the request.** At once, with no other attempt, and with a message that names origins, never a path or
+  a query: a hop past the most (`data.collector.http.redirects.max`, 10: `redirect.too-many`), a hop back to a URL the
+  request was sent to before with the same method (`redirect.loop`), a hop from `https` to `http`
+  (`redirect.https-to-http`, always), a `Location` that is not an `http` or `https` URL with a host
+  (`redirect.bad-location`), a hop that would carry a secret where it may not go (below, `redirect.secret`), and a hop
+  to an address dc must not reach (`address.refused`, below).
+- **Each hop is an attempt's exchange of its own.** It takes a place at the gate of its own host, with the run's
+  [limits](#limits) for that host (the source's block, its `limits for` block, or dc's defaults), its answer is read
+  with that host's signals and told to that host's limiter, and a busy answer pauses that host. A hop that fails (no
+  answer, or an answer `accept` refuses at the end) fails the attempt; the next attempt starts again at the request's
+  own URL, within the retry budget of the host that failed.
+- **What a hop carries.** What the hop before it carried that may go to its origin, by the rules of
+  [Where credentials go](#where-credentials-go): the source's headers (or the worker's in their place) and the signer,
+  which signs the hop anew, only to the origin of the request's own URL; a login's session (its headers, its DPoP
+  proof, its cookies) to the origins the login is for; a header line of the request's own that is secret by its name
+  only to the request's origin, and one that reads a secret only to an origin the secret is bound to; one that holds a
+  setting or a call and reads no secret only to the request's origin; other header lines of the request's own wherever
+  it goes. What is left out is never sent, as the Fetch standard strips
+  `Authorization` on a redirect to another origin, and it stays out for the hops after; one INFO line for each hop
+  names what was left out, by name, with the origin, never a value. A hop that would carry a secret in what cannot be
+  left out fails the request before it is sent (`redirect.secret`): a body that a `307` or `308` keeps, a URL that
+  repeats the request's path and query, or the options of a fetcher, reading a secret the hop's origin is not bound
+  to. A login by requests keeps the cookies each hop of its own requests is given.
+- **The address guard.** Before each hop of every request is sent, the first included, the addresses of its host
+  are checked. A host the text writes is the author's choice: the source's, a `limits for` block's, an origin a login
+  lists, an `oauth` login's issuer, and the host of a request's URL whose scheme and host come before its first `${`
+  (`https://api.example.no/v1/${id}` writes `api.example.no`; `${link}` and `https://${host}/v1` write none). Only a
+  metadata service is refused there. Any other host, one a value, a setting or a call fills in (a link from the
+  source's answer) or one a redirect leads to, is the source's data, and is refused on a loopback, link-local,
+  private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), shared (`100.64.0.0/10`), unspecified,
+  multicast or broadcast address, or a cloud's metadata service (`169.254.169.254`, `fd00:ec2::254`,
+  `100.100.100.200`, and `metadata.google.internal` by its name). The operator lets a deployment reach its own
+  private services that way with `data.collector.http.allowed-addresses`
+  ([Administration](../administration.md#redirects-and-the-address-guard)); a private host the text writes needs no
+  entry.
+- **On the stream.** The manifest keeps the URL the request asked for (`url`), and when a redirect was followed it
+  gains `final-url`, the URL of the last hop, and `redirects`, how many there were. The status, the headers given and
+  the body are the last hop's; the request headers are those of the request's own URL. A page's `next` and the queries
+  read the last hop's answer.
+- **A fetcher** follows no redirect of its own: one it gives is followed by dc, with the same fetcher, under the same
+  rules ([Fetchers](#fetchers)).
+- The requests dc makes for an `oauth` login follow none: a redirect fails the login ([auth 1](auth.md)).
+- A **dry run** sends nothing and follows nothing: a saved response that is a redirect a run would follow is told by
+  the origin it leads to, and the steps do not run ([A dry run of one page](#a-dry-run-of-one-page)).
 
 ## Signers
 
@@ -667,7 +718,9 @@ get page "https://site.example/items.json" {
   name (`Authorization`, `Cookie`, a name with `key`, `token`, `secret`, `signature` or `password` in it) or by what it
   holds (a setting, a call, a secret name), is refused before the run (`fetch.credentials`), and a header a
   deployment's `data.collector.secret-headers` makes secret fails the request before it is sent. A fetcher sends the
-  headers it is given only to the origin of the request's URL, never with a redirect or a sub-resource to another.
+  headers it is given only to the origin of the request's URL, never with a sub-resource to another, and follows no
+  redirect: it gives the redirect as its answer, and dc follows it with the same fetcher, as for `http`
+  ([Redirects](#redirects)).
 - **Around the fetch nothing changes.** The headers, where they go, the limits of the host (`limits`), the attempts and
   their waits, a busy source, `accept` and `retry while` are dc's and act on what any fetcher gives. A fetcher is
   given each attempt with the request's method, URL, own headers, body and the values of its options; an attempt
@@ -792,13 +845,11 @@ it cannot do what it says, and a warning when it is legal and probably a mistake
   segments deep.
 - `limits.*`: a block of limits that starts above its cap, names one status both busy and blocked, a `2xx` or `3xx`,
   a `401`, `404` or `410` as either, or `429` or `503` as busy; a `limits for`, written in full, that is not for an
-  origin, is for the host of the source's URL or of another `limits for`, or for a host that, as far as the text says,
-  no request goes to: neither the source's, nor that of an origin a login lists, nor that of a URL the text writes. It
-  compares hosts, as the limiter does: `limits for "http://files.example.no"` holds for requests to
-  `https://files.example.no:8443/...`. A URL whose origin reads a value
-  may go anywhere, so with one in the text that last check is left to the run: a `limits for` the run never sends to
-  limits nothing. The run checks a `limits for` whose origin reads a value as it fills it in, and fails before the
-  first request when it is not an origin or names a host another block has.
+  origin, or is for the host of the source's URL or of another `limits for`. It compares hosts, as the limiter does:
+  `limits for "http://files.example.no"` holds for requests to `https://files.example.no:8443/...`. A `limits for` may
+  name a host no URL of the text goes to, as one a [redirect](#redirects) leads to: one the run never sends to limits
+  nothing. The run checks a `limits for` whose origin reads a value as it fills it in, and fails before the first
+  request when it is not an origin or names a host another block has.
 
 A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside `items` through a call)
 is reported once, at the first path that reaches it so; every other finding is found in every function, reached or
@@ -847,6 +898,9 @@ What a dry run cannot do:
   an argument of the dry run.
 - **`retry while`** is refused when the saved response has the status the rule sends the request again for: a dry
   run has one answer. Save the answer that ends the retry; with another status, the rule does not apply.
+- **A redirect is not followed.** A saved response that is a redirect a run would follow ([Redirects](#redirects)) is
+  told by the origin its `Location` leads to (`redirect`), and the steps do not run: the failure says
+  `redirect.dry-run`. Save the answer at the end of the redirects, and try the function with that.
 - **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
 - **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
   which its requests follow in a run, does not apply.
@@ -953,7 +1007,8 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left holds; above zero. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
-| `data.collector.http.followRedirects` | never | `NEVER`, `ALWAYS` or `NORMAL`. |
+| `data.collector.http.redirects.max` | `10` | The most redirects a request follows; `0` follows none, and a redirect is the answer ([Redirects](#redirects)). |
+| `data.collector.http.allowed-addresses` | not set | Addresses (CIDRs, single addresses, host names) that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them ([Redirects](#redirects)). |
 | `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
 | `data.collector.worker.threads` | number of processors + 2 | The most items a run works on at once. |
 | `data.collector.task.limit` | not set | The entry limit of a task that gives none ([Task settings](#task-settings)). |
@@ -1125,7 +1180,6 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `limits.not-an-origin` | A limits for, written in full, that is not for an origin. |
 | `limits.own-host` | A limits for the host of the source's URL, whose limits are the source's own block. |
 | `limits.duplicate-host` | Two limits for blocks for one host. |
-| `limits.unreached-origin` | A limits for an origin whose host, as far as the text says, no request goes to: neither the source's, nor that of an origin a login lists, nor that of a URL it writes. |
 | `limits.busy-and-blocked` | One status in both busy when and blocked when of a block. |
 | `limits.success-status` | A status 2xx or 3xx in busy when or blocked when. |
 | `limits.built-in-busy` | 429 or 503 in busy when: dc reads both as busy already. |
