@@ -869,6 +869,9 @@ public final class HostLimiters {
                 case Gate.Change.Pause pause -> LOG.info("The host {} is paused for {} ms: {}", host,
                         pause.lasts().toMillis(), pause.why());
                 case Gate.Change.Blocked blocked -> LOG.info("The host {} blocked dc: {}", host, blocked.why());
+                case Gate.Change.Window _ -> {
+                    // a window is told to a run, and a renewal has none
+                }
             }
         }
     }

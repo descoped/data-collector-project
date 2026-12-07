@@ -228,6 +228,16 @@ public interface EngineObserver {
     }
 
     /**
+     * A window of the host limiter ended: the answers it judged, their latency against the host's baseline, and the
+     * limit and spacing from its end. Told once per window, through the run whose answer or start ended it.
+     *
+     * @param host   the host
+     * @param window the window
+     */
+    default void limitWindowEnded(HostEvent host, LimitWindow window) {
+    }
+
+    /**
      * A host is paused: no request to it starts until then (its {@code Retry-After}).
      *
      * @param host  the host

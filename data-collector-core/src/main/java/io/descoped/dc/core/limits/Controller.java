@@ -1,6 +1,9 @@
 package io.descoped.dc.core.limits;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.random.RandomGenerator;
 
@@ -77,6 +80,8 @@ public final class Controller {
     private static final double P90 = 0.9;
     // the buckets of the retry budget's span: seconds of 2 minutes
     private static final int RETRY_BUCKETS = 120;
+    // the windows ended and not yet taken that are kept: the oldest goes first
+    private static final int ENDED_KEPT = 16;
 
     private final Defaults defaults;
     private final RandomGenerator random;
@@ -123,6 +128,8 @@ public final class Controller {
     private final SlidingCount retries;
     // the retries on top of the budget's share that the places of the runs on the host allow
     private int allowance;
+    // the windows that ended and were not yet taken, for the events: what was seen, never what decides
+    private final ArrayDeque<WindowEnded> ended = new ArrayDeque<>();
 
     private Controller(int start, int ssthresh, Phase phase, int ceiling, Caps caps, Defaults defaults,
                        RandomGenerator random, long now) {
@@ -542,15 +549,20 @@ public final class Controller {
     }
 
     private void endWindow(long now) {
-        Window ended = window;
+        Window over = window;
+        int was = limit;
         boolean quiet = remeasuring || settling;
         settling = false;
         Latency latency = Latency.NORMAL;
-        if (ended.hasLatencies()) {
-            long median = ended.percentile(MEDIAN);
-            long base = baseline.at(now);
+        long median = -1;
+        long p90 = -1;
+        long base = -1;
+        if (over.hasLatencies()) {
+            median = over.percentile(MEDIAN);
+            p90 = over.percentile(P90);
+            base = baseline.at(now);
             if (base >= 0) {
-                latency = Latency.of(ended.percentile(P90), base, defaults.cuts());
+                latency = Latency.of(p90, base, defaults.cuts());
             }
             if (base < 0 || median <= base) {
                 refreshed(now);
@@ -560,17 +572,22 @@ public final class Controller {
         }
         if (latency == Latency.CUT) {
             cut(now, defaults.cuts().slow());
-            return;
+        } else {
+            if (over.bad() || latency == Latency.HOLD) {
+                // the first signal that is not clean ends slow start
+                phase = Phase.AVOIDANCE;
+                ssthresh = limit;
+            } else if (!quiet && 2L * over.inUse() >= limit) {
+                grow();
+            }
+            // the next window is as long as the limit it starts with
+            window = newWindow(now);
         }
-        if (ended.bad() || latency == Latency.HOLD) {
-            // the first signal that is not clean ends slow start
-            phase = Phase.AVOIDANCE;
-            ssthresh = limit;
-        } else if (!quiet && 2L * ended.inUse() >= limit) {
-            grow();
+        if (ended.size() == ENDED_KEPT) {
+            ended.pollFirst();
         }
-        // the next window is as long as the limit it starts with
-        window = newWindow(now);
+        ended.addLast(new WindowEnded(was, limit, over.answers(), over.inUse(), median, p90, base, latency, quiet,
+                now - over.startNanos()));
     }
 
     private void grow() {
@@ -584,6 +601,40 @@ public final class Controller {
         } else {
             limit = (int) Math.min(limit + 1L, bound());
         }
+    }
+
+    /**
+     * Takes the windows that ended since they were last taken, oldest first: what the window saw and what it decided,
+     * for the events. Taking them changes no decision; when they are not taken, only the last few are kept.
+     *
+     * @return the windows, possibly none
+     */
+    List<WindowEnded> windowsEnded() {
+        if (ended.isEmpty()) {
+            return List.of();
+        }
+        List<WindowEnded> taken = new ArrayList<>(ended);
+        ended.clear();
+        return taken;
+    }
+
+    /**
+     * A window that ended by its answers or its time (one a cut or a block ends early is not one): what it saw and
+     * what it decided.
+     *
+     * @param limit         L in the window
+     * @param next          L from its end
+     * @param answers       the answers it counted
+     * @param inUse         the most attempts in flight at once in it
+     * @param p50Nanos      the median latency of its OK answers, or -1 when it had none
+     * @param p90Nanos      their 90th percentile, or -1 when it had none
+     * @param baselineNanos the baseline it was judged against, or -1 when there was none
+     * @param latency       the class of its p90 against the baseline
+     * @param measuring     whether the baseline was measured again in it, or it was the climb back after
+     * @param lastedNanos   how long it lasted
+     */
+    record WindowEnded(int limit, int next, int answers, int inUse, long p50Nanos, long p90Nanos, long baselineNanos,
+                       Latency latency, boolean measuring, long lastedNanos) {
     }
 
     private Decision decide(long now) {

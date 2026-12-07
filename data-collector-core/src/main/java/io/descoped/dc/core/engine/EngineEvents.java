@@ -1,5 +1,7 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.observer.LimitWindow;
+
 import java.time.Duration;
 
 /**
@@ -138,6 +140,15 @@ public interface EngineEvents {
      * @param why  why, in words that hold no URL, header or body
      */
     default void limitChanged(String host, int from, int to, String why) {
+    }
+
+    /**
+     * A window of the host limiter ended: what it saw and the limit and spacing from its end.
+     *
+     * @param host   the host, by its name alone
+     * @param window the window
+     */
+    default void limitWindowEnded(String host, LimitWindow window) {
     }
 
     /**

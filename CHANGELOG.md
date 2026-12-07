@@ -12,6 +12,13 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **A soak run of the host limiter against a real host.** `HostLimiterSoakTest` (`enhetsregisteret-worker`, tagged
+  `live`) runs a feed of Enhetsregisteret for 20 minutes (`-Dsoak.duration`, at most `PT30M`) at low declared caps,
+  and writes every decision of the limiter to `target/limits-soak/<host>.jsonl`; `live.yml` keeps the record for 30
+  days after every run. The engine observers gain `limitWindowEnded` (`LimitWindow`, data-collector-api): once per
+  window of the controller, its limit and the limit after, its answers, the most in flight, its p50 and p90 latency,
+  the baseline it was judged against and the spacing after; numbers only. The limiter's decisions do not change. See
+  [the developer guide](docs/developer-guide.md#the-host-limiters-soak-run).
 - **Logins are a feature of their own, `auth 1`, with a standard OAuth 2.0 login.** `auth name oauth { ... }` names
   the authorization server (`issuer`), the client (`client id`, `client certificate`), the grant (`grant jwt bearer`,
   RFC 7523) and what it asks for (`scope`, `resource`, `claim`). dc reads the issuer's metadata (RFC 8414, else

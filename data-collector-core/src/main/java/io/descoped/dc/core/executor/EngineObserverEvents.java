@@ -2,6 +2,7 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
+import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.core.engine.EngineEvents;
@@ -104,6 +105,11 @@ final class EngineObserverEvents implements EngineEvents {
     @Override
     public void limitChanged(String host, int from, int to, String why) {
         observers.limitChanged(new HostEvent(workerId, host), from, to, why);
+    }
+
+    @Override
+    public void limitWindowEnded(String host, LimitWindow window) {
+        observers.limitWindowEnded(new HostEvent(workerId, host), window);
     }
 
     @Override

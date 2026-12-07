@@ -494,7 +494,10 @@ there fails at once, saying the block holds for the rest of the run, while other
 probe the host after the cool-down. What a gate decides is told as engine events (`limitChanged`, `hostPaused`,
 `hostBlocked`, `retryRefused`) through the run whose answer made it, and logged by the host's name: a block and a
 pause at INFO, a change of the limit at DEBUG; a change of the limit that the caps of the runs make is only logged,
-never told, so `dc_host_limit_cut` counts the cuts an answer made. A run counts the places it
+never told, so `dc_host_limit_cut` counts the cuts an answer made. Each window of the controller that ends by its
+answers or its time is told too (`limitWindowEnded`, a `LimitWindow`: the limit in it and after it, its answers, the
+most in flight, its p50 and p90 latency, the baseline it was judged against and the spacing after), and not logged:
+the controller keeps the windows it ended until the gate takes them, which changes no decision. A run counts the places it
 holds; every one is given back by the time it ends (the tests assert it after every case).
 
 **The host limiter's controller.** `Controller` holds the decisions of the limiter for one host. It is a pure state
@@ -967,7 +970,7 @@ Nobody installs anything: a specification, a library user and the server get the
 | a page expects positions, positions complete | the engine (`FeedLoop`) |
 | an item starts (`entryFannedOut`, with the kind `Items` and the id of its function) | the engine (`ItemFanOut`) |
 | positions are released in order and published | the engine (`StreamWriter`) |
-| the most requests at once to a host changes (`limitChanged`), a host is paused (`hostPaused`) or blocks dc (`hostBlocked`), a retry is refused (`retryRefused`), each with a `HostEvent` (the worker's id and the host's name) | the host limiter (`RunLimits`), through the run whose answer made it decide |
+| the most requests at once to a host changes (`limitChanged`), a window of the limiter ends (`limitWindowEnded`, with a `LimitWindow`), a host is paused (`hostPaused`) or blocks dc (`hostBlocked`), a retry is refused (`retryRefused`), each with a `HostEvent` (the worker's id and the host's name) | the host limiter (`RunLimits`), through the run whose answer made it decide |
 | the content store adds a page, buffers, publishes | `ObservedContentStore`, which `Worker` wraps around the store it registers |
 
 The engine calls the observers synchronously, on the thread that does the work, in the order of their class names, and then those

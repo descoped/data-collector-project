@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.limits.StoredHost;
+import io.descoped.dc.api.observer.LimitWindow;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -703,11 +704,18 @@ final class Gate {
         }
     }
 
-    // takes a decision, and notes what changed for the events: a limit, a pause that starts or grows, a new block,
-    // which every run registered counts; the block is the last of the run whose answer made it when it met its last
+    // takes a decision, and notes what changed for the events: the windows that ended, a limit, a pause that starts
+    // or grows, a new block, which every run registered counts; the block is the last of the run whose answer made it
+    // when it met its last
     private void apply(Decision next, String why, long now, Object teller, boolean answer, List<Change> tell) {
         Decision before = decision;
         decision = next;
+        for (Controller.WindowEnded ended : controller.windowsEnded()) {
+            tell.add(new Change.Window(new LimitWindow(ended.limit(), ended.next(), ended.answers(), ended.inUse(),
+                    nanos(ended.p50Nanos()), nanos(ended.p90Nanos()), nanos(ended.baselineNanos()),
+                    ended.latency().name(), ended.measuring(), Duration.ofNanos(ended.lastedNanos()),
+                    next.spacing())));
+        }
         if (next.limit() != before.limit()) {
             tell.add(new Change.Limit(before.limit(), next.limit(), why, answer));
         }
@@ -722,6 +730,11 @@ final class Gate {
             // every attempt waiting looks again: each fails at once, or waits out the block
             waiting.forEach(waiter -> waiter.condition.signal());
         }
+    }
+
+    // a time the controller measured, or null for none (-1)
+    private static Duration nanos(long nanos) {
+        return nanos < 0 ? null : Duration.ofNanos(nanos);
     }
 
     private void signalFirst() {
@@ -775,6 +788,14 @@ final class Gate {
          * @param last whether the block ends the work on the host of the run it is told to
          */
         record Blocked(String why, boolean last) implements Change {
+        }
+
+        /**
+         * A window of the controller ended.
+         *
+         * @param window what it saw and decided
+         */
+        record Window(LimitWindow window) implements Change {
         }
     }
 

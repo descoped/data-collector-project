@@ -4,7 +4,8 @@ name: Live
 # goes away fails here, not in a pull request. The normal build leaves them out (see the profile live in pom.xml).
 # Weekly, and by hand. It publishes nothing. The bulk download of Enhetsregisteret alone takes over an hour, and its log
 # runs to some 150 MB, so each test's output goes to a file under target/surefire-reports, kept for a week
-# when the run fails.
+# when the run fails. The soak run of the host limiter writes every decision of the limiter to target/limits-soak,
+# kept for 30 days after every run, to be read by hand (docs/developer-guide.md, "The host limiter's soak run").
 on:
   schedule:
     - cron: '17 5 * * 1'
@@ -43,3 +44,12 @@ jobs:
           name: live-surefire-reports
           path: '**/target/surefire-reports/'
           retention-days: 7
+
+      - name: Keep the host limiter's record
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: limits-soak
+          path: '**/target/limits-soak/'
+          retention-days: 30
+          if-no-files-found: warn
