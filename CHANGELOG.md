@@ -12,6 +12,21 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **Plug-ins are added to the server and its image without building them.** Each folder of `data.collector.plugins.dir`
+  (the image sets `/opt/dc/plugins`, empty and owned by root) is a plug-in: its jar and its libraries, loaded into a
+  module layer of its own above dc's, so two plug-ins can bring two versions of a library, and a module dc has is
+  taken from dc. Every kind of provider is found there: content stores, stores of host state, processors, fetchers,
+  functions, signers, query languages and engine observers, found in one place with dc's own; `GET /language` lists a
+  plug-in's features with their documents, and the image's check of specification files loads the same plug-ins. The
+  server starts with all of them or not at all, naming the folder of one that cannot be installed (it does not
+  resolve, requires a module the runtime lacks or a module of dc other than `io.descoped.dc.api`, splits a package,
+  gives a provider that cannot be made, or one whose name is taken), and shows nothing a plug-in threw but its class.
+  A plug-in is code with the server's rights. The image's runtime now also holds the JDK modules a plug-in may need,
+  and `java.args` and `check.args` resolve every module of the runtime (`--add-modules ALL-MODULE-PATH,ALL-SYSTEM`).
+  The store of host state `postgres` is added this way, and now looks its JDBC driver up itself, which
+  `DriverManager` could not do for a plug-in. The API module declares `uses` for every service of the plug-in API.
+  See [Installing a plug-in](docs/sdk.md#installing-a-plug-in).
+
 - **The contracts of the plug-ins, and a test of the boundary between the SDK and the plug-ins.** Each kind of
   plug-in has a contract in data-collector-testutils (`io.descoped.dc.test.contract`), an abstract JUnit class that a
   plug-in's test extends and passes: `FetcherContract` (open and close once a run; a body as bytes or a file that dc

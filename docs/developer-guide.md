@@ -669,12 +669,13 @@ specification into its model. It does not bring a connector: add
 connector is configured, or `data-collector-connector-content-stream-rawdata` for `rawdata`. The BOM does not manage
 rawdata-client providers; add the one you use (for example `io.descoped.rawdata:rawdata-client-provider-filesystem`)
 with the version of the root POM's `rawdata-client.version` property. Core has the query languages `jq`, `xpath` and
-`regex`; add `data-collector-query-css` (it can be a `runtime` dependency) for `css`. Core declares `uses` for
-`QueryLanguage`, so on the module path the provider is resolved without a `requires`.
+`regex`; add `data-collector-query-css` (it can be a `runtime` dependency) for `css`. `io.descoped.dc.api` declares
+`uses` for every service of the plug-in API, so on the module path a provider module, a query language or a content
+store, is resolved without a `requires`.
 
-On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). `io.descoped.dc.api`
-does not declare `uses` for `ContentStoreInitializer`, so a connector module is resolved only when a module requires it
-or it is added with `--add-modules`. The server's start script uses `--add-modules ALL-MODULE-PATH`.
+On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). The server also loads
+plug-ins from a folder ([Installing a plug-in](sdk.md#installing-a-plug-in)); its start script uses
+`--add-modules ALL-MODULE-PATH,ALL-SYSTEM`.
 
 dc is compiled with JDK 27's preview features on (structured concurrency): start the JVM that runs it with
 `--enable-preview`, as the server's `java.args` does. A worker whose content store encrypts, or that reads a

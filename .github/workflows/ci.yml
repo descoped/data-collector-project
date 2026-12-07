@@ -122,15 +122,18 @@ jobs:
       # Before it is started, each image checks two specification files with its second command (/opt/dc/check.args):
       # a valid example, which must print its valid line and end with 0, and one with a call of a function no provider
       # gives, which must print the call's diagnostic and end with 1. Each prints one line, standard error included.
+      # The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built here against
+      # the jars of this build: the check must find its feature, and the started server must list it in GET /language.
 
       - name: Images
         run: |
           token="$(openssl rand -hex 32)"
-          # check <target> <file> <status> <pattern>: the check of the file in the image ends with the status, and
-          # prints one line, which matches the pattern
+          # check <target> <file> <status> <pattern> [option of docker run...]: the check of the file in the image ends
+          # with the status, and prints one line, which matches the pattern
           check() {
             local target="$1" file="$2" expected="$3" pattern="$4" output status=0
-            output="$(docker run --rm --volume "$PWD/$file:/spec.dc:ro" --entrypoint java "data-collector:$target" \
+            shift 4
+            output="$(docker run --rm "$@" --volume "$PWD/$file:/spec.dc:ro" --entrypoint java "data-collector:$target" \
               @/opt/dc/check.args /spec.dc 2>&1)" || status=$?
             if [ "$status" != "$expected" ] || [[ "$output" == *$'\n'* ]] || [[ "$output" != $pattern ]]; then
               echo "$output"
@@ -143,6 +146,12 @@ jobs:
           printf '%s' "$(openssl rand -hex 32)" > secrets/key
           printf '%s' "$(openssl rand -hex 16)" > secrets/salt
           chmod 644 secrets/key secrets/salt
+          probe=data-collector-server/src/test/resources/image-plugin
+          mkdir -p plugin-classes plugins/probe
+          javac --release 27 -proc:none --module-path data-collector-server/target/dependency -d plugin-classes \
+            "$probe/module-info.java" "$probe/ci/probe/Probe.java"
+          jar --create --file plugins/probe/probe.jar -C plugin-classes .
+          chmod -R a+rX plugins
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"
@@ -152,8 +161,13 @@ jobs:
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
+            mount=()
+            if [ "$target" = regular ]; then
+              mount=(--volume "$PWD/plugins:/opt/dc/plugins:ro")
+              check "$target" "$probe/probe.dc" 0 '/spec.dc: valid' "${mount[@]}"
+            fi
             mkdir -p "image-$target" && chmod 777 "image-$target"
-            docker run --detach --name "dc-$target" --publish 9990:9990 \
+            docker run --detach --name "dc-$target" --publish 9990:9990 "${mount[@]}" \
               --env "DC_http.authentication.bearer.token=$token" --ulimit memlock=8388608 \
               --volume "$PWD/examples/profile/filesystem-secrets/conf:/conf:ro" --volume "$PWD/secrets:/secrets:ro" \
               --volume "$PWD/image-$target:/target" \
@@ -165,6 +179,12 @@ jobs:
               fi
               sleep 1
             done
+            if [ "$ready" = true ] && [ "$target" = regular ]; then
+              curl --silent --fail --header "Authorization: Bearer $token" http://localhost:9990/language \
+                | grep --fixed-strings '"/language/probe/1"' > /dev/null \
+                || { docker logs "dc-$target"; echo "::error::GET /language does not list the test plug-in"; exit 1; }
+              echo "The $target image lists the test plug-in"
+            fi
             docker logs "dc-$target" > "dc-$target.log" 2>&1
             docker rm --force "dc-$target" > /dev/null
             [ "$ready" = true ] || { cat "dc-$target.log"; echo "::error::The $target image did not get ready"; exit 1; }

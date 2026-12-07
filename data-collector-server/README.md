@@ -14,6 +14,7 @@ repository.
 | `docker/java.args` | The arguments of `java`, the image's entrypoint |
 | `docker/check.args` | The arguments of `java` for the image's check of specification files (`CheckSpecifications`) |
 | `docker/SplitModulePath.java` | Splits the jars into module path and class path at image build |
+| `docker/application-defaults.properties` | The image's own defaults: the folder of the plug-ins, `/opt/dc/plugins` ([Installing a plug-in](../docs/sdk.md#installing-a-plug-in)) |
 | `build-dev.sh` | Builds the server and the debug image as `data-collector:dev` |
 | `build-and-run.sh` | Builds the server and runs it locally, without Docker |
 | `run-dev.sh` | Runs `data-collector:dev` with JMX remote on port 9992, on this machine only, for VisualVM |

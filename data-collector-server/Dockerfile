@@ -25,6 +25,11 @@
 # It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
 # configuration JAVA_TOOL_OPTIONS names.
 #
+# Plug-ins are added without building an image: each folder of /opt/dc/plugins is one, its jar and its libraries, and
+# the server and the check load them at start (docs/sdk.md). The folder is there, empty, and belongs to root, so the
+# server cannot write it; mount plug-ins on it, or COPY them in an image of your own. A plug-in is code with the
+# server's rights. The image's own configuration (/opt/dc/application-defaults.properties) names the folder.
+#
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
 # features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. java gives the
 # secrets client native access (--enable-native-access=io.descoped.secrets.api, in java.args and check.args): it keeps
@@ -50,7 +55,9 @@ FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f33
 # statically that is not there), and the modules of the module path require more (methanol jdk.httpserver), which
 # their descriptors name; jlink links them all. Modules are added that no class names: jdk.charsets (character sets a
 # source may name that java.base lacks) and jdk.localedata; the debug runtime also has java.instrument, for a
-# diagnostic agent given with JAVA_TOOL_OPTIONS. /jre, of the regular and the distroless image, has no debug information, and of the
+# diagnostic agent given with JAVA_TOOL_OPTIONS. Both runtimes also hold the modules a plug-in may need, whether dc uses
+# them or not (docs/sdk.md lists them), and java resolves every module of the runtime (--add-modules ALL-SYSTEM, in
+# java.args and check.args), so a plug-in can require any of them. /jre, of the regular and the distroless image, has no debug information, and of the
 # archives of classes (CDS) that jlink writes only the one of the default settings of the JVM. /jre-debug, of the debug image, keeps the debug information and has the
 # modules of diagnostics.
 # Temurin 27 is built on Ubuntu 26.04 (resolute) only; the runtime that jlink makes from it does not depend on the
@@ -84,7 +91,10 @@ RUN set -o pipefail \
     && required="$(for jar in /dc/lib/*.jar; do jar --describe-module --file "${jar}"; done \
             | awk '$1 == "requires" {print $2}' | sort -u | command grep -x -F "${jdk}" | paste -s -d, -)" \
     && echo "required by the module path: ${required}" \
-    && modules="${modules},${required}" \
+    && plugins="java.logging,java.management,java.naming,java.net.http,java.security.jgss,java.security.sasl" \
+    && plugins="${plugins},java.sql,java.transaction.xa,java.xml,java.xml.crypto" \
+    && plugins="${plugins},jdk.crypto.cryptoki,jdk.crypto.ec,jdk.unsupported" \
+    && modules="${modules},${required},${plugins}" \
     && jlink --add-modules "${modules},jdk.charsets,jdk.localedata" \
             --strip-debug --no-man-pages --no-header-files --generate-cds-archive --output /jre \
     && rm -f /jre/lib/server/classes_no*.jsa \
@@ -100,17 +110,19 @@ RUN set -o pipefail \
 COPY --from=base-distroless /etc/passwd /etc/group /users/
 RUN echo 'dc:x:10001:10001:dc:/opt/dc:/sbin/nologin' >> /users/passwd \
     && echo 'dc:x:10001:' >> /users/group \
-    && mkdir -p /dirs/rawdata /dirs/conf /dirs/certs \
+    && mkdir -p /dirs/rawdata /dirs/conf /dirs/certs /plugins \
     && chmod 775 /dirs/rawdata
 
-# dc: the jars, the arguments of java (of the server and of the check), the logstash configuration of log4j2, and the
-# users.
+# dc: the jars, the arguments of java (of the server and of the check), the logstash configuration of log4j2, the
+# image's defaults, the empty folder of the plug-ins and the users. The folder and the defaults belong to root.
 FROM scratch AS app
 
 COPY --from=runtime /users/passwd /users/group /etc/
 COPY --from=runtime --chown=10001:0 --chmod=775 /dc/ /opt/dc/
 COPY --from=runtime --chown=10001:0 /dirs/ /
 COPY target/classes/log4j2-logstash.xml /opt/dc/
+COPY --chmod=444 docker/application-defaults.properties /opt/dc/
+COPY --from=runtime --chown=0:0 --chmod=755 /plugins /opt/dc/plugins
 
 # The three images. They differ in their base and their runtime; the rest is the same in each, and is kept the same.
 #

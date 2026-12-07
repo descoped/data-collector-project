@@ -51,8 +51,8 @@
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>
-        <!-- the query language css: core declares `uses`, so the provider resolves on the module path without being
-             required -->
+        <!-- the query language css: the API declares `uses`, so the provider resolves on the module path without
+             being required -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-query-css</artifactId>
@@ -221,7 +221,8 @@
                 </executions>
             </plugin>
             <!-- add-reads java.net.http: the tests read the test client's responses; the server's own code does not
-                 use the module -->
+                 use the module. java.compiler and jdk.httpserver: the tests of the plug-ins build their jars and serve
+                 a source for the servers they start -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -232,6 +233,8 @@
                         --add-exports=java.base/sun.nio.ch=lmdbjava
                         --add-opens=io.descoped.dc.server/io.descoped.dc.server.task=ALL-UNNAMED
                         --add-reads=io.descoped.dc.server=java.net.http
+                        --add-modules=java.compiler,jdk.compiler,jdk.httpserver
+                        --add-reads=io.descoped.dc.server=java.compiler,jdk.httpserver
                         --add-exports
                         io.descoped.rawdata.postgres/io.descoped.rawdata.provider.postgres=io.descoped.service.provider.api,io.descoped.dc.server
                         -Xmx1500m

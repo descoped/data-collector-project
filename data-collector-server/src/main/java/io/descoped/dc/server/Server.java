@@ -4,12 +4,14 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.application.server.Configurations;
 import io.descoped.dc.application.server.UndertowApplication;
 import io.descoped.dc.core.util.JavaUtilLoggerBridge;
+import io.descoped.dc.server.plugins.Plugins;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 
 /**
- * The data collector server: reads the configuration and runs the application until it is stopped.
+ * The data collector server: reads the configuration, installs the plug-ins ({@link Plugins}) and runs the application
+ * until it is stopped.
  */
 public class Server {
 
@@ -22,6 +24,18 @@ public class Server {
 
     private static final Logger LOG = LoggerFactory.getLogger(Server.class);
 
+
+    // the sources of the configuration, which the check of specification files reads too
+    static DynamicConfiguration configuration() {
+        return DynamicConfiguration.builder()
+                .source(Configurations.propertiesResource("application-defaults.properties"))
+                .source(Configurations.propertiesResource("/conf/application-defaults.properties"))
+                .source(Configurations.propertiesResource("/conf/application.properties"))
+                .source(Configurations.propertiesResource("/conf/application-override.properties"))
+                .source(Configurations.environment("DC_"))
+                .source(Configurations.systemProperties())
+                .build();
+    }
 
     /**
      * Starts the server.
@@ -40,16 +54,9 @@ public class Server {
             LOG.debug("Using logback configuration: {}", logbackConfigurationFile);
         }
 
-        DynamicConfiguration.Builder configurationBuilder = DynamicConfiguration.builder()
-                .source(Configurations.propertiesResource("application-defaults.properties"))
-                .source(Configurations.propertiesResource("/conf/application-defaults.properties"))
-                .source(Configurations.propertiesResource("/conf/application.properties"))
-                .source(Configurations.propertiesResource("/conf/application-override.properties"));
-        configurationBuilder
-                .source(Configurations.environment("DC_"))
-                .source(Configurations.systemProperties());
-
-        DynamicConfiguration configuration = configurationBuilder.build();
+        DynamicConfiguration configuration = configuration();
+        // before anything looks a provider up: a plug-in that cannot be installed stops the start
+        Plugins.load(configuration).install();
         UndertowApplication application = UndertowApplication.initializeUndertowApplication(configuration);
 
         boolean interrupted = false;
