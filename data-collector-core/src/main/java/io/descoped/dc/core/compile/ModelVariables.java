@@ -371,8 +371,6 @@ final class ModelVariables {
         }
     }
 
-    // a feed: its start in the function's scope, a request with what it sends; then each page, with the paging value
-    // set: its request, its steps, its next and its stop
     // a crawl's values, which see the specification's parameters only
     private void crawl(Crawl crawl, StepAddress at, Scope scope) {
         if (crawl.login() != null) {
@@ -399,6 +397,8 @@ final class ModelVariables {
         }
     }
 
+    // a feed: its start in the function's scope, a request with what it sends; then each page, with the paging value
+    // set: its request, its steps, its next and its stop
     private void feed(Feed feed, StepAddress at, Scope scope) {
         if (feed.login() != null) {
             logins.add(feed.login());

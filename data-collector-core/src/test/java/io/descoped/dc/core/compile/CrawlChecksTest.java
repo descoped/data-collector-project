@@ -141,6 +141,16 @@ class CrawlChecksTest {
     }
 
     @Test
+    void aSitemapWrittenTwoWaysIsOneSitemap() {
+        assertEquals(List.of(CrawlCodes.DUPLICATE_SITEMAP + " site:sitemaps[2] null",
+                        CrawlCodes.DUPLICATE_SITEMAP + " site:sitemaps[3] null"),
+                found(crawl("""
+                        within "/"
+                        sitemaps from "/sitemap.xml", "/other.xml", "HTTPS://www.example.no:443/sitemap.xml", \
+                        "https://www.example.no/a/../other.xml#x\"""")));
+    }
+
+    @Test
     void aValueAParameterFillsIsCheckedWhenTheRunStarts() {
         assertEquals(List.of(LimitCodes.CRAWL_NOT_BUILT + " site null"), found(crawl("""
                 within "https://${host}/"

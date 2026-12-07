@@ -114,7 +114,7 @@ public final class CrawlFeature {
                         .means("The sitemaps whose entries the crawl takes, read in the order written: robots, the"
                                 + " Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL."
                                 + " dc guesses no sitemap. A sitemap of an origin outside the scope is not read.")
-                        .codes("check.no-source", OUT_OF_SCOPE, SECRET).build(),
+                        .codes("check.no-source", "model.duplicate-sitemap", OUT_OF_SCOPE, SECRET).build(),
                 word(KEEP, CRAWL, "kept", 3).once().byDefault("every kind")
                         .follows(repeat(slot("name", "a kind of document: html, xml, json, text, other, pdf, docx,"
                                 + " xlsx, pptx, png, jpeg, gif, webp, gzip, zip or binary")))
@@ -156,6 +156,8 @@ public final class CrawlFeature {
         return List.of(
                 new DiagnosticCode("model.duplicate-function", "Two functions with the same id."),
                 new DiagnosticCode("model.duplicate-kind", "A kind written twice in keep."),
+                new DiagnosticCode("model.duplicate-sitemap", "A source written twice in sitemaps from: robots, or"
+                        + " a sitemap's URL written in full whose canonical form is that of one before it."),
                 new DiagnosticCode("model.out-of-range", "A pages at most below 1."),
                 new DiagnosticCode("check.no-source", "A URL or a prefix written with / first in a specification"
                         + " without a source."),

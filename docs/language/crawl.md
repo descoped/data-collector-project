@@ -145,7 +145,15 @@ names:
    does.
 2. A reference is resolved against its base by RFC 3986 5.2.
 3. The scheme is lower case, and only `http` and `https` are URLs of a crawl. A URL with user information is not one.
-4. The host is lower case, an IDN its A-label (`blåbær.no` is `xn--blbr-roah.no`), a trailing dot dropped.
+4. The host is lower case, an IDN its A-label (`blåbær.no` is `xn--blbr-roah.no`), a trailing dot dropped. dc's
+   IDNA is IDNA2003 (`java.net.IDN`), which maps the deviation characters of UTS 46 (`ß`, `ς`, the zero width
+   joiner U+200D and non-joiner U+200C) to other letters, and so to another registered domain: a host with one has
+   no canonical form, and is no URL of a crawl. A host whose last label is a number (digits, or `0x` and hex digits)
+   is an IPv4 address, and only its form of four decimal numbers from 0 to 255 without leading zeros is one
+   (`127.0.0.1`; not `0x7f.0.0.1`, `2130706433` or `127.1`), as dc's guard against addresses takes it. An IPv6
+   address is written as RFC 5952 says: hex digits in lower case without leading zeros, the longest run of two or
+   more zero groups as `::`, an IPv4-mapped address with its IPv4 address dotted (`[::ffff:192.0.2.1]`); no name is
+   looked up.
 5. The default port (80, 443) is dropped, and an empty path is `/`.
 6. In the path and the query, percent-encoding is normalised (hex digits upper case, an encoded unreserved character
    decoded, RFC 3986 6.2.2), and what a URI cannot hold is percent-encoded as UTF-8: a space, `"<>\^`{|}`, `[` and
@@ -231,6 +239,9 @@ a value a parameter fills is checked when the run starts.
   when it starts with `/`, through the source's URL. A crawl writes its URLs to the stream, so they read none.
 - **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most` below
   1, when the text is read.
+- **`model.duplicate-sitemap`**: a source written twice in `sitemaps from`: `robots`, or the same URL. Reading the
+  text finds one written the same way; the compile finds two URLs written whole whose canonical forms are the same
+  (`"/sitemap.xml"` and `"https://www.example.no/sitemap.xml"` under that source).
 
 ## Blocks and words
 
@@ -268,6 +279,7 @@ a value a parameter fills is checked when the run starts.
 |---|---|
 | `model.duplicate-function` | Two functions with the same id. |
 | `model.duplicate-kind` | A kind written twice in keep. |
+| `model.duplicate-sitemap` | A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it. |
 | `model.out-of-range` | A pages at most below 1. |
 | `check.no-source` | A URL or a prefix written with / first in a specification without a source. |
 | `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification. |

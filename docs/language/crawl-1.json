@@ -88,7 +88,7 @@
       "excludes": [],
       "default": null,
       "meaning": "The sitemaps whose entries the crawl takes, read in the order written: robots, the Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL. dc guesses no sitemap. A sitemap of an origin outside the scope is not read.",
-      "codes": ["check.no-source", "crawl.out-of-scope", "crawl.secret"]
+      "codes": ["check.no-source", "model.duplicate-sitemap", "crawl.out-of-scope", "crawl.secret"]
     },
     {
       "word": "keep",
@@ -148,6 +148,7 @@
   "codes": [
     {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
     {"code": "model.duplicate-kind", "meaning": "A kind written twice in keep."},
+    {"code": "model.duplicate-sitemap", "meaning": "A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it."},
     {"code": "model.out-of-range", "meaning": "A pages at most below 1."},
     {"code": "check.no-source", "meaning": "A URL or a prefix written with / first in a specification without a source."},
     {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification."},

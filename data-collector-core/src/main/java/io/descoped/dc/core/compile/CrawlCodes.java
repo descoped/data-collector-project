@@ -40,9 +40,17 @@ public final class CrawlCodes {
     public static final String SECRET = "crawl.secret";
 
     /**
-     * Every code, in the order above.
+     * Two sitemaps' URLs written whole whose canonical forms are the same: the code the reading of a text gives two
+     * written the same way (data-collector-dsl-model's {@code ModelCodes}), which only the compile can tell for two
+     * written differently.
      */
-    public static final List<String> ALL = List.of(NOT_ALONE, NOT_A_PREFIX, OUT_OF_SCOPE, UNKNOWN_KIND, SECRET);
+    public static final String DUPLICATE_SITEMAP = "model.duplicate-sitemap";
+
+    /**
+     * Every code of the checks of a crawl, in the order above.
+     */
+    public static final List<String> ALL = List.of(NOT_ALONE, NOT_A_PREFIX, OUT_OF_SCOPE, UNKNOWN_KIND, SECRET,
+            DUPLICATE_SITEMAP);
 
     private CrawlCodes() {
     }

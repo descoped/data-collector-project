@@ -54,6 +54,12 @@ public final class ModelCodes {
     public static final String DUPLICATE_KIND = "model.duplicate-kind";
 
     /**
+     * A source of sitemaps written twice in the <code>sitemaps from</code> of a crawl: {@code robots}, or the same URL
+     * written whole. The compile of core reports two URLs written whole whose canonical forms are the same.
+     */
+    public static final String DUPLICATE_SITEMAP = "model.duplicate-sitemap";
+
+    /**
      * A number outside its range: a status code that is not from 100 to 599, a duration of zero or one too long to
      * hold, a number of a <code>limits</code> block below 1 or above the largest it holds, or a
      * <code>pages at most</code> of a crawl below 1.
@@ -107,7 +113,8 @@ public final class ModelCodes {
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER,
             DUPLICATE_AUTH, DUPLICATE_ARGUMENT, DUPLICATE_STATE, DUPLICATE_ITEM_VARIABLE,
-            DUPLICATE_BINDING, DUPLICATE_NEXT, DUPLICATE_KIND, OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT,
+            DUPLICATE_BINDING, DUPLICATE_NEXT, DUPLICATE_KIND, DUPLICATE_SITEMAP,
+            OUT_OF_RANGE, REVERSED_RANGE, DUPLICATE_LIMIT,
             DUPLICATE_LIMITS,
             MISPLACED_TERM,
             ESCAPED_PLACEHOLDER,

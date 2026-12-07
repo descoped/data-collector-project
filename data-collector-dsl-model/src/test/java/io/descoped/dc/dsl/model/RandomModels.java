@@ -255,9 +255,16 @@ final class RandomModels {
             }
             within.add(new Within(value(), except));
         }
+        // each source once, as the text says them: robots, and a URL written whole (model.duplicate-sitemap)
         List<SitemapSource> sitemaps = new ArrayList<>();
+        Set<Object> sources = new HashSet<>();
         for (int i = 1 + random.nextInt(3); i > 0; i--) {
-            sitemaps.add(random.nextBoolean() ? new RobotsSitemaps() : new SitemapUrl(value()));
+            SitemapSource source = random.nextBoolean() ? new RobotsSitemaps() : new SitemapUrl(value());
+            Object key = source instanceof SitemapUrl(var url) && !(url instanceof Template template
+                    && !template.hasPlaceholders()) ? new Object() : source;
+            if (sources.add(key)) {
+                sitemaps.add(source);
+            }
         }
         List<Value> robotsAllow = new ArrayList<>();
         for (int i = random.nextInt(3); i > 0; i--) {

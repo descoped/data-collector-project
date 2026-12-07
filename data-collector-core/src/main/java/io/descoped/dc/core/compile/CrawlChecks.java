@@ -16,16 +16,18 @@ import io.descoped.dc.core.value.Values;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * The checks of a crawl ({@link CrawlCodes}), beside the checks on the model: a crawl is the only function of its
  * specification, its values read no secret, setting or call, its {@code within} and {@code except} lines are prefixes
- * of URLs, its URL, its sitemaps and its {@code robots allow} lines are in its scope, and it keeps kinds dc tells. A
- * value is checked against the scope when the text writes it whole, and against the scope only when every
+ * of URLs, its URL, its sitemaps and its {@code robots allow} lines are in its scope, no two of its sitemaps are one
+ * canonical URL, and it keeps kinds dc tells. A value is checked against the scope when the text writes it whole, and against the scope only when every
  * {@code within} and {@code except} is written whole: a value a parameter fills is checked when the run starts.
  */
 final class CrawlChecks {
@@ -117,6 +119,7 @@ final class CrawlChecks {
     }
 
     private void sitemaps(Crawl crawl, StepAddress at, String of, Scope scope) {
+        Map<String, Integer> seen = new HashMap<>();
         for (int k = 0; k < crawl.sitemaps().size(); k++) {
             if (!(crawl.sitemaps().get(k) instanceof SitemapUrl(var value))) {
                 continue;
@@ -128,7 +131,11 @@ final class CrawlChecks {
                 continue;
             }
             String canonical = CanonicalUrl.of(url);
-            if (canonical == null) {
+            Integer first = canonical == null ? null : seen.putIfAbsent(canonical, k);
+            if (first != null) {
+                error(CrawlCodes.DUPLICATE_SITEMAP, place, null, "The sitemap " + (k + 1) + of + " is the sitemap "
+                        + (first + 1) + " written another way: each is read once");
+            } else if (canonical == null) {
                 error(CrawlCodes.OUT_OF_SCOPE, place, null, "The sitemap " + (k + 1) + of + " is no http or"
                         + " https URL a crawl can read");
             } else if (scope != null && !scope.origins().contains(CanonicalUrl.origin(canonical))) {

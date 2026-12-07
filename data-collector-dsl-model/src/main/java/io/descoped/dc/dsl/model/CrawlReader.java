@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapSource;
 import io.descoped.dc.api.model.SitemapUrl;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.Within;
 import io.descoped.dc.api.plan.StepAddress;
@@ -29,7 +30,8 @@ import java.util.Map;
  * {@code .part("sitemaps")} and each of its sources {@code .part("sitemaps").index(k)}; the <code>keep</code> line
  * {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of <code>pages at most</code>
  * {@code .part("pages")}; and the prefix of each <code>robots allow</code> {@code .part("robotsAllow").index(i)}. A
- * kind written twice is reported ({@link ModelCodes#DUPLICATE_KIND}), and so is a most below 1
+ * kind written twice is reported ({@link ModelCodes#DUPLICATE_KIND}), as is robots or a sitemap's URL written whole
+ * twice in <code>sitemaps from</code> ({@link ModelCodes#DUPLICATE_SITEMAP}), and so is a most below 1
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
 final class CrawlReader {
@@ -101,15 +103,30 @@ final class CrawlReader {
         return new Within(prefix, except);
     }
 
+    // each source once: robots, or a URL written whole; a second one is reported and left out
     private static void sitemaps(Reading reading, Sitemaps written, StepAddress at, List<SitemapSource> sitemaps) {
         reading.put(at, written.span());
+        Map<String, Span> seen = new HashMap<>();
         for (io.descoped.dc.dsl.syntax.SitemapSource source : written.sources()) {
-            reading.put(at.index(sitemaps.size()), source.span());
-            sitemaps.add(switch (source) {
+            SitemapSource read = switch (source) {
                 case io.descoped.dc.dsl.syntax.RobotsSitemaps _ -> new RobotsSitemaps();
                 case io.descoped.dc.dsl.syntax.SitemapUrl sitemap -> new SitemapUrl(ValueReader.value(reading,
                         sitemap.url()));
-            });
+            };
+            String key = switch (read) {
+                case RobotsSitemaps _ -> "robots";
+                case SitemapUrl(var url) -> url instanceof Template template && !template.hasPlaceholders()
+                        ? "url " + template.text() : null;
+            };
+            Span first = key == null ? null : seen.putIfAbsent(key, source.span());
+            if (first != null) {
+                reading.report(ModelCodes.DUPLICATE_SITEMAP, source.span(), (read instanceof RobotsSitemaps
+                        ? "robots" : "the sitemap") + " is written twice in sitemaps from; the first is at "
+                        + Reading.at(first));
+                continue;
+            }
+            reading.put(at.index(sitemaps.size()), source.span());
+            sitemaps.add(read);
         }
     }
 

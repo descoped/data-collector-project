@@ -1,0 +1,11 @@
+specification S "s" {
+  uses api 1, crawl 1
+  topic "t"
+  parameter host = "example.org"
+
+  crawl site "https://example.org/" {
+    within "https://example.org/"
+    sitemaps from robots, "https://example.org/sitemap.xml", robots, "https://${host}/sitemap.xml",
+      "https://${host}/sitemap.xml", "https://example.org/sitemap.xml", "https://example.org/other.xml"
+  }
+}

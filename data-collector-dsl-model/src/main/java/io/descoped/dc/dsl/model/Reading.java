@@ -130,7 +130,7 @@ final class Reading {
         return "the " + kind + " '" + shown(name.text()) + "'";
     }
 
-    private static String at(Span span) {
+    static String at(Span span) {
         return span.line() + ":" + span.column();
     }
 }
