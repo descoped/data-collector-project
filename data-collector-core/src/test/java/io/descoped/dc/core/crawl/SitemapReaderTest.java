@@ -157,6 +157,14 @@ class SitemapReaderTest {
     }
 
     @Test
+    void thatTheEscapedUrlOfTheStandardIsRead() throws IOException {
+        // sitemaps.org, entity escaping: UTF-8 encoded, URL escaped and entity escaped
+        read("<urlset><url><loc>http://www.example.com/%C3%BCmlat.php&amp;q=name</loc></url></urlset>");
+
+        assertEquals(List.of("http://www.example.com/%C3%BCmlat.php&q=name"), locs(pages));
+    }
+
+    @Test
     void thatNothingIsAnEmptyList() throws IOException {
         assertEquals(new SitemapReader.Summary(false, 0, 0), read(""));
         assertEquals(new SitemapReader.Summary(false, 0, 0), read(" \n\n"));

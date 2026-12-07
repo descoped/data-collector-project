@@ -873,7 +873,7 @@ word of the language names them, and `api` requests never read a `robots.txt`. T
 | `Allow`, `Disallow` | the longest matching pattern decides, `Allow` when two are as long; `*` and a last `$`; path and pattern are percent-encoded alike before the comparison, and in a query `%2F` is `/` and `%3A` is `:` |
 | `Sitemap` | every absolute `http` or `https` URL, wherever the line is |
 | `Crawl-delay` | not in the RFC: seconds, for the crawlers its group names above it; the longest counts |
-| Status (`answered`) | 2xx is read; 3xx (a redirect not followed to an end) and 4xx allow everything; any other, and no answer, allow nothing for now (`isUnreachable`) |
+| Status (`answered`) | 2xx is read; 3xx (a redirect not followed to an end) and 4xx but `429` allow everything; `429` (the host asks to be left alone for a while), any other, and no answer, allow nothing for now (`isUnreachable`) |
 | Limit | the first 500 KiB; a line the limit cuts is not read, and a line that cannot be read is skipped |
 
 `SitemapReader` reads a sitemap (sitemaps.org) as a stream and gives one entry at a time: a `urlset` of pages, a

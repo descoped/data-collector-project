@@ -123,6 +123,34 @@ class RobotsTxtTest {
         assertTrue(robots.allows("/everyone"));
     }
 
+    @Test
+    void thatTheStarGroupAppliesWhenNoGroupNamesTheCrawler() {
+        // RFC 9309, 2.2.1, figures 2 and 3
+        RobotsTxt merged = read("""
+                user-agent: ExampleBot
+                disallow: /foo
+                disallow: /bar
+
+                user-agent: ExampleBot
+                disallow: /baz
+                """, "ExampleBot");
+        RobotsTxt everyones = read("""
+                user-agent: *
+                disallow: /foo
+                disallow: /bar
+
+                user-agent: BazBot
+                disallow: /baz
+                """, "ExampleBot");
+
+        for (String path : List.of("/foo", "/bar", "/baz")) {
+            assertFalse(merged.allows(path), path);
+        }
+        assertFalse(everyones.allows("/foo"));
+        assertFalse(everyones.allows("/bar"));
+        assertTrue(everyones.allows("/baz"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"data", "data-collector-news", "datacollector", "mydata-collector", ""})
     void thatAnotherNameIsNotTheCrawlers(String name) {
@@ -337,7 +365,8 @@ class RobotsTxtTest {
             "403, true, false",
             "404, true, false",
             "410, true, false",
-            "429, true, false",
+            "428, true, false",
+            "429, false, true",
             "500, false, true",
             "503, false, true",
             "0, false, true",
