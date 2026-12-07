@@ -263,14 +263,21 @@ crawl site "/" {
 - **A `HEAD` first.** dc sends each entry's `HEAD` through `http`, with the same rules as its `GET` (the host limiter,
   redirects one hop at a time in the scope and where `robots.txt` allows, the guard): an answer of HTML (2xx, kind
   `html` by its `Content-Type`), or a `405` or a `501` (a site that does not answer `HEAD`), fetches the entry
-  through the fetcher; any other answer fetches it through `http`, as it would be without the line. A `HEAD` that
-  fails fails the entry as its `GET` would. So a browser renders pages, and a PDF or a sitemap is never sent to it.
+  through the fetcher; any other answer fetches it through `http`, as it would be without the line. So a browser
+  renders pages, and a PDF or a sitemap is never sent to it. What follows from it:
+  - The `HEAD` decides by its `Content-Type` alone: it has no body, so its first bytes are never read. A page served
+    without a `Content-Type`, or as `application/octet-stream`, is fetched raw through `http`, never rendered.
+  - Only a `405` and a `501` fetch through the fetcher without a `HEAD` of HTML. A `HEAD` answered `5xx` (or `429`,
+    or not at all) is tried again as a `GET` would be, within the host's retry budget, and then fails the entry,
+    although the `GET` might have been answered.
+  - Each HTML entry is two requests at the limiter, the `HEAD` and the fetch; any other entry is two through `http`.
 - **What the fetcher gives** is the document: its record and manifest as for `http`, with `fetch-info` in place of
   `http-info` ([Fetchers](api.md#fetchers)). Its links are read from it, so a page whose links its scripts make is
   followed by those links. A redirect it gives is followed by dc, hop by hop, with the same fetcher and the same
-  rules; a final URL it gives that differs from the request's is checked as a hop is (the scope, `robots.txt`, the
-  guard), and fails the entry when it would fail a hop. What it gives is held to the most of a body
-  (`too-large`).
+  rules; a final URL it gives that differs from the request's is checked as a hop is, in the same order (the scope,
+  then `robots.txt`, then the guard), and fails the entry as the hop would (`redirect`, with `crawl.left-scope`,
+  `crawl.disallowed` or `address.refused`), nothing it gave stored. What it gives is held to the most of a body
+  (`too-large`, with no other attempt).
 - **No credentials.** A crawl with a login (`auth`) and a fetcher is refused before the run (`fetch.credentials`):
   a fetcher may make requests of its own, which dc cannot sign. The source's headers go only through `http`, the
   `HEAD` included.

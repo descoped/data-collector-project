@@ -1744,27 +1744,22 @@ final class RequestSender {
         }
 
         // a fetcher that ended at another URL than the one it was given (a page's script led it there; a fetcher
-        // follows no redirect) gives a document of that URL: it must be one dc may reach, and, for a crawl, one the
-        // crawl may fetch, or the request fails, and what it gave is not taken
+        // follows no redirect) gives a document of that URL, which is held as a hop of a redirect is, in the same
+        // order: for a crawl, one the crawl may fetch (its scope, robots.txt), then an address dc reaches, by the
+        // rule of a hop through a fetcher (guarded): a refused address fails the request, a name that cannot be
+        // resolved the attempt. What it gave is not taken
         private void ended(URI url, Hop hop) {
             String at = url.toString();
             if (at.equals(hop.url()) || URI.create(hop.url()).equals(url)) {
                 return;
             }
-            String to = origin(at);
-            try {
-                guard.check(at, credentials.origins().named(at));
-            } catch (AddressGuard.AddressRefusedException e) {
-                noMoreAttempts = true;
-                throw new ExecutionException("The fetcher " + prepared.fetching.fetcher() + " ended at " + to
-                        + ", which dc does not reach", e);
-            }
             String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(at);
             if (refused != null) {
-                throw refusedRedirect(refused, "The fetcher " + prepared.fetching.fetcher() + " ended at " + to
-                        + (DISALLOWED.equals(refused) ? ", where robots.txt disallows the crawl"
+                throw refusedRedirect(refused, "The fetcher " + prepared.fetching.fetcher() + " ended at "
+                        + origin(at) + (DISALLOWED.equals(refused) ? ", where robots.txt disallows the crawl"
                         : ", which leaves what the crawl fetches"));
             }
+            guarded(new Hop(at, hop.method(), hop.shared(), hop.session(), hop.signs(), hop.own()));
         }
 
         // the body of a fetch, in memory, or written to the file of an item stream (empty in memory then); a file

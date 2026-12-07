@@ -1,5 +1,6 @@
 package io.descoped.dc.test.fetch;
 
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -10,6 +11,7 @@ import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FeatureVersion;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,7 +52,11 @@ import java.util.concurrent.locks.LockSupport;
  *     even when its thread is interrupted, and answers after;</li>
  *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException};</li>
  *     <li>{@code location}: a URL that every other URL is redirected to, a {@code 302} with it as the
- *     {@code Location}: the fetcher follows no redirect, dc does.</li>
+ *     {@code Location}: the fetcher follows no redirect, dc does;</li>
+ *     <li>{@code endsAt}: the URL every other URL's fetch says it ended at, as a fetcher whose source moved it there
+ *     without a redirect it gives;</li>
+ *     <li>{@code tooLarge}: {@code true} throws a {@link BodyTooLargeException}, as a fetcher that stops reading at
+ *     the most of a body.</li>
  * </ul>
  * With {@value #FAIL_OPEN_KEY} {@code true} in the configuration, its provider fails to open it.
  */
@@ -117,7 +123,9 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("delay", ArgumentType.WHOLE_NUMBER, "the milliseconds before the answer", false),
                 new FetcherOption("stubborn", ArgumentType.BOOLEAN, "whether the delay outlasts an interrupt", false),
                 new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false),
-                new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false));
+                new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false),
+                new FetcherOption("endsAt", ArgumentType.TEXT, "the URL every other URL's fetch ends at", false),
+                new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false));
     }
 
     @Override
@@ -214,6 +222,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             if (call < whole(options.get("failures"), 0)) {
                 throw new IOException("The scripted fetcher fails call " + (call + 1));
             }
+            if (Boolean.TRUE.equals(options.get("tooLarge"))) {
+                throw new BodyTooLargeException("The scripted body is over the most of a body");
+            }
             byte[] body = (options.get("body") instanceof String text ? text : "{}")
                     .getBytes(StandardCharsets.UTF_8);
             String contentType = options.get("contentType") instanceof String type ? type : "application/json";
@@ -241,9 +252,11 @@ public final class ScriptedFetcher implements FetcherProvider {
                 headers.put("Retry-After", List.of(String.valueOf(retryAfter)));
             }
             Map<String, String> details = Map.of("call", String.valueOf(call + 1));
+            URI ended = options.get("endsAt") instanceof String at && !at.equals(url) ? URI.create(at)
+                    : request.url();
             return file == null
-                    ? Fetched.bytes(request.url(), status, headers, contentType, body, details)
-                    : Fetched.file(request.url(), status, headers, contentType, file, details);
+                    ? Fetched.bytes(ended, status, headers, contentType, body, details)
+                    : Fetched.file(ended, status, headers, contentType, file, details);
         }
 
         @Override

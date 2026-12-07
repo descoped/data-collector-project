@@ -1126,7 +1126,8 @@ public final class FilesFetcher implements FetcherProvider {
 - **No credentials.** A request through another fetcher than `http` has no login, no signer and no secret header,
   and the source's signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its
   own, which dc cannot sign. A dry run never calls a fetcher. `ScriptedFetcher` (`scripted 1`, data-collector-testutils)
-  answers as its options say (a status, a body as a file, a delay, failures) and keeps a journal of what it was
+  answers as its options say (a status, a body as a file, a delay, failures, a redirect, another final URL
+  (`endsAt`), a body over the most (`tooLarge`)) and keeps a journal of what it was
   given, for tests; `FetchAttemptsTest` runs it.
 
 Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and

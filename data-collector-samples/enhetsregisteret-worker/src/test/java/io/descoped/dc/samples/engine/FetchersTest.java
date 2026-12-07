@@ -131,6 +131,44 @@ class FetchersTest {
         }
     }
 
+    // a fetch that ends at another URL than the request's is held as a redirect's hop is: one at an address dc does
+    // not reach (here a metadata address, which the text does not write) fails the request, with no other attempt,
+    // and nothing it gave is taken
+    @Test
+    @Timeout(60)
+    void thatAFetchThatEndsAtAnAddressDcDoesNotReachFailsTheRequest() {
+        String journal = java.util.UUID.randomUUID().toString();
+        String text = """
+                specification ENDED "ended elsewhere" {
+                  uses api 1, jq 1, scripted 1
+                  topic "ended"
+
+                  get page "https://site.example.test/items.json" {
+                    fetch with scripted(status = '200', endsAt = 'http://169.254.169.254/latest/meta-data')
+                    items jq '.[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """;
+        Worker worker = Worker.newBuilder()
+                .specification(ExampleSpecifications.read("ended.dc", text))
+                .configuration(Map.of(io.descoped.dc.test.fetch.ScriptedFetcher.JOURNAL_KEY, journal))
+                .build();
+        RuntimeException failure = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, worker::run);
+        assertTrue(chain(failure).contains("169.254.169.254"), () -> chain(failure));
+        assertEquals(1, io.descoped.dc.test.fetch.ScriptedFetcher.journal(journal).calls().size(),
+                "a refused address is not tried again");
+    }
+
+    private static String chain(Throwable failure) {
+        StringBuilder messages = new StringBuilder();
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            messages.append(cause.getMessage()).append('\n');
+        }
+        return messages.toString();
+    }
+
     // a fetcher the uses line names and dc does not have, http named, and a name of another kind of feature: none is
     // a fetcher dc has, and nothing runs
     @Test

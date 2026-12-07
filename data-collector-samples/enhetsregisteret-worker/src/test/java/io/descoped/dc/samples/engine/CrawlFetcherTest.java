@@ -112,6 +112,91 @@ class CrawlFetcherTest {
                 .stream().map(ScriptedFetcher.Call::url).sorted().toList());
     }
 
+    // a crawl of the site's start page alone through the scripted fetcher with the options, robots.txt disallowing
+    // /private; each record of the stream as JSON, and the fetcher's calls
+    private record Crawled(List<JsonNode> records, List<String> calls) {
+    }
+
+    private Crawled crawl(String options) throws Exception {
+        Simulator.site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private\n"))
+                .serve(SITE + "/", Page.html("<html><body>start</body></html>"));
+        String journal = UUID.randomUUID().toString();
+        Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("rawdata.client.provider", "memory");
+        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        String text = """
+                specification S "s" {
+                  uses api 1, crawl 1, scripted 1
+                  topic "site"
+                  source "https://www.site.test"
+                  crawl site "/" {
+                    fetch with scripted(%s)
+                    within "/"
+                    follow links to depth 1
+                  }
+                }
+                """.formatted(options);
+        List<JsonNode> records = new ArrayList<>();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("crawl.dc", text))
+                    .configuration(configuration)
+                    .contentStore(store)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build()
+                    .run();
+            store.read("site", store.lastPosition("site"), "crawl", (position, record) -> {
+                try {
+                    records.add(FetchersTest.JSON.readTree(record));
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        }
+        return new Crawled(records, ScriptedFetcher.journal(journal).calls().stream().map(ScriptedFetcher.Call::url)
+                .toList());
+    }
+
+    private static String outcome(JsonNode record) {
+        return record.get("outcome").asText() + (record.has("code") ? " " + record.get("code").asText() : "");
+    }
+
+    // a fetcher that says it ended at another URL than the entry's is held to what a redirect's hop is, in its order:
+    // in the scope, then where robots.txt allows the crawl (then an address dc reaches, FetchersTest); the entry is a
+    // redirect dc does not follow, and its document is not stored
+    @Test
+    @Timeout(60)
+    void thatAFetchThatEndsAtAnotherUrlIsHeldAsARedirectsHopIs() throws Exception {
+        String html = "status = '200', contentType = 'text/html', body = '<html><body>page</body></html>'";
+        Crawled outside = crawl(html + ", endsAt = 'https://elsewhere.test/page'");
+        assertEquals(List.of("redirect crawl.left-scope"), outside.records().stream().map(CrawlFetcherTest::outcome)
+                .toList());
+        Crawled disallowed = crawl(html + ", endsAt = 'https://www.site.test/private/page'");
+        assertEquals(List.of("redirect crawl.disallowed"), disallowed.records().stream()
+                .map(CrawlFetcherTest::outcome).toList());
+        assertEquals(List.of(SITE + "/"), disallowed.calls(), "a fetch refused so is not tried again");
+        Crawled metadata = crawl(html + ", endsAt = 'http://169.254.169.254/latest/meta-data'");
+        assertEquals(List.of("redirect crawl.left-scope"), metadata.records().stream().map(CrawlFetcherTest::outcome)
+                .toList(), "the scope is checked first, as for a redirect's hop");
+        Crawled within = crawl(html + ", endsAt = 'https://www.site.test/moved'");
+        assertEquals(List.of("stored"), within.records().stream().map(CrawlFetcherTest::outcome).toList(),
+                "a fetch that ends in the scope where robots.txt allows it is stored");
+    }
+
+    // a fetcher that stops at the most of a body fails the entry as http's body over the most does: too-large, with
+    // no other attempt
+    @Test
+    @Timeout(60)
+    void thatAFetcherOverTheMostOfABodyIsTooLargeAndNotTriedAgain() throws Exception {
+        Crawled crawled = crawl("status = '200', tooLarge = true");
+        assertEquals(List.of("too-large response.too-large"), crawled.records().stream()
+                .map(CrawlFetcherTest::outcome).toList());
+        assertEquals(List.of(SITE + "/"), crawled.calls(), "one attempt");
+    }
+
     @Test
     void thatACrawlWithALoginAndAFetcherIsRefusedBeforeTheRun() {
         String withLogin = """
