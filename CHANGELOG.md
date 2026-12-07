@@ -1126,7 +1126,7 @@ may change. Every such change is listed here.
   dc reads goes through the JDK's own parser, whatever other parser the class path holds.
 - **`xml-items` keeps an entry's prefixes and namespace declarations.** The server stored an entry of a prefixed XML
   document without the prefix of a prefixed attribute (`a:type` became `type`, `xml:lang` became `lang`) and without
-  the root's `xmlns:` declarations, and a declaration of the entry itself, `xmlns:b`, became an attribute `b`.
+  the root's `xmlns:` declarations, and a declaration of the entry itself, `xmlns:b`, became an attribute `b`. A broken `xml-items` page now fails naming the parser's class with its line and column, as it reads.
 - **A resumed feed writes no entry twice after a stop at a page boundary.** A page's mark is now kept before any
   entry of the page after it is published. Before, a feed that read ahead could publish the entries of the next page
   while the mark of the page before was not yet kept; a stop or a crash then left the stream two pages past its last

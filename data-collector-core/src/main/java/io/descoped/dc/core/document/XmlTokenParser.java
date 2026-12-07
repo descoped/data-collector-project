@@ -46,7 +46,7 @@ public class XmlTokenParser implements DocumentParserFeature {
     @Override
     public byte[] serialize(Object document) {
         try (StringWriter writer = new StringWriter()) {
-            TransformerFactory transformerFactory = TransformerFactory.newInstance();
+            TransformerFactory transformerFactory = TransformerFactory.newDefaultInstance();
             transformerFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
 
             // Disable external DTDs and stylesheets
