@@ -585,10 +585,11 @@ class DefaultHeadersTest {
                 Map.of(CONTACT, "mailto:ops@example.org", LANGUAGE, "nb"));
 
         assertNull(result.failure());
-        assertEquals(Map.of("User-Agent", version() + " (+mailto:ops@example.org)", "Accept", JSON),
-                result.request().defaults());
+        assertEquals(Map.of("User-Agent", version() + " (+mailto:ops@example.org)", "Accept", JSON,
+                "Accept-Encoding", "gzip, deflate"), result.request().defaults());
         assertEquals(Set.of("X-Source", "accept-language"), result.request().headers().keySet());
         DryRun.SentRequest called = result.items().getFirst().calls().getFirst().request();
-        assertEquals(Map.of("Accept", ANY, "Accept-Language", "nb"), called.defaults());
+        assertEquals(Map.of("Accept", ANY, "Accept-Encoding", "gzip, deflate", "Accept-Language", "nb"),
+                called.defaults());
     }
 }

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * What an earlier run of a worker's topic left: where a feed resumes, and the positions it committed, so that a
@@ -36,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class CommittedPositions {
 
-    private volatile PageMark lastPage;
+    private final AtomicReference<PageMark> lastPage = new AtomicReference<>();
     private volatile String lastEntry;
     private final AtomicBoolean firstOtherPageSeen = new AtomicBoolean();
     // the committed positions of the pages seen, each taken once by the entry that would publish it
@@ -51,7 +52,7 @@ public final class CommittedPositions {
 
     // marks given directly, for tests
     CommittedPositions(PageMark lastPage, String lastEntry) {
-        this.lastPage = lastPage;
+        this.lastPage.set(lastPage);
         this.lastEntry = lastEntry;
     }
 
@@ -66,7 +67,7 @@ public final class CommittedPositions {
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
         }
-        lastPage = PageMark.parse(contentStore.lastPosition(topic + "-pages"));
+        lastPage.set(PageMark.parse(contentStore.lastPosition(topic + "-pages")));
         lastEntry = contentStore.lastPosition(topic);
         firstOtherPageSeen.set(false);
         committed.clear();
@@ -80,7 +81,7 @@ public final class CommittedPositions {
      * @return the mark, or {@code null} when the feed starts from its start
      */
     public PageMark resume(String feed, String values) {
-        PageMark page = lastPage;
+        PageMark page = lastPage.get();
         return page != null && page.feed().equals(feed) && page.values().equals(values) ? page : null;
     }
 

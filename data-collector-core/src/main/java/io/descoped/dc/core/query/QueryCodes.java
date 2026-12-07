@@ -38,6 +38,12 @@ public final class QueryCodes {
     // a name both jq and XPath read after a $
     private static final Pattern BINDING = Pattern.compile("[A-Za-z_]\\w*");
 
+    /**
+     * A query of a binary document (PDF, Office, an image, a gzip or ZIP file, other binary content), which a run
+     * refuses before the query reads it.
+     */
+    public static final String BINARY_DOCUMENT = "query.binary-document";
+
     private QueryCodes() {
     }
 

@@ -189,6 +189,7 @@ class FetchAttemptsTest {
         assertEquals(List.of("application/json"), headers.get("Accept"), headers::toString);
         assertEquals(1, headers.get("User-Agent").size(), headers::toString);
         assertTrue(headers.get("User-Agent").getFirst().startsWith("data-collector"), headers::toString);
+        assertNull(headers.get("Accept-Encoding"), "a fetcher negotiates its own coding: " + headers);
     }
 
     // a header of the request's own that is secret, by its name or by what it holds, never goes to a fetcher
@@ -309,6 +310,25 @@ class FetchAttemptsTest {
         List<Path> files = ScriptedFetcher.journal(journal).files();
         assertEquals(1, files.size());
         assertFalse(Files.exists(files.getFirst()), "the file is deleted once it is read");
+    }
+
+    // what a fetcher gives is held to the most of a body, as http's answer is: as bytes, or as a file, which is deleted;
+    // it is not tried again
+    @Test
+    @Timeout(60)
+    void thatAFetchersBodyOverTheMostFails(@TempDir Path folder) throws Exception {
+        for (boolean file : new boolean[]{false, true}) {
+            String journal = journalName();
+            String options = file ? "file = true, folder = '" + folder.toAbsolutePath() + "', " + ITEMS : ITEMS;
+
+            Outcome outcome = run(page(options, "", ""), journal, Map.of("data.collector.http.max-body-bytes", "10"));
+
+            assertTrue(outcome.causes().contains("response.too-large: The answer from https://site.example.test"),
+                    outcome::causes);
+            assertEquals(List.of(), outcome.positions());
+            assertEquals(1, ScriptedFetcher.journal(journal).calls().size(), "not tried again");
+            ScriptedFetcher.journal(journal).files().forEach(given -> assertFalse(Files.exists(given)));
+        }
     }
 
     // an attempt that takes longer than the request timeout is cancelled and fails

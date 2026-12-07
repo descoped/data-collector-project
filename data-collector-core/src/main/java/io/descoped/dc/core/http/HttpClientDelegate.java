@@ -10,9 +10,13 @@ import java.net.ProxySelector;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Flow;
 
 /**
  * The {@link Client} on the {@code java.net.http} client. Sending wraps an {@code IOException}, or an interruption
@@ -50,8 +54,8 @@ public class HttpClientDelegate implements Client {
     @Override
     public <R> Response send(Request request, BodyHandler<R> bodyHandler) {
         try {
-            HttpResponse.BodyHandler<Void> handler = HttpResponse.BodyHandlers.fromSubscriber(bodyHandler);
-            HttpResponse<Void> httpResponse = httpClient.send((HttpRequest) request.getDelegate(), handler);
+            HttpResponse<Void> httpResponse = httpClient.send((HttpRequest) request.getDelegate(),
+                    handler(bodyHandler));
             Response.Builder responseBuilder = Response.newResponseBuilder();
             responseBuilder.bodyHandler(bodyHandler);
             responseBuilder.delegate(httpResponse);
@@ -77,14 +81,47 @@ public class HttpClientDelegate implements Client {
 
     @Override
     public <R> CompletableFuture<Response> sendAsync(Request request, BodyHandler<R> bodyHandler) {
-        HttpResponse.BodyHandler<Void> handler = HttpResponse.BodyHandlers.fromSubscriber(bodyHandler);
-        return httpClient.sendAsync((HttpRequest) request.getDelegate(), handler)
+        return httpClient.sendAsync((HttpRequest) request.getDelegate(), handler(bodyHandler))
                 .thenApply(httpResponse -> {
                     Response.Builder responseBuilder = Response.newResponseBuilder();
                     responseBuilder.bodyHandler(bodyHandler);
                     responseBuilder.delegate(httpResponse);
                     return responseBuilder.build();
                 });
+    }
+
+    // the body handler as java.net.http reads one: told the headers, and waited for until it is done, which a handler
+    // that refuses the body is before the body ends
+    private static HttpResponse.BodyHandler<Void> handler(BodyHandler<?> bodyHandler) {
+        return info -> {
+            bodyHandler.onResponse(new Headers(info.headers().map()));
+            return new HttpResponse.BodySubscriber<>() {
+                @Override
+                public CompletionStage<Void> getBody() {
+                    return bodyHandler.completion().thenApply(_ -> null);
+                }
+
+                @Override
+                public void onSubscribe(Flow.Subscription subscription) {
+                    bodyHandler.onSubscribe(subscription);
+                }
+
+                @Override
+                public void onNext(List<ByteBuffer> item) {
+                    bodyHandler.onNext(item);
+                }
+
+                @Override
+                public void onError(Throwable throwable) {
+                    bodyHandler.onError(throwable);
+                }
+
+                @Override
+                public void onComplete() {
+                    bodyHandler.onComplete();
+                }
+            };
+        };
     }
 
     @Override

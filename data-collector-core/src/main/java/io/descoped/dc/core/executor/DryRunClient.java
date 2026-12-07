@@ -25,8 +25,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * and tries no request again.
  * <p>
  * The names of the saved response's headers are given in lower case, as {@code java.net.http} gives them to a run.
- * A request that streams its body to a file ({@code json-items}, {@code xml-items}) gets the body through its body
- * handler, as from a server.
+ * The body goes through the request's body handler, as from a server, so the most dc reads holds; the saved body is
+ * the body decoded already, so no content coding is decoded here, whatever the saved headers say.
  */
 final class DryRunClient implements Client {
 
@@ -89,8 +89,12 @@ final class DryRunClient implements Client {
             bodyHandler.onNext(List.of(ByteBuffer.wrap(saved.body())));
         }
         bodyHandler.onComplete();
-        return CompletableFuture.completedFuture(new Saved(request.url(), headers(), saved.status(), new byte[0],
-                bodyHandler));
+        // a handler refuses a saved body over the most dc reads, as it refuses a source's
+        return bodyHandler.completion().toCompletableFuture().thenApply(_ -> {
+            Optional<byte[]> inMemory = bodyHandler.inMemory();
+            return new Saved(request.url(), headers(), saved.status(), inMemory.orElseGet(() -> new byte[0]),
+                    inMemory.isPresent() ? null : bodyHandler);
+        });
     }
 
     private static CompletableFuture<Response> refused() {

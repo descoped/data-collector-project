@@ -11,9 +11,14 @@ import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.document.DecodingBodyHandler;
+import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.FileBodyHandler;
+import io.descoped.dc.core.document.MemoryBodyHandler;
+import io.descoped.dc.core.document.ResponseRefusedException;
 import io.descoped.dc.core.document.TempFileBodyHandler;
 import io.descoped.dc.core.http.AddressGuard;
+import io.descoped.dc.core.http.BodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.Request;
@@ -130,12 +135,21 @@ import java.util.function.Supplier;
  * none. The manifest keeps the URL the request asked for, with the URL of the answer and the count of hops.
  * <p>
  * <b>The headers dc adds</b> to a hop when the source's header lines (or the worker's), the login's, the request's own
- * and the signer give none of that name: {@code User-Agent} and, when the configuration names languages,
+ * and the signer give none of that name: {@code Accept-Encoding} (to {@code http} alone: a fetcher of a provider
+ * decodes for itself), {@code User-Agent} and, when the configuration names languages,
  * {@code Accept-Language} ({@link io.descoped.dc.core.http.HeaderDefaults}), and {@code Accept}, from what reads the
  * answer ({@link AcceptDefaults}; {@code application/json} for a request dc makes for an {@code oauth} login). A hop
  * that leaves out the source's headers or the login gets the default in place of a header they set. A signer reads
  * them with every other header. A dry run shows the headers the text gives, and is told what dc would add. The
  * limiter never reads a block page by an {@code Accept} dc added, only by one the text or a signer gives.
+ * <p>
+ * <b>The body</b> of every answer of {@code http}, of each hop too, is decoded from its content coding ({@code gzip}
+ * or {@code deflate}, which dc asks for with {@code Accept-Encoding} when the text sets none) as it arrives, and counted
+ * decoded: at most {@code data.collector.http.max-body-bytes} of a body held in memory,
+ * {@code data.collector.http.max-stream-bytes} of one written to the file of an item stream, and 1 MiB of an answer to
+ * a request of a login. A body over the most, or with another coding, fails the request at once
+ * ({@link ResponseRefusedException}). A fetcher of a provider decodes for itself, and what it gives is held to the same
+ * most. The kind of the document ({@link DocumentKind}) is decided from the answer's content type.
  * <p>
  * A request with a login that is answered {@code 401}, which neither its {@code accept} nor its {@code retry while}
  * takes, renews the login and is sent again once with the new headers, which is not an attempt of its own; a second
@@ -196,10 +210,13 @@ final class RequestSender {
     private static final String ACCEPT_LANGUAGE = "Accept-Language";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String ACCEPT = "Accept";
+    private static final String ACCEPT_ENCODING = "Accept-Encoding";
     private static final String COOKIE = "Cookie";
     private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
     // the bytes of an answer the limiter reads to tell an HTML page
     private static final int FIRST_BYTES = 512;
+    // the most of an answer to a request of a login: its tokens and metadata are small
+    private static final long LOGIN_MAX_BYTES = 1L << 20;
 
     private final Client client;
     private final Settings settings;
@@ -375,8 +392,8 @@ final class RequestSender {
             }
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
-            return fetch(prepared, request, session, retry,
-                    toFile && function.method() == Method.GET ? TempFileBodyHandler.ofFile() : null, null);
+            return fetch(prepared, request, session, retry, toFile && function.method() == Method.GET
+                    ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
                 events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
@@ -663,15 +680,35 @@ final class RequestSender {
             Headers given = masking.headers(fetched.headers());
             String contentType = attempts.contentType != null ? attempts.contentType
                     : given.firstValue("content-type").orElse("application/octet-stream");
+            DocumentKind kind = kind(response, attempts.file);
             return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), List.of(),
                     sent.url(), fetched.url(), attempts.hops, fetched.status(),
-                    masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details),
-                    attempts.file);
+                    masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details,
+                    kind.label()), attempts.file, Doc.response(response.body(), kind));
         }
+        DocumentKind kind = kind(response, attempts.file);
         FetchInfo info = FetchInfo.http(List.of(), sent.url(), response.statusCode(),
-                masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration);
+                masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration)
+                .ofKind(kind.label());
         return new Fetched(response, attempts.hops == 0 ? info : info.redirected(attempts.finalUrl, attempts.hops),
-                attempts.file);
+                attempts.file, Doc.response(response.body(), kind));
+    }
+
+    // the kind of the document of an answer: of its body, or of the first bytes of the file of an item stream
+    private static DocumentKind kind(Response response, FileBodyHandler file) {
+        byte[] bytes = response.body();
+        if (file != null && file.getFile() != null) {
+            bytes = firstBytes(file.getFile(), DocumentKind.SNIFFED_BYTES);
+        }
+        return DocumentKind.of(FetchedResponse.contentType(response), bytes);
+    }
+
+    private static byte[] firstBytes(Path file, int most) {
+        try (InputStream in = Files.newInputStream(file)) {
+            return in.readNBytes(most);
+        } catch (IOException _) {
+            return new byte[0];
+        }
     }
 
     private static boolean sets(Collection<String> names, String name) {
@@ -821,6 +858,10 @@ final class RequestSender {
             }
             if (!sets(given, ACCEPT)) {
                 added.put(ACCEPT, accept);
+            }
+            // dc decodes what its own http reads; a fetcher of a provider negotiates its own coding
+            if (function.fetch() == null && !sets(given, ACCEPT_ENCODING)) {
+                added.put(ACCEPT_ENCODING, DecodingBodyHandler.ACCEPT_ENCODING);
             }
             if (settings.headers().acceptLanguage() != null && !sets(given, ACCEPT_LANGUAGE)) {
                 added.put(ACCEPT_LANGUAGE, settings.headers().acceptLanguage());
@@ -1483,11 +1524,7 @@ final class RequestSender {
             if (file == null || file.getFile() == null) {
                 return new byte[0];
             }
-            try (InputStream in = Files.newInputStream(file.getFile())) {
-                return in.readNBytes(FIRST_BYTES);
-            } catch (IOException _) {
-                return new byte[0];
-            }
+            return RequestSender.firstBytes(file.getFile(), FIRST_BYTES);
         }
 
         // a renewal that lost its lock sends nothing more: another instance may renew the refresh token now
@@ -1528,8 +1565,8 @@ final class RequestSender {
             }
             AtomicReference<Throwable> failure = new AtomicReference<>();
             Client sender = prepared.via != null ? prepared.via : client;
-            CompletableFuture<Response> sent = file == null ? sender.sendAsync(sending)
-                    : sender.sendAsync(sending, handler());
+            BodyHandler<?> body = file == null ? new MemoryBodyHandler(most(), bound()) : handler();
+            CompletableFuture<Response> sent = sender.sendAsync(sending, body);
             CompletableFuture<Response> answer = sent.exceptionally(throwable -> {
                 failure.compareAndSet(null, throwable);
                 throw unchecked(throwable);
@@ -1545,8 +1582,33 @@ final class RequestSender {
                 if (e instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
+                // an answer dc does not read fails the request at once: the next attempt would get the same
+                body.refusal().ifPresent(refusal -> {
+                    throw refused(refusal, hop);
+                });
                 throw unchecked(failure.get());
             }
+        }
+
+        private ResponseRefusedException refused(ResponseRefusedException refusal, Hop hop) {
+            noMoreAttempts = true;
+            return refusal.from(origin(hop.url()));
+        }
+
+        // the most decoded bytes of an answer: of a request of a login, of the file of an item stream, or else of a
+        // body held in memory
+        private long most() {
+            if (prepared.ofALogin) {
+                return Math.min(LOGIN_MAX_BYTES, settings.maxBodyBytes());
+            }
+            return file != null ? settings.maxStreamBytes() : settings.maxBodyBytes();
+        }
+
+        private String bound() {
+            if (prepared.ofALogin && LOGIN_MAX_BYTES <= settings.maxBodyBytes()) {
+                return "the most of an answer to a login";
+            }
+            return file != null ? Settings.MAX_STREAM_BYTES : Settings.MAX_BODY_BYTES;
         }
 
         // the answer of the fetcher of a provider, on a thread of its own, cancelled when it takes longer than the
@@ -1586,23 +1648,33 @@ final class RequestSender {
             contentType = fetched.contentType().orElse(null);
             details = fetched.details();
             FileBodyHandler bodyFile = file == null ? null : handler();
-            byte[] body = body(fetched, bodyFile);
+            byte[] body;
+            try {
+                body = body(fetched, bodyFile, most(), bound());
+            } catch (ResponseRefusedException e) {
+                throw refused(e, hop);
+            }
             return new FetchedResponse(fetched.finalUrl().toString(), new Headers(fetched.headers()),
-                    fetched.status(), body, bodyFile);
+                    fetched.status(), body, bodyFile, contentType);
         }
 
         // the body of a fetch, in memory, or written to the file of an item stream (empty in memory then); a file
         // the fetcher gave is dc's, and is deleted once it is read
-        private static byte[] body(io.descoped.dc.api.fetch.Fetched fetched, FileBodyHandler bodyFile) {
+        private static byte[] body(io.descoped.dc.api.fetch.Fetched fetched, FileBodyHandler bodyFile, long most,
+                                   String bound) {
             Path given = fetched.file().orElse(null);
             try {
+                byte[] bytes = given == null ? fetched.bytes().orElseThrow() : null;
+                if ((given == null ? bytes.length : Files.size(given)) > most) {
+                    throw ResponseRefusedException.tooLarge(most, bound);
+                }
                 if (bodyFile == null) {
-                    return given == null ? fetched.bytes().orElseThrow() : Files.readAllBytes(given);
+                    return given == null ? bytes : Files.readAllBytes(given);
                 }
                 try (OutputStream out = Files.newOutputStream(bodyFile.getFile(), StandardOpenOption.WRITE,
                         StandardOpenOption.TRUNCATE_EXISTING)) {
                     if (given == null) {
-                        out.write(fetched.bytes().orElseThrow());
+                        out.write(bytes);
                     } else {
                         Files.copy(given, out);
                     }

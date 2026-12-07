@@ -21,13 +21,23 @@ public class TempFileBodyHandler extends FileBodyHandler {
         super(createTempFile());
     }
 
-    TempFileBodyHandler(Path file) {
-        super(file);
+    /**
+     * Creates the handler of a new temporary file that reads at most a number of bytes.
+     *
+     * @param maxBytes the most
+     * @param bound    what sets the most, as the refusal of a larger body names it
+     */
+    public TempFileBodyHandler(long maxBytes, String bound) {
+        super(createTempFile(), maxBytes, bound);
+    }
+
+    TempFileBodyHandler(Path file, long maxBytes, String bound) {
+        super(file, maxBytes, bound);
     }
 
     @Override
     FileBodyHandler newHandler(Path file) {
-        return new TempFileBodyHandler(file);
+        return new TempFileBodyHandler(file, maxBytes(), bound());
     }
 
     static Path createTempFile() {

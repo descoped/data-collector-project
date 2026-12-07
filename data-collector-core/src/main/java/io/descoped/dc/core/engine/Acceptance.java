@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.AcceptWhen;
 import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.http.HttpErrorException;
 import io.descoped.dc.core.http.HttpStatus;
 import io.descoped.dc.core.http.Request;
@@ -87,8 +88,10 @@ final class Acceptance {
     }
 
     private boolean anyHolds(List<AcceptWhen> conditions, Response response, Map<String, Object> variables) {
+        Doc document = Doc.response(response.body(),
+                DocumentKind.of(FetchedResponse.contentType(response), response.body()));
         for (AcceptWhen when : conditions) {
-            String result = queries.text(when.query(), Doc.of(response.body()), response.body(), variables);
+            String result = queries.text(when.query(), document, document, variables);
             for (String value : when.values()) {
                 if (value.equals(result)) {
                     return true;

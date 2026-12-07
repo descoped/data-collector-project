@@ -12,6 +12,20 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **Document kinds, a most for every body, and compression.** dc asks for `Accept-Encoding: gzip, deflate` (when the
+  text sets none) and decodes the body as it reads it; an answer with another content coding fails the request
+  (`response.coding`). A body is held to a most, counted decoded: `data.collector.http.max-body-bytes` (256 MiB) for
+  one held or stored whole, `data.collector.http.max-stream-bytes` (8 GiB) for the file of `json-items` and
+  `xml-items`, and 1 MiB for a login's answer; over it the request fails (`response.too-large`) without another
+  attempt, and nothing is stored. The kind of a document is read from its `Content-Type`, or from its first bytes when
+  it has none or `application/octet-stream`, and a query of a binary one (PDF, Office, an image, gzip, ZIP, unknown
+  binary) is refused (`query.binary-document`); `store` keeps it as it is. The manifest of a stored response document
+  (a page or a document, not an item) has `kind`, `size`, `sha-256`, and the answer's `last-modified`, `etag` and
+  `content-encoding` when given. Behaviour changes: an answer with `Content-Encoding: gzip` or `deflate` is now decoded
+  before it is queried or stored (before, only a gzip file read as an item stream was unzipped), and a body over a most
+  fails.
+  Java API: `FetchInfo` has a `kind` component (`ofKind`). A fetcher of a provider decodes content codings itself,
+  and is not given `Accept-Encoding`.
 - **The headers dc sends by default.** A request whose source, login and own `header` lines set none of them gets an
   `Accept` from what reads its answer (`application/json` for jq, `application/xml, text/xml;q=0.9` for XPath,
   `text/html, application/xhtml+xml;q=0.9` for css, `*/*` for an answer that is only stored, read by more than one
@@ -1103,6 +1117,8 @@ may change. Every such change is listed here.
 
 ### Fixed
 
+- The host limiter now sees an HTML page by its `Content-Type`: a header is found whatever the case of its name
+  (the JDK's client gives an answer's in lower case), so a block page is no longer recognised by its first bytes only.
 - **A resumed feed writes no entry twice after a stop at a page boundary.** A page's mark is now kept before any
   entry of the page after it is published. Before, a feed that read ahead could publish the entries of the next page
   while the mark of the page before was not yet kept; a stop or a crash then left the stream two pages past its last

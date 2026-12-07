@@ -10,11 +10,13 @@ import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.document.JsonTokenParser;
 import io.descoped.dc.core.document.XmlTokenParser;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryBindings;
+import io.descoped.dc.core.query.QueryCodes;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 
@@ -28,7 +30,7 @@ import java.util.Map;
  * its input gets the text of the query before it, any other the document, as one of its own items when it is one and
  * else read from the document's bytes. A value keeps the type its language gives it; {@code body} gives text, a name
  * its value with its type, and a whole number or a boolean itself. As text a value is written as {@link ValueText}
- * writes it. A failure never shows
+ * writes it. A query never reads a binary document ({@code query.binary-document}), nor does {@code body}. A failure never shows
  * the document or the text of a query, which may hold a secret, except where a failure names the query's text.
  */
 final class QueryRunner {
@@ -59,10 +61,10 @@ final class QueryRunner {
      * @param variables the variables, which bindings and names read
      * @return the value, or {@code null}
      */
-    Object value(Query query, Doc document, byte[] response, Map<String, Object> variables) {
+    Object value(Query query, Doc document, Doc response, Map<String, Object> variables) {
         return switch (query) {
             case LanguageQuery language -> language(language, document, response, variables);
-            case ResponseBody _ -> new String(response, StandardCharsets.UTF_8);
+            case ResponseBody _ -> new String(readable(response).bytes(), StandardCharsets.UTF_8);
             case StreamItems _ -> throw new QueryException("An item stream gives no value");
             case Reference reference -> reference(reference, variables);
             case Literal(var value) -> value;
@@ -81,7 +83,7 @@ final class QueryRunner {
      * @throws QueryException when a whole number is added to a value that is not one; the message never shows the
      *                        value
      */
-    Object next(Next next, String whose, Doc document, byte[] response, Map<String, Object> variables) {
+    Object next(Next next, String whose, Doc document, Doc response, Map<String, Object> variables) {
         Object value = value(next.query(), document, response, variables);
         try {
             return Values.add(value, next.add());
@@ -100,7 +102,7 @@ final class QueryRunner {
      * @param variables the variables, which bindings and names read
      * @return the text, or {@code null}
      */
-    String text(Query query, Doc document, byte[] response, Map<String, Object> variables) {
+    String text(Query query, Doc document, Doc response, Map<String, Object> variables) {
         return ValueText.of(value(query, document, response, variables));
     }
 
@@ -117,7 +119,7 @@ final class QueryRunner {
             throw new UnsupportedOperationException(NOT_A_LIST);
         }
         QueryLanguage language = queries.language(query.language());
-        Object read = read(language, document);
+        Object read = read(language, readable(document));
         List<?> parts = queries.query(query.language(), query.text())
                 .split(read, QueryBindings.of(language, query.bindings(), variables));
         return parts.stream().map(part -> Doc.item(part, language::serialize)).toList();
@@ -135,12 +137,27 @@ final class QueryRunner {
     }
 
     // a query in a language: on the text of its input, or on the document
-    private Object language(LanguageQuery query, Doc document, byte[] response, Map<String, Object> variables) {
+    private Object language(LanguageQuery query, Doc document, Doc response, Map<String, Object> variables) {
         QueryLanguage language = queries.language(query.language());
         Object read = language.readsInput() ? text(query.input(), document, response, variables)
-                : read(language, document);
+                : read(language, readable(document));
         return queries.query(query.language(), query.text())
                 .value(read, QueryBindings.of(language, query.bindings(), variables));
+    }
+
+    // a document a query may read: any but a binary body that holds something
+    private static Doc readable(Doc document) {
+        DocumentKind kind = document.kind();
+        if (kind != null && kind.isBinary() && document.bytes().length > 0) {
+            throw binary(kind);
+        }
+        return document;
+    }
+
+    // the failure of a query of a binary document: its kind, never its content
+    static QueryException binary(DocumentKind kind) {
+        return new QueryException(QueryCodes.BINARY_DOCUMENT + ": A query does not read a binary document, and this"
+                + " one is " + kind.label() + ": store keeps it as it is");
     }
 
     // the document as the language reads it: one of its own items as it is, any other from its bytes

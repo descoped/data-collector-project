@@ -4,6 +4,7 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.http.BodyHandler;
 import org.slf4j.Logger;
@@ -104,7 +105,7 @@ final class ItemFanOut {
         List<Doc> parts = new ArrayList<>();
         List<String> positions = new ArrayList<>();
         each(items.split(), frame, parser, part -> {
-            positions.add(queries.text(items.key(), part, frame.body(), frame.variables()));
+            positions.add(queries.text(items.key(), part, frame.responseDocument(), frame.variables()));
             if (!streamed) {
                 parts.add(part);
             }
@@ -155,10 +156,29 @@ final class ItemFanOut {
         }
         // an item stream is read from the file its response went to; only a get streams its response
         BodyHandler<Path> file = frame.response().response().<Path>bodyHandler().orElseThrow();
+        requireReadable(frame.response().info().contentType(), file.body());
         try (InputStream in = new FileInputStream(file.body().toFile())) {
             parser.tokenDeserializer(in, part -> item.accept(Doc.item(part, parser::serialize)));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    // an item stream does not read a binary document either. A gzip file was decompressed as it was downloaded, so
+    // what the answer calls gzip is known by what the file holds now
+    private static void requireReadable(String contentType, Path file) {
+        byte[] first;
+        try (InputStream in = new FileInputStream(file.toFile())) {
+            first = in.readNBytes(DocumentKind.SNIFFED_BYTES);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        DocumentKind kind = DocumentKind.of(contentType, first);
+        if (kind == DocumentKind.GZIP) {
+            kind = DocumentKind.of(null, first);
+        }
+        if (kind.isBinary() && first.length > 0) {
+            throw QueryRunner.binary(kind);
         }
     }
 
@@ -252,9 +272,9 @@ final class ItemFanOut {
         // the item's variables: its key as key, then its own, each read from the item
         private Map<String, Object> variables(Doc item) {
             Map<String, Object> variables = new LinkedHashMap<>(frame.variables());
-            variables.put("key", queries.text(items.key(), item, frame.body(), variables));
+            variables.put("key", queries.text(items.key(), item, frame.responseDocument(), variables));
             items.variables().forEach((name, query) ->
-                    variables.put(name, queries.value(query, item, frame.body(), variables)));
+                    variables.put(name, queries.value(query, item, frame.responseDocument(), variables)));
             return variables;
         }
     }

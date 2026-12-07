@@ -309,6 +309,27 @@ class HostLimiterTest {
         }
     }
 
+    // the answer's Content-Type alone says it is HTML: its bytes do not look it, and the client gives header names in
+    // lower case
+    @Test
+    @Timeout(60)
+    void thatHtmlByItsContentTypeAloneIsABlock() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.configure("data.collector.worker.threads", "2");
+            engineCase.source().script(request -> "/docs/2".equals(request.path())
+                    ? new Answer(200, "text/html", "please wait".getBytes(StandardCharsets.UTF_8), Duration.ZERO)
+                    : listOrDocument(request, 10, Duration.ZERO));
+
+            Ending ending = engineCase.run(documents("htmltype", "header Accept = \"application/json\"",
+                    "/docs/${id}"));
+
+            assertEquals(Status.FAILED, ending.status());
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
+                    + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
+                    ending.causes()::toString);
+        }
+    }
+
     // two runs on one host, each with 60 documents answered in 20 ms, and at most 2 at once: while both run, each
     // gets its share, within 30 % of the other's
     @Test

@@ -1,10 +1,10 @@
 package io.descoped.dc.core.document;
 
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.GZIPInputStream;
 
@@ -16,7 +16,7 @@ public class CompressUtils {
     private CompressUtils() {
     }
 
-    private static final int BUFFER_SIZE = 4 * 1024;
+    private static final int BUFFER_SIZE = 64 * 1024;
 
     /**
      * Whether a file starts with the gzip magic number.
@@ -50,46 +50,28 @@ public class CompressUtils {
     }
 
     /**
-     * Decompresses a file into a stream, and closes the stream.
+     * Decompresses a gzip file into another file, at most a number of bytes.
      *
-     * @param file         the compressed file
-     * @param outputStream the stream
-     * @param <R>          the stream's type
-     * @return the stream
-     * @throws RuntimeException if the file is not found, is not gzip, or writing fails
+     * @param file     the compressed file
+     * @param target   the file to write
+     * @param maxBytes the most bytes to write
+     * @return {@code false} when the content is larger than the most; the target then holds only a part of it
+     * @throws IOException if the file is not gzip, or reading or writing fails
      */
-    public static <R extends OutputStream> R gunzip(Path file, R outputStream) {
-        try {
-            return gunzip(new FileInputStream(file.toFile()), outputStream);
-
-        } catch (FileNotFoundException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    /**
-     * Decompresses a stream into another, and closes both.
-     *
-     * @param inputStream  the compressed input
-     * @param outputStream the output
-     * @param <R>          the output's type
-     * @return the output
-     * @throws RuntimeException if the input is not gzip or reading or writing fails
-     */
-    public static <R extends OutputStream> R gunzip(InputStream inputStream, R outputStream) {
-        try (inputStream) {
-            try (GZIPInputStream gis = new GZIPInputStream(inputStream)) {
-                try (outputStream) {
-                    byte[] buffer = new byte[BUFFER_SIZE];
-                    int len;
-                    while ((len = gis.read(buffer)) != -1) {
-                        outputStream.write(buffer, 0, len);
-                    }
+    public static boolean gunzip(Path file, Path target, long maxBytes) throws IOException {
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(file), BUFFER_SIZE);
+             OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            long written = 0;
+            int length;
+            while ((length = in.read(buffer)) != -1) {
+                written += length;
+                if (written > maxBytes) {
+                    return false;
                 }
-                return outputStream;
+                out.write(buffer, 0, length);
             }
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+            return true;
         }
     }
 }

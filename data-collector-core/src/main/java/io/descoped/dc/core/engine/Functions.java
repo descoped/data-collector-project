@@ -163,7 +163,7 @@ final class Functions {
         Fetched fetched = sender.send(request, startAccepts.get(feed.id()), variables, retry, false);
         try {
             debug(feed.id(), caller.function(variables, fetched, retry));
-            return queries.value(start.query(), Doc.of(fetched.body()), fetched.body(), variables);
+            return queries.value(start.query(), fetched.document(), fetched.document(), variables);
         } finally {
             fetched.deleteFile();
         }
@@ -196,7 +196,7 @@ final class Functions {
         Map<String, Object> variables = new LinkedHashMap<>(frame.parameters());
         if (frame.document() != null) {
             call.arguments().forEach((name, query) -> variables.put(name,
-                    queries.value(query, frame.document(), frame.body(), frame.variables())));
+                    queries.value(query, frame.document(), frame.responseDocument(), frame.variables())));
         }
         return variables;
     }
@@ -247,7 +247,8 @@ final class Functions {
                 if (!page.isEndOfStream()) {
                     next.run();
                     stop = feed != null && feed.stop() != null
-                            && Stops.holds(feed, queries, frame.document(), frame.body(), frame.variables());
+                            && Stops.holds(feed, queries, frame.document(), frame.responseDocument(),
+                            frame.variables());
                 }
                 page.stepsDone(next.value, stop);
             }
@@ -275,8 +276,8 @@ final class Functions {
         public void run() {
             if (feed != null && !read) {
                 read = true;
-                value = queries.next(feed.next(), "the feed '" + feed.id() + "'", Doc.of(frame.body()), frame.body(),
-                        frame.variables());
+                value = queries.next(feed.next(), "the feed '" + feed.id() + "'", frame.responseDocument(),
+                        frame.responseDocument(), frame.variables());
             }
         }
     }

@@ -178,6 +178,36 @@ public class MetadataContent {
         }
 
         /**
+         * Sets what is known of a response document stored as the source gave it: its kind, its size and its SHA-256,
+         * and the answer's {@code Last-Modified}, {@code ETag} and {@code Content-Encoding}. An item, which is written
+         * anew, has none of them.
+         *
+         * @param kind            the kind, or {@code null}
+         * @param size            the size of the document, in bytes
+         * @param sha256          the SHA-256 of the document, in hex
+         * @param lastModified    the {@code Last-Modified}, or {@code null}
+         * @param etag            the {@code ETag}, or {@code null}
+         * @param contentEncoding the {@code Content-Encoding} the document came with, or {@code null}
+         * @return this builder
+         */
+        public Builder document(String kind, long size, String sha256, String lastModified, String etag,
+                                String contentEncoding) {
+            putIfKnown("kind", kind);
+            metadataNode.put("size", size);
+            metadataNode.put("sha-256", sha256);
+            putIfKnown("last-modified", lastModified);
+            putIfKnown("etag", etag);
+            putIfKnown("content-encoding", contentEncoding);
+            return this;
+        }
+
+        private void putIfKnown(String name, String value) {
+            if (value != null) {
+                metadataNode.put(name, value);
+            }
+        }
+
+        /**
          * Sets the request's duration.
          *
          * @param requestDurationNanoTime the duration, in nanoseconds

@@ -24,6 +24,7 @@ final class FetchedResponse implements Response {
     private final OptionalInt status;
     private final byte[] body;
     private final FileBodyHandler file;
+    private final String contentType;
 
     /**
      * The response.
@@ -33,13 +34,33 @@ final class FetchedResponse implements Response {
      * @param status  its status, or empty
      * @param body    the body in memory; empty when it is in the file
      * @param file    the file of the body, for an item stream, or {@code null}
+     * @param contentType the content type the fetcher gave, or {@code null}
      */
-    FetchedResponse(String url, Headers headers, OptionalInt status, byte[] body, FileBodyHandler file) {
+    FetchedResponse(String url, Headers headers, OptionalInt status, byte[] body, FileBodyHandler file,
+                    String contentType) {
         this.url = url;
         this.headers = headers;
         this.status = status;
         this.body = body;
         this.file = file;
+        this.contentType = contentType;
+    }
+
+    /**
+     * The content type of an answer: the one a fetcher of a provider gave, or else its {@code Content-Type}.
+     *
+     * @param response the answer
+     * @return the content type, or {@code null} when it has none
+     */
+    static String contentType(Response response) {
+        if (response instanceof FetchedResponse fetched && fetched.contentType != null) {
+            return fetched.contentType;
+        }
+        return response.headers().asMap().entrySet().stream()
+                .filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
+                .flatMap(header -> header.getValue().stream())
+                .findFirst()
+                .orElse(null);
     }
 
     /**

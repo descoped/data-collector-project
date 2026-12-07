@@ -645,6 +645,11 @@ public abstract class ContentStoreContract {
                     assertEquals(3, manifest.size());
                     assertEquals(List.of(ENTRY + " entry 8", DOCUMENT + " document 5", DOCUMENT + " document 8"), List.of(
                             line(manifest.get(0)), line(manifest.get(1)), line(manifest.get(2))));
+                    // a document is a source's answer as it came, with its size and SHA-256; an entry is an item
+                    assertNull(manifest.get(0).get("metadata").get("sha-256"), "an entry");
+                    assertEquals(8, manifest.get(2).get("metadata").get("size").asInt());
+                    assertEquals("82a605fd692064ce853c222f838bf8b7e5843dea6e50878a12bfcc2858228c21",
+                            manifest.get(2).get("metadata").get("sha-256").asText());
                 }
             }
         }

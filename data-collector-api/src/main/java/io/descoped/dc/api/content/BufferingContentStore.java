@@ -2,8 +2,11 @@ package io.descoped.dc.api.content;
 
 import io.descoped.dc.api.fetch.FetchInfo;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
 /**
  * What every content store does the same way: it buffers the documents of a position until the position is
@@ -148,7 +152,8 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a
-    // fetch through any other fetcher its fetch-info; a fetch that followed redirects has its final URL and their count
+    // fetch through any other fetcher its fetch-info; a fetch that followed redirects has its final URL and their count.
+    // A page or a document is the source's answer as it came, and has what is known of it; an entry is an item
     private static MetadataContent metadata(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
                                             FetchInfo fetchInfo, Map<String, Object> state) {
         MetadataContent.Builder builder = new MetadataContent.Builder()
@@ -169,11 +174,33 @@ public abstract class BufferingContentStore implements ContentStore {
                 .contentType(fetchInfo.contentType())
                 .contentLength(content.length)
                 .requestDurationNanoTime(fetchInfo.durationNanoSeconds());
+        if (resourceType != MetadataContent.ResourceType.ENTRY) {
+            builder.document(fetchInfo.kind(), content.length, sha256(content), header(fetchInfo, "last-modified"),
+                    header(fetchInfo, "etag"), header(fetchInfo, "content-encoding"));
+        }
         if (fetchInfo.isHttp()) {
             builder.requestHeaders(fetchInfo.requestHeaders())
                     .responseHeaders(fetchInfo.responseHeaders());
         }
         return builder.state(state).build();
+    }
+
+    // the SHA-256 of the content as the store was given it, in hex
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The JDK has no SHA-256", e);
+        }
+    }
+
+    // the values of a header of the answer, comma separated, or null when it has none
+    private static String header(FetchInfo fetchInfo, String name) {
+        String values = fetchInfo.responseHeaders().entrySet().stream()
+                .filter(header -> name.equalsIgnoreCase(header.getKey()))
+                .flatMap(header -> header.getValue().stream())
+                .collect(Collectors.joining(","));
+        return values.isEmpty() ? null : values;
     }
 
     @Override

@@ -345,14 +345,13 @@ final class Logins {
                     request.method() == Method.GET ? request.retry() : null, cookies);
             // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
             cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
-            byte[] body = fetched.body();
-            Doc document = Doc.of(body);
+            Doc document = fetched.document();
             for (Next next : request.next()) {
-                variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document, body,
+                variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document, document,
                         variables));
             }
             if (request.expires() != null) {
-                Instant at = at(started, seconds(queries.value(request.expires(), document, body, variables),
+                Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables),
                         login.id()));
                 if (at != null) {
                     expires = expires == null || at.isBefore(expires) ? at : expires;
