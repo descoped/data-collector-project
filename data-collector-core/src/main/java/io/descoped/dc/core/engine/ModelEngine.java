@@ -14,7 +14,6 @@ import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
-import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.http.AddressGuard;
@@ -117,17 +116,6 @@ public final class ModelEngine {
             if (readAhead < 0) {
                 throw new IllegalArgumentException("readAhead is less than 0");
             }
-        }
-
-        /**
-         * The setup without an entry limit, and its count started again.
-         *
-         * @return the setup
-         */
-        public Setup withoutLimit() {
-            entryCount.set(-1);
-            return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    credentials, parameters, workerHeaders, null, entryCount, readAhead, debug, committed, processors, events, limiters, guard);
         }
 
         /**

@@ -1,6 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.query.CompiledQueries;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,7 +32,7 @@ final class CompiledRun {
      * @param worker the worker
      */
     static void assertCompiledNothing(Worker worker) {
-        assertEquals(0, worker.services().get(CompiledQueries.class).misses(),
+        assertEquals(0, WorkerInternals.service(worker, CompiledQueries.class).misses(),
                 "queries the run compiled because its table did not hold them");
     }
 }

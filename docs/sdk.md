@@ -3,7 +3,8 @@
 dc is an SDK as well as a server: a core that runs specifications, and plug-ins that give it what a deployment or a
 domain needs. A plug-in is a module of its own that implements a service interface of the **plug-in API**
 (`data-collector-api`, module `io.descoped.dc.api`) and needs nothing else of dc. It is added to the server by putting
-it in a folder ([Installing a plug-in](#installing-a-plug-in)), without building dc or its image.
+it in a folder ([Installing a plug-in](#installing-a-plug-in)), without building dc or its image. A Java application
+can also use dc without the server ([Embedding dc](#embedding-dc)).
 
 ## The artifacts
 
@@ -13,7 +14,7 @@ it in a folder ([Installing a plug-in](#installing-a-plug-in)), without building
 | `data-collector-api`, the plug-in API | every plug-in | the stable packages below: semver from the first SDK release |
 | `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)), the test server and the simulated sources | semver for the contracts; the rest may change |
 | `data-collector-dsl`, `data-collector-dsl-model` | tools that read or print the text of a specification (editors, linters, generators) | what they accept follows the language's features and their versions ([language](language/README.md)); their Java API semver |
-| `data-collector-core` | embedding dc in an application: `SpecificationReader` (dsl-model) reads a text, `SpecificationCheck` checks it, `Worker.newBuilder()` runs it with a content store, `DryRun` tries one page | not stable yet: its exported surface for embedding is cut to a small one in a later step |
+| `data-collector-core` | embedding dc in an application: `SpecificationReader` (dsl-model) reads a text, `SpecificationCheck` checks it, `Worker.newBuilder()` runs it with a content store, `DryRun` tries one page | the embedding API ([Embedding dc](#embedding-dc)): semver from the first SDK release; nothing else of it is an API |
 | `data-collector-server-base`, `data-collector-server` | the server | not stable in 4.x |
 
 Every module is built and released with one version, so a plug-in is built for one version of dc.
@@ -41,7 +42,7 @@ brings the libraries it uses itself.
 | `io.descoped.dc.api.ids` | yes | the ids of messages: `TimeOrderedIds`, UUIDv7 and their order |
 | `io.descoped.dc.api.error` | yes | `ExecutionException`, the failure of a run |
 | `io.descoped.dc.api.model` | yes | the model of a specification as an author writes it, which a plug-in reads: records in sealed families |
-| `io.descoped.dc.api.plan` | no | the checks of a model and their diagnostics (`ModelChecks`, `Diagnostic`, `StepAddress`, `Origin`), exported for tools; it may change in a minor |
+| `io.descoped.dc.api.plan` | yes | the checks of a model and their diagnostics (`ModelChecks`, `Diagnostic`, `StepAddress`, `PlanException`, `Origin`), which tools read and the embedding API gives |
 
 The module's package `io.descoped.dc.api.internal`, which finds the providers for dc, is exported to core and the
 server alone: a plug-in cannot read it, and it is no part of the plug-in API.
@@ -84,7 +85,8 @@ of each built module, and fails when
   class or resource of theirs names a plug-in's module or package;
 - a class or resource of the plug-in API, the language or core holds the name of a closed source of the samples (an
   agency or a vendor, a short list in the test); their tests may;
-- a module of the repository with a `module-info.java` is not on its class path, so none is left unread.
+- a module at the top of the repository with a `module-info.java` is not on its class path, so none is left unread
+  (the sample `data-collector-samples/embedding` is an application, not a part of dc, and is not read).
 
 ## Building a plug-in
 
@@ -130,6 +132,107 @@ the value of the header for a request whose answer only queries of that language
 (`application/xml, text/xml;q=0.9`) and `css` (`text/html, application/xhtml+xml;q=0.9`). A language that reads
 anything gives `*/*`; one that reads its input (`readsInput()`) is never asked. `QueryLanguageContract` holds that it
 is a list of media ranges, the same each time.
+
+## Embedding dc
+
+A Java application uses dc without the server: `SpecificationReader` reads the text of a specification,
+`SpecificationCheck` checks it, a `Worker` runs it with a content store, and `DryRun` tries one page against a saved
+response. [`data-collector-samples/embedding`](../data-collector-samples/embedding) is such an application, a named
+module, whose test runs it against a scripted source.
+
+It depends on `data-collector-core`, `data-collector-dsl-model` and a content store connector, which it opens by name
+([Using dc as a library](developer-guide.md#using-dc-as-a-library) has the Maven dependencies):
+
+```java
+module com.example.collector {
+    requires io.descoped.dc.core; // gives the plug-in API, io.descoped.dc.api, too
+    requires io.descoped.dc.dsl.model;
+}
+```
+
+In short, what the sample does:
+
+```java
+ReadResult read = SpecificationReader.read("events.dc", text);
+if (read.hasErrors()) {
+    throw new PlanException(read.diagnostics());
+}
+Specification specification = read.specification();
+SpecificationCheck check = SpecificationCheck.of(specification);
+if (check.hasErrors()) {
+    throw new PlanException(check.diagnostics());
+}
+
+// one page of the feed "events" against a saved response: nothing is sent and nothing stored
+DryRun.Result page = DryRun.run(specification, "events",
+        new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")), savedPage),
+        Map.of(), Map.of(), Map.of());
+
+Map<String, String> configuration = Map.of(
+        "content.stream.connector", "rawdata",
+        "rawdata.client.provider", "memory");
+AtomicReference<WorkerStatus> status = new AtomicReference<>();
+try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+    Worker worker = Worker.newBuilder()
+            .specification(specification)
+            .configuration(configuration)
+            .contentStore(store)
+            .workerObserver(new WorkerObserver(_ -> {
+            }, (_, ended) -> status.set(ended)))
+            .build();
+    worker.run();
+    // read what the run published: store.contentStream().consumer(worker.topic())
+}
+```
+
+### The embedding API
+
+Core exports two packages to an application. Both are stable: from the first SDK release a minor version only adds to
+them, and a removal or a change needs a major. Their signatures have types of the JDK, of the plug-in API and of these
+two packages only.
+
+| Package | What it holds |
+|---|---|
+| `io.descoped.dc.core.executor` | `Worker` and `Worker.WorkerBuilder`; `WorkerObserver`, `WorkerObservable` and `WorkerStatus`; `SpecificationCheck`; `DryRun` with its records, and `HostStatus`; the failures `WorkerException`, `TerminationException`, `ParameterException`, `UnresolvedNameException` and `DryRunRefusedException` |
+| `io.descoped.dc.core.certificate` | the client certificate bundle a caller gives a worker: `BusinessSSLResource`, and `SecretManagerSSLResource`, which reads one from a secrets provider ([Client certificates](developer-guide.md#client-certificates)) |
+
+Nothing else of core is an API. On the module path an application cannot read the rest (a few packages are exported to
+dc's server alone); on the class path Java holds nothing back, and what is in another package may change in any
+version. `EmbeddingApiTest`, of core, holds the exports, the types of the two packages and their signatures. The
+builder's methods are listed in the [developer guide](developer-guide.md#running-a-specification), and the
+configuration a worker reads in [Worker configuration](developer-guide.md#worker-configuration).
+
+### How a run ends, and what it did
+
+- `build()` refuses a specification this worker cannot run with a `PlanException` (the check found an error), an
+  `UnresolvedNameException` or a `ParameterException`.
+- `run()` returns when nothing of the run runs any more, and throws the run's failure, an unchecked exception (a
+  checked one inside a `WorkerException`); `runAsync()` gives a future of the run.
+- A `WorkerObserver` is told the status: `COMPLETED`, `FAILED` or `CANCELED`. A run stopped with `terminate()`
+  throws too: its status tells it from a failure.
+- What the run collected is in the content store.
+- To follow a run as it goes, provide an `EngineObserver` (`io.descoped.dc.api.observer`), which hears the events of
+  every worker of the JVM ([Metrics](developer-guide.md#metrics)). core's own records Prometheus metrics.
+
+An application's plug-ins (a query language, functions, signers, a fetcher, a processor, a content store, an engine
+observer) are on its module path or class path, where dc finds them. What the server does besides is its own: it
+loads plug-ins from a folder, keeps what the host limiter learns in a store of host state and lets an operator end a
+block, and serves the documents of the language's features.
+
+### The flags of the JVM
+
+- `--enable-preview`, always: dc is compiled with JDK 27's preview features on (structured concurrency).
+- `--enable-native-access=io.descoped.secrets.api` where a secrets client is used (`ALL-UNNAMED` on the class path):
+  a specification with a `secret '...'` or a login with a key or a client secret, a content store that encrypts, a
+  certificate bundle from a directory's `secret.properties` or a secrets provider. Without it the secrets client
+  refuses to start.
+
+```sh
+java --enable-preview --module-path mods --module com.example.collector/com.example.Collector
+```
+
+On the module path, a content store or a query language in `mods` is resolved without a `requires`: the plug-in API
+declares `uses` for every service it has.
 
 ## Installing a plug-in
 

@@ -529,7 +529,8 @@ A test of something that is not a run builds its input from the text of a specif
 `TextModels` for a model), or calls the thing with plain values, as the engine calls it
 (`Values.of(settings, functions)`, the parsers of
 `io.descoped.dc.core.document`, `CompiledModel.compile(model)`, `QueryBindings`); it reads a worker's services through
-`Worker.services()`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils),
+`Worker.services()`, which is package-private: a test outside `io.descoped.dc.core.executor` calls the tests'
+`WorkerInternals`. The processors of the tests are in `TestProcessors` (core) and `TestProviders` (testutils),
 which a text names by class name (`io.descoped.dc.core.TestProcessors$Recorder`).
 
 `start(model)` runs one model the test keeps, so it can run twice or in two runs at once, and
@@ -673,7 +674,9 @@ with the version of the root POM's `rawdata-client.version` property. Core has t
 `uses` for every service of the plug-in API, so on the module path a provider module, a query language or a content
 store, is resolved without a `requires`.
 
-On the module path, `requires io.descoped.dc.core;` gives the API too (`requires transitive`). The server also loads
+On the module path, `requires io.descoped.dc.core;` gives the plug-in API too (`requires transitive`). What an
+application reads of core is the embedding API, `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate`
+([The SDK: Embedding dc](sdk.md#embedding-dc), with a sample that is a named module). The server also loads
 plug-ins from a folder ([Installing a plug-in](sdk.md#installing-a-plug-in)); its start script uses
 `--add-modules ALL-MODULE-PATH,ALL-SYSTEM`.
 
@@ -755,11 +758,12 @@ public class Collect {
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the topic, the page topic and a store the worker made open when the run ends; whoever reads it then closes it. By default the run closes them. |
 | `workerObserver(WorkerObserver)` | Callbacks at start and finish. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Load client certificate bundles from a directory, and optionally pick one. See [Client certificates](#client-certificates). |
-| `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource` (`io.descoped.dc.core.security`). |
+| `useBusinessSSLResourceSupplier(Supplier)` | Load one certificate bundle from a `BusinessSSLResource` (`io.descoped.dc.core.certificate`). |
 | `stopAtNumberOfIterations(Integer)` | The task's entry limit (`PUT /tasks?limit=`): the stream ends early. The count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. `null`, or not called: the configuration's `data.collector.task.limit`, or no limit. |
 | `readAhead(Integer)` | The task's read-ahead (`PUT /tasks?read-ahead=`): how many positions a feed reads ahead of what is published. `null`, or not called: the configuration's `data.collector.task.read-ahead`, or 0. |
 | `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
 | `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
+| `shareHostLimits()` | Share the limiters of the hosts with every other worker of the JVM that shares them, as the server's tasks do. Without it, the worker has limiters of its own. |
 | `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
 
 `run()` blocks until nothing of the run runs any more, and returns nothing. `runAsync()` returns a
@@ -789,12 +793,13 @@ cannot try with a `DryRunRefusedException`, and gives back what the page would d
 positions and what each would store, the calls, and for a feed its next paging value, whether it ends at the page
 and the page mark
 ([Specification language](language/api.md#a-dry-run-of-one-page)). The tests of data-collector-core print a
-result as text with `DryRunPrinter`.
+result as text with `DryRunPrinter`. The last three arguments are the values of the specification's parameters, the
+values of the function's own (here `3` for `nextPage`) and the configuration:
 
 ```java
 DryRun.Result page = DryRun.run(read.specification(), "enheter-page",
         new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")), savedBody),
-        Map.of("nextPage", 3), Map.of());
+        Map.of(), Map.of("nextPage", 3), Map.of());
 page.items().forEach(item -> System.out.println(item.position() + " " + item.stored()));
 ```
 
@@ -851,9 +856,9 @@ observer, for example one that writes traces, implements `io.descoped.dc.api.obs
 the events it needs, and is registered with `provides` in its module (and `META-INF/services` on the class path).
 It must not block, since the engine calls it on its own threads. The events of a worker's run carry the worker's id
 (`RunEvent.worker()`, `NodeEvent.workerId()`, `PositionEvent.workerId()`), so an observer can tell the workers of one
-JVM apart. An observer can also be added for a while with `EngineObservers.instance().add(observer)` and removed with
-`remove`: the server adds the `HealthWorkerMonitor` of each worker so, for the length of its run, and the monitor
-builds the worker's health output from the events of its worker alone.
+JVM apart. The server also adds an observer for a while, with `EngineObservers.instance().add(observer)` (core's
+`observer` package, which an application does not read): the `HealthWorkerMonitor` of each worker, for the length of
+its run, which builds the worker's health output from the events of its worker alone.
 The metric names are listed in [Architecture](architecture.md#metrics-and-monitoring).
 
 ### Functions
@@ -1539,11 +1544,12 @@ loaded. The server uses the directory `data.collector.certs.directory`; when the
 and refuses a specification that names a bundle. See [`examples/README.md`](../examples/README.md) for the layout used with Docker Compose.
 
 From a secret store, with `WorkerBuilder.useBusinessSSLResourceSupplier(Supplier)`: the supplier returns a
-`io.descoped.dc.core.security.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key, archive,
-passphrase, and optional trust anchors, `trustCertificates()`). The server's implementation is
-`io.descoped.dc.core.security.SecretManagerSSLResource`, which the server's `BusinessSSLResourceComponent` gives the
-workers when `data.collector.sslBundle.secrets.provider` is set; it reads the `data.collector.sslBundle.*` keys and gives the provider the `data.collector.sslBundle.secrets.*`
-keys as `secrets.*`. Each value it returns is a copy that the certificate factory wipes once the bundle's
+`io.descoped.dc.core.certificate.BusinessSSLResource` (bundle name, type `pem` or `p12`, certificate, private key,
+archive, passphrase, and optional trust anchors, `trustCertificates()`). dc's implementation is
+`io.descoped.dc.core.certificate.SecretManagerSSLResource`, made from the configuration as a map, which the server's
+`BusinessSSLResourceComponent` gives the workers when `data.collector.sslBundle.secrets.provider` is set; it reads the
+`data.collector.sslBundle.*` keys and gives the provider the `data.collector.sslBundle.secrets.*` keys as
+`secrets.*`. Each value it returns is a copy that the certificate factory wipes once the bundle's
 `SSLContext` is built. See [Administration](administration.md#from-a-secrets-provider).
 
 A specification selects a bundle in two places:

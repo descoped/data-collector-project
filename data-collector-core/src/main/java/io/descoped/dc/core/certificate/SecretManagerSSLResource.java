@@ -1,6 +1,5 @@
-package io.descoped.dc.core.security;
+package io.descoped.dc.core.certificate;
 
-import io.descoped.config.DynamicConfiguration;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
@@ -28,18 +27,20 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
     private static final String BUNDLE = "data.collector.sslBundle.";
     private static final String SECRETS = BUNDLE + "secrets.";
 
-    private final DynamicConfiguration configuration;
+    private final Map<String, String> configuration;
     private final SecretManagerClient secretManagerClient;
 
     /**
      * Creates the resource from the configuration, with a secrets client of the provider in {@value #PROVIDER_KEY}.
      *
-     * @param configuration the configuration
-     * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set
+     * @param configuration the configuration, copied: the {@code data.collector.sslBundle.*} keys, which name the
+     *                      bundle, its type and the secrets that hold it
+     * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set, or names no secrets provider
+     * @throws NullPointerException  when the configuration, or a key or value in it, is {@code null}
      */
-    public SecretManagerSSLResource(DynamicConfiguration configuration) {
-        this.configuration = configuration;
-        Map<String, String> secretsConfiguration = secretsConfiguration(configuration.asMap());
+    public SecretManagerSSLResource(Map<String, String> configuration) {
+        this.configuration = Map.copyOf(configuration);
+        Map<String, String> secretsConfiguration = secretsConfiguration(this.configuration);
         String provider = secretsConfiguration.get("secrets.provider");
         if (provider == null) {
             throw new IllegalStateException("The certificate bundle has no secrets provider: " + PROVIDER_KEY + " is not set");
@@ -71,12 +72,12 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
 
     @Override
     public String getType() {
-        return configuration.find(BUNDLE + "type").orElse(null);
+        return configuration.get(BUNDLE + "type");
     }
 
     @Override
     public String bundleName() {
-        return configuration.find(BUNDLE + "name").orElse(null);
+        return configuration.get(BUNDLE + "name");
     }
 
     @Override
@@ -97,7 +98,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
     @Override
     public char[] trustCertificates() {
         // once configured, the trust anchors must be there: a handshake that fails later would hide the cause
-        if (configuration.find(BUNDLE + "trustCertificates").isEmpty()) {
+        if (!configuration.containsKey(BUNDLE + "trustCertificates")) {
             return new char[0];
         }
         char[] certificates = chars(BUNDLE + "trustCertificates");
@@ -125,7 +126,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
      * that is not set, or a secret that is not found, is empty.
      */
     private char[] chars(String key) {
-        String name = configuration.find(key).orElse(null);
+        String name = configuration.get(key);
         if (name == null) {
             return new char[0];
         }
@@ -138,7 +139,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
 
     // as bytes, for the archive; a key that is not set, or a secret that is not found, is null
     private byte[] bytes(String key) {
-        String name = configuration.find(key).orElse(null);
+        String name = configuration.get(key);
         if (name == null) {
             return null;
         }

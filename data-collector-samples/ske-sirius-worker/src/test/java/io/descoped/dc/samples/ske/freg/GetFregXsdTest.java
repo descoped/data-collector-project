@@ -4,7 +4,7 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
-import io.descoped.dc.core.security.BusinessSSLResource;
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.util.CommonUtils;

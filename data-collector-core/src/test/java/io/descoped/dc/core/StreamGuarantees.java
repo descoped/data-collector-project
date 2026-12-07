@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseRunner.CaseOutcome;
-import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.engine.PageMark;
 
 import java.util.ArrayList;
 import java.util.HashSet;

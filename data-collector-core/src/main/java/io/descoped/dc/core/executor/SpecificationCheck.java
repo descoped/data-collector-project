@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The check of the model of a specification: the compile of the model ({@link CompiledModel}), and nothing else: the
+ * The check of the model of a specification: the compile of the model, and nothing else: the
  * checks on the model ({@link ModelChecks}), the limits of dc, the texts and queries a run evaluates, and the variables
  * they read, each set where it is read. The check
  * builds no worker, opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be

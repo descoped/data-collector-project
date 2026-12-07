@@ -7,9 +7,10 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.limits.HostLimiters;
@@ -832,7 +833,7 @@ final class EngineCase implements AutoCloseable {
 
         void applyTo(Worker.WorkerBuilder builder) {
             Map<String, List<InetAddress>> given = Map.copyOf(addresses);
-            builder.addressResolver(host -> {
+            WorkerInternals.addressResolver(builder, host -> {
                 List<InetAddress> resolved = given.get(host);
                 if (resolved == null) {
                     throw new UnknownHostException("a name the case gives no address");

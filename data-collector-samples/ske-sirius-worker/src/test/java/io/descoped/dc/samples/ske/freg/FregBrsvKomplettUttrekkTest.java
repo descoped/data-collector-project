@@ -2,7 +2,7 @@ package io.descoped.dc.samples.ske.freg;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.security.SecretManagerSSLResource;
+import io.descoped.dc.core.certificate.SecretManagerSSLResource;
 import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -72,7 +72,7 @@ class FregBrsvKomplettUttrekkTest {
 
         Worker.newBuilder()
                 .configuration(configuration.asMap())
-                .useBusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration))
+                .useBusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration.asMap()))
                 .printConfiguration()
                 .specification(ExampleSpecifications.load("ske-freg-brsv-bulk-uttrekk"))
                 .stopAtNumberOfIterations(25000)

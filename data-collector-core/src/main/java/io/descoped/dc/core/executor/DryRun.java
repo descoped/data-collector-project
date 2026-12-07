@@ -14,11 +14,12 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.engine.CommittedPositions;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
-import io.descoped.dc.core.health.HealthHostLimitsResource;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostLimiters;
@@ -53,7 +54,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>
  * The model is checked first, as a worker checks it with the values given for its parameters
  * ({@link SpecificationCheck}), and the defaults of the others are evaluated. Then the engine runs the function's
- * steps, the steps a run runs ({@link ModelEngine#rehearse(String, Map)}), with the arguments given for the function's
+ * steps, the steps a run runs, with the arguments given for the function's
  * own parameters, as a call gives them: the function's request is made and answered with the saved response, and its
  * steps run on that response. A feed runs its first page: its paging value is the argument of its name when one is
  * given, or else its start's value; then its {@code next} is read, and its {@code stop}.
@@ -67,7 +68,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *     <li>Nothing is stored: what the items store is kept by position and given back; the topic has no last position,
  *     as one no run has written to; no page document is written, and the position it would have is given back.</li>
  *     <li>The entry limit is not applied, and no response is logged.</li>
- *     <li>No login runs: a request that uses one is made with each header of its login as {@link Masking#MASK} (the
+ *     <li>No login runs: a request that uses one is made with each header of its login as the mask, {@code ****} (the
  *     {@code Authorization} header of an {@code oauth} login), and the request names its login. A {@code 401} does not
  *     renew it.</li>
  * </ul>
@@ -77,8 +78,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code process} step (a processor is code dc does not see into, which could send or store), and a saved response
  * whose status the function's {@code retry while} answers by sending the request again (a dry run has one answer).
  * <p>
- * Every value the result shows under a name that is secret ({@link Masking}, and every header a login gives) is
- * masked: a header of a request, an argument of a call, the next paging value of a feed and a value of an item's
+ * Every value the result shows under a name that is secret (a credential's header or name, those the configuration's
+ * {@code data.collector.secret-headers} adds, and every header a login gives) is
+ * masked, written as {@code ****}: a header of a request, an argument of a call, the next paging value of a feed and a value of an item's
  * state. The URL
  * is shown as it was filled in.
  */
@@ -233,7 +235,7 @@ public final class DryRun {
      */
     public record HostLimitsPreview(String host, Integer atOnce, Long spacingMillis, Integer start,
                                     List<Integer> busyWhen, List<Integer> blockedWhen, Long blockedUnderBytes,
-                                    HealthHostLimitsResource.Host state) {
+                                    HostStatus state) {
     }
 
     /**
@@ -273,8 +275,8 @@ public final class DryRun {
      * @param arguments     the values of the function's parameters, as a call gives them, and a feed's paging value
      *                      under its name
      * @param configuration the configuration the settings of the specification read (its keys under {@code spec.}),
-     *                      and the secret headers ({@link Masking#SECRET_HEADERS_KEY}) and the headers dc adds
-     *                      ({@link io.descoped.dc.core.http.HeaderDefaults}) are read from
+     *                      and the secret headers ({@code data.collector.secret-headers}) and the headers dc adds
+     *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
      * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run

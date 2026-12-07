@@ -11,6 +11,7 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.test.content.RefusingContentStore;
@@ -173,7 +174,7 @@ final class CaseRunner {
         AtomicReference<Throwable> failure = new AtomicReference<>();
         String end = await(worker.get(), status, failure);
         // every place the run took at a host is given back when it ends
-        int places = worker.get().services().get(HostLimiters.class).openPasses();
+        int places = WorkerInternals.service(worker.get(), HostLimiters.class).openPasses();
         if (places != 0) {
             throw new AssertionError(generated + ": a run ended with " + places + " places at a host not given back");
         }

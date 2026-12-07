@@ -2,7 +2,6 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.core.executor.CommittedPositions;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

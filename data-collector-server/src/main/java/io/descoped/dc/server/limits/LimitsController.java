@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.application.spi.HttpMethod;
-import io.descoped.dc.core.health.HealthHostLimitsResource;
+import io.descoped.dc.core.executor.HostStatus;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.PrettyJson;
 import io.undertow.server.HttpServerExchange;
@@ -75,7 +75,7 @@ public class LimitsController implements Controller {
             return;
         }
         if ("get".equalsIgnoreCase(method)) {
-            Optional<HealthHostLimitsResource.Host> host = HostLimits.host(name);
+            Optional<HostStatus> host = HostLimits.host(name);
             if (host.isEmpty()) {
                 message(exchange, 404, "The host limiter holds nothing for that host");
                 return;
@@ -88,7 +88,7 @@ public class LimitsController implements Controller {
         if ("delete".equalsIgnoreCase(method)) {
             // cleared first, then the host read once, so the answer is one state: gone, no block, or cleared
             boolean cleared = HostLimits.clearBlock(name);
-            Optional<HealthHostLimitsResource.Host> host = HostLimits.host(name);
+            Optional<HostStatus> host = HostLimits.host(name);
             if (host.isEmpty()) {
                 message(exchange, 404, "The host limiter holds nothing for that host");
                 return;
@@ -111,14 +111,14 @@ public class LimitsController implements Controller {
      * @param node the object
      * @param host the host's state
      */
-    public static void host(ObjectNode node, HealthHostLimitsResource.Host host) {
+    public static void host(ObjectNode node, HostStatus host) {
         node.put("host", host.host());
         node.put("limit", host.limit());
         node.put("inFlight", host.inFlight());
         node.put("waiting", host.waiting());
         node.put("spacingMillis", host.spacingMillis());
         node.put("pauseMillis", host.pauseMillis());
-        HealthHostLimitsResource.Block block = host.block();
+        HostStatus.Block block = host.block();
         if (block == null) {
             node.putNull("block");
         } else {

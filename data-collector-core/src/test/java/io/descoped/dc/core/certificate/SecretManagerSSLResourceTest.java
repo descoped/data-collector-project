@@ -1,6 +1,5 @@
-package io.descoped.dc.core.security;
+package io.descoped.dc.core.certificate;
 
-import io.descoped.config.DynamicConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,7 +24,7 @@ class SecretManagerSSLResourceTest {
     @TempDir
     Path secrets;
 
-    DynamicConfiguration configuration(String... keyValues) {
+    Map<String, String> configuration(String... keyValues) {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("data.collector.sslBundle.secrets.provider", "mounted");
         values.put("data.collector.sslBundle.secrets.mounted.directory", secrets.toString());
@@ -33,7 +32,7 @@ class SecretManagerSSLResourceTest {
         for (int i = 0; i < keyValues.length; i += 2) {
             values.put(keyValues[i], keyValues[i + 1]);
         }
-        return DynamicConfiguration.builder().values(values).build();
+        return values;
     }
 
     void write(String name, byte[] value) throws IOException {
@@ -100,19 +99,15 @@ class SecretManagerSSLResourceTest {
 
     @Test
     void thatABundleWithoutAProviderIsRefused() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .values(Map.of("data.collector.sslBundle.name", "a-bundle"))
-                .build();
+        Map<String, String> configuration = Map.of("data.collector.sslBundle.name", "a-bundle");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
         assertEquals("The certificate bundle has no secrets provider: data.collector.sslBundle.secrets.provider is not set", e.getMessage());
     }
 
     @Test
     void thatABundleWithAnUnknownProviderIsRefusedWithTheSettingsName() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .values(Map.of("data.collector.sslBundle.name", "a-bundle",
-                        "data.collector.sslBundle.secrets.provider", "no-such-provider"))
-                .build();
+        Map<String, String> configuration = Map.of("data.collector.sslBundle.name", "a-bundle",
+                "data.collector.sslBundle.secrets.provider", "no-such-provider");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
         assertEquals("The certificate bundle's secrets provider cannot be made: no secrets provider has the name in "
                 + "data.collector.sslBundle.secrets.provider", e.getMessage());

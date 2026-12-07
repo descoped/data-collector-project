@@ -1,5 +1,6 @@
 package io.descoped.dc.core.security;
 
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.util.CommonUtils;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

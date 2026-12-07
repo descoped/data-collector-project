@@ -1,4 +1,4 @@
-package io.descoped.dc.core.security;
+package io.descoped.dc.core.certificate;
 
 import java.util.Objects;
 

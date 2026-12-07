@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;

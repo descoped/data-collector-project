@@ -3,8 +3,6 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.core.executor.CommittedPositions;
-import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;

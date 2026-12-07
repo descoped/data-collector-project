@@ -5,7 +5,7 @@ import java.util.Map;
 /**
  * The services of an execution, one instance per class.
  */
-public interface Services {
+interface Services {
     /**
      * Whether a service is registered for a class.
      *

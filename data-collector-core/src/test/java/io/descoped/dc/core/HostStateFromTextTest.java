@@ -5,7 +5,7 @@ import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.health.HealthHostLimitsResource;
+import io.descoped.dc.core.executor.HostStatus;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.core.limits.MemoryHostStateStore;
 import io.descoped.dc.test.server.TestServer;
@@ -65,7 +65,7 @@ class HostStateFromTextTest {
             // the server stops and starts on the same store: the limiter forgets the host in memory
             HostLimits.releaseStore(store);
             HostLimits.useStore(store, Duration.ofDays(7));
-            Optional<HealthHostLimitsResource.Host> shown = HostLimits.host("source.test");
+            Optional<HostStatus> shown = HostLimits.host("source.test");
             assertTrue(shown.orElseThrow().stored(), "kept, no gate");
             int sent = engineCase.source().requests().size();
             Ending refused = engineCase.run(documents("kept-second", "", "/docs/${id}"));

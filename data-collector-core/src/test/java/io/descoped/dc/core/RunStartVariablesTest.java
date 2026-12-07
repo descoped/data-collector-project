@@ -4,7 +4,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.EngineCase.Status;
-import io.descoped.dc.core.executor.PageMark;
+import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.util.CommonUtils;

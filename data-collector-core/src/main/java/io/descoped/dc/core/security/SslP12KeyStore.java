@@ -1,6 +1,7 @@
 package io.descoped.dc.core.security;
 
 
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
