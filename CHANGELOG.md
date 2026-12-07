@@ -47,6 +47,21 @@ may change. Every such change is listed here.
   URL or the argument `url` at the depth of `depth`, and gives its record, document, outcome, kind, directives and
   links with their fates (`DryRun.Result.crawl`); it reads no `robots.txt` and says so. The golden run of
   `site-crawl-spec.dc` follows the links in `main` to depth 2.
+- **The fetcher `browser`, and a crawl through a fetcher.** A new plug-in module, `data-collector-fetcher-browser`
+  (provider `browser`, feature `browser 1`, options `wait` and `selector`), renders a page in Lightpanda, a headless
+  browser in containers of its own, over the Chrome DevTools Protocol with the JDK's WebSocket: a pool of slots
+  (`data.collector.browser.endpoints`, `.slots-per-endpoint`), a fresh browser for each page, the document's redirect
+  given back to dc, a navigation of the page stopped and a window never opened, every request of the page held to dc's
+  guard and counted (at most `data.collector.browser.page-requests`), the request's headers on the document's request
+  only, the rendered HTML as the document, and the most of a body and the attempt's time that always free the slot.
+  The server image does not ship it. A crawl takes `api`'s `fetch with` line (`crawl 1`): each entry's `HEAD` goes
+  through `http` first, and an answer of HTML, a `405` or a `501` is fetched through the fetcher, any other through
+  `http`; a crawl with a login and a fetcher is refused (`fetch.credentials`), and the fetcher is part of the crawl's
+  fingerprint. `FetcherContext` gives a fetcher the most of a body (`maxBodyBytes()`) and dc's guard
+  (`mayReach(url)`), a fetcher that stops at the most throws `BodyTooLargeException` (`response.too-large`), and a
+  fetch that ends at another URL than the request's is checked as a redirect's hop. The test harness has a scripted
+  CDP server (`ScriptedBrowser`), and `FetcherContract.configuration()` gives a fetcher its keys. CI runs the
+  fetcher's tests against the pinned Lightpanda image.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

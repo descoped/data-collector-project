@@ -1093,8 +1093,12 @@ public final class FilesFetcher implements FetcherProvider {
   known only in the run. Each problem it gives is a sentence that names the option, never its value; dc reports them
   together as `fetch.options`.
 - **The context** (`FetcherContext`) has the timeout of an attempt (`data.collector.http.request.timeout.seconds`),
-  dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
-  configuration may be a secret: never log one.
+  dc's `User-Agent`, the most of a body (`maxBodyBytes()`), `mayReach(url)`, and the worker's configuration, from
+  which a fetcher reads keys of its own. A value of the configuration may be a secret: never log one. `mayReach` is
+  dc's guard against addresses for a request a fetcher makes of its own (a browser's scripts): it is true for an
+  `http` or `https` URL whose host the text writes and is not a metadata address, or whose addresses are none dc does
+  not reach (loopback, private, link-local, shared, metadata), unless the operator allows them. A fetcher asks it
+  before each such request; the request's own URL dc has checked.
 - **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
   the headers [dc adds](language/api.md#the-headers-dc-adds) (`User-Agent`, `Accept`, `Accept-Language`; not
   `Accept-Encoding`, which is the fetcher's own) (never the source's or the worker's headers, and none that is secret), the body's bytes, the
@@ -1110,7 +1114,9 @@ public final class FilesFetcher implements FetcherProvider {
   knows it, the body as bytes (`Fetched.bytes`) or in a file it hands to dc (`Fetched.file`; dc reads it and deletes
   it), and what it reports, by name, which the manifest records under `fetch-info.details`. The body is the document
   itself, decoded: a fetcher negotiates content codings and decodes them, since dc decodes only what its own `http`
-  reads. A body over [the most](language/api.md#the-body-of-an-answer) fails the request. dc measures the duration
+  reads. A body over [the most](language/api.md#the-body-of-an-answer) fails the request; a fetcher that stops reading
+  at the most throws `BodyTooLargeException`, which fails it the same way (`response.too-large`, no retry). A fetch
+  that ends at another URL than the request's is checked by dc's guard as a redirect's hop is. dc measures the duration
   itself, and records the fetcher's name and the final URL beside it.
 - **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
   attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than

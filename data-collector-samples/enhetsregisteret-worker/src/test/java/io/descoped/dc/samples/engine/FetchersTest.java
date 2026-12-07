@@ -137,8 +137,8 @@ class FetchersTest {
     void thatAFetcherDcDoesNotHaveIsRefusedBeforeTheRun(@TempDir Path folder) throws Exception {
         String text = text(SPECIFICATION, site(folder));
         assertEquals(List.of(), codes(text));
-        assertTrue(codes(text.replace("files 1", "files 1, browser 1").replace("fetch with files(",
-                "fetch with browser(")).contains("spec.unknown-feature"));
+        assertTrue(codes(text.replace("files 1", "files 1, archive 1").replace("fetch with files(",
+                "fetch with archive(")).contains("spec.unknown-feature"));
         assertEquals(List.of("fetch.unknown"), codes(text.replace("fetch with files(root = '" + folder
                 .toAbsolutePath() + "')", "fetch with http()")).stream().distinct().toList());
         assertEquals(List.of("fetch.unknown"), codes(text.replace("fetch with files(", "fetch with jq(")).stream()

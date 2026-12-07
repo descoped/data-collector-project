@@ -46,6 +46,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [css 1](language/css.md). |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher provider `browser` (`browser 1`): a page rendered by Lightpanda, a headless browser in containers of its own, over the Chrome DevTools Protocol with the JDK's WebSocket. It exports nothing; the server image does not ship it. See [The browser fetcher](#the-browser-fetcher). |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, the check of the language's documents against their JSON Schema (`JsonSchemaCheck`), and the contracts of the plug-ins (`io.descoped.dc.test.contract`: `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract`; see [The SDK](sdk.md#the-contracts-of-the-plug-ins)). |
@@ -922,6 +923,50 @@ It reads XML as dc reads every XML, `xpath` and `xml-items` too (`XmlParsers`): 
 refused, so no entity is declared and nothing outside the document is read, and with the JDK's entity size limits off,
 which count each `&amp;` and stop at 100,000 characters, as a large document passes. A failure names the parser's
 exception by its class, line and column, never its message or anything of the document.
+
+### The browser fetcher
+
+`data-collector-fetcher-browser` is the fetcher `browser` (`browser 1`), a plug-in on `io.descoped.dc.api.fetch`
+alone. It renders a page in [Lightpanda](https://lightpanda.io), a headless browser that runs unchanged in containers
+of its own (never in dc's image), and speaks to it over the Chrome DevTools Protocol (CDP) with the JDK's WebSocket.
+A text names it for the HTML pages of a crawl ([Through a fetcher](language/crawl.md#through-a-fetcher)), or for a
+request (`fetch with browser(...)`):
+
+| Option | Meaning |
+|---|---|
+| `wait` | When the page is taken: `load`, `domcontentloaded` or `networkidle` (the default: no request of the page open for half a second). |
+| `selector` | A CSS selector the page must match before it is taken, looked for every 100 ms after `wait`. |
+
+**One page, one browser.** Each attempt takes a slot of the pool (`data.collector.browser.endpoints`, each with
+`.slots-per-endpoint` slots; the pool is shared by every run of the process, fair, and the endpoint with fewest pages
+first; one that cannot be reached is passed over for ten seconds), opens a WebSocket of its own to the endpoint
+(Lightpanda gives each connection a fresh browser: no cookie, storage or cache from another page), creates a page, and
+pauses every request the page makes before it is sent (`Fetch.enable`, the request stage), and the document's answer
+before the browser reads it (the response stage). What holds:
+
+| Point | How it holds |
+|---|---|
+| A redirect of the document | The document's answer is paused: a `301`, `302`, `303`, `307` or `308` with a `Location` is given to dc as the answer, its body empty, and the browser's request is failed, so the browser follows nothing. dc follows the redirect one hop at a time, with the same fetcher, under its scope, `robots.txt`, the limiter and the guard. |
+| A navigation of the page | A second document request of the page's main frame (a script that sets `location`, a `meta refresh`, a form) is failed; the page is taken as it stood before it (`LP.dump`), with the request's URL, and the details say `navigation: blocked`. A document of another frame or window (`iframe`, `window.open`) is never loaded. So the final URL is always the request's, and nothing out of the scope or disallowed is stored. |
+| Addresses dc does not reach | A request of the page goes only to the page's own origin (which dc reached for the document) or where `FetcherContext.mayReach` lets it: dc's address guard, with the operator's `data.collector.http.allowed-addresses` and the hosts the text writes, so never a loopback, private, link-local, shared or metadata address. Each hop of a sub-request's redirect is paused and checked again. The guard resolves the name in dc's JVM; Lightpanda resolves it again when it connects, so it runs with `--block-private-networks`, which checks the address it connects to (DNS rebinding). |
+| No credentials | dc gives a fetcher no login, signer or secret header (`fetch.credentials` before the run), and the source's headers only go through `http`. The request's own headers go on the document's request only; every other request of the page has dc's `User-Agent` and the browser's own headers. The browser keeps no cookie past the page. |
+| What the limiter counts | The limiter counts the document's attempt, at its host's gate, as any request (and a crawl's `HEAD` before it). The page's own requests (scripts, styles, images, `fetch`) are not dc's attempts: the limiter does not count them, nor do they slow a host. They are bounded instead: at most `data.collector.browser.page-requests` (100) a page, the rest failed, and only to the origins above. The details of the fetch say how many went (`requests`) and how many were refused (`requests-refused`). |
+| The most of a body, and the deadline | The rendered page, or a body given unrendered, is at most dc's most (`FetcherContext.maxBodyBytes`), else the fetch fails with a `BodyTooLargeException` (`response.too-large`); a CDP message over twice the most closes the connection. Everything happens within the attempt's time (`data.collector.http.request.timeout.seconds`), less a tenth (at most a second), so the fetch fails with its reason before dc interrupts it. However it ends, the WebSocket is aborted (the browser drops the page and its requests) and the slot is given back. |
+
+**What it gives.** A success that is HTML (`text/html`, `application/xhtml+xml`) is rendered: the document is the page
+as the browser has it at `wait` and `selector`, as UTF-8 HTML (`text/html; charset=utf-8`), with the answer's status
+and headers (less `Content-Length` and `Content-Encoding`, which describe what the browser read). Any other answer (a
+PDF, JSON, a 404) is given as the source gave it, unrendered, from the browser's buffer (`Fetch.getResponseBody`). The
+details: `rendered`, `wait`, `requests`, `requests-refused`, `navigation`, `js-errors`, `bot-challenge` (what
+Lightpanda tells of the page), and `browser` (its product and version). A fetch through the browser is a `GET`;
+another method fails.
+
+**Tests.** `ScriptedBrowser` (data-collector-testutils) is a CDP server on this machine that speaks the part of the
+protocol the fetcher uses as Lightpanda speaks it, fetches with the JDK's client, and plays a page's scripts from
+elements of its HTML (a request, a navigation, a window, content added late, a network never idle); the fetcher's
+tests and its `FetcherContract` run against it. `LightpandaTest` runs the fetcher against the pinned Lightpanda image
+that CI starts (`DC_BROWSER_ENDPOINT`; skipped without it): real scripts that add links, a redirect, a navigation by a
+script and by a `meta refresh`, a window, a request to a metadata address, a PDF, and a selector.
 
 ## The server
 
