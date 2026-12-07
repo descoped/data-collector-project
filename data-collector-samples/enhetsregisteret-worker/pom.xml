@@ -16,6 +16,20 @@
     <description>Data Collector Samples Enhetsregisteret Worker. Not published.</description>
 
     <dependencies>
+        <!-- the plug-ins no other dependency brings, so that the test of the boundary between the SDK and the
+             plug-ins (SdkBoundaryTest) reads every module of the reactor -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-query-css</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-limits-postgres</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.xerial.snappy</groupId>
             <artifactId>snappy-java</artifactId>
