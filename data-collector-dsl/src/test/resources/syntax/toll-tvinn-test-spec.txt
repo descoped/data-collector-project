@@ -42,8 +42,8 @@ SpecificationFile 0-775 1:1
             value StringLiteral 236-274 9:15 written="\"30ccfd37-84dd-4448-9c48-23d58432a6b1\""
               parts
                 TextPart 237-273 9:16 written="30ccfd37-84dd-4448-9c48-23d58432a6b1" text="30ccfd37-84dd-4448-9c48-23d58432a6b1"
-          ClientCertificate 279-314 10:5
-            bundle StringLiteral 298-314 10:24 written="\"ssb-test-certs\""
+          ClientProof 279-314 10:5 kind=CERTIFICATE
+            name StringLiteral 298-314 10:24 written="\"ssb-test-certs\""
               parts
                 TextPart 299-313 10:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 319-335 11:5 kind=JWT_BEARER

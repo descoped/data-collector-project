@@ -539,7 +539,9 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 | the source's `signed by` | requests of functions to the origin of the source's URL that have no signer of their own |
 | a login's `header` lines, or the `Authorization: Bearer` of an `oauth` login | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name |
 | a request's own `signed by` | that request, which goes to the origin of the source's URL |
-| a request's own `header` lines | that request, wherever it goes |
+| the key a signer's argument of the type `key` names | signs only requests to the origins `data.collector.credentials.<name>.origins` binds it to; a key bound to no origin, or to issuers only, refuses the run before it starts |
+| a request's own `header` lines | that request, wherever it goes; but a secret it reads only to an origin the secret is bound to |
+| a secret (`secret 'name'`), directly, through a name or through a call, in a URL, a header or a body, a login's too | requests to the origins `data.collector.credentials.<name>.origins` binds it to ([the core](core.md#values)); a secret bound to no origin refuses the run before it starts |
 | a login's own requests | where their URLs say, with their own lines alone and the session of the login they name, if any |
 | an `oauth` login's grant | the `https` token endpoint its issuer's own metadata names (RFC 8414), which may be at another origin; the grant's `aud` binds it to the issuer, and the login's session goes there only when the login lists it with `for`. The metadata is read from the issuer's host, with nothing |
 | the `User-Agent` | every request |
@@ -547,7 +549,8 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 So a next link to another host is sent with its own headers and the `User-Agent` only. A request that names a login
 and goes to an origin the login is not for **fails before it is sent**, with "The login moveit is not for the host of
 this request", never the URL or a header; so does a request with a signer of its own that does not go to the origin
-of the source's URL. Where the text says the URL's origin (a URL with no `${`, one that starts with `/`, or one whose
+of the source's URL, and a request that reads a secret its origin is not bound to, with "The secret name may not go to
+https://host", never a value. Where the text says the URL's origin (a URL with no `${`, one that starts with `/`, or one whose
 scheme, host and port come before its first `${`), and the source's URL has none, the check refuses it before the run
 (`check.not-for-host`, at the URL); a URL whose origin a value gives is checked when it is filled in. A request with a
 signer of its own in a specification without a source is refused too (`check.no-source`).
@@ -555,7 +558,7 @@ signer of its own in a specification without a source is refused too (`check.no-
 **Redirects.** dc follows no redirect itself: a `3xx` is an answer as any other, which `accept` takes or refuses. With
 `data.collector.http.followRedirects` `ALWAYS` or `NORMAL` the HTTP client follows one inside an attempt, and no
 origin is checked on the way, so a run whose specification sends credentials (the source's or the worker's headers,
-a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, with a message that names
+a login, a signer, or a secret anywhere in it) is refused before it starts (`security.redirects-with-credentials`, with a message that names
 the key, never a value); a run without credentials follows redirects as configured
 ([Configuration](../administration.md)).
 
@@ -590,8 +593,9 @@ version, and its document says its signers, their arguments and the headers each
 specification SIGNED "a signed API" {
   uses api 1, jq 1, hmac 1
   topic "signed"
+  parameter hmacSecret = secret 'api.secret'
   source "https://api.example.no" {
-    signed by hmac.sha256(keyId = 'collector', secret = setting 'api.secret')
+    signed by hmac.sha256(keyId = 'collector', secret = hmacSecret)
   }
   ...
 }
@@ -602,7 +606,15 @@ specification SIGNED "a signed API" {
   that request, wherever it goes. At most one where it stands.
 - **Its arguments** follow the rules of a call's ([the core](core.md#values)), each by its name: a name, `'text'`, a
   whole number, `true`, `false` or `setting 'key'`; a name alone passes the value of that name (`keyId` is
-  `keyId = keyId`). A name in the source's signer is a parameter of the specification; in a function's, a name the
+  `keyId = keyId`), and a secret goes to a signer so, by a parameter whose default is `secret '...'`, which must be
+  bound to the origin of the request signed (`data.collector.credentials.<name>.origins`). An argument of
+  the type `key` is the name of a private key in the worker's secrets provider, as `'text'`: the signer gets it as a
+  `SigningKey`, which signs bytes and never gives the key ([the developer guide](../developer-guide.md#signers)). The
+  key signs only for the origins the operator binds it to, `data.collector.credentials.<name>.origins`: a key bound
+  to no origin, or to issuers only (a login's client key), refuses the run before anything is sent ("The key 'name'
+  in the argument key of the signer jws.sign is bound to no origin"), and a request to another origin fails before it
+  is signed or sent ("The key name may not sign a request to https://host"), so a text cannot have a stored key sign
+  for an origin of its own choosing. A name in the source's signer is a parameter of the specification; in a function's, a name the
   request's URL sees; in a login request's, a name the login sees. The signer's provider says which it takes, and a
   missing or unknown argument is refused before the run (`signer.arguments`), as is a signer the provider does not
   give (`signer.unknown`) and a provider the `uses` line does not name (`spec.not-in-uses`).

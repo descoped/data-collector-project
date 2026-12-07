@@ -19,6 +19,8 @@ import io.descoped.dc.api.services.Services;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.SecretPlaces;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.HostMappingClient;
@@ -380,6 +382,11 @@ public class Worker {
             close(() -> EngineObservers.instance().runEnded(workerEvent(), ended.name(), Instant.now(), failure.get()), failure);
 
             closeClient(failure);
+            // the secrets client of the run's credentials wipes what it holds; a later run opens it again
+            CredentialStore credentials = services.get(CredentialStore.class);
+            if (credentials != null) {
+                close(credentials::close, failure);
+            }
 
             ContentStore contentStore = engine.contentStore();
             // content this run buffered and did not publish is never published by a later run (#72): after the
@@ -782,7 +789,9 @@ public class Worker {
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)
-            Values read = Values.of(configurationMap);
+            CredentialStore credentials = CredentialStore.of(configurationMap.asMap());
+            services.register(CredentialStore.class, credentials);
+            Values read = Values.of(configurationMap).withSecrets(credentials);
             Map<String, Object> values = parameterValues(model, read, parameters);
             String runTopic = topicName != null ? topicName : filledTopic(model, read, values);
 
@@ -802,7 +811,7 @@ public class Worker {
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, read, compiled.queries(),
-                    services.get(CertificateFactory.class), values, headers.asMap(),
+                    services.get(CertificateFactory.class), credentials, values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE, limiters());
             return new Worker(model.id(), model.name(), workerObservers, services,
@@ -917,14 +926,17 @@ public class Worker {
                 return;
             }
             throw new PlanException(List.of(Diagnostic.error(REDIRECTS_WITH_CREDENTIALS, null, null, "The"
-                    + " specification sends credentials (the source's or the worker's headers, a login or a signer),"
+                    + " specification sends credentials (the source's or the worker's headers, a login, a signer or a"
+                    + " secret),"
                     + " and " + HTTP_FOLLOW_REDIRECTS + " follows redirects: the HTTP client would follow a redirect"
                     + " to another host with them. Set " + HTTP_FOLLOW_REDIRECTS + " to NEVER, or leave it out")));
         }
 
-        // whether a specification sends credentials: headers of the source or of the worker, a login, or a signer
+        // whether a specification sends credentials: headers of the source or of the worker, a login, a signer, or a
+        // secret (secret 'name'), which any value may read, directly, through a name or through a call
         private static boolean sendsCredentials(Specification model, boolean workerHeaders) {
-            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()) {
+            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()
+                    || !SecretPlaces.of(model).isEmpty()) {
                 return true;
             }
             if (model.source() != null && model.source().signer() != null) {

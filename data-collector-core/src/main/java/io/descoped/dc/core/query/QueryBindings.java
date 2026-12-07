@@ -3,6 +3,7 @@ package io.descoped.dc.core.query;
 import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.value.SecretText;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,10 @@ public final class QueryBindings {
             if (!variables.containsKey(variable)) {
                 throw new QueryException("The binding $" + name + " of the " + language.title()
                         + " is the variable " + variable + ", which the run has not set");
+            }
+            if (variables.get(variable) instanceof SecretText) {
+                throw new QueryException("The binding $" + name + " of the " + language.title()
+                        + " is the variable " + variable + ", which holds a secret: a secret goes only into a request");
             }
             bound.add(new QueryBinding(name, variable, variables.get(variable)));
         });

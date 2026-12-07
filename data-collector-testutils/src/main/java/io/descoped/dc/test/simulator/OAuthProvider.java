@@ -1,0 +1,956 @@
+package io.descoped.dc.test.simulator;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.crypto.factories.DefaultJWSVerifierFactory;
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.util.Base64;
+import com.nimbusds.jwt.JWT;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
+import com.nimbusds.jwt.SignedJWT;
+import io.descoped.dc.test.server.TestUriResolver;
+import io.undertow.Undertow;
+import io.undertow.server.HttpServerExchange;
+import io.undertow.server.SSLSessionInfo;
+import io.undertow.util.HeaderValues;
+import io.undertow.util.Headers;
+import io.undertow.util.HttpString;
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.asn1.x509.GeneralNames;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.OperatorCreationException;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+import org.xnio.Options;
+import org.xnio.SslClientAuthMode;
+
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.security.interfaces.ECPublicKey;
+import java.text.ParseException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+
+/**
+ * An OAuth 2.0 authorization server a test scripts: one issuer, {@link #ISSUER}, on the test server's host mapping
+ * ({@link #hostMapping}), for the logins of {@code auth 1}. It copies the standards a client of a machine API meets:
+ * <ul>
+ *     <li>its metadata, by RFC 8414 at {@code /.well-known/oauth-authorization-server} and by OpenID Connect Discovery
+ *     at {@code /.well-known/openid-configuration}, and its JWKS at {@code /jwks}, each changeable by the test
+ *     ({@link #metadata}, {@link #jwks});</li>
+ *     <li>a token endpoint, {@code POST /token}, for the client credentials grant (RFC 6749 4.4) and the JWT bearer
+ *     grant (RFC 7523 2.1);</li>
+ *     <li>client authentication it checks: {@code client_secret_basic} (RFC 6749 2.3.1), {@code private_key_jwt}
+ *     (RFC 7523 2.2: the algorithm in an allow-list, never {@code none} or an HMAC, the key by {@code kid} or the
+ *     {@code x5c} certificate, {@code iss} and {@code sub} the client, {@code aud} the issuer exactly, the lifetime,
+ *     a {@code jti} never seen before, and the {@code typ} a test asks for), and {@code tls_client_auth} (RFC 8705)
+ *     on a TLS endpoint of its own ({@link #startTls}), which trusts the certificates of its registered clients
+ *     only, and which the metadata names as its
+ *     {@code mtls_endpoint_aliases} at {@link #MTLS};</li>
+ *     <li>errors a test scripts ({@link #script}), and a record of every request it got ({@link #requests}).</li>
+ * </ul>
+ * The grants and the client authentication are each a method of their own, so that refresh tokens, DPoP and PAR (row
+ * A2b) are added beside them. A clock skew of 10 seconds is allowed, as Maskinporten's.
+ */
+public final class OAuthProvider implements SimulatedSource {
+
+    /**
+     * The source's name, its path under {@code /simulated}.
+     */
+    public static final String NAME = "oauth";
+
+    /**
+     * The issuer identifier.
+     */
+    public static final String ISSUER = "https://issuer.test";
+
+    /**
+     * The origin of the endpoints of mutual TLS, the {@code mtls_endpoint_aliases} of the metadata.
+     */
+    public static final String MTLS = "https://mtls.issuer.test";
+
+    /**
+     * The grant type of the client credentials grant.
+     */
+    public static final String CLIENT_CREDENTIALS = "client_credentials";
+
+    /**
+     * The grant type of the JWT bearer grant.
+     */
+    public static final String JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+
+    /**
+     * The client assertion type of {@code private_key_jwt}.
+     */
+    public static final String ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+    /**
+     * The algorithms the provider takes by default.
+     */
+    public static final Set<String> ALGORITHMS = Set.of("RS256", "RS384", "RS512", "PS256", "ES256", "EdDSA");
+
+    /**
+     * How long an assertion holds at most by default, from {@code iat} to {@code exp}.
+     */
+    public static final Duration MAX_LIFETIME = Duration.ofSeconds(120);
+
+    private static final long SKEW_SECONDS = 10;
+    private static final long TOKEN_LIFETIME_SECONDS = 3600;
+    private static final String TOKEN = "/token";
+    private static final String INVALID_CLIENT = "invalid_client";
+    private static final String INVALID_REQUEST = "invalid_request";
+    private static final String INVALID_GRANT = "invalid_grant";
+    private static final String BASIC = "Basic ";
+    private static final String BEARER = "Bearer ";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final Map<String, Client> clients = new ConcurrentHashMap<>();
+    private final Map<String, Issued> tokens = new ConcurrentHashMap<>();
+    private final Set<String> usedIds = ConcurrentHashMap.newKeySet();
+    private final List<Received> requests = new CopyOnWriteArrayList<>();
+    private final List<String> refusals = new CopyOnWriteArrayList<>();
+    private final AtomicLong issuedCount = new AtomicLong();
+    private final ECKey signingKey;
+    private volatile Function<Received, Answer> script = _ -> null;
+    private volatile UnaryOperator<Map<String, Object>> metadataChange = UnaryOperator.identity();
+    private volatile UnaryOperator<Map<String, Object>> jwksChange = UnaryOperator.identity();
+    private volatile Set<String> algorithms = ALGORITHMS;
+    private volatile String requiredType;
+    private volatile Duration maxLifetime = MAX_LIFETIME;
+    // the TLS endpoint, started when a test asks for it
+    private Undertow tlsServer;
+    private X509Certificate tlsCertificate;
+    private volatile String tlsBase;
+
+    OAuthProvider() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+            generator.initialize(Curve.P_256.toECParameterSpec());
+            KeyPair pair = generator.generateKeyPair();
+            signingKey = new ECKey.Builder(Curve.P_256, (ECPublicKey) pair.getPublic()).keyID("provider-1").build();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * A client the provider knows: its id and what it proves itself with.
+     *
+     * @param id          the client id
+     * @param secret      its shared secret, for {@code client_secret_basic}, or {@code null}
+     * @param keys        its public keys by key id, for assertions with a {@code kid}
+     * @param certificate its certificate, for assertions with an {@code x5c} and for {@code tls_client_auth}, or
+     *                    {@code null}
+     */
+    public record Client(String id, String secret, Map<String, PublicKey> keys, X509Certificate certificate) {
+
+        /**
+         * Creates the client; the keys are copied.
+         *
+         * @param id          the client id
+         * @param secret      the shared secret, or {@code null}
+         * @param keys        the public keys by key id
+         * @param certificate the certificate, or {@code null}
+         * @throws NullPointerException if the id or the keys are {@code null}
+         */
+        public Client {
+            Objects.requireNonNull(id, "id");
+            keys = Map.copyOf(keys);
+        }
+
+        /**
+         * A client with a shared secret.
+         *
+         * @param id     the client id
+         * @param secret the secret
+         * @return the client
+         */
+        public static Client withSecret(String id, String secret) {
+            return new Client(id, secret, Map.of(), null);
+        }
+
+        /**
+         * A client with a registered key.
+         *
+         * @param id        the client id
+         * @param kid       the key id
+         * @param publicKey the public key
+         * @return the client
+         */
+        public static Client withKey(String id, String kid, PublicKey publicKey) {
+            return new Client(id, null, Map.of(kid, publicKey), null);
+        }
+
+        /**
+         * A client with a certificate.
+         *
+         * @param id          the client id
+         * @param certificate the certificate
+         * @return the client
+         */
+        public static Client withCertificate(String id, X509Certificate certificate) {
+            return new Client(id, null, Map.of(), certificate);
+        }
+
+        /**
+         * The id and how it proves itself, never the secret.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "Client[id=" + id + ", secret=" + (secret != null) + ", keys=" + keys.keySet() + ", certificate="
+                    + (certificate != null) + "]";
+        }
+    }
+
+    /**
+     * A request the provider got.
+     *
+     * @param method      the method
+     * @param path        the path below the issuer, such as {@code /token}
+     * @param headers     the headers, each name as sent with its values in order
+     * @param body        the body as text, empty when there is none
+     * @param form        the body read as a form, the first value of each name
+     * @param tls         whether it came to the TLS endpoint
+     * @param peerSubject the subject of the client's certificate on the TLS endpoint, or {@code null}
+     */
+    public record Received(String method, String path, Map<String, List<String>> headers, String body,
+                           Map<String, String> form, boolean tls, String peerSubject) {
+
+        /**
+         * The request as its method and path, such as {@code POST /token}.
+         *
+         * @return the line
+         */
+        public String line() {
+            return method + " " + path;
+        }
+
+        /**
+         * The first value of a header, its name in any case.
+         *
+         * @param name the name
+         * @return the value, or {@code null}
+         */
+        public String header(String name) {
+            return headers.entrySet().stream().filter(header -> header.getKey().equalsIgnoreCase(name))
+                    .map(header -> header.getValue().isEmpty() ? null : header.getValue().getFirst())
+                    .findFirst().orElse(null);
+        }
+
+        /**
+         * A value of the form.
+         *
+         * @param name the name
+         * @return the value, or {@code null}
+         */
+        public String form(String name) {
+            return form.get(name);
+        }
+    }
+
+    /**
+     * An answer a script gives.
+     *
+     * @param status  the status
+     * @param headers the headers
+     * @param body    the body
+     */
+    public record Answer(int status, Map<String, String> headers, String body) {
+
+        /**
+         * Creates the answer; the headers are copied.
+         *
+         * @param status  the status
+         * @param headers the headers
+         * @param body    the body
+         */
+        public Answer {
+            headers = Map.copyOf(headers);
+            Objects.requireNonNull(body, "body");
+        }
+
+        /**
+         * A JSON answer.
+         *
+         * @param status the status
+         * @param json   the body
+         * @return the answer
+         */
+        public static Answer json(int status, String json) {
+            return new Answer(status, Map.of("Content-Type", "application/json"), json);
+        }
+
+        /**
+         * A redirect, {@code 302} with a {@code Location}.
+         *
+         * @param location where to
+         * @return the answer
+         */
+        public static Answer redirect(String location) {
+            return new Answer(302, Map.of("Location", location), "");
+        }
+    }
+
+    /**
+     * A token the provider issued.
+     *
+     * @param token    the access token
+     * @param clientId the client it was issued to
+     * @param scope    the scope asked for, or {@code null}
+     */
+    public record Issued(String token, String clientId, String scope) {
+    }
+
+    /**
+     * The pairs of the host mapping setting that send the issuer here, and its mTLS aliases to the TLS endpoint when it
+     * runs.
+     *
+     * @param testServer the test server
+     * @return the pairs, joined with {@code ;}
+     */
+    public static String hostMapping(TestUriResolver testServer) {
+        String issuer = ISSUER + "=" + Simulator.baseURL(testServer, NAME);
+        String tls = Simulator.oauth().tlsBase;
+        return tls == null ? issuer : issuer + ";" + MTLS + "=" + tls;
+    }
+
+    /**
+     * Registers a client, in place of one of the same id.
+     *
+     * @param client the client
+     */
+    public void client(Client client) {
+        clients.put(client.id(), client);
+    }
+
+    /**
+     * Changes the metadata served: the change is given the metadata as the provider makes it, and gives what is
+     * served.
+     *
+     * @param change the change
+     */
+    public void metadata(UnaryOperator<Map<String, Object>> change) {
+        metadataChange = Objects.requireNonNull(change, "change");
+    }
+
+    /**
+     * Changes the JWKS served, as {@link #metadata} changes the metadata.
+     *
+     * @param change the change
+     */
+    public void jwks(UnaryOperator<Map<String, Object>> change) {
+        jwksChange = Objects.requireNonNull(change, "change");
+    }
+
+    /**
+     * The algorithms of the assertions the provider takes; {@code none} and an HMAC never.
+     *
+     * @param taken the algorithms, such as {@code PS256}
+     */
+    public void algorithms(Set<String> taken) {
+        algorithms = Set.copyOf(taken);
+    }
+
+    /**
+     * Requires the {@code typ} of every assertion to be this one, as {@code client-authentication+jwt}.
+     *
+     * @param type the type, or {@code null} for any
+     */
+    public void requireType(String type) {
+        requiredType = type;
+    }
+
+    /**
+     * The longest an assertion may hold, from {@code iat} to {@code exp}.
+     *
+     * @param lifetime the lifetime
+     */
+    public void maxLifetime(Duration lifetime) {
+        maxLifetime = Objects.requireNonNull(lifetime, "lifetime");
+    }
+
+    /**
+     * Answers requests before the provider does: the script gives an answer, or {@code null} to let the provider
+     * answer.
+     *
+     * @param answer the script
+     */
+    public void script(Function<Received, Answer> answer) {
+        script = Objects.requireNonNull(answer, "answer");
+    }
+
+    /**
+     * The requests got since the last {@link #reset}, in order.
+     *
+     * @return the requests
+     */
+    public List<Received> requests() {
+        return List.copyOf(requests);
+    }
+
+    /**
+     * The {@code error_description} of each refusal since the last {@link #reset}, in order.
+     *
+     * @return the descriptions
+     */
+    public List<String> refusals() {
+        return List.copyOf(refusals);
+    }
+
+    /**
+     * The token in an {@code Authorization: Bearer} header, when the provider issued it.
+     *
+     * @param authorization the header's value, or {@code null}
+     * @return the token, or empty
+     */
+    public Optional<Issued> tokenOf(String authorization) {
+        if (authorization == null || !authorization.startsWith(BEARER)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(tokens.get(authorization.substring(BEARER.length()).trim()));
+    }
+
+    /**
+     * Whether an {@code Authorization} header holds a token the provider issued.
+     *
+     * @param authorization the header's value, or {@code null}
+     * @return {@code true} when it does
+     */
+    public boolean issued(String authorization) {
+        return tokenOf(authorization).isPresent();
+    }
+
+    /**
+     * Forgets the clients, the tokens, the used {@code jti}s, the record and the scripts, and serves the metadata and
+     * the JWKS, and takes the algorithms, the types and the lifetime, as at the start. The TLS endpoint keeps running.
+     */
+    public void reset() {
+        clients.clear();
+        tokens.clear();
+        usedIds.clear();
+        requests.clear();
+        refusals.clear();
+        script = _ -> null;
+        metadataChange = UnaryOperator.identity();
+        jwksChange = UnaryOperator.identity();
+        algorithms = ALGORITHMS;
+        requiredType = null;
+        maxLifetime = MAX_LIFETIME;
+    }
+
+    /**
+     * Starts the TLS endpoint, unless it runs: an HTTPS listener on localhost that requires the client's certificate,
+     * with a self-signed certificate for {@code localhost} and {@code 127.0.0.1} ({@link #tlsCertificate}). The
+     * handshake trusts the certificates of the clients registered when it starts, and nothing else: each is a trust
+     * anchor of the PKIX trust manager, so a certificate the provider was not given is refused in the handshake. The
+     * provider then checks that the certificate is the client's. Register the clients first.
+     *
+     * @return its base URL, {@code https://localhost:<port>}
+     * @throws IllegalStateException when no registered client has a certificate
+     */
+    public synchronized String startTls() {
+        if (tlsServer != null) {
+            return tlsBase;
+        }
+        try {
+            KeyStore trusted = KeyStore.getInstance("PKCS12");
+            trusted.load(null, null);
+            for (Client client : clients.values()) {
+                if (client.certificate() != null) {
+                    trusted.setCertificateEntry(client.id(), client.certificate());
+                }
+            }
+            if (trusted.size() == 0) {
+                throw new IllegalStateException("The TLS endpoint trusts the certificates of the registered clients:"
+                        + " register a client with a certificate first");
+            }
+            TrustManagerFactory trust = TrustManagerFactory.getInstance("PKIX");
+            trust.init(trusted);
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            KeyPair pair = generator.generateKeyPair();
+            tlsCertificate = selfSigned(pair);
+            KeyStore keyStore = KeyStore.getInstance("PKCS12");
+            keyStore.load(null, null);
+            char[] password = "tls".toCharArray();
+            keyStore.setKeyEntry("tls", pair.getPrivate(), password, new Certificate[]{tlsCertificate});
+            KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            keys.init(keyStore, password);
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
+            Undertow server = Undertow.builder()
+                    .addHttpsListener(0, "localhost", context)
+                    .setSocketOption(Options.SSL_CLIENT_AUTH_MODE, SslClientAuthMode.REQUIRED)
+                    .setHandler(this::handleTls)
+                    .build();
+            server.start();
+            int port = ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
+            tlsServer = server;
+            tlsBase = "https://localhost:" + port;
+            return tlsBase;
+        } catch (GeneralSecurityException | IOException | OperatorCreationException e) {
+            throw new IllegalStateException("The TLS endpoint of the OAuth provider could not start", e);
+        }
+    }
+
+    /**
+     * The certificate of the TLS endpoint, which a client trusts.
+     *
+     * @return the certificate
+     * @throws IllegalStateException when the endpoint has not started
+     */
+    public synchronized X509Certificate tlsCertificate() {
+        if (tlsCertificate == null) {
+            throw new IllegalStateException("The TLS endpoint has not started");
+        }
+        return tlsCertificate;
+    }
+
+    /**
+     * Stops the TLS endpoint, when it runs.
+     */
+    public synchronized void stopTls() {
+        if (tlsServer != null) {
+            tlsServer.stop();
+            tlsServer = null;
+            tlsBase = null;
+            tlsCertificate = null;
+        }
+    }
+
+    private static X509Certificate selfSigned(KeyPair pair) throws OperatorCreationException, IOException,
+            GeneralSecurityException {
+        X500Name subject = new X500Name("CN=localhost");
+        Instant now = Instant.now();
+        JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(subject, BigInteger.valueOf(now.toEpochMilli()),
+                Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))), subject,
+                pair.getPublic());
+        builder.addExtension(Extension.subjectAlternativeName, false, new GeneralNames(new GeneralName[]{
+                new GeneralName(GeneralName.dNSName, "localhost"),
+                new GeneralName(GeneralName.iPAddress, "127.0.0.1")}));
+        return new JcaX509CertificateConverter().getCertificate(builder.build(
+                new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
+    }
+
+    private void handleTls(HttpServerExchange exchange) throws IOException {
+        if (exchange.isInIoThread()) {
+            exchange.dispatch(this::handleTls);
+            return;
+        }
+        exchange.startBlocking();
+        handle(exchange, exchange.getRequestPath(), true);
+    }
+
+    @Override
+    public void handle(HttpServerExchange exchange, String path) throws IOException {
+        handle(exchange, path, false);
+    }
+
+    private void handle(HttpServerExchange exchange, String path, boolean tls) throws IOException {
+        String body = new String(exchange.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        X509Certificate peer = tls ? peer(exchange) : null;
+        Received request = new Received(exchange.getRequestMethod().toString(), path, headers(exchange), body,
+                form(body), tls, peer == null ? null : peer.getSubjectX500Principal().getName());
+        requests.add(request);
+        Answer scripted = script.apply(request);
+        if (scripted != null) {
+            send(exchange, scripted);
+            return;
+        }
+        send(exchange, answer(request, peer));
+    }
+
+    private Answer answer(Received request, X509Certificate peer) {
+        boolean get = "GET".equals(request.method());
+        String path = request.path();
+        if (get && !request.tls() && (path.equals("/.well-known/oauth-authorization-server")
+                || path.equals("/.well-known/openid-configuration"))) {
+            return json(200, metadataChange.apply(metadataServed()));
+        }
+        if (get && !request.tls() && path.equals("/jwks")) {
+            return json(200, jwksChange.apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
+                    .toJSONObject())))));
+        }
+        if (path.equals(TOKEN) && "POST".equals(request.method())) {
+            try {
+                return token(request, peer);
+            } catch (Refusal refusal) {
+                refusals.add(refusal.getMessage());
+                Map<String, Object> error = new LinkedHashMap<>();
+                error.put("error", refusal.error);
+                error.put("error_description", refusal.getMessage());
+                return json(INVALID_CLIENT.equals(refusal.error) ? 401 : 400, error);
+            }
+        }
+        refusals.add("no endpoint at " + request.line());
+        return Answer.json(404, "{}");
+    }
+
+    private Map<String, Object> metadataServed() {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("issuer", ISSUER);
+        metadata.put("token_endpoint", ISSUER + TOKEN);
+        metadata.put("jwks_uri", ISSUER + "/jwks");
+        metadata.put("grant_types_supported", List.of(CLIENT_CREDENTIALS, JWT_BEARER));
+        metadata.put("token_endpoint_auth_methods_supported", List.of("client_secret_basic", "private_key_jwt",
+                "tls_client_auth"));
+        metadata.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS256", "RS384", "RS512", "PS256",
+                "ES256", "EdDSA"));
+        if (tlsBase != null) {
+            metadata.put("mtls_endpoint_aliases", Map.of("token_endpoint", MTLS + TOKEN));
+        }
+        return metadata;
+    }
+
+    // the grants: each takes the request and gives the client the token is issued to
+    private Answer token(Received request, X509Certificate peer) throws Refusal {
+        String grantType = request.form("grant_type");
+        Client client = switch (grantType == null ? "" : grantType) {
+            case CLIENT_CREDENTIALS -> clientCredentials(request, peer);
+            case JWT_BEARER -> jwtBearer(request);
+            default -> throw new Refusal("unsupported_grant_type", "the grant_type " + grantType
+                    + " is not one the provider takes");
+        };
+        String token = "oauth-token-" + issuedCount.incrementAndGet();
+        String scope = request.form("scope");
+        tokens.put(token, new Issued(token, client.id(), scope));
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("access_token", token);
+        answer.put("token_type", "Bearer");
+        answer.put("expires_in", TOKEN_LIFETIME_SECONDS);
+        if (scope != null) {
+            answer.put("scope", scope);
+        }
+        return json(200, answer);
+    }
+
+    // RFC 6749 4.4: the client authenticates by exactly one method
+    private Client clientCredentials(Received request, X509Certificate peer) throws Refusal {
+        if (request.form("client_secret") != null) {
+            throw new Refusal(INVALID_REQUEST, "client_secret_post is not taken");
+        }
+        String authorization = request.header("Authorization");
+        boolean basic = authorization != null && authorization.startsWith(BASIC);
+        boolean assertion = request.form("client_assertion") != null || request.form("client_assertion_type") != null;
+        if (basic && assertion) {
+            throw new Refusal(INVALID_REQUEST, "more than one client authentication");
+        }
+        if (basic) {
+            return clientSecretBasic(authorization);
+        }
+        if (assertion) {
+            return privateKeyJwt(request);
+        }
+        return tlsClientAuth(request, peer);
+    }
+
+    // RFC 6749 2.3.1: Basic, the id and the secret each form-encoded
+    private Client clientSecretBasic(String authorization) throws Refusal {
+        String decoded;
+        try {
+            decoded = new String(java.util.Base64.getDecoder().decode(authorization.substring(BASIC.length()).trim()),
+                    StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException _) {
+            throw new Refusal(INVALID_CLIENT, "the Basic credentials are not base64");
+        }
+        int colon = decoded.indexOf(':');
+        if (colon < 0) {
+            throw new Refusal(INVALID_CLIENT, "the Basic credentials have no colon");
+        }
+        String id = URLDecoder.decode(decoded.substring(0, colon), StandardCharsets.UTF_8);
+        String secret = URLDecoder.decode(decoded.substring(colon + 1), StandardCharsets.UTF_8);
+        Client client = known(id);
+        if (client.secret() == null || !MessageDigest.isEqual(client.secret().getBytes(StandardCharsets.UTF_8),
+                secret.getBytes(StandardCharsets.UTF_8))) {
+            throw new Refusal(INVALID_CLIENT, "the client secret of " + id + " is wrong");
+        }
+        return client;
+    }
+
+    // RFC 7523 2.2: a client assertion, whose iss and sub are the client
+    private Client privateKeyJwt(Received request) throws Refusal {
+        if (!ASSERTION_TYPE.equals(request.form("client_assertion_type"))) {
+            throw new Refusal(INVALID_REQUEST, "client_assertion_type must be " + ASSERTION_TYPE);
+        }
+        String assertion = request.form("client_assertion");
+        if (assertion == null || assertion.isEmpty()) {
+            throw new Refusal(INVALID_REQUEST, "client_assertion is missing");
+        }
+        Verified verified = verify(assertion, INVALID_CLIENT);
+        if (!verified.client().id().equals(verified.claims().getSubject())) {
+            throw new Refusal(INVALID_CLIENT, "sub must be the client id");
+        }
+        String clientId = request.form("client_id");
+        if (clientId != null && !clientId.equals(verified.client().id())) {
+            throw new Refusal(INVALID_CLIENT, "client_id is not the assertion's client");
+        }
+        return verified.client();
+    }
+
+    // RFC 8705 2.1: the client id, and the certificate of the TLS connection equal to the client's
+    private Client tlsClientAuth(Received request, X509Certificate peer) throws Refusal {
+        String clientId = request.form("client_id");
+        if (clientId == null) {
+            throw new Refusal(INVALID_CLIENT, "no client authentication");
+        }
+        if (!request.tls()) {
+            throw new Refusal(INVALID_CLIENT, "tls_client_auth is taken only at the mTLS endpoint");
+        }
+        Client client = known(clientId);
+        if (peer == null || client.certificate() == null || !peer.equals(client.certificate())) {
+            throw new Refusal(INVALID_CLIENT, "the TLS client certificate is not the one of " + clientId);
+        }
+        return client;
+    }
+
+    // RFC 7523 2.1: the assertion is the grant, and its iss the client
+    private Client jwtBearer(Received request) throws Refusal {
+        String assertion = request.form("assertion");
+        if (assertion == null || assertion.isEmpty()) {
+            throw new Refusal(INVALID_REQUEST, "assertion is missing");
+        }
+        return verify(assertion, INVALID_GRANT).client();
+    }
+
+    private record Verified(Client client, JWTClaimsSet claims) {
+    }
+
+    // the checks of a client assertion and of a JWT grant: the algorithm, the type, the key, the signature, then the
+    // claims
+    private Verified verify(String assertion, String error) throws Refusal {
+        JWT jwt;
+        try {
+            jwt = JWTParser.parse(assertion);
+        } catch (ParseException _) {
+            throw new Refusal(error, "the assertion is not a JWT");
+        }
+        if (!(jwt instanceof SignedJWT signed)) {
+            throw new Refusal(error, "the assertion is not signed: alg none is refused");
+        }
+        JWSHeader header = signed.getHeader();
+        String alg = header.getAlgorithm().getName();
+        if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm()) || !algorithms.contains(alg)) {
+            throw new Refusal(error, "alg " + alg + " is not taken");
+        }
+        String type = requiredType;
+        if (type != null && (header.getType() == null || !type.equals(header.getType().getType()))) {
+            throw new Refusal(error, "typ must be " + type);
+        }
+        JWTClaimsSet claims;
+        try {
+            claims = signed.getJWTClaimsSet();
+        } catch (ParseException _) {
+            throw new Refusal(error, "the claims are not a JSON object");
+        }
+        String issuer = claims.getIssuer();
+        if (issuer == null) {
+            throw new Refusal(error, "iss is missing");
+        }
+        Client client = clients.get(issuer);
+        if (client == null) {
+            throw new Refusal(error, "the client " + issuer + " is not known");
+        }
+        if (!signature(signed, key(header, client, error))) {
+            throw new Refusal(error, "the signature does not verify");
+        }
+        claims(claims, error);
+        return new Verified(client, claims);
+    }
+
+    // the key of the client the header names: its kid, or its certificate as the first of x5c
+    private static PublicKey key(JWSHeader header, Client client, String error) throws Refusal {
+        if (header.getKeyID() != null) {
+            PublicKey key = client.keys().get(header.getKeyID());
+            if (key == null) {
+                throw new Refusal(error, "the kid " + header.getKeyID() + " is not a key of " + client.id());
+            }
+            return key;
+        }
+        List<Base64> chain = header.getX509CertChain();
+        if (chain == null || chain.isEmpty()) {
+            throw new Refusal(error, "neither kid nor x5c");
+        }
+        X509Certificate first;
+        try {
+            first = (X509Certificate) CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new ByteArrayInputStream(chain.getFirst().decode()));
+        } catch (GeneralSecurityException _) {
+            throw new Refusal(error, "the x5c certificate is not one");
+        }
+        if (!first.equals(client.certificate())) {
+            throw new Refusal(error, "the x5c certificate is not the one of " + client.id());
+        }
+        return first.getPublicKey();
+    }
+
+    // EdDSA with the JDK, which needs no Tink; the others with the library
+    private static boolean signature(SignedJWT signed, PublicKey key) {
+        try {
+            if (JWSAlgorithm.EdDSA.equals(signed.getHeader().getAlgorithm())) {
+                Signature signature = Signature.getInstance("Ed25519");
+                signature.initVerify(key);
+                signature.update(signed.getSigningInput());
+                return signature.verify(signed.getSignature().decode());
+            }
+            JWSVerifier verifier = new DefaultJWSVerifierFactory().createJWSVerifier(signed.getHeader(), key);
+            return signed.verify(verifier);
+        } catch (GeneralSecurityException | JOSEException _) {
+            return false;
+        }
+    }
+
+    private void claims(JWTClaimsSet claims, String error) throws Refusal {
+        Object audience = claims.getClaim("aud");
+        if (audience instanceof List<?> list && list.size() == 1) {
+            audience = list.getFirst();
+        }
+        if (!ISSUER.equals(audience)) {
+            throw new Refusal(error, "aud must be " + ISSUER);
+        }
+        Date issuedAt = claims.getIssueTime();
+        Date expires = claims.getExpirationTime();
+        if (issuedAt == null || expires == null) {
+            throw new Refusal(error, "iat and exp are required");
+        }
+        long now = Instant.now().getEpochSecond();
+        long iat = issuedAt.toInstant().getEpochSecond();
+        long exp = expires.toInstant().getEpochSecond();
+        if (exp - iat > maxLifetime.toSeconds()) {
+            throw new Refusal(error, "exp is more than " + maxLifetime.toSeconds() + " seconds after iat");
+        }
+        if (exp <= now - SKEW_SECONDS) {
+            throw new Refusal(error, "the assertion is expired");
+        }
+        if (iat > now + SKEW_SECONDS) {
+            throw new Refusal(error, "the assertion is issued in the future");
+        }
+        String jti = claims.getJWTID();
+        if (jti == null || jti.isBlank()) {
+            throw new Refusal(error, "jti is missing");
+        }
+        if (!usedIds.add(jti)) {
+            throw new Refusal(error, "jti has been used before");
+        }
+    }
+
+    private Client known(String id) throws Refusal {
+        Client client = clients.get(id);
+        if (client == null) {
+            throw new Refusal(INVALID_CLIENT, "the client " + id + " is not known");
+        }
+        return client;
+    }
+
+    private static X509Certificate peer(HttpServerExchange exchange) {
+        SSLSessionInfo session = exchange.getConnection().getSslSessionInfo();
+        if (session == null) {
+            return null;
+        }
+        try {
+            Certificate[] chain = session.getPeerCertificates();
+            return chain == null || chain.length == 0 ? null : (X509Certificate) chain[0];
+        } catch (Exception _) {
+            // no certificate was given
+            return null;
+        }
+    }
+
+    private static Map<String, List<String>> headers(HttpServerExchange exchange) {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        for (HeaderValues values : exchange.getRequestHeaders()) {
+            headers.put(values.getHeaderName().toString(), List.copyOf(values));
+        }
+        return Collections.unmodifiableMap(headers);
+    }
+
+    private static Map<String, String> form(String body) {
+        Map<String, String> form = new LinkedHashMap<>();
+        for (String pair : body.split("&")) {
+            int equals = pair.indexOf('=');
+            if (equals > 0) {
+                form.putIfAbsent(URLDecoder.decode(pair.substring(0, equals), StandardCharsets.UTF_8),
+                        URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8));
+            }
+        }
+        return Collections.unmodifiableMap(form);
+    }
+
+    private static Answer json(int status, Object body) {
+        try {
+            return Answer.json(status, MAPPER.writeValueAsString(body));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void send(HttpServerExchange exchange, Answer answer) {
+        exchange.setStatusCode(answer.status());
+        answer.headers().forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name),
+                value));
+        if (!answer.headers().keySet().stream().map(name -> name.toLowerCase(Locale.ROOT)).toList()
+                .contains("content-type") && !answer.body().isEmpty()) {
+            exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "text/plain");
+        }
+        exchange.getResponseSender().send(answer.body());
+    }
+
+    // a refusal: its error code and its description
+    static final class Refusal extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
+        final String error;
+
+        Refusal(String error, String description) {
+            super(description, null, false, false);
+            this.error = error;
+        }
+
+        // kept in the list of refusals as it is
+        @Override
+        public String toString() {
+            return error + ": " + getMessage();
+        }
+    }
+}

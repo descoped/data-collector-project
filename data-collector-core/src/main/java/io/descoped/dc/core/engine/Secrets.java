@@ -36,13 +36,13 @@ import java.util.function.Predicate;
  * <ul>
  *     <li>every header a login gives;</li>
  *     <li>a parameter of the specification whose default reads a setting ({@code setting 'name'}, also as an argument
- *     of a call), makes a call of a function, or reads a secret name;</li>
+ *     of a call), is a secret ({@code secret 'name'}), makes a call of a function, or reads a secret name;</li>
  *     <li>a parameter of a function that a call gives a value reading a secret name of the caller (a name, or a binding
  *     of a query), and a {@code var} of an item that reads one: these are secret in their function only, since a
  *     name of one function is no name of another. A call in an {@code items} or an {@code each}, and a call of a
  *     feed, count too, until no more names are found;</li>
- *     <li>a header of the source, a function or a login's request whose value reads a setting, makes a call or reads a
- *     secret name of its scope;</li>
+ *     <li>a header of the source, a function or a login's request whose value reads a setting or a secret, makes a call
+ *     or reads a secret name of its scope;</li>
  *     <li>every header a signer of the specification adds, as its provider names them, and every name an argument of a
  *     signer reads, everywhere.</li>
  * </ul>
@@ -138,6 +138,30 @@ public final class Secrets {
     // with a header a signer adds is secret too, and a header that shares its name with a name an argument reads is
     // masked too. Both err on the side of masking: they fail safe
     private static Set<String> signers(Specification model) {
+        List<Signer> signers = signersOf(model);
+        Set<String> names = new LinkedHashSet<>();
+        if (signers.isEmpty()) {
+            return names;
+        }
+        SignerProviders providers = SignerProviders.installed();
+        for (Signer signer : signers) {
+            ProvidedSigner provided = providers.find(signer.provider(), signer.name());
+            if (provided != null) {
+                names.addAll(provided.headers());
+            }
+            signer.arguments().values().stream().filter(Reference.class::isInstance)
+                    .map(argument -> ((Reference) argument).name()).forEach(names::add);
+        }
+        return names;
+    }
+
+    /**
+     * Every signer of a specification: the source's, each function's and each of a login's requests.
+     *
+     * @param model the model of the specification
+     * @return the signers, in the order of the model
+     */
+    static List<Signer> signersOf(Specification model) {
         List<Signer> signers = new ArrayList<>();
         if (model.source() != null && model.source().signer() != null) {
             signers.add(model.source().signer());
@@ -153,20 +177,7 @@ public final class Secrets {
         }
         model.logins().forEach(login -> Logins.requests(login).stream().map(LoginRequest::signer)
                 .filter(Objects::nonNull).forEach(signers::add));
-        Set<String> names = new LinkedHashSet<>();
-        if (signers.isEmpty()) {
-            return names;
-        }
-        SignerProviders providers = SignerProviders.installed();
-        for (Signer signer : signers) {
-            ProvidedSigner provided = providers.find(signer.provider(), signer.name());
-            if (provided != null) {
-                names.addAll(provided.headers());
-            }
-            signer.arguments().values().stream().filter(Reference.class::isInstance)
-                    .map(argument -> ((Reference) argument).name()).forEach(names::add);
-        }
-        return names;
+        return signers;
     }
 
     private static List<Step> steps(Function function) {
@@ -246,9 +257,9 @@ public final class Secrets {
         });
     }
 
-    // a value that reads a setting, makes a call, or reads a secret name
+    // a value that reads a setting or a secret, makes a call, or reads a secret name
     private static boolean secret(Value value, Predicate<String> secret) {
-        return Values.readsSetting(value) || !Values.calls(value).isEmpty()
+        return Values.readsSetting(value) || Values.readsSecret(value) || !Values.calls(value).isEmpty()
                 || Values.names(value).stream().anyMatch(secret);
     }
 }

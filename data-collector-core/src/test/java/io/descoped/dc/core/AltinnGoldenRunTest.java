@@ -65,6 +65,8 @@ class AltinnGoldenRunTest {
         return Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
+                // the operator binds the bundle to the issuer it may go to
+                "data.collector.credentials.ssb-test-certs.issuers", "https://test.maskinporten.no/",
                 "data.collector.http.hostMapping", MaskinportenSimulator.hostMapping(testServer)
                         + ";" + Simulator.hostMapping(testServer, "https://platform.tt02.altinn.no", AltinnSimulator.NAME),
                 // the settings the specification reads

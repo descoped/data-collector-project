@@ -3,7 +3,7 @@ specification MOVEIT-TEST "MoveIt Test" {
   topic "moveit-test"
   parameter rootFolder = "/Home/moveitapi"
   parameter username   = setting 'moveIt.server.username'
-  parameter password   = setting 'moveIt.server.password'
+  parameter password   = secret 'moveIt.server.password'
 
   source "https://moveitapitest.ssb.no"
 

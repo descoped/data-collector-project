@@ -28,6 +28,40 @@ may change. Every such change is listed here.
   (`auth.cycle`). New codes: `auth.missing-line`, `auth.client-proof`, `auth.duplicate-claim`, `auth.reserved-claim`,
   `auth.not-an-issuer`, `auth.cycle`. `GET /language` lists `auth 1`, and `docs/language/auth.md` and `auth-1.json`
   are its documents. See [auth 1](docs/language/auth.md).
+- **An `oauth` login has the client credentials grant and four proofs of its client.** `grant client credentials`
+  (RFC 6749 4.4) beside `grant jwt bearer`; the client proves itself with `client certificate "bundle"` or
+  `client key "name"` (a JWK or PKCS#8 private key in the worker's secrets provider), each signing a client assertion
+  (`private_key_jwt`, RFC 7523 2.2: `iss` and `sub` the client, `aud` the issuer, a new `jti`, 60 seconds), with
+  `client secret "name"` (HTTP Basic to the token endpoint only), or with `client tls "bundle"` (`tls_client_auth`,
+  RFC 8705, at the issuer's `mtls_endpoint_aliases` when it has them). What dc signs uses the key's algorithm, the
+  first of `PS256`, `RS256`, `RS384`, `RS512`, `ES256`, `EdDSA` the issuer's metadata takes, never `none` or an HMAC.
+  The token request is form-encoded name by name (a `:` as `%3A`); a `5xx`, a `429` or a failure to connect is tried
+  again with a new grant or assertion each time, a redirect fails the login, and an error answer fails it with its
+  status and `error` code, its `error_description` logged with every value the login sent masked. When the issuer's
+  metadata names no `token_endpoint_auth_signing_alg_values_supported`, an RSA key signs with `RS256`. New code:
+  `auth.claim-not-here` (a `claim` in a login whose grant is not `jwt bearer`); `auth.client-proof` also refuses a
+  JWT bearer grant with `client secret` or `client tls`. See [auth 1](docs/language/auth.md#oauth-logins).
+- **Credentials are bound to issuers by the operator.** `data.collector.credentials.<name>.issuers` lists the issuers
+  a bundle, a key or a client secret may go to; an `oauth` login whose issuer is not among those of its credential,
+  or whose credential has no binding, fails its run before anything is sent. The example profiles that log in to
+  Maskinporten bind `ssb-test-certs` to `https://test.maskinporten.no/`.
+- **A specification reads a secret with `secret 'name'`**, a value of the core: the text of a secret of the worker's
+  secrets provider (`data.collector.secrets.provider` and `data.collector.secrets.*`), read into guarded memory when a
+  request is made with it, secret wherever it goes, never written to the stream, a page mark, a topic, a content key,
+  a state value or a query, nor into the source's URL, an issuer or an origin, and `****` in a dry run, which reads no
+  secret. A secret goes only to the origins the operator binds it to, `data.collector.credentials.<name>.origins`: a
+  secret bound to no origin refuses the run before anything is sent, and a request that reads one, directly, through
+  a name, through a name made of it or through an argument of a call, in its URL, a header or its body (a login's
+  requests and headers too), fails before it is sent when its origin is not bound ("The secret name may not go to
+  https://host"). A name bound to issuers only is a login's credential, which `secret` cannot read. A specification
+  with a secret is refused when `data.collector.http.followRedirects` follows redirects, as one with any other
+  credential. The MoveIt example's password is `secret 'moveIt.server.password'`, no longer a setting, bound to
+  `https://moveitapitest.ssb.no` in its profile. See [the core](docs/language/core.md#values).
+- **A signer may take a key**: an argument of the type `key` names a private key in the worker's secrets provider, and
+  the signer gets a `SigningKey` (`io.descoped.dc.api.signing`), which signs bytes and never gives the key. A key is
+  read once a run to learn what it is, and its private part again inside each signature. A key signs only for the
+  origins `data.collector.credentials.<name>.origins` binds it to: a key bound to no origin, or to issuers only,
+  refuses the run before anything is sent, and a request to another origin fails before it is signed or sent.
 - **A feature may take words of a feature it builds on.** The block of a login by requests takes `api`'s request
   words, which stay `api`'s: a text with such a login names `api` as well as `auth` (`spec.not-in-uses` otherwise). A
   feature's JSON document says it with `buildsOn` and `takes` ([The specification language](docs/language/README.md)).

@@ -24,7 +24,13 @@ public enum ArgumentType {
     /**
      * Any value: a text, a whole number, a decimal, a boolean, or {@code null} for a name or a setting without one.
      */
-    ANY("any");
+    ANY("any"),
+
+    /**
+     * A key that signs, for a signer only: the text gives the name of a private key in the worker's secrets provider
+     * as plain text, and the signer is given a {@link io.descoped.dc.api.signing.SigningKey}, never the key's bytes.
+     */
+    KEY("key");
 
     private final String written;
 

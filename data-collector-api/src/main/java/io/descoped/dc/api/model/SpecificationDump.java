@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * {@code name []} when it is empty; a map is {@code name} with one line per entry, in the map's order, the key quoted
  * and its value or record after it or one level deeper, or {@code name {}} when it is empty. A list of names is on one
  * line, {@code name ["a", "b"]}. A {@link Value} is one line, its kind and its text: {@code Template "..."},
- * {@code Literal 5}, {@code Setting "name"} or {@code FunctionCall "sign.hmac(body)"}, and so is a {@link Reference},
+ * {@code Literal 5}, {@code Setting "name"}, {@code Secret "name"} or {@code FunctionCall "sign.hmac(body)"}, and so is a {@link Reference},
  * {@code Reference "name"}, and a {@link Literal} as a query. Text is quoted with
  * {@code "}, with a backslash, a {@code "}, line breaks, tabs and other control characters escaped; numbers and
  * booleans are bare, as are the names of constants ({@code GET}) and durations ({@code PT15S}); a missing part is
@@ -166,7 +166,7 @@ public final class SpecificationDump {
         property(field, ID, login.id());
         node(field, "issuer", login.issuer(), this::value);
         node(field, "clientId", login.clientId(), this::value);
-        property(field, "clientCertificate", login.clientCertificate());
+        node(field, "client", login.client(), this::client);
         property(field, "grant", login.grant());
         node(field, "scope", login.scope(), this::value);
         list(field, "resources", login.resources(), this::value);
@@ -252,6 +252,12 @@ public final class SpecificationDump {
         node(depth + 1, "left", stop.left(), this::query);
         property(depth + 1, "comparison", stop.comparison());
         node(depth + 1, "right", stop.right(), this::query);
+    }
+
+    private void client(ClientProof client, int depth) {
+        line(depth, "ClientProof");
+        property(depth + 1, "kind", client.kind());
+        property(depth + 1, "name", client.name());
     }
 
     private void retry(Retry retry, int depth) {
@@ -363,6 +369,7 @@ public final class SpecificationDump {
             case Template(String template) -> line(depth, "Template " + quote(template));
             case Literal literal -> line(depth, "Literal " + literal.text());
             case Setting(String name) -> line(depth, "Setting " + quote(name));
+            case Secret(String name) -> line(depth, "Secret " + quote(name));
             case FunctionCall call -> line(depth, "FunctionCall " + quote(call.text()));
         }
     }

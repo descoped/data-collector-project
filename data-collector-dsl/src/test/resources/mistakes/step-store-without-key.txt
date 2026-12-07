@@ -1,1 +1,1 @@
-31:3 [708-709] syntax.expected: expected a content key (a name, a string, a whole number, setting '...' or a call) after 'store', found '}'
+31:3 [708-709] syntax.expected: expected a content key (a name, a string, a whole number, setting '...', secret '...' or a call) after 'store', found '}'

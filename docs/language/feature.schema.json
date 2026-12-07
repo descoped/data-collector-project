@@ -380,7 +380,7 @@
             "required": ["name", "type", "meaning"],
             "properties": {
               "name": {"$ref": "#/$defs/text"},
-              "type": {"enum": ["text", "whole number", "boolean", "any"]},
+              "type": {"enum": ["text", "whole number", "boolean", "any", "key"]},
               "meaning": {"$ref": "#/$defs/text"}
             }
           }

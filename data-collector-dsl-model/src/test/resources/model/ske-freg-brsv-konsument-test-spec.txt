@@ -31,7 +31,10 @@ Specification
         Template "https://test.maskinporten.no/"
       clientId
         Setting "ssb.ske.freg.clientId"
-      clientCertificate "ssb-test-certs"
+      client
+        ClientProof
+          kind CERTIFICATE
+          name "ssb-test-certs"
       grant JWT_BEARER
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"

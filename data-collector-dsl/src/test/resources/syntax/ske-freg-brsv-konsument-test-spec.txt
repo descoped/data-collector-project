@@ -49,8 +49,8 @@ SpecificationFile 0-1099 1:1
           ClientId 329-370 10:5
             value SettingValue 339-370 10:15
               name RawLiteral 347-370 10:23 written="'ssb.ske.freg.clientId'" text="ssb.ske.freg.clientId"
-          ClientCertificate 375-410 11:5
-            bundle StringLiteral 394-410 11:24 written="\"ssb-test-certs\""
+          ClientProof 375-410 11:5 kind=CERTIFICATE
+            name StringLiteral 394-410 11:24 written="\"ssb-test-certs\""
               parts
                 TextPart 395-409 11:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 415-431 12:5 kind=JWT_BEARER

@@ -1,5 +1,6 @@
 package io.descoped.dc.api.plan;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
@@ -113,7 +114,7 @@ class ModelChecksRandomTest {
                 functions.put(id, random.nextInt(4) == 0 ? feed(id) : request(id));
             }
             List<Login> logins = random.nextBoolean() ? List.of() : List.of(new OAuthLogin("grant",
-                    new Template("https://maskinporten.no/"), new Template("c"), "bundle", OAuthGrant.JWT_BEARER,
+                    new Template("https://maskinporten.no/"), new Template("c"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER,
                     new Template("s"), List.of(), Map.of(), List.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
             return new Specification("random", "random", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers(), null), logins,

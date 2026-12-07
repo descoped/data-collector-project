@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -23,6 +24,7 @@ import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.Offset;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
@@ -34,7 +36,8 @@ import java.util.Optional;
 /**
  * Values, the mirror of {@link ValueReader}: a {@link Template} is a string, its text escaped where the lexer needs
  * it and each of its placeholders as written; a {@link Literal} is its whole number, or <code>true</code> or
- * <code>false</code>; a {@link Setting} is <code>setting 'name'</code>; a {@link FunctionCall} is
+ * <code>false</code>; a {@link Setting} is <code>setting 'name'</code>; a {@link Secret} is
+ * <code>secret 'name'</code>; a {@link FunctionCall} is
  * <code>provider.function(...)</code>; plain text is a string with each <code>${</code> escaped, so that it holds no
  * placeholder. A string holds a line break as an escape, a raw literal cannot hold one. A message names the field,
  * never its text.
@@ -57,6 +60,8 @@ final class ValueWriter {
             case Template template -> template(printing, template, address, field, what);
             case Literal literal -> literal(literal);
             case Setting setting -> setting(printing, setting, address, field, what);
+            case Secret secret -> new SecretValue(Printing.NO_SPAN, raw(printing, secret.name(), address, field,
+                    what));
             case FunctionCall call -> call(printing, call, address, field, what);
         };
     }

@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.ClientProof.Kind;
 import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Template;
@@ -7,8 +8,8 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientCertificate;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
@@ -25,12 +26,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One <code>oauth</code> login: its <code>issuer</code>, its <code>client id</code> once and its
- * <code>client certificate</code> once (both required, which the parser cannot hold, since both lines start with
- * <code>client</code>), its <code>grant</code>, its <code>scope</code>, its <code>resource</code> lines in order, its
+ * One <code>oauth</code> login: its <code>issuer</code>, its <code>client id</code> once and its proof of the client
+ * once, <code>client certificate</code>, <code>key</code>, <code>secret</code> or <code>tls</code> (both required,
+ * which the parser cannot hold, since the lines start with <code>client</code>), its <code>grant</code>, its <code>scope</code>, its <code>resource</code> lines in order, its
  * <code>claim</code> lines by a name of their own, and its <code>for</code> lines. A login is at
  * {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
- * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code clientCertificate},
+ * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code client},
  * {@code grant} and {@code scope}, a resource at {@code .part("resources").index(i)}, a claim at
  * {@code .part("claims").key(name)} and an origin at {@code .part("origins").index(i)}.
  */
@@ -50,7 +51,8 @@ final class OAuthReader {
     private final List<Value> origins = new ArrayList<>();
     private Value issuer;
     private Value clientId;
-    private String certificate;
+    private io.descoped.dc.api.model.ClientProof proof;
+    private OAuthGrant grant = OAuthGrant.JWT_BEARER;
     private Value scope;
 
     OAuthReader(Reading reading, OAuth oauth) {
@@ -70,8 +72,15 @@ final class OAuthReader {
                     }
                 }
                 case ClientId written -> clientId(written);
-                case ClientCertificate written -> certificate(written);
-                case Grant written -> first("grant", written.span());
+                case ClientProof written -> proof(written);
+                case Grant written -> {
+                    if (first("grant", written.span())) {
+                        grant = switch (written.kind()) {
+                            case JWT_BEARER -> OAuthGrant.JWT_BEARER;
+                            case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
+                        };
+                    }
+                }
                 case Scope written -> {
                     if (first("scope", written.span())) {
                         scope = ValueReader.value(reading, written.value());
@@ -93,13 +102,14 @@ final class OAuthReader {
             reading.report(AuthCodes.MISSING_LINE, oauth.name().span(), block + " has no client id line: the"
                     + " grant names the client by its id");
         }
-        if (certificate == null) {
-            reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no client certificate"
-                    + " line: the grant is signed with the key of its bundle");
+        if (proof == null) {
+            reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no line of how its client"
+                    + " proves itself: client certificate, client key, client secret or client tls");
         }
-        // the parser refuses a login without its issuer or its grant; jwt bearer is the one grant
-        return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), certificate == null ? STAND_IN
-                : certificate, OAuthGrant.JWT_BEARER, scope, resources, claims, origins);
+        // the parser refuses a login without its issuer or its grant
+        return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
+                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant, scope,
+                resources, claims, origins);
     }
 
     private void clientId(ClientId line) {
@@ -113,16 +123,22 @@ final class OAuthReader {
         clientId = ValueReader.value(reading, line.value());
     }
 
-    private void certificate(ClientCertificate line) {
-        Span first = seen.putIfAbsent("client certificate", line.span());
+    private void proof(ClientProof line) {
+        Span first = seen.putIfAbsent("client proof", line.span());
         if (first != null) {
-            reading.report(AuthCodes.CLIENT_PROOF, line.span(), "a second client certificate line: the grant is"
-                    + " signed with one key; the first is at " + first.line() + ":" + first.column());
+            reading.report(AuthCodes.CLIENT_PROOF, line.span(), "a second line of how the client proves itself: it"
+                    + " proves itself one way; the first is at " + first.line() + ":" + first.column());
             return;
         }
-        reading.put(at.part("clientCertificate"), line.span());
-        certificate = ValueReader.name(reading, line.bundle(), "the client certificate of "
-                + Reading.block("oauth login", oauth.name()));
+        reading.put(at.part("client"), line.span());
+        Kind kind = switch (line.kind()) {
+            case CERTIFICATE -> Kind.CERTIFICATE;
+            case KEY -> Kind.KEY;
+            case SECRET -> Kind.SECRET;
+            case TLS -> Kind.TLS;
+        };
+        proof = new io.descoped.dc.api.model.ClientProof(kind, ValueReader.name(reading, line.name(), "the client "
+                + kind.written() + " of " + Reading.block("oauth login", oauth.name())));
     }
 
     private void claim(Claim claim) {

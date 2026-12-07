@@ -70,7 +70,7 @@ word means and check a text as it is typed. Its form is [`feature.schema.json`](
 | `reserved` | The words kept for a later version |
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |
 | `functions` | A provider of functions only: each function's `name`, `meaning`, `arguments` (`name`, `type`: `text`, `whole number`, `boolean` or `any`, `meaning`) and `gives` |
-| `signers` | A provider of signers only: each signer's `name`, `meaning`, `arguments` (as a function's) and `headers`, the names of the headers it adds |
+| `signers` | A provider of signers only: each signer's `name`, `meaning`, `arguments` (as a function's, and the type `key`: the name of a private key in the worker's secrets provider, which the signer gets as a `SigningKey`, never its bytes) and `headers`, the names of the headers it adds |
 | `options` | A fetcher only: each option's `name`, `type` (as an argument's), `meaning` and `required` |
 | `codes` | Each code of a diagnostic it can give: `code`, `meaning` |
 

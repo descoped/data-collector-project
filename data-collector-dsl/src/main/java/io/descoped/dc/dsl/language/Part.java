@@ -192,6 +192,16 @@ public sealed interface Part {
     }
 
     /**
+     * One of two or more groups.
+     *
+     * @param groups the groups, in order
+     * @return the part
+     */
+    static Part choice(List<List<Part>> groups) {
+        return new Choice(groups);
+    }
+
+    /**
      * Parts once or more, a comma between two.
      *
      * @param parts the parts

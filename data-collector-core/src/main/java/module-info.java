@@ -32,7 +32,7 @@ module io.descoped.dc.core {
     requires org.bouncycastle.provider;
     requires net.thisptr.jackson.jq;
 
-    requires com.auth0.jwt;
+    requires com.nimbusds.jose.jwt;
 
     requires io.prometheus.metrics.core;
 

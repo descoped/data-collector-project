@@ -380,7 +380,8 @@ class LoginTest {
         TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
         Simulator.maskinporten().reset();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer);
+            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+                    .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/exchange" -> Answer.text(200, "exchanged-" + request.header("Authorization"));
                 case "/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}]}");
@@ -420,7 +421,9 @@ class LoginTest {
         TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
         Simulator.maskinporten().reset();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer);
+            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+                    .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/",
+                            "https://test.maskinporten.no");
             engineCase.source().script(request -> Answer.json("{}"));
 
             Ending ending = engineCase.run(OAUTH.replace("issuer \"https://test.maskinporten.no/\"",

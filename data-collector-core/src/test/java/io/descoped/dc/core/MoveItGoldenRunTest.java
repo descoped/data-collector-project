@@ -13,8 +13,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +43,32 @@ class MoveItGoldenRunTest {
     @Inject
     TestServer testServer;
 
+    @TempDir
+    Path secretsDir;
+
     @BeforeEach
     void reset() {
         Simulator.moveIt().reset();
     }
 
     Map<String, String> configuration() {
+        Path secrets = secretsDir.resolve("moveit.secrets");
+        try {
+            Files.writeString(secrets, "moveIt.server.password=" + MoveItSimulator.PASSWORD + "\n",
+                    StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return Map.of(
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://moveitapitest.ssb.no", MoveItSimulator.NAME),
-                // the settings the specification reads
+                // the setting the specification reads, the secrets provider that holds its password, and the origin
+                // the password may go to
                 "spec.moveIt.server.username", MoveItSimulator.USERNAME,
-                "spec.moveIt.server.password", MoveItSimulator.PASSWORD);
+                "data.collector.secrets.provider", "safe-configuration",
+                "data.collector.secrets.property-resource-path", secrets.toString(),
+                "data.collector.credentials.moveIt.server.password.origins", "https://moveitapitest.ssb.no");
     }
 
     ContentStore store() {

@@ -112,10 +112,10 @@ SpecificationFile 0-4757 1:1
                 Placeholder 1209-1220 30:16 written="${clientId}"
                   name Name 1211-1219 30:18 text="clientId" written="clientId"
                   call null
-          ClientCertificate 1263-1290 32:5
+          ClientProof 1263-1290 32:5 kind=CERTIFICATE
             trivia blankLines=0
               before Comment 1226-1258 31:5 text="// before the client certificate" blankLinesBefore=0
-            bundle StringLiteral 1282-1290 32:24 written="\"bundle\""
+            name StringLiteral 1282-1290 32:24 written="\"bundle\""
               parts
                 TextPart 1283-1289 32:25 written="bundle" text="bundle"
           Grant 1295-1311 33:5 kind=JWT_BEARER

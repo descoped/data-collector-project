@@ -166,6 +166,18 @@
             [
               {"keyword": "certificate"},
               {"slot": "string", "role": "the name of a certificate bundle; plain text"}
+            ],
+            [
+              {"keyword": "key"},
+              {"slot": "string", "role": "the name of a private key in the worker's secrets provider, a JWK or PKCS#8; plain text"}
+            ],
+            [
+              {"keyword": "secret"},
+              {"slot": "string", "role": "the name of a shared secret in the worker's secrets provider; plain text"}
+            ],
+            [
+              {"keyword": "tls"},
+              {"slot": "string", "role": "the name of a certificate bundle; plain text"}
             ]
           ]
         }
@@ -174,7 +186,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs the grant and whose certificates its header holds (x5c).",
+      "meaning": "The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs and whose certificates go with what it signs (x5c); key, a private key that signs, its key id with what it signs (kid); secret, a shared secret, sent as HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may go to.",
       "codes": ["auth.missing-line", "auth.client-proof"]
     },
     {
@@ -183,15 +195,25 @@
       "group": "oauth line",
       "order": 1,
       "follows": [
-        {"keyword": "jwt"},
-        {"keyword": "bearer"}
+        {
+          "choice": [
+            [
+              {"keyword": "jwt"},
+              {"keyword": "bearer"}
+            ],
+            [
+              {"keyword": "client"},
+              {"keyword": "credentials"}
+            ]
+          ]
+        }
       ],
       "required": true,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines.",
-      "codes": []
+      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls.",
+      "codes": ["auth.client-proof"]
     },
     {
       "word": "scope",
@@ -205,7 +227,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The scope the login asks for: in a JWT bearer grant, its scope claim.",
+      "meaning": "The scope the login asks for: in a JWT bearer grant its scope claim, in a client credentials grant its scope parameter.",
       "codes": []
     },
     {
@@ -220,7 +242,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A resource the token is for (RFC 8707): in a JWT bearer grant, its resource claim.",
+      "meaning": "A resource the token is for (RFC 8707): in a JWT bearer grant its resource claim, in a client credentials grant a resource parameter.",
       "codes": []
     },
     {
@@ -237,8 +259,8 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A further claim of the grant, such as consumer_org; never one dc sets, nor scope or resource.",
-      "codes": ["auth.duplicate-claim", "auth.reserved-claim"]
+      "meaning": "A further claim of a JWT bearer grant, such as consumer_org; never one dc sets, nor scope or resource.",
+      "codes": ["auth.duplicate-claim", "auth.reserved-claim", "auth.claim-not-here"]
     },
     {
       "word": "for",
@@ -528,9 +550,10 @@
     {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its login is not for."},
     {"code": "check.not-an-origin", "meaning": "An origin a login lists with for that is not one."},
     {"code": "auth.missing-line", "meaning": "An oauth login without its client id, or with two."},
-    {"code": "auth.client-proof", "meaning": "An oauth login with no client certificate, or with two."},
+    {"code": "auth.client-proof", "meaning": "An oauth login with no proof of its client (certificate, key, secret or tls), with two, or with one its grant cannot use: a JWT bearer grant is signed with a certificate or a key."},
     {"code": "auth.duplicate-claim", "meaning": "Two claim lines of one login with the same name."},
     {"code": "auth.reserved-claim", "meaning": "A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have lines of their own."},
+    {"code": "auth.claim-not-here", "meaning": "A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant has claims of the text's."},
     {"code": "auth.not-an-issuer", "meaning": "An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment."},
     {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."}
   ]

@@ -26,10 +26,10 @@
     {"kind": "name", "meaning": "A name: an ASCII letter or _, then ASCII letters, digits, _ and -."},
     {"kind": "data-name", "meaning": "A name another system reads, of a header, a claim, a part or an entry: a name, or a string of plain text that is not empty and holds no control character."},
     {"kind": "string", "meaning": "A string \"...\": text with ${name} and ${provider.function(...)} in it; the escapes are \\\", \\\\, \\$, \\n, \\r and \\t."},
-    {"kind": "raw", "meaning": "A raw literal '...': a query, the name of a setting or a text argument of a call; nothing in it is an escape, and a ' in it is written ''."},
+    {"kind": "raw", "meaning": "A raw literal '...': a query, the name of a setting or of a secret, or a text argument of a call; nothing in it is an escape, and a ' in it is written ''."},
     {"kind": "number", "meaning": "A whole number, from the smallest to the largest long; a - before it makes it negative."},
     {"kind": "duration", "meaning": "A whole number and a unit, ms, s, m or h, without a space: 15s."},
-    {"kind": "value", "meaning": "A string, a whole number, true, false, setting '...', or a call of a function of a provider, provider.function(argument, ...)."},
+    {"kind": "value", "meaning": "A string, a whole number, true, false, setting '...', secret '...', or a call of a function of a provider, provider.function(argument, ...)."},
     {"kind": "call-argument", "meaning": "An argument of a call: a name, a raw literal, a whole number, true, false or setting '...'; never another call."},
     {"kind": "function", "meaning": "The name of a function of a provider."},
     {"kind": "version", "meaning": "A version: a major, and a . and a minor when the minor is not 0, such as 1 or 1.2."}
@@ -117,8 +117,23 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "The value of a setting of the worker's configuration, as text, or nothing when it is not set.",
+      "meaning": "The value of a setting of the worker's configuration, as text, or nothing when it is not set; for what is not secret.",
       "codes": []
+    },
+    {
+      "word": "secret",
+      "in": "value",
+      "group": "value",
+      "order": 0,
+      "follows": [
+        {"slot": "raw", "role": "the name of the secret in the worker's secrets provider"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A secret of the worker's secrets provider, as text: read into guarded memory where a text is filled in, and secret wherever it goes. A value, never an argument of a call.",
+      "codes": ["model.blank-text"]
     },
     {
       "word": "true",
@@ -178,7 +193,7 @@
     {"code": "model.duplicate-parameter", "meaning": "Two parameters of the specification, or of a function, with the same name."},
     {"code": "model.escaped-placeholder", "meaning": "A string that holds an escaped ${."},
     {"code": "model.not-plain-text", "meaning": "A placeholder where the text is plain text, or a ${ in a text argument of a call."},
-    {"code": "model.blank-text", "meaning": "An empty or blank string where a name or a text is needed, or the blank name of a setting."},
+    {"code": "model.blank-text", "meaning": "An empty or blank string where a name or a text is needed, or the blank name of a setting or of a secret."},
     {"code": "variable.unset", "meaning": "A value reads a name that is not seen where it stands."},
     {"code": "variable.unknown-parameter", "meaning": "A task gives a value for a parameter the specification does not have."},
     {"code": "variable.parameter-type", "meaning": "A task gives a parameter a value its type does not take."}

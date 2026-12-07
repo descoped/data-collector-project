@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -14,6 +15,7 @@ import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.SettingValue;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.StringPart;
@@ -26,7 +28,7 @@ import java.util.List;
  * Values: a string is a {@link Template}, its parts joined, the text as cooked and each placeholder as written
  * (<code>${name}</code> or <code>${provider.function(...)}</code>); a whole number and <code>true</code> or
  * <code>false</code> are a {@link Literal} of a {@code Long} or a {@code Boolean}; <code>setting 'name'</code> is a
- * {@link Setting}; <code>provider.function(...)</code> is a {@link FunctionCall}, each argument a {@link Reference}
+ * {@link Setting}; <code>secret 'name'</code> is a {@link Secret}; <code>provider.function(...)</code> is a {@link FunctionCall}, each argument a {@link Reference}
  * for a name, a {@link Literal}, a {@link Setting}, or a {@link Template} of plain text for a raw literal. A string
  * where the model holds plain text is its text, without a placeholder.
  */
@@ -45,6 +47,7 @@ final class ValueReader {
             case IntegerLiteral number -> new Literal(number.value());
             case BooleanLiteral bool -> new Literal(bool.value());
             case SettingValue setting -> setting(reading, setting);
+            case SecretValue secret -> secret(reading, secret);
             case CallValue call -> call(reading, call);
         };
     }
@@ -76,6 +79,14 @@ final class ValueReader {
             return new Setting(STAND_IN);
         }
         return new Setting(setting.name().text());
+    }
+
+    private static Secret secret(Reading reading, SecretValue secret) {
+        if (secret.name().text().isBlank()) {
+            reading.report(ModelCodes.BLANK_TEXT, secret.name().span(), "the name of a secret is empty or blank");
+            return new Secret(STAND_IN);
+        }
+        return new Secret(secret.name().text());
     }
 
     private static FunctionCall call(Reading reading, CallValue call) {

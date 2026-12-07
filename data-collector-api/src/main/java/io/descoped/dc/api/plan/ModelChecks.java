@@ -4,6 +4,7 @@ import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
+import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
@@ -139,10 +140,21 @@ public final class ModelChecks {
         return findings.sorted();
     }
 
-    // an oauth login: its issuer, when written in full, is an issuer identifier; no claim is one dc sets or one with a
-    // line of its own
+    // an oauth login: its issuer, when written in full, is an issuer identifier; a JWT bearer grant is signed, so its
+    // client proof signs; only a JWT bearer grant has claims, and no claim is one dc sets or one with a line of its own
     private static void oauth(OAuthLogin login, CheckFindings findings) {
         StepAddress at = StepAddress.login(login.id());
+        if (login.grant() == OAuthGrant.JWT_BEARER && !login.client().signs()) {
+            findings.error(AuthCodes.CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " has the"
+                    + " JWT bearer grant, which is signed, and its client proves itself with "
+                    + login.client().kind().written() + ": a JWT bearer grant needs client certificate or client"
+                    + " key");
+        }
+        if (login.grant() != OAuthGrant.JWT_BEARER && !login.claims().isEmpty()) {
+            findings.error(AuthCodes.CLAIM_NOT_HERE, at.part("claims").key(login.claims().keySet().iterator()
+                    .next()), null, "The login " + login.id() + " has claim lines, and its grant is "
+                    + login.grant().written() + ": only a JWT bearer grant has claims of the text's");
+        }
         if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
             findings.error(AuthCodes.NOT_AN_ISSUER, at, "issuer", "The issuer of the login " + login.id() + " is not"
                     + " an issuer identifier: https://, a host, an optional port and path, with no query or fragment");

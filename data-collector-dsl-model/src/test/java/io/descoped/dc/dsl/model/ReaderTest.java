@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
@@ -263,7 +264,7 @@ class ReaderTest {
         ReadResult result = Texts.valid(text);
         Specification specification = result.specification();
         assertEquals(new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
-                new Setting("client.id"), "certs", OAuthGrant.JWT_BEARER, new Template("a:b"),
+                new Setting("client.id"), new ClientProof(ClientProof.Kind.CERTIFICATE, "certs"), OAuthGrant.JWT_BEARER, new Template("a:b"),
                 List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")),
                 List.of(new Template("https://files.example.org"))), specification.logins().getFirst());
         RequestLogin exchange = assertInstanceOf(RequestLogin.class, specification.logins().get(1));
@@ -274,7 +275,7 @@ class ReaderTest {
         StepAddress oauth = StepAddress.login("maskinporten");
         assertEquals("issuer \"https://test.maskinporten.no/\"", at(text, map.find(oauth.part("issuer"))));
         assertEquals("client id setting 'client.id'", at(text, map.find(oauth.part("clientId"))));
-        assertEquals("client certificate \"certs\"", at(text, map.find(oauth.part("clientCertificate"))));
+        assertEquals("client certificate \"certs\"", at(text, map.find(oauth.part("client"))));
         assertEquals("grant jwt bearer", at(text, map.find(oauth.part("grant"))));
         assertEquals("scope \"a:b\"", at(text, map.find(oauth.part("scope"))));
         assertEquals("resource \"https://api.example.org/\"", at(text, map.find(oauth.part("resources").index(0))));

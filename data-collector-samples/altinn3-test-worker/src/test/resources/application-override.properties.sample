@@ -1,2 +1,4 @@
 spec.ssb.altinn.appId=
 spec.maskinporten.clientId=
+# the issuers the bundle ssb-test-certs may go to; an oauth login whose issuer is not listed is refused
+data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/

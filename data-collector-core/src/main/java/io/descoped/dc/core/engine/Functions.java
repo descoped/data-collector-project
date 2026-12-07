@@ -332,11 +332,11 @@ final class Functions {
         if (frame.isItem()) {
             Map<String, Object> state = new LinkedHashMap<>();
             store.state().forEach((name, value) ->
-                    state.put(name, values.fill(value, frame.variables(), "state[" + name + "]")));
-            String key = values.fill(store.key(), frame.variables(), "contentKey");
+                    state.put(name, values.fillPublic(value, frame.variables(), "state[" + name + "]")));
+            String key = values.fillPublic(store.key(), frame.variables(), "contentKey");
             writer.entry(slot, key, frame.document().bytes(), frame.response().info(), state);
         } else {
-            String key = values.fill(store.key(), frame.variables(), "contentKey");
+            String key = values.fillPublic(store.key(), frame.variables(), "contentKey");
             writer.document(slot, key, frame.body(), frame.response().info());
         }
     }

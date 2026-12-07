@@ -90,9 +90,9 @@ class ValuesTest {
         names.put("size", new BigDecimal("1.50"));
         names.put("open", true);
         assertEquals("/items?page=2&size=1.5&open=true",
-                values().fill(new Template("/items?page=${page}&size=${size}&open=${open}"), names, FIELD));
-        assertEquals("plain", values().fill(new Template("plain"), Map.of(), FIELD), "a text without a name");
-        assertNull(values().fill(null, Map.of(), FIELD));
+                values().fillPublic(new Template("/items?page=${page}&size=${size}&open=${open}"), names, FIELD));
+        assertEquals("plain", values().fillPublic(new Template("plain"), Map.of(), FIELD), "a text without a name");
+        assertNull(values().fillPublic(null, Map.of(), FIELD));
     }
 
     // a null in a text fails with a message that names the field and the name, and no value of the text
@@ -104,7 +104,7 @@ class ValuesTest {
         Values values = values();
         Template header = new Template("Bearer ${token} ${nothing}");
         EvaluationException failure = assertThrows(EvaluationException.class,
-                () -> values.fill(header, names, "headers[Authorization]"));
+                () -> values.fillPublic(header, names, "headers[Authorization]"));
 
         assertEquals("The name nothing in headers[Authorization] is null: a null cannot be written into a text",
                 failure.getMessage());
@@ -117,7 +117,7 @@ class ValuesTest {
         assertEquals(5L, values().value(new Literal(5L), Map.of(), FIELD));
         assertEquals(true, values().value(new Literal(true), Map.of(), FIELD));
         assertEquals("5", values().value(new Template("${n}"), Map.of("n", 5L), FIELD));
-        assertEquals("5", values().fill(new Literal(5L), Map.of(), FIELD), "as text, a literal is written as it is");
+        assertEquals("5", values().fillPublic(new Literal(5L), Map.of(), FIELD), "as text, a literal is written as it is");
     }
 
     // a setting reads the configuration's key under spec., and only there; a key that is not set is nothing, which a
@@ -134,7 +134,7 @@ class ValuesTest {
         assertNull(values.value(new Setting("missing"), Map.of(), FIELD));
         Setting missing = new Setting("missing");
         EvaluationException failure = assertThrows(EvaluationException.class,
-                () -> values.fill(missing, Map.of(), "parameters[base]"));
+                () -> values.fillPublic(missing, Map.of(), "parameters[base]"));
         assertEquals("The setting 'missing' in parameters[base] is not set: a null cannot be written into a text",
                 failure.getMessage());
         assertEquals(Map.of(), Values.settings(null));
@@ -149,7 +149,7 @@ class ValuesTest {
 
         assertEquals("[Integer:3, Long:2, Boolean:false, String:x, String:7, null]",
                 values().value(args, Map.of("page", 3), FIELD));
-        assertEquals("/signed:x/items", values().fill(new Template("/${sign.hmac('x')}/items"), Map.of(), FIELD));
+        assertEquals("/signed:x/items", values().fillPublic(new Template("/${sign.hmac('x')}/items"), Map.of(), FIELD));
     }
 
     // a function that throws fails with a message that names the function and the class of what it threw, never its
@@ -159,13 +159,13 @@ class ValuesTest {
         Values values = values();
         Template fails = new Template("/${sign.fail(token)}");
         Map<String, Object> token = Map.of("token", SECRET);
-        EvaluationException failure = assertThrows(EvaluationException.class, () -> values.fill(fails, token, FIELD));
+        EvaluationException failure = assertThrows(EvaluationException.class, () -> values.fillPublic(fails, token, FIELD));
         assertEquals("The call sign.fail in url failed with java.lang.IllegalStateException", failure.getMessage());
         assertNull(failure.getCause());
 
         Template givesNothing = new Template("/${sign.nothing()}");
         EvaluationException nothing = assertThrows(EvaluationException.class,
-                () -> values.fill(givesNothing, Map.of(), FIELD));
+                () -> values.fillPublic(givesNothing, Map.of(), FIELD));
         assertEquals("The call sign.nothing in url gives nothing: a null cannot be written into a text",
                 nothing.getMessage());
     }

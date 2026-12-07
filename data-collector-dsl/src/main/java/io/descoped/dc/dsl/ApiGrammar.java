@@ -91,7 +91,8 @@ final class ApiGrammar {
     private static final String STEP = "step";
     private static final String EQUALS_SIGN = "'='";
     private static final String A_VARIABLE_AFTER = "a variable after '";
-    private static final String A_URL = "the URL (a string, a whole number, true, false, setting '...' or a call)";
+    private static final String A_URL = "the URL (a string, a whole number, true, false, setting '...', secret '...' or"
+            + " a call)";
 
     private final Parser p;
     private int nesting;
@@ -177,7 +178,7 @@ final class ApiGrammar {
                 if (p.isWord(ApiFeature.FOR)) {
                     p.advance();
                     forOrigin = true;
-                    origin = p.value("an origin (a string, setting '...' or a call) after 'for'");
+                    origin = p.value("an origin (a string, setting '...', secret '...' or a call) after 'for'");
                 }
                 open = p.openBlock(Parser.TO_OPEN + ApiFeature.LIMITS);
             } catch (Failure failure) {
@@ -690,10 +691,11 @@ final class ApiGrammar {
             Name name = null;
             Value value = null;
             if (p.is(Kind.WORD) && !p.isWord(Parser.TRUE) && !p.isWord(Parser.FALSE)
-                    && !(p.isWord(Parser.SETTING) && p.peekSecond().is(Kind.RAW)) && !p.peekSecond().is(Kind.DOT)) {
+                    && !((p.isWord(Parser.SETTING) || p.isWord(Parser.SECRET)) && p.peekSecond().is(Kind.RAW))
+                    && !p.peekSecond().is(Kind.DOT)) {
                 name = p.name("a content key");
             } else {
-                value = p.value("a content key (a name, a string, a whole number, setting '...' or a call) after"
+                value = p.value("a content key (a name, a string, a whole number, setting '...', secret '...' or a call) after"
                         + " 'store'");
             }
             State state = p.isWord(ApiFeature.WITH) ? state(sink) : null;

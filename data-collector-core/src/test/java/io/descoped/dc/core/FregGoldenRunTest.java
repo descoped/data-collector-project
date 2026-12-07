@@ -81,6 +81,9 @@ class FregGoldenRunTest {
         configuration.put("content.stream.connector", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", mapping.toString());
+        // the operator binds each bundle to the issuer it may go to
+        configuration.put("data.collector.credentials.ssb-test-certs.issuers", "https://test.maskinporten.no/");
+        configuration.put("data.collector.credentials.ske-p12-certs.issuers", "https://maskinporten.no/");
         // the settings the Maskinporten specifications read
         configuration.put("spec.ssb.ske.freg.clientId", "00000000-0000-0000-0000-00000000f4e9");
         configuration.put("spec.ssb.ske.freg.prod.clientId", "00000000-0000-0000-0000-00000000f4e9");

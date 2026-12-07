@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
@@ -25,6 +26,7 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
+import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.Values;
 
 import java.nio.ByteBuffer;
@@ -294,7 +296,8 @@ public final class DryRun {
         DryRunClient client = new DryRunClient(response);
         DryRunStore store = new DryRunStore();
         // no entry limit, no read-ahead and no log of the response
-        Values read = Values.of(configurationMap);
+        // a dry run reads no secret: each is the mask where it goes
+        Values read = Values.of(configurationMap).withSecrets(SecretSource.MASKED);
         Map<String, Object> values;
         String topic;
         try {
@@ -304,7 +307,7 @@ public final class DryRun {
             throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
         }
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
-                read, compiled.queries(), null, values, Map.of(), null,
+                read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
                 // a dry run takes no place at any host
                 new HostLimiters());

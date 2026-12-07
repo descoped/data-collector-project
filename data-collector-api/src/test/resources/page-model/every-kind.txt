@@ -21,6 +21,8 @@ Specification
       Literal -25
     "verbose"
       Literal true
+    "password"
+      Secret "signer.password"
   source
     Source
       url
@@ -71,7 +73,10 @@ Specification
         Template "https://auth.example/"
       clientId
         Template "${clientId}"
-      clientCertificate "signer-certs"
+      client
+        ClientProof
+          kind CERTIFICATE
+          name "signer-certs"
       grant JWT_BEARER
       scope
         Template "read write"

@@ -16,7 +16,7 @@ Specification
     "username"
       Setting "moveIt.server.username"
     "password"
-      Setting "moveIt.server.password"
+      Secret "moveIt.server.password"
   source
     Source
       url

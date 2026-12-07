@@ -1,104 +1,241 @@
 package io.descoped.dc.core.engine;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.JWTCreator;
-import com.auth0.jwt.algorithms.Algorithm;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSSigner;
+import com.nimbusds.jose.jca.JCAContext;
+import com.nimbusds.jose.util.Base64;
+import com.nimbusds.jose.util.Base64URL;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.core.security.CertificateContext;
+import io.descoped.dc.api.signing.SigningKey;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
+import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
- * Signs the grant of the JWT bearer kind of an {@code oauth} login (RFC 7523) with the key of its client certificate
- * bundle, RS256: the header holds {@code alg} and {@code x5c}, the bundle's certificates, each checked for validity.
- * The grant holds the claims Digdir lists for Maskinporten and no other: {@code aud} the issuer, {@code iss} the client
- * id, {@code iat} now, {@code exp} {@link #LIFETIME} after it, {@code jti} a new random id, {@code scope} when the login
- * has one, {@code resource} when it has some (one a string, more an array), and each {@code claim} line, as text.
- * Every value is filled in over the names a login sees, as every value is ({@link Values#fill}).
+ * Signs what an {@code oauth} login signs, with nimbus-jose-jwt and the key its client line names
+ * ({@link SigningKey}): the grant of the JWT bearer kind (RFC 7523 2.1) and the client assertion of
+ * {@code private_key_jwt} (RFC 7523 2.2, as RFC 7523bis has it). Both hold {@code iat} now, {@code exp}
+ * {@link #LIFETIME} after it and {@code jti} a new random UUID, so none is ever sent twice; their header holds
+ * {@code alg}, {@code typ}, and the key's certificates ({@code x5c}, each checked for validity) for a
+ * {@code client certificate}, or its key id ({@code kid}) for a {@code client key}.
+ * <ul>
+ *     <li>The grant ({@code typ} {@code JWT}) holds the claims Digdir lists for Maskinporten and no other: {@code aud}
+ *     the issuer, {@code iss} the client id, {@code scope} when the login has one, {@code resource} when it has some
+ *     (one a string, more an array), and each {@code claim} line, as text.</li>
+ *     <li>The client assertion ({@code typ} {@code client-authentication+jwt}) holds {@code iss} and {@code sub} the
+ *     client id and {@code aud} the issuer, as a string.</li>
+ * </ul>
+ * The algorithm is the key's ({@link #algorithm}): the first of those it signs with that the issuer's metadata takes,
+ * never {@code none} and never an HMAC. Every value is filled in over the names a login sees, as every value is
+ * ({@link Values#fill}), and the secrets it reads are told, so that the token request is checked against the
+ * origins they are bound to.
  */
 final class GrantSigner {
 
     /**
-     * How long a grant holds: within Digdir's 120 seconds, and long enough for a clock that is a little off.
+     * How long a grant or an assertion holds: within Digdir's 120 seconds, and long enough for a clock that is a little
+     * off.
      */
     static final Duration LIFETIME = Duration.ofSeconds(60);
 
     private static final String FIELD = "logins.";
+    private static final JOSEObjectType CLIENT_AUTHENTICATION = new JOSEObjectType("client-authentication+jwt");
 
     private final CertificateFactory certificates;
+    private final CredentialStore credentials;
     private final Values values;
 
-    GrantSigner(CertificateFactory certificates, Values values) {
+    GrantSigner(CertificateFactory certificates, CredentialStore credentials, Values values) {
         this.certificates = certificates;
+        this.credentials = credentials;
         this.values = values;
     }
 
     /**
-     * Signs a grant.
+     * The key a client line names: the key of a certificate bundle, or a private key in the secrets provider.
+     *
+     * @param id    the id of the login, for a failure
+     * @param proof the client line
+     * @return the key
+     * @throws ExecutionException when the bundle is not loaded, or the key cannot be read or is not one dc signs with
+     */
+    SigningKey key(String id, ClientProof proof) {
+        try {
+            return switch (proof.kind()) {
+                case CERTIFICATE -> {
+                    if (certificates == null || !certificates.getBundleNames().contains(proof.name())) {
+                        throw new ExecutionException("The certificate bundle '" + proof.name() + "' of the login '"
+                                + id + "' is not loaded");
+                    }
+                    yield SigningKeys.of(proof.name(), certificates.getCertificateContext(proof.name()));
+                }
+                case KEY -> SigningKeys.of(proof.name(), credentials);
+                case SECRET, TLS -> throw new IllegalStateException("The client of the login '" + id + "' signs"
+                        + " nothing");
+            };
+        } catch (IllegalStateException | EvaluationException e) {
+            throw new ExecutionException("The key of the login '" + id + "' cannot sign: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The algorithm a key signs with for an issuer: the first of the key's ({@link SigningKey#ALGORITHMS} order) that
+     * the issuer's metadata takes; without that list in the metadata, {@link SigningKey#algorithm()}.
+     *
+     * @param id      the id of the login, for a failure
+     * @param key     the key
+     * @param offered the algorithms the issuer's metadata takes, or {@code null} when it does not say
+     * @return the algorithm
+     * @throws ExecutionException when the issuer takes none of the key's
+     */
+    static String algorithm(String id, SigningKey key, List<String> offered) {
+        if (offered == null) {
+            return key.algorithm();
+        }
+        for (String algorithm : key.algorithms()) {
+            if (offered.contains(algorithm)) {
+                return algorithm;
+            }
+        }
+        throw new ExecutionException("The issuer of the login '" + id + "' takes no algorithm its key signs with: the"
+                + " key signs with " + String.join(", ", key.algorithms()));
+    }
+
+    /**
+     * Signs a JWT bearer grant.
      *
      * @param login     the login
      * @param issuer    its issuer, filled in, which is the audience of the grant
      * @param variables the names its values are filled with
+     * @param key       the client's key
+     * @param algorithm the algorithm ({@link #algorithm})
+     * @param read      told the name of each secret a value of the grant reads
      * @return the signed grant
      */
-    String sign(OAuthLogin login, String issuer, Map<String, Object> variables) {
-        if (certificates == null) {
-            throw new IllegalStateException("No certificate bundles are loaded, so the grant of the login '"
-                    + login.id() + "' cannot be signed");
-        }
-        CertificateContext certificate = certificates.getCertificateContext(login.clientCertificate());
-        Algorithm algorithm = Algorithm.RSA256((RSAPublicKey) certificate.keyPair().getPublic(),
-                (RSAPrivateKey) certificate.keyPair().getPrivate());
-        Map<String, Object> header = new LinkedHashMap<>();
-        header.put("alg", "RS256");
-        header.put("x5c", Arrays.stream(certificate.clientCertificates()).map(GrantSigner::encoded).toList());
+    String grant(OAuthLogin login, String issuer, Map<String, Object> variables, SigningKey key, String algorithm,
+                 Consumer<String> read) {
         String at = FIELD + login.id() + ".";
-        Instant now = Instant.now();
-        JWTCreator.Builder grant = JWT.create().withHeader(header)
-                .withAudience(issuer)
-                .withIssuer(values.fill(login.clientId(), variables, at + "clientId"))
-                .withIssuedAt(now)
-                .withExpiresAt(now.plus(LIFETIME))
-                .withJWTId(UUID.randomUUID().toString());
+        JWTClaimsSet.Builder claims = times(new JWTClaimsSet.Builder()
+                .audience(issuer)
+                .issuer(values.fill(login.clientId(), variables, at + "clientId", read)));
         if (login.scope() != null) {
-            grant.withClaim("scope", values.fill(login.scope(), variables, at + "scope"));
+            claims.claim("scope", values.fill(login.scope(), variables, at + "scope", read));
         }
         List<Value> resources = login.resources();
         if (resources.size() == 1) {
-            grant.withClaim("resource", values.fill(resources.getFirst(), variables, at + "resources[0]"));
+            claims.claim("resource", values.fill(resources.getFirst(), variables, at + "resources[0]", read));
         } else if (resources.size() > 1) {
             String[] filled = new String[resources.size()];
             for (int i = 0; i < filled.length; i++) {
-                filled[i] = values.fill(resources.get(i), variables, at + "resources[" + i + "]");
+                filled[i] = values.fill(resources.get(i), variables, at + "resources[" + i + "]", read);
             }
-            grant.withArrayClaim("resource", filled);
+            claims.claim("resource", List.of(filled));
         }
-        login.claims().forEach((name, value) -> grant.withClaim(name, values.fill(value, variables,
-                at + "claims[" + name + "]")));
-        return grant.sign(algorithm);
+        login.claims().forEach((name, value) -> claims.claim(name, values.fill(value, variables,
+                at + "claims[" + name + "]", read)));
+        return sign(login.id(), key, algorithm, JOSEObjectType.JWT, claims.build());
     }
 
-    private static byte[] encoded(X509Certificate certificate) {
+    /**
+     * Signs a client assertion of {@code private_key_jwt}.
+     *
+     * @param id        the id of the login, for a failure
+     * @param clientId  the client id, filled in
+     * @param issuer    the issuer, filled in, the audience
+     * @param key       the client's key
+     * @param algorithm the algorithm ({@link #algorithm})
+     * @return the signed assertion
+     */
+    String assertion(String id, String clientId, String issuer, SigningKey key, String algorithm) {
+        JWTClaimsSet claims = times(new JWTClaimsSet.Builder().issuer(clientId).subject(clientId).audience(issuer))
+                .build();
+        return sign(id, key, algorithm, CLIENT_AUTHENTICATION, claims);
+    }
+
+    // iat now, exp the lifetime after, and a new jti
+    private static JWTClaimsSet.Builder times(JWTClaimsSet.Builder claims) {
+        Instant now = Instant.now();
+        return claims.issueTime(Date.from(now))
+                .expirationTime(Date.from(now.plus(LIFETIME)))
+                .jwtID(UUID.randomUUID().toString());
+    }
+
+    private static String sign(String id, SigningKey key, String algorithm, JOSEObjectType type,
+                               JWTClaimsSet claims) {
+        JWSHeader.Builder header = new JWSHeader.Builder(JWSAlgorithm.parse(algorithm)).type(type);
+        if (key.certificates().isEmpty()) {
+            header.keyID(key.keyId());
+        } else {
+            header.x509CertChain(key.certificates().stream().map(GrantSigner::encoded).toList());
+        }
+        SignedJWT jwt = new SignedJWT(header.build(), claims);
+        try {
+            jwt.sign(new KeySigner(key));
+        } catch (EvaluationException | IllegalStateException e) {
+            throw new ExecutionException("The login '" + id + "' could not sign with its key: " + e.getMessage());
+        } catch (JOSEException e) {
+            // nimbus-jose-jwt wraps what the key threw. The key is read again for each signature and may fail then:
+            // its message names the key, never a value; anything else is named by its class
+            Throwable cause = e.getCause();
+            throw new ExecutionException("The login '" + id + "' could not sign with its key: "
+                    + (cause instanceof EvaluationException || cause instanceof IllegalStateException
+                    ? cause.getMessage() : e.getClass().getSimpleName()));
+        }
+        return jwt.serialize();
+    }
+
+    private static Base64 encoded(X509Certificate certificate) {
         try {
             certificate.checkValidity();
-            return certificate.getEncoded();
+            return Base64.encode(certificate.getEncoded());
         } catch (CertificateEncodingException | CertificateExpiredException | CertificateNotYetValidException e) {
-            throw new RuntimeException(e);
+            throw new ExecutionException("A certificate of the client cannot go with what it signs: "
+                    + e.getClass().getSimpleName());
+        }
+    }
+
+    // nimbus-jose-jwt's signer over a SigningKey, which never gives its private key
+    private record KeySigner(SigningKey key) implements JWSSigner {
+
+        @Override
+        public Base64URL sign(JWSHeader header, byte[] signingInput) {
+            return Base64URL.encode(key.sign(header.getAlgorithm().getName(), signingInput));
+        }
+
+        @Override
+        public Set<JWSAlgorithm> supportedJWSAlgorithms() {
+            Set<JWSAlgorithm> algorithms = new LinkedHashSet<>();
+            key.algorithms().forEach(algorithm -> algorithms.add(JWSAlgorithm.parse(algorithm)));
+            return algorithms;
+        }
+
+        @Override
+        public JCAContext getJCAContext() {
+            return new JCAContext();
         }
     }
 }
