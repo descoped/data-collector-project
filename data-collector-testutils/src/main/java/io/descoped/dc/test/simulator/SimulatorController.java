@@ -3,8 +3,10 @@ package io.descoped.dc.test.simulator;
 import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
+import io.undertow.util.DateUtils;
 import io.undertow.util.Headers;
 
+import java.util.Date;
 import java.util.Set;
 
 /**
@@ -48,6 +50,14 @@ public class SimulatorController implements Controller {
             exchange.getResponseSender().send("No simulated source in the request path");
             return;
         }
+        date(exchange);
         source.handle(exchange, slash < 0 ? "/" : path.substring(slash));
+    }
+
+    // dc compares an issuer's Date with its own clock. Undertow's cached Date is one for the whole JVM and stops for
+    // good when the server that filled it stops within that second, as a test's server does; a source that writes its
+    // own keeps it
+    static void date(HttpServerExchange exchange) {
+        exchange.getResponseHeaders().put(Headers.DATE, DateUtils.toDateString(new Date()));
     }
 }

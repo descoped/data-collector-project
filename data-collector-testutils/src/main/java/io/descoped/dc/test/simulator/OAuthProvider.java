@@ -821,6 +821,7 @@ public final class OAuthProvider implements SimulatedSource {
             return;
         }
         exchange.startBlocking();
+        SimulatorController.date(exchange);
         handle(exchange, exchange.getRequestPath(), true);
     }
 
