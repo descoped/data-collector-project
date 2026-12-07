@@ -4,6 +4,7 @@ import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.test.contract.QueryLanguageContract;
 
+import java.util.List;
 import java.util.Optional;
 
 /*
@@ -45,7 +46,14 @@ class JqLanguageContractTest extends QueryLanguageContract {
 
     @Override
     protected Optional<byte[]> notADocument(String secret) {
-        return Optional.of(utf8("{\"token\": \"" + secret + "\""));
+        // cut inside the string that holds the secret
+        return Optional.of(utf8("{\"token\": \"" + secret));
+    }
+
+    @Override
+    protected List<String> loggers() {
+        // the language, and the parser of its documents
+        return List.of("io.descoped.dc.core.query", "io.descoped.dc.core.document");
     }
 
     @Override

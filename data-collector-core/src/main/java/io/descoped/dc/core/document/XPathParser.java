@@ -88,7 +88,8 @@ public class XPathParser implements DocumentParserFeature {
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            throw new QueryException(e);
+            // the transformer's message may show a part of the item: its class alone, and not as the cause
+            throw new QueryException("An XML item cannot be written: " + e.getClass().getSimpleName());
         }
     }
 
@@ -105,7 +106,10 @@ public class XPathParser implements DocumentParserFeature {
             }
 
         } catch (SAXException | IOException e) {
-            throw new QueryException("Error parsing " + Masking.body(source, (String) null), e);
+            // the parser's message may show a name or a text of the document: its failure is told by its class and
+            // where it is, and is not the cause
+            throw new QueryException("Error parsing " + Masking.body(source, (String) null) + ": "
+                    + ParseFailure.of(e));
         }
     }
 

@@ -3,6 +3,7 @@ package io.descoped.dc.core.query;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.test.contract.QueryLanguageContract;
 
+import java.util.List;
 import java.util.Optional;
 
 /*
@@ -44,7 +45,14 @@ class XPathLanguageContractTest extends QueryLanguageContract {
 
     @Override
     protected Optional<byte[]> notADocument(String secret) {
-        return Optional.of(utf8("<doc><token>" + secret + "</token>"));
+        // cut inside the text that holds the secret
+        return Optional.of(utf8("<doc><token>" + secret));
+    }
+
+    @Override
+    protected List<String> loggers() {
+        // the language, and the parser of its documents
+        return List.of("io.descoped.dc.core.query", "io.descoped.dc.core.document");
     }
 
     @Override

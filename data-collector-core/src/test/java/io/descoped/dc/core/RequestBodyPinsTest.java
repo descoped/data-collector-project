@@ -64,7 +64,6 @@ class RequestBodyPinsTest {
             [{"id": "1"}]""";
     static final String PAGE_OF_ONE = """
             {"items": [{"id": "1"}]}""";
-    static final String JSON_PARSE_EXCEPTION = "JsonParseException: ";
 
     // a GET of a page, split by the first blank and keyed by the second; each item is stored
     static final String SPECIFICATION = """
@@ -152,7 +151,8 @@ class RequestBodyPinsTest {
             Ending ending = run(engineCase, JSON, deflate(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
             assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith(JSON_PARSE_EXCEPTION)), ending.causes()::toString);
+            assertEquals(List.of("QueryException: Error reading the JSON tokens: JsonParseException at line 1, column 3"),
+                    ending.causes());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
     }
@@ -177,8 +177,9 @@ class RequestBodyPinsTest {
             if (read) {
                 assertEquals("{\"id\":\"1\",\"name\":\"æøå\"}", engineCase.messages(TOPIC).getFirst().text(ITEM));
             } else {
-                assertTrue(ending.causes().getFirst().startsWith("QueryException: Error parsing 39 bytes, application/json"), ending.causes()::toString);
-                assertTrue(ending.causes().get(1).startsWith("JsonParseException: Invalid UTF-8 middle byte 0xf8"), ending.causes()::toString);
+                // Jackson's failure (an invalid UTF-8 middle byte) by its class and place alone
+                assertEquals(List.of("QueryException: Error parsing 39 bytes, application/json: JsonParseException at line 1,"
+                        + " column 35"), ending.causes());
             }
         }
     }
@@ -223,19 +224,19 @@ class RequestBodyPinsTest {
     // a body XPath cannot read, empty or JSON, fails the split, and the run, once
     static Stream<Arguments> bodiesXPathCannotRead() {
         return Stream.of(
-                Arguments.of("", "QueryException: Error parsing 0 bytes", "SAXParseException: Premature end of file."),
-                Arguments.of("{\"a\": 1}", "QueryException: Error parsing 8 bytes", "SAXParseException: Content is not allowed in prolog."));
+                Arguments.of("", "QueryException: Error parsing 0 bytes: SAXParseException at line 1, column 1"),
+                Arguments.of("{\"a\": 1}", "QueryException: Error parsing 8 bytes: SAXParseException at line 1, column 1"));
     }
 
     @ParameterizedTest
     @MethodSource("bodiesXPathCannotRead")
     @Timeout(60)
-    void thatABodyXPathCannotReadFailsTheRun(String body, String failure, String cause) throws Exception {
+    void thatABodyXPathCannotReadFailsTheRun(String body, String failure) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, XML, utf8(body), "xpath '/feed/entry'", "xpath '/entry/id'");
 
             assertEquals(Status.FAILED, ending.status());
-            assertEquals(List.of(failure, cause), ending.causes());
+            assertEquals(List.of(failure), ending.causes(), "the parser's failure by its class and place alone");
             assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
         }
     }

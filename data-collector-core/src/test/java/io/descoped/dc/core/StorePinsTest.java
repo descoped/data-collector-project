@@ -325,8 +325,9 @@ class StorePinsTest {
 
             assertEquals(Status.FAILED, ending.status());
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertEquals(List.of("QueryException", "JsonParseException"), ending.kinds(), ending.causes()::toString);
-            assertTrue(ending.causes().get(1).contains("(CTRL-CHAR, code 31)"), "the first byte of gzip: " + ending.causes());
+            // the 42 bytes of gzip, not the 24 of the JSON, and Jackson's failure by its class and place alone
+            assertEquals(List.of("QueryException: Error parsing 42 bytes, application/json: JsonParseException at line 1,"
+                    + " column 2"), ending.causes());
         }
     }
 

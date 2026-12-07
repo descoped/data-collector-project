@@ -18,6 +18,7 @@ import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.core.document.JqPathParser;
+import io.descoped.dc.core.document.ParseFailure;
 import io.descoped.dc.core.security.Masking;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
@@ -129,15 +130,16 @@ public final class JqLanguage implements QueryLanguage {
     }
 
     // a document read from its bytes is an object at the top: an array at the top, or no JSON, fails with its size and
-    // its kind, never its content; Jackson's own failure is the cause
+    // its kind, and Jackson's failure by its class and where it is, never its message, which shows a token of the
+    // document, and never as the cause
     @Override
     public Object parse(byte[] bytes) {
         JsonNode document;
         try {
             document = (JsonNode) new JqPathParser().deserialize(bytes);
         } catch (RuntimeException e) {
-            throw new QueryException("Error parsing " + Masking.body(bytes, contentType()),
-                    e.getCause() instanceof IOException read ? read : e);
+            throw new QueryException("Error parsing " + Masking.body(bytes, contentType()) + ": "
+                    + ParseFailure.of(e.getCause() instanceof IOException read ? read : e));
         }
         if (!(document instanceof ObjectNode object)) {
             throw new QueryException("A jq query reads a JSON object at the top of a document: "
@@ -193,12 +195,10 @@ public final class JqLanguage implements QueryLanguage {
             }
         }
 
-        // the document may hold a token, and jq's message may show a value from it: the failure gives the kind and
-        // size of the document, without jq's exception, and jq's own message goes to DEBUG
+        // the document may hold a token, and jq's message may show a value from it: the failure gives jq's exception
+        // by its class, and the kind and size of the document, never jq's message and never jq's exception as the
+        // cause; a dry run shows an author the values a query reads
         private QueryException failure(JsonQueryException e, JsonNode json) {
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("jq error with query \"{}\": {}", text, e.getMessage());
-            }
             return new QueryException(e.getClass().getSimpleName() + " => Error with query: \"" + text
                     + "\" on data: " + json.getNodeType() + " of " + json.size() + " elements");
         }

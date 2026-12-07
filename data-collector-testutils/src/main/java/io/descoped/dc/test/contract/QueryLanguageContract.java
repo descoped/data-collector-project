@@ -5,6 +5,7 @@ import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
+import io.descoped.dc.test.log.CapturedLog;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -155,13 +156,23 @@ public abstract class QueryLanguageContract {
     }
 
     /**
-     * Bytes, holding a secret, that are not a document of the language.
+     * A document of the language cut off inside a string or a text that holds a secret, so that it is not a document
+     * of the language. The contract tries a bare word that holds the secret as well.
      *
      * @param secret the secret
      * @return the bytes, or empty when the language reads every sequence of bytes as a document
      */
     protected Optional<byte[]> notADocument(String secret) {
         return Optional.empty();
+    }
+
+    /**
+     * The loggers the language logs under, which the contract reads, at every level, for the secret of a document.
+     *
+     * @return the names of the loggers; the package of the language by default
+     */
+    protected List<String> loggers() {
+        return List.of(language().getClass().getPackageName());
     }
 
     /**
@@ -317,31 +328,45 @@ public abstract class QueryLanguageContract {
 
     /**
      * A query that fails on a document, and bytes that are not a document, fail with a {@link QueryException} that
-     * shows nothing of the document; a language that cannot fail so reads what it is given. A query that splits
-     * nothing, asked to split, fails with an {@link UnsupportedOperationException}.
+     * shows nothing of the document, in its message, its causes' or a line the language logs at any level; a language
+     * that cannot fail so reads what it is given. A query that splits nothing, asked to split, fails with an
+     * {@link UnsupportedOperationException}.
      */
     @Test
     public void thatAFailureAtRunTimeIsAQueryException() {
         QueryLanguage language = language();
         String secret = Leaks.secret();
-        Optional<Failing> failing = failing(secret);
-        if (failing.isPresent()) {
-            CompiledQuery query = language.compile(failing.get().query());
-            QueryException thrown = assertThrows(QueryException.class,
-                    () -> query.value(read(language, failing.get().document()), List.of()),
-                    "a query that fails at run time");
-            Leaks.assertNotShown(thrown, List.of(secret), "the failure of a query");
-        } else {
-            assertDoesNotFail(language, value().query(), document(secret));
-        }
-        Optional<byte[]> notADocument = notADocument(secret);
-        if (notADocument.isPresent()) {
-            QueryException thrown = assertThrows(QueryException.class, () -> language.parse(notADocument.get()),
-                    "bytes that are not a document");
-            Leaks.assertNotShown(thrown, List.of(secret), "the failure to read a document");
-        } else {
-            byte[] bytes = ("\u0000ÿ " + secret + " <{[\"").getBytes(StandardCharsets.UTF_8);
-            assertDoesNotFail(language, value().query(), bytes);
+        // a word of letters and digits alone, which a parser shows as the token it did not expect
+        String word = "abc" + secret.replace("-", "");
+        List<String> secrets = List.of(secret, secret.replace("-", ""));
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
+            Optional<Failing> failing = failing(secret);
+            if (failing.isPresent()) {
+                CompiledQuery query = language.compile(failing.get().query());
+                QueryException thrown = assertThrows(QueryException.class,
+                        () -> query.value(read(language, failing.get().document()), List.of()),
+                        "a query that fails at run time");
+                Leaks.assertNotShown(thrown, secrets, "the failure of a query");
+            } else {
+                assertDoesNotFail(language, value().query(), document(secret));
+            }
+            Optional<byte[]> notADocument = notADocument(secret);
+            if (notADocument.isPresent()) {
+                QueryException thrown = assertThrows(QueryException.class, () -> language.parse(notADocument.get()),
+                        "bytes that are not a document");
+                Leaks.assertNotShown(thrown, secrets, "the failure to read a document");
+            } else {
+                byte[] bytes = ("\u0000ÿ " + secret + " <{[\"").getBytes(StandardCharsets.UTF_8);
+                assertDoesNotFail(language, value().query(), bytes);
+            }
+            try {
+                language.parse(utf8(word));
+            } catch (QueryException e) {
+                Leaks.assertNotShown(e, secrets, "the failure to read a bare word");
+            } catch (RuntimeException e) {
+                fail("bytes that are not a document fail with a QueryException, not " + e.getClass().getName(), e);
+            }
+            Leaks.assertNotLogged(log, secrets);
         }
         for (String text : split().map(sample -> List.of(value().query(), sample.query()))
                 .orElse(List.of(value().query()))) {

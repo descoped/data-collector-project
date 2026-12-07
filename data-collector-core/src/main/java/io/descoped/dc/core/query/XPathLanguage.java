@@ -181,7 +181,9 @@ public final class XPathLanguage implements QueryLanguage {
             }
             return converter.apply(result);
         } catch (XPathExpressionException e) {
-            throw new QueryException(String.format("XPath expression %s could not be evaluated", query.text()), e);
+            // the engine's message may show a value of the document: its class alone, and not as the cause
+            throw new QueryException(String.format("XPath expression %s could not be evaluated: %s", query.text(),
+                    e.getClass().getSimpleName()));
         }
     }
 
