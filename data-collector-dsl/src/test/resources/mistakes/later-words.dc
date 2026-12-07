@@ -1,5 +1,5 @@
 specification MISTAKE "Mistakes" {
-  uses api 1, crawl 1, auth 1, jq 1
+  uses api 1, auth 1, jq 1
   topic "mistakes"
   parameter baseURL = "https://example.org/api"
   use common
@@ -39,11 +39,5 @@ specification MISTAKE "Mistakes" {
     accept 200, 404
     fragment common
     store detail
-  }
-
-  crawl site "https://example.org/" {
-    within "https://example.org/"
-    sitemaps from robots
-    follow links to depth 2
   }
 }

@@ -274,7 +274,7 @@ final class Parser {
         this.sinks.push(new Sink());
         this.api = new ApiGrammar(this);
         this.auth = new AuthGrammar(this, api);
-        this.crawl = new CrawlGrammar(this);
+        this.crawl = new CrawlGrammar(this, api);
         grammars.put(CoreFeature.NAME, this::coreStatement);
         grammars.put(ApiFeature.NAME, api::statement);
         grammars.put(CrawlFeature.NAME, crawl::statement);

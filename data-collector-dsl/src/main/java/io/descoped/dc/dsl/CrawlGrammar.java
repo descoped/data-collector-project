@@ -7,11 +7,13 @@ import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.SitemapSource;
@@ -35,9 +37,11 @@ final class CrawlGrammar {
     private static final String KINDS_OF_VALUE = " (" + Parser.A_VALUE.substring("a value (".length());
 
     private final Parser p;
+    private final ApiGrammar api;
 
-    CrawlGrammar(Parser parser) {
+    CrawlGrammar(Parser parser, ApiGrammar api) {
         this.p = parser;
+        this.api = api;
     }
 
     /** The statement a word of crawl starts, where it stands. */
@@ -48,6 +52,7 @@ final class CrawlGrammar {
         return switch (word.word()) {
             case CrawlFeature.WITHIN -> within();
             case CrawlFeature.SITEMAPS -> sitemaps();
+            case CrawlFeature.FOLLOW -> follow();
             case CrawlFeature.KEEP -> keep();
             case CrawlFeature.PAGES -> pages();
             default -> robotsAllow();
@@ -113,6 +118,22 @@ final class CrawlGrammar {
         }
         Value url = p.value("robots, or the URL of a sitemap" + KINDS_OF_VALUE + ", after " + after);
         return new SitemapUrl(url.span(), url);
+    }
+
+    // follow links to depth n, and follow links in query to depth n with a region
+    private FollowLinks follow() {
+        return p.statement((sink, first) -> {
+            p.expectWord("links", "after 'follow'");
+            Query region = null;
+            if (p.isWord("in")) {
+                p.advance();
+                region = api.query("'in'");
+            }
+            p.expectWord("to", region == null ? "after 'links'" : "after the query of 'in'");
+            p.expectWord("depth", "after 'to'");
+            IntegerLiteral depth = p.number("the most depth (a whole number) after 'depth'");
+            return new FollowLinks(p.span(first), sink.trivia(), region, depth);
+        });
     }
 
     // keep kind, ...

@@ -14,6 +14,8 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.crawl.CrawlRecord;
+import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.CommittedPositions;
 import io.descoped.dc.core.engine.EngineEvents;
@@ -50,15 +52,19 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The dry run of one page: a request function or a feed of a specification tried against a saved response, with
- * nothing sent and nothing stored, to see what a run would do with that response.
+ * The dry run of one page: a request function, a feed or a crawl of a specification tried against a saved response,
+ * with nothing sent and nothing stored, to see what a run would do with that response.
  * <p>
  * The model is checked first, as a worker checks it with the values given for its parameters
  * ({@link SpecificationCheck}), and the defaults of the others are evaluated. Then the engine runs the function's
  * steps, the steps a run runs, with the arguments given for the function's
  * own parameters, as a call gives them: the function's request is made and answered with the saved response, and its
  * steps run on that response. A feed runs its first page: its paging value is the argument of its name when one is
- * given, or else its start's value; then its {@code next} is read, and its {@code stop}.
+ * given, or else its start's value; then its {@code next} is read, and its {@code stop}. A crawl fetches one entry: its
+ * URL, or the argument {@code url}, at the depth of the argument {@code depth} (0 when it is not given), and gives its
+ * outcome, its kind, the directives of its page and its links with their fates ({@link CrawledEntry}); robots.txt is
+ * not read, so no link is {@code disallowed}, and the result says so; its sitemaps are not read and its links are not
+ * followed.
  * Each request is shown with the headers the text gives, and beside them those dc would add by default.
  * What it differs in from a run:
  * <ul>
@@ -74,7 +80,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *     renew it.</li>
  * </ul>
  * It refuses ({@link DryRunRefusedException}) an argument missing for a parameter of the function, an argument the
- * function does not take, a feed whose start is a request and whose paging value the arguments do not give (a dry
+ * function does not take (a crawl takes {@code url}, a text, and {@code depth}, a whole number from 0), a feed whose start is a request and whose paging value the arguments do not give (a dry
  * run has one answer, the page's), a function with a
  * {@code process} step (a processor is code dc does not see into, which could send or store), and a saved response
  * whose status the function's {@code retry while} answers by sending the request again (a dry run has one answer).
@@ -184,7 +190,8 @@ public final class DryRun {
      * @param entry       whether it is the item itself, with its state ({@code entry}); else a document fetched under
      *                    the item
      * @param contentType the content type a store would write in the manifest: the response's, or
-     *                    {@code application/octet-stream}
+     *                    {@code application/octet-stream}; {@code null} for a record dc writes itself, a crawl's
+     *                    record of its entry
      * @param size        the size of the content, in bytes
      * @param sha256      the SHA-256 of the content, in hex
      * @param text        the content as text, when it is UTF-8 and at most {@link #TEXT_LIMIT} bytes; else
@@ -240,6 +247,40 @@ public final class DryRun {
     }
 
     /**
+     * A link of a crawl's page and its fate, as the page's record lists it.
+     *
+     * @param url  its canonical URL, or {@code null} when it is no URL of a crawl
+     * @param fate its fate: {@code followed}, {@code seen}, {@code out-of-scope}, {@code excepted}, {@code too-deep},
+     *             {@code nofollow}, {@code cut} or {@code not-a-url}; never {@code disallowed} in a dry run
+     */
+    public record CrawledLink(String url, String fate) {
+    }
+
+    /**
+     * What a crawl would do with its entry: its record's facts, the directives of its page and its links with their
+     * fates, as a run decides them against a frontier that holds the entry alone.
+     *
+     * @param url        the canonical URL of the entry
+     * @param depth      its depth
+     * @param outcome    what became of it: {@code stored}, {@code not-kept}, {@code noindex}, {@code gone},
+     *                   {@code refused}, {@code failed}, {@code too-large} or {@code redirect}
+     * @param status     the status of the saved response, or {@code null} when it was not read as an answer
+     * @param kind       the kind of its document, or {@code null} when none was read
+     * @param code       the code of a redirect not followed or a body refused, or {@code null}
+     * @param noindex    whether its page says {@code noindex}
+     * @param nofollow   whether its page says {@code nofollow}
+     * @param overridden whether the override lifted a directive of its page, on a host the operator lists
+     * @param links      how many links its page has, or {@code null} when they were not read (the crawl follows no
+     *                   links, or the page is no HTML that was read)
+     * @param listed     the first links of its page, at most 4 096, each with its fate; empty when none were read
+     * @param robots     what the dry run says of robots.txt, which it does not read
+     */
+    public record CrawledEntry(String url, int depth, String outcome, Integer status, String kind, String code,
+                               boolean noindex, boolean nofollow, boolean overridden, Integer links,
+                               List<CrawledLink> listed, String robots) {
+    }
+
+    /**
      * What the page would do.
      *
      * @param function    the id of the function tried
@@ -260,11 +301,19 @@ public final class DryRun {
      *                    request was not made or its URL has no host
      * @param redirect    the origin the saved response redirects to, which a run would follow and a dry run does not
      *                    (the steps do not run: the failure says so), or {@code null} when it is no redirect dc follows
+     * @param crawl       what a crawl would do with its entry, or {@code null} when the function is no crawl, or the
+     *                    dry run failed before the entry was fetched
      */
     public record Result(String function, SentRequest request, List<Item> items, List<ReportedCall> calls,
                          Object next, boolean endOfStream, Boolean ends, String keptPage,
-                         String failure, HostLimitsPreview limits, String redirect) {
+                         String failure, HostLimitsPreview limits, String redirect, CrawledEntry crawl) {
     }
+
+    /**
+     * What a crawl's dry run says of robots.txt.
+     */
+    public static final String ROBOTS_NOT_READ = "robots.txt is not read in a dry run: a run reads it first, fetches"
+            + " no URL it disallows, and gives a link to one the fate disallowed";
 
     /**
      * Tries a request function or a feed of a specification against a saved response.
@@ -280,8 +329,8 @@ public final class DryRun {
      *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
-     * @throws DryRunRefusedException   when the function cannot be tried (a crawl is refused before the check), or
-     *                                  the default of a parameter the dry run does not give cannot be evaluated
+     * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run
+     *                                  does not give cannot be evaluated
      * @throws NullPointerException     if an argument is {@code null}
      */
     public static Result run(Specification model, String function, SavedResponse response,
@@ -293,15 +342,11 @@ public final class DryRun {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
-        if (model.functions().get(function) instanceof Crawl) {
-            throw new DryRunRefusedException("The function '" + function + "' is a crawl, and a dry run tries one"
-                    + " page of a request or a feed");
-        }
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }
-        refuse(model, function, response, arguments.keySet());
+        refuse(model, function, response, arguments);
 
         Map<String, String> settings = new LinkedHashMap<>(configuration);
         settings.put(RETRY_COUNT, "1");
@@ -331,7 +376,21 @@ public final class DryRun {
         Result result = result(model, function, outcome, client, store, secrets);
         return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),
                 result.endOfStream(), result.ends(), result.keptPage(), result.failure(), limits(outcome,
-                configurationMap, secrets, client, result.request()), outcome.redirect());
+                configurationMap, secrets, client, result.request()), outcome.redirect(), crawled(outcome.crawled()));
+    }
+
+    // what became of a crawl's entry, as its record says it
+    private static CrawledEntry crawled(Rehearsal.Crawled crawled) {
+        if (crawled == null) {
+            return null;
+        }
+        CrawlRecord record = crawled.record();
+        Links links = record.links();
+        return new CrawledEntry(record.entry().url(), record.entry().depth(), record.outcome().label(),
+                record.status(), record.kind(), record.code(), crawled.noindex(), crawled.nofollow(),
+                record.overridden(), links == null ? null : links.total(), links == null ? List.of()
+                : links.listed().stream().map(link -> new CrawledLink(link.url(), link.fate().label())).toList(),
+                ROBOTS_NOT_READ);
     }
 
     // the limits that would hold for the host of the request the saved response answered, as the server's tasks
@@ -369,10 +428,15 @@ public final class DryRun {
     }
 
     // what a dry run cannot do, said before anything runs
-    private static void refuse(Specification model, String id, SavedResponse response, Set<String> given) {
+    private static void refuse(Specification model, String id, SavedResponse response, Map<String, ?> arguments) {
+        Set<String> given = arguments.keySet();
         Function function = model.functions().get(id);
         if (function == null) {
             throw new DryRunRefusedException("The specification has no function '" + id + "'");
+        }
+        if (function instanceof Crawl) {
+            refuseCrawl(id, arguments);
+            return;
         }
         List<String> takes = new ArrayList<>(function.parameters());
         if (function instanceof Feed feed) {
@@ -408,6 +472,29 @@ public final class DryRun {
             throw new DryRunRefusedException("The saved response has the status " + response.status()
                     + ", which the retry while of the function '" + id + "' answers by sending the request again after "
                     + request.retry().every() + ": a dry run has one answer; save the answer that ends the retry");
+        }
+    }
+
+    // a crawl takes the URL of its entry, a text, and its depth, a whole number from 0
+    private static void refuseCrawl(String id, Map<String, ?> arguments) {
+        for (Map.Entry<String, ?> argument : arguments.entrySet()) {
+            Object value = argument.getValue();
+            switch (argument.getKey()) {
+                case "url" -> {
+                    if (!(value instanceof String)) {
+                        throw new DryRunRefusedException("The argument url of the crawl '" + id + "' is not a text");
+                    }
+                }
+                case "depth" -> {
+                    if (!(value instanceof Integer || value instanceof Long) || ((Number) value).longValue() < 0
+                            || ((Number) value).longValue() > Integer.MAX_VALUE) {
+                        throw new DryRunRefusedException("The argument depth of the crawl '" + id + "' is not a whole"
+                                + " number from 0");
+                    }
+                }
+                default -> throw new DryRunRefusedException("The crawl '" + id + "' takes no argument "
+                        + argument.getKey() + ": it takes url and depth");
+            }
         }
     }
 
@@ -465,7 +552,7 @@ public final class DryRun {
                 List.copyOf(items), List.copyOf(calls), next(model.functions().get(function), outcome.next(), secrets.in(function)),
                 outcome.endOfStream(), outcome.ends(),
                 keptPage(model.functions().get(function), outcome.keptPage(), secrets.in(function)),
-                failure(outcome.failure()), null, outcome.redirect());
+                failure(outcome.failure()), null, outcome.redirect(), null);
     }
 
     // the next paging value of a feed, masked when its name is secret
@@ -509,8 +596,8 @@ public final class DryRun {
     private static Stored stored(DryRunStore.Buffered document, Masking masking) {
         byte[] content = document.content();
         FetchInfo info = document.info();
-        return new Stored(document.key(), document.entry(), info.contentType(), content.length, sha256(content), text(content),
-                masked(document.state(), masking));
+        return new Stored(document.key(), document.entry(), info == null ? null : info.contentType(), content.length,
+                sha256(content), text(content), masked(document.state(), masking));
     }
 
     // values under a secret name masked, in order; a value may be null

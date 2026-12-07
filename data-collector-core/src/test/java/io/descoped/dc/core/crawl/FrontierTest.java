@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,39 @@ class FrontierTest {
         assertEquals(Frontier.Fate.FULL, frontier.offer(entry("/e")));
         assertEquals(Frontier.Fate.SEEN, frontier.offer(entry("/b")), "seen comes before full");
         assertEquals(3, frontier.size());
+    }
+
+    // a link is seen at once and appended at the commit; F and the links that wait are bound by the most entries; a
+    // URL seen without an entry (a redirect's final URL) is never appended
+    @Test
+    void aLinkWaitsForTheCommitAndASeenUrlIsNeverAppended() {
+        Frontier frontier = new Frontier(4);
+        frontier.offer(entry("/"));
+        assertTrue(frontier.see("https://www.site.test/moved-to"));
+        assertFalse(frontier.see("https://www.site.test/moved-to"), "seen once");
+        assertEquals(Frontier.Fate.APPENDED, frontier.link(link("/a")));
+        assertEquals(Frontier.Fate.SEEN, frontier.link(link("/a")), "seen while it waits");
+        assertEquals(Frontier.Fate.SEEN, frontier.link(link("/moved-to")));
+        assertEquals(Frontier.Fate.SEEN, frontier.link(link("/")));
+        assertEquals(Frontier.Fate.APPENDED, frontier.link(link("/b")));
+        assertEquals(1, frontier.size(), "nothing is appended before the commit");
+        assertEquals(Frontier.Fate.APPENDED, frontier.link(link("/c")));
+        assertEquals(Frontier.Fate.FULL, frontier.link(link("/d")), "F and the links that wait hold the most");
+        assertEquals(List.of("https://www.site.test/a", "https://www.site.test/b", "https://www.site.test/c"),
+                frontier.appendLinks().stream().map(CrawlEntry::url).toList());
+        assertEquals(4, frontier.size());
+        assertEquals(List.of(), frontier.appendLinks());
+        assertTrue(frontier.hasSeen("https://www.site.test/c"));
+        assertFalse(frontier.hasSeen("https://www.site.test/d"), "a link cut is not seen");
+        Frontier replayed = new Frontier(4);
+        replayed.seePosition(CrawlEntry.position("https://www.site.test/moved-to"));
+        assertTrue(replayed.hasSeen("https://www.site.test/moved-to"));
+        assertThrows(IllegalArgumentException.class, () -> replayed.seePosition("abc"));
+    }
+
+    private static CrawlEntry link(String path) {
+        return new CrawlEntry("https://www.site.test" + path, CrawlEntry.Found.LINK, 1, null, false,
+                CrawlEntry.position("https://www.site.test/"));
     }
 
     @Test

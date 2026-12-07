@@ -54,7 +54,9 @@ import java.util.Set;
  *   <li>a crawl's <code>auth</code> line is its {@code .part("login")}; each <code>within</code> line
  *       {@code .part("within").index(i)} ({@code site:within[1]}), its prefix {@code .part("prefix")} and each except
  *       {@code .part("except").index(j)} under it; the <code>sitemaps</code> line {@code .part("sitemaps")} and each
- *       source on it {@code .part("sitemaps").index(k)} ({@code site:sitemaps[0]}); the <code>keep</code> line
+ *       source on it {@code .part("sitemaps").index(k)} ({@code site:sitemaps[0]}); the <code>follow</code> line
+ *       {@code .part("follow")}, its depth {@code .part("depth")} and its query {@code .part("region")} under it;
+ *       the <code>keep</code> line
  *       {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of its
  *       <code>pages at most</code> {@code .part("pages")}; and the prefix of each <code>robots allow</code>
  *       {@code .part("robotsAllow").index(i)}.</li>

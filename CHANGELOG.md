@@ -15,12 +15,11 @@ may change. Every such change is listed here.
 - **The feature `crawl 1`: its words, its model and its checks.** A crawl of a web site is a function of its own
   feature, `crawl 1`, which builds on `api` ([crawl](docs/language/crawl.md)): `crawl name "url" { ... }` with
   `within "prefix" except "prefix", ...`, `sitemaps from robots, "url", ...`, `keep kind, ...`, `pages at most n` and
-  `robots allow "prefix"`; `auth 1` adds `auth name` to its block. `crawl` is no longer a reserved word, and `follow`
-  is reserved for following links. The model has `Crawl`, `Within` and `SitemapSource` (`RobotsSitemaps`,
+  `robots allow "prefix"`; `auth 1` adds `auth name` to its block. `crawl` is no longer a reserved word. The model has `Crawl`, `Within` and `SitemapSource` (`RobotsSitemaps`,
   `SitemapUrl`); the reader, the printer and the source map handle them (`model.duplicate-kind`). dc's compile checks
   a crawl (`crawl.not-alone`, `crawl.not-a-prefix`, `crawl.out-of-scope`, `crawl.unknown-kind`, `crawl.secret`) with
-  the canonical form of a URL, rule 1, and the scope (`io.descoped.dc.core.crawl.CanonicalUrl`, `Scope`). A dry run
-  refuses a crawl. The server's `GET /language` lists `crawl 1`.
+  the canonical form of a URL, rule 1, and the scope (`io.descoped.dc.core.crawl.CanonicalUrl`, `Scope`). The
+  server's `GET /language` lists `crawl 1`.
 - **A crawl runs from its sitemaps.** A task with a crawl reads `robots.txt` of each origin of its scope (through five
   redirects at least; one that cannot be read fails the run), seeds its frontier with its URL and the entries of its
   sitemaps, and fetches each entry once, in batches of 16: each entry one message of the topic, in the frontier's
@@ -31,7 +30,22 @@ may change. Every such change is listed here.
   in the scope (`crawl.left-scope`) and where `robots.txt` allows it (`crawl.disallowed`); a block of a host, ten
   failed entries in a row and a sitemap that cannot be read fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
   `.failures-in-a-row`, and `data.collector.limits.crawl-default.at-once` and `.spacing`, the limits of a host of the
-  scope the text says nothing of. `lower.crawl-not-built` is gone. Following links is not in it yet.
+  scope the text says nothing of. `lower.crawl-not-built` is gone.
+- **A crawl follows links to a depth, obeys a page's directives, and has a dry run.** `follow links [in css '...'] to
+  depth n` (`crawl 1`, no longer a reserved word; a crawl needs `sitemaps`, `follow` or both) reads the `<a href>` and
+  `<area href>` of each HTML page with jsoup (core `requires org.jsoup`), in the elements its query matches or the
+  whole page, resolved against the page's `<base>`, and appends those that pass at the commit of their page's batch,
+  one deeper, in the frontier's order. Each link gets a fate in the entry's record (`links`: `total` and the first 4096
+  `listed`): `followed`, `seen`, `out-of-scope`, `excepted`, `disallowed`, `too-deep`, `nofollow`, `cut` (1024 new
+  entries a page, or the bound) or `not-a-url`. A linked entry's record has `found: link` and `from`, its page's
+  position. Every crawl obeys `noindex` and `nofollow` of a page's robots meta element and of `X-Robots-Tag` (for
+  every agent or `data-collector`): a new outcome `noindex` stores no document; a link's `rel="nofollow"` is obeyed;
+  the override lifts all three. The final URL of a redirect is seen at once, listed in the commit record (`seen`) and
+  replayed on resume. The fingerprint holds `follow` only when it is written, so a crawl without it resumes as before.
+  New check `crawl.region-not-css`. A dry run of a crawl (`DryRun`, `POST /specifications/dry-run`) tries one entry, its
+  URL or the argument `url` at the depth of `depth`, and gives its record, document, outcome, kind, directives and
+  links with their fates (`DryRun.Result.crawl`); it reads no `robots.txt` and says so. The golden run of
+  `site-crawl-spec.dc` follows the links in `main` to depth 2.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

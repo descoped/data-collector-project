@@ -6,6 +6,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
+import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -37,19 +38,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Golden run of site-crawl-spec.dc, the example of crawl 1, unedited, against a made-up site and its file server
- * (SimulatedSite). www.example.test has a robots.txt that disallows /private/, asks for a crawl-delay of 0.05 seconds
- * and lists two sitemaps: an index on its own host and the file server's sitemap. The index has a urlset compressed
+ * (SimulatedSite). The crawl follows the links in the main element of its pages to depth 2. www.example.test has a
+ * robots.txt that disallows /private/, asks for a crawl-delay of 0.05 seconds and lists two sitemaps: an index on its
+ * own host and the file server's sitemap. The index has a urlset compressed
  * with gzip and an index of its own, whose urlset is at depth 2 and whose index at depth 2 lists a sitemap at depth 3,
  * too deep to read. The text names a plain list of URLs too. files.example.test has no robots.txt.
  *
  * The entries are an HTML start page and pages, a PDF on each host, an XLSX, a text the crawl does not keep, a 404, a
  * 410, a 403, a redirect in the scope and one out of it, a page over the most a body may be, and a page the site
  * answers 2 KB at most; the sitemaps hold an entry the scope leaves out, one robots.txt disallows, ones on another host
- * than their sitemap's, and an entry twice. F is 21 entries: a batch of 16 and one of 5.
+ * than their sitemap's, and an entry twice. The links of the pages make cycles (a page links one before it, and
+ * itself), one of them twice in one batch (from / and /about), go out of the scope, to a metadata address, under an
+ * except, to where robots.txt disallows, to another scheme, with rel=nofollow, past the depth and to the final URL of a
+ * redirect fetched before them; /about has a <base>, /quiet says noindex in a robots meta element (its links are
+ * followed all the same), and a link outside main is never read. F is 21 entries from the sitemaps, then 3 links of the first batch and
+ * 2 of the second: batches of 16, 8 and 2.
  *
  * The same run gives the same stream and the same page topic with 1, 4 and 16 places; a run stopped by the task's
- * limit in a batch, or right after a commit, and resumed, gives them too; and so does a run that the host blocks on a
- * stub of a page (an answer under 1 KB, which the text says is a block), resumed once the block is gone.
+ * limit in a batch (the first, the second, the third), or right after a commit (the first, the second), and resumed,
+ * gives them too; and so does a run that the host blocks on a stub of a page (an answer under 1 KB, which the text says
+ * is a block), resumed once the block is gone.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -88,8 +96,27 @@ class SiteCrawlGoldenRunTest {
                 .serve(WWW + "/extra-sitemap.txt", Page.text(WWW + "/extra\n" + WWW + "/about\n"))
                 .serve(FILES + "/sitemap.xml", Page.xml(urlset(FILES + "/annual.xlsx", FILES + "/report.pdf",
                         WWW + "/cross")))
-                .serve(WWW + "/", html("start"))
-                .serve(WWW + "/about", html("about"))
+                .serve(WWW + "/", page("start", "", """
+                        <a href="/about">about</a> <a href="/contact">contact</a> <a href="/#top">top</a>
+                        <a href="https://elsewhere.test/x">out</a>
+                        <a href="http://169.254.169.254/latest/meta-data/">metadata</a>
+                        <a rel="author nofollow" href="/members">members</a> <a href="/search/q2">search</a>
+                        <a href="/private/p">private</a> <a href="mailto:info@example.test">mail</a>""",
+                        "<a href=\"/nav-only\">nav</a>"))
+                .serve(WWW + "/about", page("about", "<base href=\"/docs/\">", """
+                        <a href="guide">guide</a> <a href="/contact">contact</a> <a href="/quiet">quiet</a>""",
+                        ""))
+                .serve(WWW + "/contact", page("contact", "", """
+                        <a href="/">home</a> <a href="/contact">here</a> <area href="/team" alt="team">""", ""))
+                .serve(WWW + "/docs/guide", page("guide", "", "<a href=\"/about\">about</a>", ""))
+                .serve(WWW + "/quiet", page("quiet", "<meta name=\"robots\" content=\"noindex\">",
+                        "<a href=\"/quiet-child\">child</a>", ""))
+                .serve(WWW + "/quiet-child", html("quiet child"))
+                .serve(WWW + "/team", page("team", "", """
+                        <a href="/about-us">about us</a> <a href="/team-more">more</a>""", ""))
+                .serve(WWW + "/nav-only", html("nav"))
+                .serve(WWW + "/members", html("members"))
+                .serve(WWW + "/team-more", html("more"))
                 .serve(WWW + "/about-us", html("about us"))
                 .serve(WWW + "/report.pdf", Page.of("application/pdf", padded("%PDF-1.7\n", 1500)))
                 .serve(WWW + "/gone", Page.status(410))
@@ -134,6 +161,12 @@ class SiteCrawlGoldenRunTest {
                 1200));
     }
 
+    // a page with something in its head, the links in its main, and links outside its main
+    private static Page page(String title, String head, String main, String outside) {
+        return Page.of("text/html; charset=utf-8", padded("<html><head><title>" + title + "</title>" + head
+                + "</head><body><nav>" + outside + "</nav><main>" + main + "</main></body></html>", 1200));
+    }
+
     // a body that starts with a text and is padded with spaces to a length
     private static byte[] padded(String start, int length) {
         byte[] head = start.getBytes(StandardCharsets.UTF_8);
@@ -173,6 +206,14 @@ class SiteCrawlGoldenRunTest {
         StreamSnapshot.assertGolden(StreamSnapshot.read(store, "site-pages"), GOLDEN.resolve("pages.txt"));
     }
 
+    // the URL and the depth of each entry a commit record appended
+    private static List<String> appended(JsonNode commit) {
+        List<String> appended = new ArrayList<>();
+        commit.get("appended").forEach(entry -> appended.add(entry.get("url").asText().replace(WWW, "") + " "
+                + entry.get("depth").asInt()));
+        return appended;
+    }
+
     private static List<JsonNode> contents(ContentStore store, String topic, String key) throws InterruptedException {
         List<JsonNode> contents = new ArrayList<>();
         try (ContentStreamConsumer consumer = store.contentStream().consumer(topic)) {
@@ -203,9 +244,36 @@ class SiteCrawlGoldenRunTest {
                     WWW + "/big too-large response.too-large", WWW + "/stub stored", WWW + "/notes.txt not-kept",
                     WWW + "/more/1 stored", WWW + "/more/2 stored", WWW + "/more/3 stored", WWW + "/more/4 stored",
                     WWW + "/more/5 stored", WWW + "/more/6 stored", WWW + "/more/7 stored", WWW + "/more/8 stored",
-                    FILES + "/annual.xlsx stored", FILES + "/report.pdf stored", WWW + "/extra stored"), records);
+                    FILES + "/annual.xlsx stored", FILES + "/report.pdf stored", WWW + "/extra stored",
+                    WWW + "/contact stored", WWW + "/docs/guide stored", WWW + "/quiet noindex",
+                    WWW + "/team stored", WWW + "/quiet-child stored"), records);
+            Map<String, List<String>> links = new LinkedHashMap<>();
+            for (JsonNode record : contents(store, "site", "crawl")) {
+                if (record.has("links")) {
+                    List<String> fates = new ArrayList<>();
+                    record.get("links").get("listed").forEach(link -> fates.add((link.has("url")
+                            ? link.get("url").asText().replace(WWW, "") + " " : "") + link.get("fate").asText()));
+                    links.put(record.get("url").asText().replace(WWW, "") + " " + record.get("depth").asInt(), fates);
+                }
+            }
+            assertEquals(List.of("/about seen", "/contact followed", "/ seen", "https://elsewhere.test/x out-of-scope",
+                    "http://169.254.169.254/latest/meta-data/ out-of-scope", "/members nofollow",
+                    "/search/q2 excepted", "/private/p disallowed", "not-a-url"), links.get("/ 0"));
+            assertEquals(List.of("/docs/guide followed", "/contact seen", "/quiet followed"), links.get("/about 0"));
+            assertEquals(List.of("/ seen", "/contact seen", "/team followed"), links.get("/contact 1"));
+            assertEquals(List.of("/about seen"), links.get("/docs/guide 1"));
+            assertEquals(List.of("/quiet-child followed"), links.get("/quiet 1"));
+            assertEquals(List.of("/about-us seen", "/team-more too-deep"), links.get("/team 2"));
+            assertEquals(List.of(), links.get("/quiet-child 2"));
+            assertEquals(List.of(), links.get("/old 0"), "the page /old redirects to");
             List<JsonNode> commits = contents(store, "site-pages", "commit");
-            assertEquals(3, commits.size(), "the seeding and two batches");
+            assertEquals(4, commits.size(), "the seeding and three batches");
+            assertEquals(List.of("/contact 1", "/docs/guide 1", "/quiet 1"), appended(commits.get(1)));
+            assertEquals(List.of("/team 2", "/quiet-child 2"), appended(commits.get(2)));
+            assertEquals(List.of(), appended(commits.get(3)));
+            assertTrue(commits.get(3).get("ended").asBoolean());
+            assertEquals("[\"" + CrawlEntry.position(WWW + "/about-us") + "\"]", commits.get(1).get("seen")
+                    .toString(), "the final URL of /old's redirect is seen at the first batch's commit");
             List<String> sitemaps = new ArrayList<>();
             commits.getFirst().get("sitemaps").forEach(report -> sitemaps.add(report.get("url").asText()
                     .replace(WWW, "") + " " + report.get("depth").asInt() + " " + report.get("outcome").asText()));
@@ -216,18 +284,25 @@ class SiteCrawlGoldenRunTest {
             List<String> requests = Simulator.site().requests();
             assertEquals(List.of("GET " + WWW + "/robots.txt", "GET " + FILES + "/robots.txt"), requests.subList(0, 2),
                     "robots.txt of each origin first, in the scope's order");
-            for (String never : List.of("/private/secret", "/search/q", "/sitemap-deepest.xml", "/cross", "/x")) {
+            for (String never : List.of("/private/secret", "/search/q", "/sitemap-deepest.xml", "/cross", "/x",
+                    "/nav-only", "/members", "/search/q2", "/private/p", "/team-more")) {
                 assertFalse(requests.stream().anyMatch(line -> line.endsWith(never)), never);
             }
-            assertFalse(requests.stream().anyMatch(line -> line.contains("other.example.test")), "out of the scope");
+            assertFalse(requests.stream().anyMatch(line -> line.contains("other.example.test")
+                    || line.contains("elsewhere") || line.contains("169.254")), "out of the scope");
             assertEquals(1, requests.stream().filter(line -> line.equals("GET " + WWW + "/about")).count(),
                     "an entry twice in the sitemaps is fetched once");
+            for (String once : List.of("/", "/contact", "/about-us")) {
+                assertEquals(1, requests.stream().filter(line -> line.equals("GET " + WWW + once)).count(),
+                        "a page linked again, or redirected to, is fetched once: " + once);
+            }
         }
     }
 
-    // stopped by the task's limit in the first batch (8), right after its commit (16), and in the second (18)
+    // stopped by the task's limit in the first batch (8), right after its commit (16), in the second (18), right after
+    // its commit (24), and in the third (25)
     @ParameterizedTest
-    @ValueSource(ints = {8, 16, 18})
+    @ValueSource(ints = {8, 16, 18, 24, 25})
     void siteCrawlStoppedAndResumed(int limit) throws Exception {
         try (ContentStore store = store()) {
             run(store, 4, limit);

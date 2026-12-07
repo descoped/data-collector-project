@@ -10,7 +10,7 @@ the plug-in API alone ([The SDK](../sdk.md)).
 |---|---|---|---|
 | [core](core.md) | 1 | What every text is: the characters and tokens, the file, statements and blocks, values, parameters, the topic, the `uses` line, conformance, mistakes and the layout | [`core-1.json`](core-1.json) |
 | [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
-| [crawl](crawl.md) | 1 | Crawling a web site: a function that starts at a URL and the sitemaps it names, keeps to a declared scope, obeys robots.txt, and stores the kinds of document it keeps. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
+| [crawl](crawl.md) | 1 | Crawling a web site: a function that starts at a URL and the sitemaps it names, follows the links of its pages to a depth, keeps to a declared scope, obeys robots.txt and a page's directives, and stores the kinds of document it keeps. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
 | [auth](auth.md) | 1 | Logins: by requests the text writes, or `oauth`, a standard OAuth 2.0 login (the JWT bearer grant); the `auth` line of a request, a feed and a crawl. Builds on `api` and `crawl` | [`auth-1.json`](auth-1.json) |
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |

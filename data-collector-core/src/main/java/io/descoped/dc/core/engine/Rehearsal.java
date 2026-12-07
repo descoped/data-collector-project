@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;
 
@@ -13,8 +14,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String)}): the positions of the page's
- * items, in the page's order, each call a step makes, which is told here in place of running the called function,
+ * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String, Map)}): the positions of the
+ * page's items, in the page's order (of a crawl, its one entry's), what became of a crawl's entry, each call a step makes, which is told here in place of running the called function,
  * the URL of each request made, as a dry run shows it, the headers dc would add to it, and what the text says of each
  * host as the run filled it in.
  * The function's own request, and what its items store, are what the setup's client and content store get. A run has
@@ -32,6 +33,17 @@ public final class Rehearsal implements Page.Listener {
      *                  of a feed's first page
      */
     public record Called(String position, String function, Map<String, Object> arguments, Request request) {
+    }
+
+    /**
+     * What became of the one entry of a crawl's dry run: its record, as a run writes it, and what its page says.
+     *
+     * @param record     the entry's record, its links with their fates among them; a dry run reads no robots.txt,
+     *                   so no link is disallowed
+     * @param noindex    whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
+     * @param nofollow   whether the page says {@code nofollow}
+     */
+    public record Crawled(CrawlRecord record, boolean noindex, boolean nofollow) {
     }
 
     /**
@@ -60,11 +72,13 @@ public final class Rehearsal implements Page.Listener {
      *                    request; or {@code null}
      * @param redirect    the origin the saved response redirects to, which a run would follow and a dry run does not,
      *                    or {@code null} when it is no redirect dc follows
+     * @param crawled     what became of a crawl's entry, or {@code null} when the function is no crawl, or the dry run
+     *                    failed before the entry was fetched
      */
     public record Outcome(List<String> positions, List<Called> calls, Object next, boolean endOfStream,
                           Boolean ends, String keptPage, RuntimeException failure, Map<Request, String> urls,
                           Map<Request, Map<String, String>> defaults, Map<String, HostRules> hostRules, String refused,
-                          String redirect) {
+                          String redirect, Crawled crawled) {
     }
 
     private final List<String> positions = Collections.synchronizedList(new ArrayList<>());
@@ -75,6 +89,8 @@ public final class Rehearsal implements Page.Listener {
     private final AtomicReference<HostLimitsGiven> limits = new AtomicReference<>(new HostLimitsGiven(Map.of(), null));
     // the origin a saved response redirects to, or null
     private final AtomicReference<String> redirect = new AtomicReference<>();
+    // what became of a crawl's entry, or null
+    private final AtomicReference<Crawled> crawled = new AtomicReference<>();
 
     // what the text says of each host, filled in as a run fills it, and why it could not be (or null)
     private record HostLimitsGiven(Map<String, HostRules> rules, String refused) {
@@ -102,6 +118,11 @@ public final class Rehearsal implements Page.Listener {
         redirect.compareAndSet(null, origin);
     }
 
+    // what became of a crawl's entry
+    void crawled(Crawled entry) {
+        crawled.set(entry);
+    }
+
     // what the text says of each host, as the engine filled it in, or why it could not
     void hostRules(Map<String, HostRules> rules, String why) {
         limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
@@ -124,7 +145,7 @@ public final class Rehearsal implements Page.Listener {
                 HostLimitsGiven given = limits.get();
                 return new Outcome(List.copyOf(positions), List.copyOf(calls), next, endOfStream,
                         failure == null ? ends : null, failure == null ? keptPage : null, failure, shown,
-                        added, given.rules(), given.refused(), redirect.get());
+                        added, given.rules(), given.refused(), redirect.get(), crawled.get());
             }
         }
     }

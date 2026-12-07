@@ -9,6 +9,7 @@ import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
@@ -255,10 +256,13 @@ final class RandomModels {
             }
             within.add(new Within(value(), except));
         }
-        // each source once, as the text says them: robots, and a URL written whole (model.duplicate-sitemap)
+        // each source once, as the text says them: robots, and a URL written whole (model.duplicate-sitemap); none
+        // now and then when it follows links, which it does now and then, with a region or without
+        FollowLinks follow = random.nextBoolean() ? new FollowLinks(1 + random.nextInt(5), optional(this::query))
+                : null;
         List<SitemapSource> sitemaps = new ArrayList<>();
         Set<Object> sources = new HashSet<>();
-        for (int i = 1 + random.nextInt(3); i > 0; i--) {
+        for (int i = (follow == null ? 1 : 0) + random.nextInt(3); i > 0; i--) {
             SitemapSource source = random.nextBoolean() ? new RobotsSitemaps() : new SitemapUrl(value());
             Object key = source instanceof SitemapUrl(var url) && !(url instanceof Template template
                     && !template.hasPlaceholders()) ? new Object() : source;
@@ -270,7 +274,8 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             robotsAllow.add(value());
         }
-        return new Crawl(id, value(), optional(this::loginName), within, sitemaps, distinctNames(random.nextInt(3)),
+        return new Crawl(id, value(), optional(this::loginName), within, sitemaps, follow,
+                distinctNames(random.nextInt(3)),
                 optional(() -> 1L + random.nextInt(10_000)), robotsAllow);
     }
 

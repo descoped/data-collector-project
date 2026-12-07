@@ -40,6 +40,17 @@ public record Scope(List<Line> lines) {
     }
 
     /**
+     * Whether a URL outside the scope is under a line's prefix and one of that line's excepts: left out on purpose,
+     * where any other URL outside is a link out.
+     *
+     * @param canonical the canonical form of the URL
+     * @return {@code true} when no line takes it and a line's prefix does
+     */
+    public boolean excepts(String canonical) {
+        return !contains(canonical) && lines.stream().anyMatch(line -> canonical.startsWith(line.prefix()));
+    }
+
+    /**
      * The origins of the scope: the origin of each line's prefix, in the order written, each once.
      *
      * @return the origins, as {@link CanonicalUrl#origin(String)} gives them

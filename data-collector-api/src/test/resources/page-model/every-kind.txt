@@ -513,6 +513,15 @@ Specification
         SitemapUrl
           url
             Template "/sitemap.xml"
+      follow
+        FollowLinks
+          depth 2
+          region
+            LanguageQuery
+              language "css"
+              text "main"
+              input null
+              bindings {}
       keep ["html", "pdf"]
       pages 5000
       robotsAllow

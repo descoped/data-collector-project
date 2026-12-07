@@ -217,10 +217,10 @@ class LanguageTest {
         assertEquals(CrawlFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "crawl")).name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(CrawlFeature.CRAWL, "auth")).name());
         // in the order of the tables: crawl's words, then auth's line
-        assertEquals(List.of("within", "sitemaps", "keep", "pages", "robots", "auth"),
+        assertEquals(List.of("within", "sitemaps", "follow", "keep", "pages", "robots", "auth"),
                 language.words(CrawlFeature.CRAWL).stream().map(Word::word).toList());
         assertFalse(language.reserved().contains("crawl"), "crawl is a word of crawl 1 now");
-        assertTrue(language.reserved().contains("follow"), "follow is kept for a later version of crawl");
+        assertFalse(language.reserved().contains("follow"), "follow is a word of crawl 1 now");
 
         List<SyntaxDiagnostic> noCrawl = SpecificationParser.parse("t.dc", """
                 specification S "s" {

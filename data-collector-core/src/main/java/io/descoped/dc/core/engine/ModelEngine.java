@@ -253,8 +253,10 @@ public final class ModelEngine {
      * Runs one function of the specification on the calling thread, as a dry run of one page: the function runs with
      * the parameters and its arguments, and every call it makes is told and not followed ({@link Rehearsal}). A feed
      * runs its first page: its paging value is the argument of its name when the arguments give one, or else its
-     * start's; then its next value is read, and its stop. What the client and the content store of the setup are given
-     * is the caller's to record: a dry run gives a client that sends nothing and a store that keeps nothing.
+     * start's; then its next value is read, and its stop. A crawl fetches one entry: its URL, or the argument
+     * {@value CrawlLoop#URL_ARGUMENT}, at the depth of the argument {@value CrawlLoop#DEPTH_ARGUMENT} (0 when none is
+     * given), without reading robots.txt ({@link CrawlLoop#rehearse}). What the client and the content store of the setup
+     * are given is the caller's to record: a dry run gives a client that sends nothing and a store that keeps nothing.
      *
      * @param function  the id of a function of the specification
      * @param arguments the values of the function's parameters, and of a feed's paging value when one is given
@@ -262,6 +264,19 @@ public final class ModelEngine {
      */
     public Rehearsal.Outcome rehearse(String function, Map<String, Object> arguments) {
         Rehearsal rehearsal = new Rehearsal();
+        if (setup.model().functions().get(function) instanceof Crawl) {
+            // a crawl's one entry: its URL, or the argument url, at the depth of the argument depth, or 0
+            try {
+                CrawlLoop loop = parts(rehearsal).crawl();
+                Object url = arguments.get(CrawlLoop.URL_ARGUMENT);
+                Object depth = arguments.get(CrawlLoop.DEPTH_ARGUMENT);
+                loop.rehearse(url == null ? null : url.toString(), depth == null ? 0
+                        : ((Number) depth).intValue(), rehearsal);
+                return rehearsal.outcome(null, null, null, null);
+            } catch (RuntimeException e) {
+                return rehearsal.outcome(null, null, null, e);
+            }
+        }
         Parts parts = parts(rehearsal);
         Page page = null;
         Boolean ends = null;
@@ -340,7 +355,7 @@ public final class ModelEngine {
     // what runs the functions of the run, or of a dry run, the fetchers of a run (none in a dry run) and its limits
     // (none in a dry run)
     private record Parts(Logins logins, Functions functions, Secrets secrets, RunFetchers fetchers, RunLimits limits,
-                         RequestSigning signing) {
+                         RequestSigning signing, CrawlLoop crawl) {
     }
 
     // every key a signer of the specification signs with is bound to the origins of the requests it may sign, checked
@@ -377,7 +392,7 @@ public final class ModelEngine {
         // and one the text says nothing of has the crawl's defaults
         CrawlPlan plan = null;
         Set<String> written = new HashSet<>(Origins.written(setup.model()));
-        if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Crawl crawl) {
+        if (setup.model().functions().get(setup.model().start()) instanceof Crawl crawl) {
             CrawlSettings crawling = CrawlSettings.of(setup.configuration());
             plan = CrawlPlan.of(crawl, source, values, setup.parameters(), crawling);
             written.addAll(plan.hosts());
@@ -426,12 +441,12 @@ public final class ModelEngine {
         if (plan != null) {
             String login = plan.crawl().login();
             crawl = new CrawlLoop(plan, sender, writer, setup.committed(), limits, limit, events, control,
-                    settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url));
+                    settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url), queries);
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal, crawl);
-        return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing());
+        return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
     }
 
     // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits

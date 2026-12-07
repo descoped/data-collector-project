@@ -1,1 +1,1 @@
-6:3 [114-119] syntax.missing: the crawl 'site' has no 'within' and source of URLs (sitemaps), which it must have
+6:3 [114-119] syntax.missing: the crawl 'site' has no 'within' and source of URLs (sitemaps, follow), which it must have

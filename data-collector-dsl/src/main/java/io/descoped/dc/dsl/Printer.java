@@ -20,6 +20,7 @@ import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Pages;
@@ -645,6 +646,13 @@ final class Printer {
                     }
                 }
                 line(sitemaps.trivia(), text);
+            }
+            case FollowLinks follow -> {
+                Line text = new Line().word("follow").word("links");
+                if (follow.region() != null) {
+                    text.word("in").query(follow.region());
+                }
+                line(follow.trivia(), text.word("to").word("depth").word(follow.depth().written()));
             }
             case Keep keep -> line(keep.trivia(), new Line().names("keep", keep.kinds()));
             case Pages pages -> line(pages.trivia(), new Line().word("pages").word("at").word("most")

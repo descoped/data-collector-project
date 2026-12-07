@@ -88,7 +88,7 @@ class MistakesTest {
                 .filter(diagnostic -> diagnostic.code().equals(SyntaxCodes.NOT_YET_SUPPORTED))
                 .map(diagnostic -> diagnostic.message().substring(1, diagnostic.message().indexOf('\'', 1)))
                 .sorted().toList();
-        assertEquals(List.of("backoff", "delay", "else", "follow", "fragment", "if", "poll", "use"), words);
+        assertEquals(List.of("backoff", "delay", "else", "fragment", "if", "poll", "use"), words);
         assertEquals(words.size(), result.diagnostics().size(), () -> Texts.diagnostics(result));
     }
 

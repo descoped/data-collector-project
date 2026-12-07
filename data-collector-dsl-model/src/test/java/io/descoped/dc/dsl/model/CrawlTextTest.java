@@ -2,6 +2,8 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.FollowLinks;
+import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
@@ -31,7 +33,7 @@ class CrawlTextTest {
 
     private static final String SITE = """
             specification SITE "Example site" {
-              uses api 1, crawl 1, auth 1
+              uses api 1, crawl 1, auth 1, css 1
               topic "example-site-${run}"
               parameter run = "2026-12-07"
               source "https://www.example.no" {
@@ -55,6 +57,7 @@ class CrawlTextTest {
                 within "/" except "/logg-inn", "/sok"
                 within "https://filer.example.no/"
                 sitemaps from robots, "/sitemap-extra.xml"
+                follow links in css 'main' to depth 2
                 keep html, pdf, docx, xlsx
                 pages at most 5000
                 robots allow "/data/"
@@ -77,6 +80,7 @@ class CrawlTextTest {
                 new Within(new Template("https://filer.example.no/"), List.of())), crawl.within());
         assertEquals(List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap-extra.xml"))),
                 crawl.sitemaps());
+        assertEquals(new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of())), crawl.follow());
         assertEquals(List.of("html", "pdf", "docx", "xlsx"), crawl.keep());
         assertEquals(5000L, crawl.pages());
         assertEquals(List.of(new Template("/data/")), crawl.robotsAllow());
@@ -98,6 +102,7 @@ class CrawlTextTest {
         assertEquals(List.of(), crawl.keep());
         assertNull(crawl.pages());
         assertNull(crawl.login());
+        assertNull(crawl.follow());
         assertEquals(List.of(new SitemapUrl(new Template("https://example.org/sitemap.xml"))), crawl.sitemaps());
     }
 
@@ -124,10 +129,55 @@ class CrawlTextTest {
         assertEquals("sitemaps from robots, \"/sitemap-extra.xml\"", at(SITE, map.find(site.part("sitemaps"))));
         assertEquals("robots", at(SITE, map.find(site.part("sitemaps").index(0))));
         assertEquals("\"/sitemap-extra.xml\"", at(SITE, map.find(site.part("sitemaps").index(1))));
+        assertEquals("follow links in css 'main' to depth 2", at(SITE, map.find(site.part("follow"))));
+        assertEquals("2", at(SITE, map.find(site.part("follow").part("depth"))));
+        assertEquals("css 'main'", at(SITE, map.find(site.part("follow").part("region"))));
+        assertEquals("'main'", at(SITE, map.find(site.part("follow").part("region").part("text"))));
         assertEquals("pdf", at(SITE, map.find(site.part("keep").index(1))));
         assertEquals("5000", at(SITE, map.find(site.part("pages"))));
         assertEquals("\"/data/\"", at(SITE, map.find(site.part("robotsAllow").index(0))));
         assertEquals("site:within[1]", site.part("within").index(1).toString());
+    }
+
+    // a crawl may follow links and name no sitemap; the region is any query to the text, and dc's compile says it
+    // must be one of css
+    @Test
+    void aCrawlThatFollowsLinksOnlyPrintsAndReadsBack() {
+        String text = """
+                specification S "s" {
+                  uses api 1, crawl 1, jq 1
+                  topic "t"
+
+                  crawl site "https://example.org/" {
+                    within "https://example.org/"
+                    follow links in jq '.a' to depth 1
+                  }
+                }
+                """;
+        Specification model = read(text).specification();
+        Crawl crawl = (Crawl) model.functions().get("site");
+        assertEquals(List.of(), crawl.sitemaps());
+        assertEquals(1, crawl.follow().depth());
+        PrintResult printed = SpecificationPrinter.print(model);
+        assertEquals(List.of(), printed.diagnostics());
+        assertEquals(text, printed.text());
+    }
+
+    @Test
+    void aDepthBelowOneIsReported() {
+        String text = """
+                specification S "s" {
+                  uses api 1, crawl 1
+                  topic "t"
+                  crawl site "https://example.org/" {
+                    within "https://example.org/"
+                    follow links to depth 0
+                  }
+                }
+                """;
+        List<Diagnostic> diagnostics = SpecificationReader.read("t.dc", text).diagnostics();
+        assertEquals(List.of(ModelCodes.OUT_OF_RANGE + " 6:27"), diagnostics.stream().map(diagnostic ->
+                diagnostic.code() + " " + diagnostic.origin().line() + ":" + diagnostic.origin().column()).toList());
     }
 
     @Test
@@ -177,7 +227,7 @@ class CrawlTextTest {
     void aCrawlTheTextCannotSayIsReported() {
         Crawl crawl = new Crawl("site", new Template("https://example.org/"), null,
                 List.of(new Within(new Template("https://example.org/"), List.of())), List.of(new RobotsSitemaps()),
-                List.of("html page"), null, List.of());
+                null, List.of("html page"), null, List.of());
         Map<String, FeatureVersion> uses = new LinkedHashMap<>();
         uses.put("api", new FeatureVersion(1, 0));
         Specification model = new Specification("S", "s", uses, new Template("t"), Map.of(), null, List.of(),

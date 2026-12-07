@@ -1,10 +1,12 @@
 Specification
   id "SITE-CRAWL"
-  name "Crawl a web site and its file server from their sitemaps"
+  name "Crawl a web site and its file server from their sitemaps and links"
   uses
     "api"
       FeatureVersion 1.0
     "crawl"
+      FeatureVersion 1.0
+    "css"
       FeatureVersion 1.0
   topic
     Template "site"
@@ -58,6 +60,15 @@ Specification
         SitemapUrl
           url
             Template "/extra-sitemap.txt"
+      follow
+        FollowLinks
+          depth 2
+          region
+            LanguageQuery
+              language "css"
+              text "main"
+              input null
+              bindings {}
       keep ["html", "pdf", "xlsx"]
       pages 100
       robotsAllow []

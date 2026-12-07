@@ -208,6 +208,7 @@ public final class SpecificationDump {
         property(field, "login", crawl.login());
         list(field, "within", crawl.within(), this::within);
         list(field, "sitemaps", crawl.sitemaps(), this::sitemap);
+        node(field, "follow", crawl.follow(), this::follow);
         property(field, "keep", crawl.keep());
         property(field, "pages", crawl.pages());
         list(field, "robotsAllow", crawl.robotsAllow(), this::value);
@@ -217,6 +218,12 @@ public final class SpecificationDump {
         line(depth, "Within");
         node(depth + 1, "prefix", within.prefix(), this::value);
         list(depth + 1, "except", within.except(), this::value);
+    }
+
+    private void follow(FollowLinks follow, int depth) {
+        line(depth, "FollowLinks");
+        property(depth + 1, "depth", follow.depth());
+        node(depth + 1, "region", follow.region(), this::query);
     }
 
     private void sitemap(SitemapSource source, int depth) {

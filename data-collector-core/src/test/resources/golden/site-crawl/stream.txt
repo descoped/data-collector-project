@@ -1,13 +1,13 @@
 position bef177118cde10f3fec42d095898e10d
-  content crawl sha256:7f945128959105ad1e2b47a78b2832d86534718af387e4e5a8b3f98cc6aa5f11 116 bytes
-  content document sha256:9249ecc7f0e58b901d1aae9e264e4b4631c378ef39de4d18d4d211cf87ec871b 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":116,"position":"bef177118cde10f3fec42d095898e10d","resource-type":"record","topic":"site"}}
-  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"bef177118cde10f3fec42d095898e10d","request-duration-nano-time":"*","resource-type":"document","sha-256":"9249ecc7f0e58b901d1aae9e264e4b4631c378ef39de4d18d4d211cf87ec871b","size":1200,"topic":"site","url":"https://www.example.test/"}}
+  content crawl sha256:ceaede244128766b5a3aede38b15b57bafe745c7c5f09b168bfaf2546fe85f5d 653 bytes
+  content document sha256:b761f045af2c9e6bd3b15ec0b22e613d16114e1dc310ee97e11793a62a61ae72 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":653,"position":"bef177118cde10f3fec42d095898e10d","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"bef177118cde10f3fec42d095898e10d","request-duration-nano-time":"*","resource-type":"document","sha-256":"b761f045af2c9e6bd3b15ec0b22e613d16114e1dc310ee97e11793a62a61ae72","size":1200,"topic":"site","url":"https://www.example.test/"}}
 position 43daab2e9376277d519be945a4c0f41a
-  content crawl sha256:cb10afbf9e9bfbab0f34ca90b8e31a6512b6014d9658ebb739d704bd3ed17ac3 146 bytes
-  content document sha256:75527c5815aa5f53568dc1065b6ade3b9d0fb4e4096f603f3411982533fc4129 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":146,"position":"43daab2e9376277d519be945a4c0f41a","resource-type":"record","topic":"site"}}
-  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"43daab2e9376277d519be945a4c0f41a","request-duration-nano-time":"*","resource-type":"document","sha-256":"75527c5815aa5f53568dc1065b6ade3b9d0fb4e4096f603f3411982533fc4129","size":1200,"topic":"site","url":"https://www.example.test/about"}}
+  content crawl sha256:8f10fdf1c44528b128161a03bec1177c2616bb2a6b0eca5ca998195d98331234 357 bytes
+  content document sha256:be4b732dbe1d257072d7a8ea21d5746868dfb88d7778e192061e1a4565a4a981 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":357,"position":"43daab2e9376277d519be945a4c0f41a","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"43daab2e9376277d519be945a4c0f41a","request-duration-nano-time":"*","resource-type":"document","sha-256":"be4b732dbe1d257072d7a8ea21d5746868dfb88d7778e192061e1a4565a4a981","size":1200,"topic":"site","url":"https://www.example.test/about"}}
 position f226bd07ae6ff1484ad93870d07b15a7
   content crawl sha256:2c0e74d769f95c04ca96f856573f2e27704c06eb3d683f5e8af489ce17cb9505 127 bytes
   content document sha256:5599efb673a9f0729b399c846e18fb29378d91fcba075345ff292dfc37a73d5a 1500 bytes
@@ -20,9 +20,9 @@ position 7ae21d24d3d01e71d0f58b13b7a052ad
   content crawl sha256:a1d169d88a2f750375c3d2d825767ea4c2981a74865c382d9936709118881176 114 bytes
   manifest {"metadata":{"content-key":"crawl","content-length":114,"position":"7ae21d24d3d01e71d0f58b13b7a052ad","resource-type":"record","topic":"site"}}
 position a9480ccc09da46d37ea5c631e8f38301
-  content crawl sha256:45021544855e8a40ca3632c4aa775c07f0b20380956125f6227afa0c4acda1da 121 bytes
+  content crawl sha256:14ed47733badd90bbf6b56e2ba97c5523dca7e0c8d796bdb373bb5b6015ac07d 153 bytes
   content document sha256:5eaffefee03beec6e69a4edb41d0172e50ddb29b197069e997893451bec95c00 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":121,"position":"a9480ccc09da46d37ea5c631e8f38301","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":153,"position":"a9480ccc09da46d37ea5c631e8f38301","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","final-url":"https://www.example.test/about-us","kind":"html","position":"a9480ccc09da46d37ea5c631e8f38301","redirects":1,"request-duration-nano-time":"*","resource-type":"document","sha-256":"5eaffefee03beec6e69a4edb41d0172e50ddb29b197069e997893451bec95c00","size":1200,"topic":"site","url":"https://www.example.test/old"}}
 position 8df6e097f64649f4a10af5c6b66e59ce
   content crawl sha256:a010d8a7eeab571aac52ed3c0e5015106eb18cd11140b5737e52b1919439ee2d 123 bytes
@@ -31,52 +31,52 @@ position 12c7b8ab7bb324d8ab884a2e38f67911
   content crawl sha256:1d376a03f77d4ff01897e64edf276009b76db946efcd3ef2d5ab84d609ffe16a 125 bytes
   manifest {"metadata":{"content-key":"crawl","content-length":125,"position":"12c7b8ab7bb324d8ab884a2e38f67911","resource-type":"record","topic":"site"}}
 position 48805ace9181af61adf2b66facaafc7e
-  content crawl sha256:2ca83cc56a70b56dde738554eb7ad70624e65d98c53bf5b5efd29b227126077c 122 bytes
+  content crawl sha256:726479e08ced1838f0ad4749986f2a2a6cdd34a924ebd76f2589686cc8a75d86 154 bytes
   content document sha256:8a6960f63d8cc6ae10ad8882c38c74471374d1f03503ab515dbf0316952c631b 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":122,"position":"48805ace9181af61adf2b66facaafc7e","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":154,"position":"48805ace9181af61adf2b66facaafc7e","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"48805ace9181af61adf2b66facaafc7e","request-duration-nano-time":"*","resource-type":"document","sha-256":"8a6960f63d8cc6ae10ad8882c38c74471374d1f03503ab515dbf0316952c631b","size":1200,"topic":"site","url":"https://www.example.test/stub"}}
 position 56bd21f275fc54f7bf606f792059d7df
   content crawl sha256:dfa0d35fb84d31e92dc1c6841a14405180f3708d314c740440fd829f5d1475e1 129 bytes
   manifest {"metadata":{"content-key":"crawl","content-length":129,"position":"56bd21f275fc54f7bf606f792059d7df","resource-type":"record","topic":"site"}}
 position e3fcc6ace1723dcbbdbc9858301edb47
-  content crawl sha256:ea84cee1f445eae33fa4d82a9ed83068b7e751369bf7d970fb1124cf994b7e7b 124 bytes
+  content crawl sha256:0fe992659f13172a34c42533021cf3762500737d56ab5a44f142dcf4b55a536c 156 bytes
   content document sha256:08fd0446b7505cee63f3efc19aded710112e02f22f162397b927dd9d6622091e 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"e3fcc6ace1723dcbbdbc9858301edb47","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"e3fcc6ace1723dcbbdbc9858301edb47","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"e3fcc6ace1723dcbbdbc9858301edb47","request-duration-nano-time":"*","resource-type":"document","sha-256":"08fd0446b7505cee63f3efc19aded710112e02f22f162397b927dd9d6622091e","size":1200,"topic":"site","url":"https://www.example.test/more/1"}}
 position a67d84dd4a1858ec4305ef7241120cf5
-  content crawl sha256:1f09b73972ee4f4b5e2c0a7d9b85e83a39192d8fa848d4af8526d87fe030b1af 124 bytes
+  content crawl sha256:7712bc4033fb083bf0039130815b99246bd718775165b6ccd2cb22ffdee635a0 156 bytes
   content document sha256:e52fb82f3ac7d0e58658fc35fab1e1b4dcc5e4279d1d970b1853e83b506c7905 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"a67d84dd4a1858ec4305ef7241120cf5","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"a67d84dd4a1858ec4305ef7241120cf5","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"a67d84dd4a1858ec4305ef7241120cf5","request-duration-nano-time":"*","resource-type":"document","sha-256":"e52fb82f3ac7d0e58658fc35fab1e1b4dcc5e4279d1d970b1853e83b506c7905","size":1200,"topic":"site","url":"https://www.example.test/more/2"}}
 position 6b3d7ba49c75c76b5d8641565de94ebe
-  content crawl sha256:372de96fe83cdd5c39c22dc77ef590df9865b0689e4fc4289c3e51fcc13f5f24 124 bytes
+  content crawl sha256:3d36a9962d5ab1ce3225cc7a4522287967838c56bea3b8bb9bb18473d1354ddd 156 bytes
   content document sha256:ddd1019e9e750a8632852c11e2c4aa2464880e5a5af7b0647f7306e24f29011e 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"6b3d7ba49c75c76b5d8641565de94ebe","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"6b3d7ba49c75c76b5d8641565de94ebe","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"6b3d7ba49c75c76b5d8641565de94ebe","request-duration-nano-time":"*","resource-type":"document","sha-256":"ddd1019e9e750a8632852c11e2c4aa2464880e5a5af7b0647f7306e24f29011e","size":1200,"topic":"site","url":"https://www.example.test/more/3"}}
 position c7da27527d50195c7eebbcbf2e610391
-  content crawl sha256:bdeae0cd5298a89468d969830d4a1ae5b21cc717803b5bfc374a64f007866177 124 bytes
+  content crawl sha256:737a96a92001dd90355c84968e1eb21c306c2311ac7d4c991e9d7455cf703f63 156 bytes
   content document sha256:073433c52b2c23a99f86c63c160f3757aa96f544da85a58a18da6519707a1e60 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"c7da27527d50195c7eebbcbf2e610391","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"c7da27527d50195c7eebbcbf2e610391","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"c7da27527d50195c7eebbcbf2e610391","request-duration-nano-time":"*","resource-type":"document","sha-256":"073433c52b2c23a99f86c63c160f3757aa96f544da85a58a18da6519707a1e60","size":1200,"topic":"site","url":"https://www.example.test/more/4"}}
 position 7afed2d60bd8ecf46b7ab90206f86a18
-  content crawl sha256:27a30594c24755e9fe9980d844c49f160f97db852bf17d9e96d55afe5ae69485 124 bytes
+  content crawl sha256:47c659308d946e320f1ce8cafd383cc2435701e4752807cd176bad6141ed2ba3 156 bytes
   content document sha256:fb457973ab687bde135f735e83c54209b0f3e405dad395dc40bb0574497bb42a 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"7afed2d60bd8ecf46b7ab90206f86a18","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"7afed2d60bd8ecf46b7ab90206f86a18","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"7afed2d60bd8ecf46b7ab90206f86a18","request-duration-nano-time":"*","resource-type":"document","sha-256":"fb457973ab687bde135f735e83c54209b0f3e405dad395dc40bb0574497bb42a","size":1200,"topic":"site","url":"https://www.example.test/more/5"}}
 position 5a23b437b51351efb993f5b13941a746
-  content crawl sha256:d9974a24f2be405673376f70961378a2750745aaa4911b65e73d7c10dab5bfbc 124 bytes
+  content crawl sha256:68e5449489d10539340482d391528bcf40792d6f5859cdf6586b51699332d5a3 156 bytes
   content document sha256:6b3caec2d90df5bc5fde9adb419b69db34412e690b308d5bc486153e6ba0d0ad 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"5a23b437b51351efb993f5b13941a746","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"5a23b437b51351efb993f5b13941a746","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"5a23b437b51351efb993f5b13941a746","request-duration-nano-time":"*","resource-type":"document","sha-256":"6b3caec2d90df5bc5fde9adb419b69db34412e690b308d5bc486153e6ba0d0ad","size":1200,"topic":"site","url":"https://www.example.test/more/6"}}
 position 96ada5973808cdf514a582bf95ce6b58
-  content crawl sha256:1ed2e08bb34ed326ddb8c029b6a268224c94b4c7e8d4780216a7d038cd82352d 124 bytes
+  content crawl sha256:b76359a2bcd3757e2167dbbb040537546c624c6d62fad36b303abbcb67f3d732 156 bytes
   content document sha256:e717845ef0522b044d5790c945754ca24e50a3a5960624135f021a184d114cc0 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"96ada5973808cdf514a582bf95ce6b58","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"96ada5973808cdf514a582bf95ce6b58","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"96ada5973808cdf514a582bf95ce6b58","request-duration-nano-time":"*","resource-type":"document","sha-256":"e717845ef0522b044d5790c945754ca24e50a3a5960624135f021a184d114cc0","size":1200,"topic":"site","url":"https://www.example.test/more/7"}}
 position 1a021fba346ac367c633f1ecd55d3f6a
-  content crawl sha256:580fab75363c07bd60a54235a3a1f7100e749a15d9594760a398d18a75ade6c9 124 bytes
+  content crawl sha256:34c8ca0028d07f4a98d4ffc9f0ac2f114534a227f9e621bdf7fa2ff63c78557d 156 bytes
   content document sha256:ca6718eb69e32b5d696b52a900d6659d6a2b012d85806c21357cdaa55cb8c27a 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":124,"position":"1a021fba346ac367c633f1ecd55d3f6a","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":156,"position":"1a021fba346ac367c633f1ecd55d3f6a","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"1a021fba346ac367c633f1ecd55d3f6a","request-duration-nano-time":"*","resource-type":"document","sha-256":"ca6718eb69e32b5d696b52a900d6659d6a2b012d85806c21357cdaa55cb8c27a","size":1200,"topic":"site","url":"https://www.example.test/more/8"}}
 position 9e07c38bf8d859207dd5ddb49ba773c4
   content crawl sha256:b4ee9011001611e3cecdd379d9a417525678197fd2185455f8fc2043b25a7160 131 bytes
@@ -89,7 +89,30 @@ position 43c284af8909135d783c5a71e3e141a9
   manifest {"metadata":{"content-key":"crawl","content-length":129,"position":"43c284af8909135d783c5a71e3e141a9","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"700","content-type":"application/pdf","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":700,"content-type":"application/pdf","correlation-id":"*","kind":"pdf","position":"43c284af8909135d783c5a71e3e141a9","request-duration-nano-time":"*","resource-type":"document","sha-256":"0e99e52160d68b7040671ec839c0fb72c536a742c0382880eaca20ed4c77642c","size":700,"topic":"site","url":"https://files.example.test/report.pdf"}}
 position e2dfe18655fe0f6eaac6fa98ea788433
-  content crawl sha256:8ac7597dacd72e515a1c093d3c590758c4fb15b9233b2b9c62f8622af70d1ece 123 bytes
+  content crawl sha256:9f8f4d83c285d219b4145ac891f5215b13801106dc46ca2bea8fe177a51f7e50 155 bytes
   content document sha256:c7a2e89908078d11f6d4f3a2004ac5f6b6578a3dca0a2ec33595ca4a8e834311 1200 bytes
-  manifest {"metadata":{"content-key":"crawl","content-length":123,"position":"e2dfe18655fe0f6eaac6fa98ea788433","resource-type":"record","topic":"site"}}
+  manifest {"metadata":{"content-key":"crawl","content-length":155,"position":"e2dfe18655fe0f6eaac6fa98ea788433","resource-type":"record","topic":"site"}}
   manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"e2dfe18655fe0f6eaac6fa98ea788433","request-duration-nano-time":"*","resource-type":"document","sha-256":"c7a2e89908078d11f6d4f3a2004ac5f6b6578a3dca0a2ec33595ca4a8e834311","size":1200,"topic":"site","url":"https://www.example.test/extra"}}
+position 13734c5dd7ef50b8a6ca370574cc6889
+  content crawl sha256:eef480cc64d59cd0b62936c49243ef1b6bfbac888830ac59f0f4b6e7d3640421 360 bytes
+  content document sha256:15b6cbde66e49ab5a5873637b8abf0fc473d44cb9de525b4f62f5f5c91389ef6 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":360,"position":"13734c5dd7ef50b8a6ca370574cc6889","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"13734c5dd7ef50b8a6ca370574cc6889","request-duration-nano-time":"*","resource-type":"document","sha-256":"15b6cbde66e49ab5a5873637b8abf0fc473d44cb9de525b4f62f5f5c91389ef6","size":1200,"topic":"site","url":"https://www.example.test/contact"}}
+position d8fec7b4eebc9ad0042554d9532e32c3
+  content crawl sha256:0ceb18f64b8cc41a4012ca7267e56b88d9d9985f89081350cd3f857b4bceda8e 253 bytes
+  content document sha256:5cfce543a547501cfa764b2ce0163b3419d3c55d35e8b827a609f3660c3f25c5 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":253,"position":"d8fec7b4eebc9ad0042554d9532e32c3","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"d8fec7b4eebc9ad0042554d9532e32c3","request-duration-nano-time":"*","resource-type":"document","sha-256":"5cfce543a547501cfa764b2ce0163b3419d3c55d35e8b827a609f3660c3f25c5","size":1200,"topic":"site","url":"https://www.example.test/docs/guide"}}
+position a61fce87d8738f4a93983374911eadc0
+  content crawl sha256:d9c1bd801f9504b558bea9fedaed4fa47609fa91efd3b1a156d5aefa71faa05c 259 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":259,"position":"a61fce87d8738f4a93983374911eadc0","resource-type":"record","topic":"site"}}
+position 7fc14bb475e99349d42616d072395950
+  content crawl sha256:6068765abef697bcb9a1aacc68ac4678d84ddc7617f5c02e35449becd66c18b6 313 bytes
+  content document sha256:24c7d557e722259883e06aad04d5a2dad44179a011b81fbdef010cdae327994b 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":313,"position":"7fc14bb475e99349d42616d072395950","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"7fc14bb475e99349d42616d072395950","request-duration-nano-time":"*","resource-type":"document","sha-256":"24c7d557e722259883e06aad04d5a2dad44179a011b81fbdef010cdae327994b","size":1200,"topic":"site","url":"https://www.example.test/team"}}
+position 9511536a7caf516010a918a0c58ee20f
+  content crawl sha256:07231740c04a0357dd278397b35555029e9c373aa6124474a93ab058e23e3c96 200 bytes
+  content document sha256:532ff52a1f7ca4e55c01eff600cedf80567af6255a5bc8774966ac196cd90d87 1200 bytes
+  manifest {"metadata":{"content-key":"crawl","content-length":200,"position":"9511536a7caf516010a918a0c58ee20f","resource-type":"record","topic":"site"}}
+  manifest {"http-info":{"request-headers":{"Accept":"text/html, application/xhtml+xml;q=0.9, */*;q=0.8","Accept-Encoding":"gzip, deflate","User-Agent":"data-collector/*"},"response-headers":{"connection":"keep-alive","content-length":"1200","content-type":"text/html; charset=utf-8","date":"*"},"statusCode":200},"metadata":{"content-key":"document","content-length":1200,"content-type":"text/html; charset=utf-8","correlation-id":"*","kind":"html","position":"9511536a7caf516010a918a0c58ee20f","request-duration-nano-time":"*","resource-type":"document","sha-256":"532ff52a1f7ca4e55c01eff600cedf80567af6255a5bc8774966ac196cd90d87","size":1200,"topic":"site","url":"https://www.example.test/quiet-child"}}
