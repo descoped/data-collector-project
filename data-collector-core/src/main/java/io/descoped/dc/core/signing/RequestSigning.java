@@ -4,10 +4,10 @@ import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.api.signing.SigningKey;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 

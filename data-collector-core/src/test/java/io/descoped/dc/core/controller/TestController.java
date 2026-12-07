@@ -1,8 +1,8 @@
 package io.descoped.dc.core.controller;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.service.TestService;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
@@ -22,8 +22,8 @@ public class TestController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override

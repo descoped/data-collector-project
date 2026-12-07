@@ -1,9 +1,9 @@
 package io.descoped.dc.samples.ske.sirius;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataClientInitializer;
 import io.descoped.rawdata.api.RawdataConsumer;
@@ -67,6 +67,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class ValidateSiriusDataTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final Logger LOG = LoggerFactory.getLogger(ValidateSiriusDataTest.class);
 
@@ -175,7 +177,7 @@ public class ValidateSiriusDataTest {
 
                 String manifestJson = new String(manifestContent);
 
-                JsonNode manifestNode = JsonParser.createJsonParser().fromJson(manifestJson, JsonNode.class);
+                JsonNode manifestNode = JSON.readValue(manifestJson, JsonNode.class);
                 String position = manifestNode.path("metadata").path("position").asText();
                 String url = manifestNode.path("metadata").path("url").asText();
                 String statusCode = manifestNode.path("http-info").path("statusCode").asText();

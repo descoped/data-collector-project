@@ -1,8 +1,8 @@
 package io.descoped.dc.application.security;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.server.UndertowApplication;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -32,7 +32,7 @@ class AuthenticationTest {
                 .value("prometheus.defaultExports.disabled", "true")
                 .value("http.authentication.bearer.token", TOKEN)
                 .build();
-        server = UndertowApplication.initializeUndertowApplication(configuration, 0, null);
+        server = UndertowApplication.initializeUndertowApplication(configuration, 0);
         server.start();
     }
 
@@ -67,7 +67,7 @@ class AuthenticationTest {
     void thatTheBoundPortIsReported() throws Exception {
         assertTrue(server.getPort() > 0, "the port the listener is bound to");
         HttpResponse<String> health = send("GET", "/health", "Authorization", "Bearer " + TOKEN);
-        JsonNode application = JsonParser.createJsonParser().fromJson(health.body(), JsonNode.class).path("application");
+        JsonNode application = new ObjectMapper().readTree(health.body()).path("application");
         assertEquals(server.getPort(), application.path("port").asInt(), health.body());
     }
 
@@ -94,7 +94,7 @@ class AuthenticationTest {
                 .value("prometheus.defaultExports.disabled", "true")
                 .build();
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> UndertowApplication.initializeUndertowApplication(configuration, 0, null));
+                () -> UndertowApplication.initializeUndertowApplication(configuration, 0));
         assertTrue(e.getMessage().contains("http.authentication.bearer.token"), e.getMessage());
     }
 
@@ -105,7 +105,7 @@ class AuthenticationTest {
                 .value("http.authentication.bearer.token", "0123456789abcdef0123456789abcde")
                 .build();
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> UndertowApplication.initializeUndertowApplication(configuration, 0, null));
+                () -> UndertowApplication.initializeUndertowApplication(configuration, 0));
         assertEquals("http.authentication.bearer.token is shorter than 32 characters", e.getMessage());
     }
 
@@ -116,7 +116,7 @@ class AuthenticationTest {
                 .value("http.authentication.provider", "none")
                 .build();
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> UndertowApplication.initializeUndertowApplication(configuration, 0, null));
+                () -> UndertowApplication.initializeUndertowApplication(configuration, 0));
         assertEquals("No authentication provider named: none", e.getMessage());
     }
 
@@ -127,7 +127,7 @@ class AuthenticationTest {
                 .value("http.authentication.bearer.token", TOKEN)
                 .value("http.cors.allow.origin", "https://example\\.org")
                 .build();
-        UndertowApplication corsServer = UndertowApplication.initializeUndertowApplication(configuration, 0, null);
+        UndertowApplication corsServer = UndertowApplication.initializeUndertowApplication(configuration, 0);
         corsServer.start();
         try {
             String base = "http://" + corsServer.getHost() + ":" + corsServer.getPort();

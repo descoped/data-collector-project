@@ -179,7 +179,7 @@ public class RecoveryWorker {
                     }
                     monitor.setPostCheckLastPosition(buffer.position());
                     monitor.incrementPostCheckCheckedPositions();
-                    ObjectNode positionNode = writer.parser().createObjectNode();
+                    ObjectNode positionNode = writer.mapper().createObjectNode();
                     positionNode.put(buffer.id().toString(), buffer.position());
                     writer.write(positionNode);
                 }

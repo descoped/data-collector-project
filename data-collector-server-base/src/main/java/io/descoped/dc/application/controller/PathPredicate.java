@@ -1,6 +1,6 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.Request;
+import io.descoped.dc.application.spi.HttpMethod;
 
 import java.util.Objects;
 
@@ -8,15 +8,15 @@ class PathPredicate implements Comparable<PathPredicate> {
 
     final Integer index;
     final String pathElement;
-    final Request.Method method;
+    final HttpMethod method;
 
-    private PathPredicate(Integer index, String pathElement, Request.Method method) {
+    private PathPredicate(Integer index, String pathElement, HttpMethod method) {
         this.index = index;
         this.pathElement = pathElement;
         this.method = method;
     }
 
-    static PathPredicate of(Integer index, String pathElement, Request.Method method) {
+    static PathPredicate of(Integer index, String pathElement, HttpMethod method) {
         return new PathPredicate(index, pathElement, method);
     }
 

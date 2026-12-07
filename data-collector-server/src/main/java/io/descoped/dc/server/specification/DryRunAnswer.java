@@ -1,10 +1,11 @@
 package io.descoped.dc.server.specification;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.limits.LimitsController;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
@@ -20,7 +21,7 @@ import java.util.Map;
  */
 final class DryRunAnswer {
 
-    private static final JsonParser JSON = JsonParser.createJsonParser();
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private DryRunAnswer() {
     }
@@ -33,7 +34,7 @@ final class DryRunAnswer {
      * @param diagnostics the warnings of the check
      */
     static void tried(HttpServerExchange exchange, DryRun.Result result, List<Diagnostic> diagnostics) {
-        send(exchange, 200, JSON.toPrettyJSON(result(result, diagnostics)));
+        send(exchange, 200, PrettyJson.of(result(result, diagnostics)));
     }
 
     /**
@@ -45,7 +46,7 @@ final class DryRunAnswer {
     static void refused(HttpServerExchange exchange, String message) {
         ObjectNode answer = JSON.createObjectNode();
         answer.put("message", message);
-        send(exchange, 400, JSON.toPrettyJSON(answer));
+        send(exchange, 400, PrettyJson.of(answer));
     }
 
     static ObjectNode result(DryRun.Result result, List<Diagnostic> diagnostics) {

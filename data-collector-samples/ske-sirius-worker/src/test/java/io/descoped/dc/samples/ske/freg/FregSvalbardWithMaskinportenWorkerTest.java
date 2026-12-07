@@ -1,8 +1,8 @@
 package io.descoped.dc.samples.ske.freg;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.samples.ExampleSpecifications;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

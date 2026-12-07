@@ -3,7 +3,7 @@ package io.descoped.dc.server.content;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.BusyCommonPool;

@@ -4,8 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.document.JqPathParser;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
@@ -20,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class JqPathTest {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     String json404withResponseError = "{" +
             "  \"kode\": \"SP-002\"," +
             "  \"melding\": \"identifikator har ugyldig format. Forventet en personidentifikator på 11 siffer\"," +
@@ -28,7 +29,7 @@ class JqPathTest {
 
     @Test
     void testJacksonJQ() throws JsonProcessingException {
-        ObjectMapper mapper = JsonParser.createJsonParser().mapper();
+        ObjectMapper mapper = JSON;
         Scope rootScope = Scope.newEmptyScope();
         BuiltinFunctionLoader.getInstance().loadFunctions(Versions.JQ_1_6, rootScope);
 

@@ -1,11 +1,8 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -80,8 +77,8 @@ class CommittedPositionsTest {
     // a feed resumes from the mark only when it is its own: the same feed with the same values
     @Test
     void thatTheMarksAreReadFromTheTopicAndItsPageTopic() {
-        ContentStore contentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of());
-        FetchInfo request = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+        ContentStore contentStore = ContentStoreInitializer.open("discarding", Map.of());
+        FetchInfo request = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
         contentStore.bufferDocument("topic", "23", "entry", new byte[1], request);
         contentStore.publish("topic", "23");
         PageMark mark = new PageMark("loop", VALUES, 1L, 2L);
@@ -98,7 +95,7 @@ class CommittedPositionsTest {
     @Test
     void thatAnEmptyStoreCommitsNothing() {
         CommittedPositions committedPositions = new CommittedPositions();
-        committedPositions.read(ProviderConfigurator.configure(ContentStoreInitializer.class, "discarding", Map.of()), "topic");
+        committedPositions.read(ContentStoreInitializer.open("discarding", Map.of()), "topic");
         assertNull(committedPositions.resume("loop", VALUES));
         assertEquals(Set.of(), committedPositions.committedInPage(false, page(1)));
     }

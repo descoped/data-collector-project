@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector API</name>
-    <description>The data collector's contracts: the model of a specification and its checks, and the service interfaces for HTTP, content stores, processors, health, engine observers and expression functions.</description>
+    <description>The data collector's plug-in API: the service interfaces a plug-in implements and the plain values they take and give, among them the model of a specification, and the checks of a model for tools.</description>
 
     <properties>
         <!-- no test of this module creates a secrets client, and io.descoped.secrets.api is not a named module
@@ -22,11 +22,6 @@
     </properties>
 
     <dependencies>
-        <dependency>
-            <groupId>io.descoped.spi</groupId>
-            <artifactId>service-provider-api</artifactId>
-            <version>${service-provider-api.version}</version>
-        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -37,11 +32,6 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-core</artifactId>
             <version>${jackson.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-annotations</artifactId>
-            <version>${jackson-annotations.version}</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>

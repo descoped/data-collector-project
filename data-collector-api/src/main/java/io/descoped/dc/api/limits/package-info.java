@@ -5,5 +5,7 @@
  * that several instances of dc share ({@link io.descoped.dc.api.limits.Budget}, with the
  * {@link io.descoped.dc.api.limits.Lease}s of the instances), and the providers of a store
  * ({@link io.descoped.dc.api.limits.HostStateStoreInitializer}).
+ * <p>
+ * Stable: part of the plug-in API (semver from the first SDK release).
  */
 package io.descoped.dc.api.limits;

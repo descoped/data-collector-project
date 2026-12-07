@@ -1,9 +1,8 @@
 package io.descoped.dc.core.security;
 
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.security.BusinessSSLResource;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.http.Client;
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;

@@ -1,9 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

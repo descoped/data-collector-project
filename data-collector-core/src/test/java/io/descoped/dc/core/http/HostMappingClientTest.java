@@ -1,7 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;

@@ -1,8 +1,8 @@
 package io.descoped.dc.samples.toll.tvinn;
 
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import org.junit.jupiter.api.Disabled;

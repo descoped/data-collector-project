@@ -1,9 +1,9 @@
 package io.descoped.dc.server.task;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.server.SpecificationTexts;
@@ -44,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @ExtendWith(TestServerExtension.class)
 class SharedTopicPinTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final String RECORDING = "shared-topic";
     static final String TOPIC = "k2";
@@ -183,7 +185,7 @@ class SharedTopicPinTest {
         expected.put("2", List.of(ENTRY));
         assertEquals(expected, contentKeys(StreamSnapshot.read(contentStore, TOPIC)), "each position has all it buffered");
 
-        JsonNode history = JsonParser.createJsonParser().mapper().valueToTree(health.getHealthResource(HealthWorkerHistoryResource.class).resource());
+        JsonNode history = JSON.valueToTree(health.getHealthResource(HealthWorkerHistoryResource.class).resource());
         // the history lists the latest first
         assertEquals(List.of(QUICK, SLOW, NAMED), history.findValuesAsText("specificationId"));
         assertEquals(List.of("COMPLETED", "COMPLETED", "COMPLETED"), history.findValuesAsText("status"));

@@ -8,6 +8,7 @@
 | [REST API](rest-api.md) | Call the server: tasks, specifications, the language, integrity check, recovery, health, metrics |
 | [Administration](administration.md) | Configure and operate the server: every configuration key, the Docker image, logging, metrics |
 | [Developer guide](developer-guide.md) | Build and test dc, use it as a library, read and print the language in Java, write a content store connector |
+| [The SDK](sdk.md) | Build a plug-in: the SDK's artifacts, the stable packages of the plug-in API, and what is the SDK's and what is a plug-in |
 
 See also the [examples](../examples/README.md), the [changelog](../CHANGELOG.md) and the
 [project README](../README.md).

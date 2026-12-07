@@ -1,18 +1,19 @@
 package io.descoped.dc.server.task;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.util.JsonParser;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.executor.ParameterException;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.specification.CheckedSpecification;
 import io.descoped.dc.server.specification.DiagnosticsAnswer;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.specification.SpecificationBody;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
+import io.undertow.util.StatusCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +27,8 @@ import java.util.Set;
  * query parameters ({@link TaskSettings}), lists the running ones and cancels one.
  */
 public class TaskController implements Controller {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final String TASKS = "/tasks";
     private static final Logger LOG = LoggerFactory.getLogger(TaskController.class);
@@ -50,8 +53,8 @@ public class TaskController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.PUT, Request.Method.GET, Request.Method.DELETE);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.PUT, HttpMethod.GET, HttpMethod.DELETE);
     }
 
     @Override
@@ -96,7 +99,7 @@ public class TaskController implements Controller {
         }
         try {
             String workerId = workerService.createOrRejectTask(checked.model(), settings);
-            int statusCode = workerId != null ? HttpStatus.HTTP_CREATED.code() : HttpStatus.HTTP_CONFLICT.code();
+            int statusCode = workerId != null ? StatusCodes.CREATED : StatusCodes.CONFLICT;
             exchange.setStatusCode(statusCode);
         } catch (RefusedSpecificationException e) {
             refuse(exchange, e);
@@ -111,11 +114,11 @@ public class TaskController implements Controller {
 
     // 400 with a message
     private static void refuse(HttpServerExchange exchange, String message) {
-        ObjectNode answer = JsonParser.createJsonParser().createObjectNode();
+        ObjectNode answer = JSON.createObjectNode();
         answer.put("message", message);
         exchange.setStatusCode(400);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-        exchange.getResponseSender().send(JsonParser.createJsonParser().toPrettyJSON(answer));
+        exchange.getResponseSender().send(PrettyJson.of(answer));
     }
 
     // the log names the codes, never what the body holds
@@ -127,8 +130,7 @@ public class TaskController implements Controller {
 
     private void getTaskList(HttpServerExchange exchange) {
         List<WorkManager.Task> tasks = workerService.list();
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        String responseBody = jsonParser.toPrettyJSON(tasks);
+        String responseBody = PrettyJson.of(tasks);
 
         exchange.setStatusCode(200);
         exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");

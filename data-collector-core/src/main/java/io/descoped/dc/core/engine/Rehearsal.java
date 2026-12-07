@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;
 
 import java.util.ArrayList;

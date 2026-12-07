@@ -1,11 +1,11 @@
 package io.descoped.dc.server;
 
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.undertow.util.StatusCodes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
@@ -39,7 +39,7 @@ class DockerServerTest {
         String spec = CommonUtils.readFileOrClasspathResource("worker.config/page-test.dc").replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
         client.put("/tasks", spec).expect201Created();
         LOG.trace("list: {}", client.get("/tasks").expect200Ok().body());
-        client.put("/tasks", spec).expectAnyOf(HttpStatus.HTTP_CONFLICT.code());
+        client.put("/tasks", spec).expectAnyOf(StatusCodes.CONFLICT);
         Thread.sleep(3000);
     }
 

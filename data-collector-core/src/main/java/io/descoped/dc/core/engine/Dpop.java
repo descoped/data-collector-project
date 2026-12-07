@@ -12,7 +12,7 @@ import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.http.Origin;
+import io.descoped.dc.api.plan.Origin;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;

@@ -1,8 +1,8 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.http.Client;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.http.Client;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;

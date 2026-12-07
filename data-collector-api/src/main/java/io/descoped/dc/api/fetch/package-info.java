@@ -7,5 +7,7 @@
  * {@link io.descoped.dc.api.fetch.Fetched}. {@link io.descoped.dc.api.fetch.FetchInfo} is what dc records of a fetch
  * in the manifest of what it stores. The built-in fetcher {@code http}, and the engine that calls the others, are in
  * data-collector-core.
+ * <p>
+ * Stable: part of the plug-in API (semver from the first SDK release).
  */
 package io.descoped.dc.api.fetch;

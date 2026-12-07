@@ -2,9 +2,9 @@ package io.descoped.dc.core.query;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.handler.QueryException;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.compile.CompiledModel;
 import org.junit.jupiter.api.Test;

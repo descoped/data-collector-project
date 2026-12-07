@@ -1,6 +1,5 @@
 package io.descoped.dc.application.spi;
 
-import io.descoped.dc.api.http.Request;
 import io.undertow.server.HttpHandler;
 
 import java.util.Set;
@@ -22,6 +21,6 @@ public interface Controller extends HttpHandler {
      *
      * @return the methods
      */
-    Set<Request.Method> allowedMethods();
+    Set<HttpMethod> allowedMethods();
 
 }

@@ -10,7 +10,6 @@ import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.test.fetch.ScriptedFetcher.Call;
 import io.descoped.dc.test.fetch.ScriptedFetcher.Journal;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -85,7 +84,7 @@ class FetchAttemptsTest {
         configuration.put("rawdata.client.provider", "memory");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         configuration.putAll(settings);
-        try (ContentStore store = ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata",
+        try (ContentStore store = ContentStoreInitializer.open("rawdata",
                 configuration)) {
             Throwable failure = null;
             try {

@@ -2,6 +2,7 @@ package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.db.LmdbEnvironment;
@@ -17,6 +18,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceConfigurationError;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -110,6 +113,35 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
         assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
         assertEquals("data.collector.limits.store names no store of host state this server has; it has local",
                 unknown.getMessage(), "the server's module path has no provider of one: the stores it has are named");
+    }
+
+    // two providers give the name: the start fails and says so, without repeating the configured value
+    @Test
+    void thatANameTwoProvidersGiveFailsTheStartSayingSo() {
+        IllegalArgumentException twice = assertThrows(IllegalArgumentException.class,
+                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "shared-store")),
+                        () -> Set.of("shared-store"), (name, _) -> {
+                            throw new ServiceConfigurationError("More than one provider of "
+                                    + HostStateStoreInitializer.class.getName() + " is named '" + name + "': [a, b]");
+                        }));
+        assertEquals("data.collector.limits.store names a store of host state that more than one provider on the"
+                + " module path has", twice.getMessage());
+    }
+
+    // fail closed: an installed provider that cannot be made stops the choice of any store, named by its class
+    @Test
+    void thatAProviderThatCannotBeLoadedFailsTheStartNamingItsClass() {
+        String loading = "The provider com.example.BrokenStoreInitializer of " + HostStateStoreInitializer.class.getName()
+                + " cannot be loaded: it failed with java.lang.IllegalStateException";
+        IllegalStateException broken = assertThrows(IllegalStateException.class,
+                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "shared-store")),
+                        () -> {
+                            throw new ServiceConfigurationError(loading);
+                        }, (_, _) -> {
+                            throw new AssertionError("no store is opened");
+                        }));
+        assertEquals("data.collector.limits.store cannot be chosen: " + loading, broken.getMessage());
+        assertFalse(broken.getMessage().contains("shared-store"), "a configuration value is not repeated");
     }
 
     // fail closed: the directory of the indexes is a file, so the store cannot be opened, and the server does not start

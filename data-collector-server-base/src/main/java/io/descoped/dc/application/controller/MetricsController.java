@@ -1,7 +1,7 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.prometheus.metrics.expositionformats.PrometheusTextFormatWriter;
 import io.prometheus.metrics.model.registry.MetricNameFilter;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
@@ -41,8 +41,8 @@ public class MetricsController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.GET);
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.GET);
     }
 
     @Override

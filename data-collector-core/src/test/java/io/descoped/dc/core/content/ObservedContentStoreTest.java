@@ -1,16 +1,14 @@
 package io.descoped.dc.core.content;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.core.metrics.MetricSamples;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ObservedContentStoreTest {
 
-    static final FetchInfo FETCH_INFO = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+    static final FetchInfo FETCH_INFO = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
 
     @AfterAll
     static void afterAll() {
@@ -31,7 +29,7 @@ class ObservedContentStoreTest {
     }
 
     static ContentStore rawdataStore() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", Map.of("rawdata.client.provider", "memory"));
+        return ContentStoreInitializer.open("rawdata", Map.of("rawdata.client.provider", "memory"));
     }
 
     @Test

@@ -1,12 +1,12 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.handler.DocumentParserFeature;
-import io.descoped.dc.api.http.BodyHandler;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.http.BodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

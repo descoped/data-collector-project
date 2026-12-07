@@ -1,6 +1,5 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.http.Response;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

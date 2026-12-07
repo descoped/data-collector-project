@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.api.handler.DocumentParserFeature;
+import io.descoped.dc.core.document.DocumentParserFeature;
 import io.descoped.dc.core.document.XPathParser;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;

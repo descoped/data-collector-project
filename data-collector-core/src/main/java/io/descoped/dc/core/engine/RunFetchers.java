@@ -1,11 +1,11 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.util.ConfigurationMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

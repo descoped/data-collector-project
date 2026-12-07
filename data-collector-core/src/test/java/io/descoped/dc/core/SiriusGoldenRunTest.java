@@ -9,7 +9,6 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.simulator.SiriusSimulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +69,7 @@ class SiriusGoldenRunTest {
     }
 
     ContentStore store() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
+        return ContentStoreInitializer.open("rawdata", configuration());
     }
 
     // one run of the example for an event on a given store, which stays open; null for the default event and for no

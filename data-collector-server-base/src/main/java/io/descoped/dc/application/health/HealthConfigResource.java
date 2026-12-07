@@ -1,10 +1,9 @@
 package io.descoped.dc.application.health;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.health.HealthRenderPriority;
 import io.descoped.dc.api.health.HealthResource;
-import io.descoped.dc.api.security.Masking;
-import io.descoped.dc.api.util.JsonParser;
 
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -14,10 +13,17 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The configuration in the health output, with the values of secret-looking keys masked.
+ * The configuration in the health output: its keys, every value masked.
  */
 @HealthRenderPriority(priority = 30)
 public class HealthConfigResource implements HealthResource {
+
+    /**
+     * What the health output shows in place of a value.
+     */
+    static final String MASK = "****";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * Creates the resource; it reports no configuration until one is set.
@@ -26,7 +32,7 @@ public class HealthConfigResource implements HealthResource {
         // the state is in the fields
     }
 
-    private final AtomicReference<ObjectNode> configNode = new AtomicReference<>(JsonParser.createJsonParser().createObjectNode());
+    private final AtomicReference<ObjectNode> configNode = new AtomicReference<>(JSON.createObjectNode());
 
     @Override
     public Optional<Boolean> isUp() {
@@ -62,9 +68,8 @@ public class HealthConfigResource implements HealthResource {
         // configuration values never reach health output: every value is masked, the keys stay
         Map<String, String> map = new LinkedHashMap<>();
         for (String key : configuration.keySet()) {
-            map.put(key, Masking.MASK);
+            map.put(key, MASK);
         }
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        configNode.set(jsonParser.mapper().convertValue(map, ObjectNode.class));
+        configNode.set(JSON.convertValue(map, ObjectNode.class));
     }
 }

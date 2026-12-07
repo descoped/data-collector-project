@@ -39,10 +39,10 @@ except `data-collector-testutils` is a named JPMS module.
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
 | `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
-| `data-collector-api` | `io.descoped.dc.api` | The model of a specification as an author writes it (`model`), the checks on the model and their diagnostics (`plan`), the interfaces of a processor (`Processor`, `ProcessorProvider`), the HTTP client interfaces, the content store SPI, health and metrics interfaces, the service interface of functions a deployment gives specifications (`FunctionProvider`, `io.descoped.dc.api.function`), the service interface of request signers (`SignerProvider`, `io.descoped.dc.api.signing`), the service interface of fetchers (`FetcherProvider`, `Fetcher`, `FetchRequest`, `Fetched`, and `FetchInfo`, what a fetch gives the content store, `io.descoped.dc.api.fetch`), and the service interface of query languages (`QueryLanguage`, `io.descoped.dc.api.query`). |
+| `data-collector-api` | `io.descoped.dc.api` | The plug-in API ([The SDK](sdk.md)): the service interfaces a plug-in implements and the plain values they take and give, in stable packages: the processors (`Processor`, `ProcessorProvider`), the functions a deployment gives specifications (`io.descoped.dc.api.function`), the request signers (`io.descoped.dc.api.signing`), the fetchers (`io.descoped.dc.api.fetch`, with `FetchInfo`, what a fetch gives the content store), the query languages (`io.descoped.dc.api.query`), the content stores (`io.descoped.dc.api.content`), the stores of host state (`io.descoped.dc.api.limits`), the engine observers, health, ids, and the model of a specification as an author writes it (`model`). The checks on the model and their diagnostics (`plan`) are exported for tools and are not stable. No type of another library is in an exported signature. |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed; the tables of the language, the words of the core and of `api` as data (`io.descoped.dc.dsl.language`), which the parser reads and which write the JSON document of each feature (`FeatureDocument`) and the tables of its Markdown document (`FeatureTables`). It depends on nothing but the JDK. See [Specification language](language/README.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [The language in Java](developer-guide.md#reading-a-text-into-the-model) and [Printing a model](developer-guide.md#printing-a-model). |
-| `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the values of a specification and the functions deployments give (`io.descoped.dc.core.value`, not exported), the `java.net.http` client, client certificates, the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
+| `data-collector-core` | `io.descoped.dc.core` | `Worker`, the check of a specification (`SpecificationCheck`, and the compile of the model in `io.descoped.dc.core.compile`, not exported), the engine, which runs the model (`io.descoped.dc.core.engine`, not exported), the query languages `jq`, `xpath` and `regex` and the lookup of every language by its name (`io.descoped.dc.core.query`, not exported), the document parsers, the values of a specification and the functions deployments give (`io.descoped.dc.core.value`, not exported), the HTTP client and its `java.net.http` implementation (`io.descoped.dc.core.http`), the masking of secrets in what is logged (`io.descoped.dc.core.security`), client certificates, from a directory or a secrets provider (`SecretManagerSSLResource`), the Maskinporten JWT grant, worker health, the engine observers and their Prometheus metrics. |
 | `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store provider `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without a connector setting (tests and samples); the server image does not contain it. |
 | `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store provider `rawdata`: writes content to rawdata-client topics, optionally encrypted. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [css 1](language/css.md). |
@@ -108,15 +108,15 @@ The Descoped libraries each module requires:
 
 | Module | Requires | Run-time providers (POM `runtime` scope) |
 |---|---|---|
-| `io.descoped.dc.api` | `io.descoped.service.provider.api` (transitive) | |
+| `io.descoped.dc.api` | none | |
 | `io.descoped.dc.dsl` | none | |
 | `io.descoped.dc.dsl.model` | none | |
-| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config`, `io.descoped.rawdata.api`, `io.descoped.secrets.api` | secrets `safe-configuration` |
-| `io.descoped.dc.content.discarding` | `io.descoped.service.provider.api` | |
+| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.secrets.api` | secrets `safe-configuration` |
+| `io.descoped.dc.content.discarding` | none | |
 | `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
 | `io.descoped.dc.query.css` | none (`io.descoped.dc.api` and jsoup's `org.jsoup`) | |
-| `io.descoped.dc.application` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.secrets.api` | |
-| `io.descoped.dc.server` | `io.descoped.service.provider.api`, `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
+| `io.descoped.dc.application` | `io.descoped.dynamic.config` (transitive) | |
+| `io.descoped.dc.server` | `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 
 The providers are never `requires`d. They are found with `ServiceLoader`, through the `uses` their API modules declare.
 
@@ -262,7 +262,7 @@ alone for `POST /specifications/validate`, and answers a specification `PUT /tas
 `io.descoped.dc.core.executor.Worker` runs one specification. `Worker.newBuilder()` returns a `WorkerBuilder`, which
 takes the model with `specification(model)`; `build()` prepares the run:
 
-1. Registers the `ConfigurationMap` and the `CommittedPositions` in the worker's services.
+1. Registers the `ConfigurationMap` (`io.descoped.dc.core.util`) and the `CommittedPositions` in the worker's services.
 2. Runs the check of the specification ([above](#the-check-of-a-specification)), and refuses a model it finds an
    error in with a `PlanException`. With `printConfiguration()`, it logs the canonical text of the model, with the
    values of secret names masked (`MaskedModel`), when the check finds no error. It registers the compiled
@@ -286,7 +286,7 @@ takes the model with `specification(model)`; `build()` prepares the run:
    everything the run does: the producers it opens, the page mark and the committed positions it reads, and what it
    publishes.
 6. Uses the `ContentStore` given to `WorkerBuilder.contentStore(ContentStore)`. Without one, it logs a warning and
-   creates one with `ProviderConfigurator.configure(ContentStoreInitializer.class, ...)`, using the provider named by
+   creates one with `ContentStoreInitializer.open(name, configuration)`, using the provider named by
    `content.stream.connector` (default `discarding`). A store made this way belongs to that worker: each `build()`
    makes its own, and the worker closes it when the run ends. The store is wrapped in an `ObservedContentStore`.
 7. Gives the engine its setup (`ModelEngine.Setup`): the model, the topic, the store, the client, the configuration,
@@ -745,11 +745,11 @@ content item). A `ContentStreamBuffer` id is a UUIDv7, ordered with `TimeOrdered
 
 ### Content store connectors
 
-A connector is a `ServiceLoader` provider of `io.descoped.dc.api.content.ContentStoreInitializer`, which extends
-`ProviderInitializer<ContentStore>` from service-provider-api. Its class is annotated with `@ProviderName`.
-`ProviderConfigurator.configure(ContentStoreInitializer.class, name, configuration)` picks the provider with that name,
-checks the keys it requires, and calls `initialize(configuration)`. The name comes from the configuration key
-`content.stream.connector`.
+A connector is a `ServiceLoader` provider of `io.descoped.dc.api.content.ContentStoreInitializer`, a plug-in on the
+plug-in API ([The SDK](sdk.md)). Its `name()` is the name it is chosen by.
+`ContentStoreInitializer.open(name, configuration)` picks the provider with that name (none, or two, is an error),
+checks the keys it requires (`configurationKeys()`), and calls `initialize(configuration)`. The name comes from the
+configuration key `content.stream.connector`.
 
 | Provider name | Initializer | Required keys | Behaviour |
 |---|---|---|---|
@@ -843,12 +843,12 @@ The three extension points are in `io.descoped.dc.application.spi`:
 
 | Interface | Methods | Created with | Lifecycle |
 |---|---|---|---|
-| `Component` | `initialize()`, `isOpen()`, `getDelegate()`, `close()` | the `DynamicConfiguration`, the `BusinessSSLResourceSupplier`, earlier components | `initialize()` at creation, `close()` at `stop()` |
+| `Component` | `initialize()`, `isOpen()`, `getDelegate()`, `close()` | the `DynamicConfiguration`, earlier components | `initialize()` at creation, `close()` at `stop()` |
 | `Service` | `isEnabled()`, `start()`, `stop()` | the above, plus the `HealthResourceFactory` | only enabled services are kept; `start()` at `start()`, `stop()` at `stop()` |
 | `Controller` | `contextPath()`, `allowedMethods()`, and Undertow's `handleRequest(HttpServerExchange)` | the above, plus the enabled services | handles requests under its context path |
 
-Each class is created by `io.descoped.dc.api.services.ObjectCreator`: it picks the first public constructor whose
-parameter types are all registered. See [Extending the server](developer-guide.md#extending-the-server).
+Each class is created by `io.descoped.dc.application.server.InjectionParameters`: it picks the first public
+constructor whose parameter types are all registered. See [Extending the server](developer-guide.md#extending-the-server).
 
 Routing (`DispatchController`): `/ping` answers 200. Otherwise the dispatcher takes the first path segment and
 passes the request to the controller whose context path is `/<segment>`. With no such controller it answers 404. The controllers do their own method and path matching.
@@ -880,14 +880,13 @@ The endpoints are described in [REST API](rest-api.md).
 `io.descoped.dc.server.Server.main` builds the configuration (in order:
 `application-defaults.properties` from the class path, `/conf/application-defaults.properties`,
 `/conf/application.properties`, `/conf/application-override.properties`, environment variables with the prefix `DC_`,
-system properties) and starts the `UndertowApplication`. When `data.collector.sslBundle.secrets.provider` is set, it
-passes a `BusinessSSLResourceSupplier` that reads the certificate bundle from that secrets provider.
+system properties) and starts the `UndertowApplication`.
 
 The server registers these classes in `META-INF/services`:
 
 | Kind | Class | Role |
 |---|---|---|
-| Component | `BusinessSSLResourceComponent` | Holds the `BusinessSSLResourceSupplier`, or null. |
+| Component | `BusinessSSLResourceComponent` | When `data.collector.sslBundle.secrets.provider` is set, holds a `BusinessSSLResourceSupplier` that reads the certificate bundle from that secrets provider (`SecretManagerSSLResource`); else null. |
 | Component | `ContentStoreComponent` | Creates the server's one `ContentStore` from `content.stream.connector`. |
 | Component | `RecoveryContentStoreComponent` | A second `ContentStore` for recovery, created without the encryption key and salt, so encrypted messages are copied as they are. |
 | Service | `WorkerService` | Creates and tracks workers. |
@@ -1132,9 +1131,10 @@ classDiagram
 
 ### HTTP client
 
-The client abstractions in `io.descoped.dc.api.http` and their `java.net.http` implementation in
-`io.descoped.dc.core.http`. The implementations are registered with `provides` in `io.descoped.dc.core` and found
-with `ServiceLoader` (`uses` in `io.descoped.dc.api`).
+The client abstractions and their `java.net.http` implementation, both in `io.descoped.dc.core.http`. They are
+core's own, not a part of the plug-in API: a plug-in that fetches is a fetcher (`io.descoped.dc.api.fetch`). The
+static factories (`Client.newClientBuilder()`, `Request.newRequestBuilder()`, `Response.newResponseBuilder()`)
+create the implementation.
 
 ```mermaid
 classDiagram
@@ -1203,12 +1203,12 @@ classDiagram
 ```mermaid
 classDiagram
     direction BT
-    class ProviderInitializer~T~ {
+    class ContentStoreInitializer {
+        name()
         configurationKeys()
         initialize(Map)
+        open(name, Map)$
     }
-    <<interface>> ProviderInitializer
-    class ContentStoreInitializer
     <<interface>> ContentStoreInitializer
     class ContentStore {
         bufferPaginationEntryDocument()
@@ -1252,7 +1252,6 @@ classDiagram
     class RawdataClientContentStore
     class RawdataClientContentStream
 
-    ContentStoreInitializer --|> ProviderInitializer
     ContentStore --> ContentStream : contentStream()
     ContentStore --> HealthContentStreamMonitor : monitor()
     ContentStream --> ContentStreamProducer

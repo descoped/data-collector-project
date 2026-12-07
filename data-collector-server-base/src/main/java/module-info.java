@@ -3,10 +3,8 @@
  */
 module io.descoped.dc.application {
 
-    requires io.descoped.service.provider.api;
     requires transitive io.descoped.dynamic.config;
     requires transitive io.descoped.dc.api;
-    requires io.descoped.secrets.api;
 
     requires org.slf4j;
     requires io.github.classgraph;
@@ -26,7 +24,6 @@ module io.descoped.dc.application {
 
     exports io.descoped.dc.application.spi;
     exports io.descoped.dc.application.security;
-    exports io.descoped.dc.application.ssl;
     exports io.descoped.dc.application.server;
     exports io.descoped.dc.application.controller;
     exports io.descoped.dc.application.health;

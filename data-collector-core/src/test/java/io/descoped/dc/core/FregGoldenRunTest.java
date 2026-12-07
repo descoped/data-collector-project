@@ -10,7 +10,6 @@ import io.descoped.dc.test.simulator.FregSimulator;
 import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -91,7 +90,7 @@ class FregGoldenRunTest {
     }
 
     ContentStore store() {
-        return ProviderConfigurator.configure(ContentStoreInitializer.class, "rawdata", configuration());
+        return ContentStoreInitializer.open("rawdata", configuration());
     }
 
     // one run on a given store, which stays open; null for no iteration limit

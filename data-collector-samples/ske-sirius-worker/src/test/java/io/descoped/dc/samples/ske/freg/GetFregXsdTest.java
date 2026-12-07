@@ -1,13 +1,13 @@
 package io.descoped.dc.samples.ske.freg;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.security.BusinessSSLResource;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
+import io.descoped.dc.core.security.BusinessSSLResource;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -38,7 +37,7 @@ public class GetFregXsdTest {
 
     @Disabled("Developer tool: downloads FREG's XSD; needs the production certificate bundle and Maskinporten")
     @Test
-    void getBrsvXsd() throws IOException {
+    void getBrsvXsd() throws Exception {
         Map<String, String> providerConfig = Map.of(
                 "secrets.provider", "google-secret-manager",
                 "secrets.project-id", "descoped-team"
@@ -67,7 +66,7 @@ public class GetFregXsdTest {
         }
     }
 
-    static String getAccessToken() {
+    static String getAccessToken() throws Exception {
         MaskinportenAuth auth = new MaskinportenAuth(MaskinportenAuth.MASKINPORTEN_NO, configuration.find("ssb.ske.freg.prod.clientId").orElse(null), sslContext.get());
         String jwtGrant = auth.createMaskinportenJwtGrant();
         return auth.getMaskinportenJwtAccessToken(jwtGrant);

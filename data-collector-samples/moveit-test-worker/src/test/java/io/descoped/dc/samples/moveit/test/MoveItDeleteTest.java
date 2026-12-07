@@ -1,9 +1,9 @@
 package io.descoped.dc.samples.moveit.test;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.dsl.Tokens;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.samples.ExampleSpecifications;

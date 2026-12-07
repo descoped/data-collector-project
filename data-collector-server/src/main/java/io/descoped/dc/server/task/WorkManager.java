@@ -1,9 +1,9 @@
 package io.descoped.dc.server.task;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerException;
+import io.descoped.dc.core.util.CommonUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

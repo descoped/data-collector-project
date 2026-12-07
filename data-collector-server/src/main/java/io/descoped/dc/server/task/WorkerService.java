@@ -7,7 +7,6 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.application.spi.Service;
-import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.UnresolvedNameException;
 import io.descoped.dc.core.executor.Worker;
@@ -21,6 +20,7 @@ import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
+import io.descoped.dc.server.ssl.BusinessSSLResourceSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

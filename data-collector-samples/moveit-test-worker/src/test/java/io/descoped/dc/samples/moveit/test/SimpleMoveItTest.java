@@ -1,13 +1,13 @@
 package io.descoped.dc.samples.moveit.test;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -24,9 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 public class SimpleMoveItTest {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private static final Logger LOG = LoggerFactory.getLogger(SimpleMoveItTest.class);
     private static final Client client = Client.newClientBuilder().followRedirects(Client.Redirect.ALWAYS).version(Client.Version.HTTP_1_1).build();
-    private static final JsonParser jsonParser = JsonParser.createJsonParser();
     private static final DynamicConfiguration configuration = DynamicConfiguration.builder().classpath("application-ignore.properties").build();
     private static final byte[] AUTHORIZATION_DATA;
 
@@ -94,7 +95,7 @@ public class SimpleMoveItTest {
     }
 
     // the text of a field of a JSON document
-    static String field(byte[] data, String name) {
+    static String field(byte[] data, String name) throws Exception {
         return field(fromJson(data), name);
     }
 
@@ -112,22 +113,21 @@ public class SimpleMoveItTest {
         return null;
     }
 
-    static JsonNode fromJson(byte[] data) {
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        return jsonParser.fromJson(new String(data), JsonNode.class);
+    static JsonNode fromJson(byte[] data) throws Exception {
+        return JSON.readValue(new String(data), JsonNode.class);
     }
 
-    static String toPrettyJSON(byte[] data) {
-        return jsonParser.toPrettyJSON(fromJson(data));
+    static String toPrettyJSON(byte[] data) throws Exception {
+        return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(fromJson(data));
     }
 
-    static String toPrettyJSON(JsonNode node) {
-        return jsonParser.toPrettyJSON(node);
+    static String toPrettyJSON(JsonNode node) throws Exception {
+        return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(node);
     }
 
     @Disabled("Needs a MoveIt account (moveIt.server.url, username and password in application-override.properties)")
     @Test
-    void downloadFlow() {
+    void downloadFlow() throws Exception {
         Response responseToken = POST("/api/v1/token", AUTHORIZATION_DATA);
         String accessToken = field(responseToken.body(), "access_token");
 
@@ -167,7 +167,7 @@ public class SimpleMoveItTest {
 
     @Disabled("Needs a MoveIt account (moveIt.server.url, username and password in application-override.properties)")
     @Test
-    void uploadFlow() {
+    void uploadFlow() throws Exception {
         Response responseToken = POST("/api/v1/token", AUTHORIZATION_DATA);
         String accessToken = field(responseToken.body(), "access_token");
 

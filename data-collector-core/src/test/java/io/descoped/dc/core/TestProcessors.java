@@ -1,11 +1,12 @@
 package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.JsonParser;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,8 @@ public final class TestProcessors {
      */
     public static final String PROCESSED = "processed";
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private TestProcessors() {
     }
 
@@ -43,12 +46,16 @@ public final class TestProcessors {
 
         @Override
         public Map<String, Object> process(Input input) {
-            return Map.of(NEXT_POSITION, nextPosition(input.response()));
+            return Map.of(NEXT_POSITION, nextPosition(input.body()));
         }
 
-        static long nextPosition(Response response) {
-            String body = new String(response.body(), StandardCharsets.UTF_8);
-            ArrayNode nodeList = JsonParser.createJsonParser().fromJson(body, ArrayNode.class);
+        static long nextPosition(byte[] body) {
+            ArrayNode nodeList;
+            try {
+                nodeList = JSON.readValue(body, ArrayNode.class);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
             JsonNode lastNode = nodeList.get(nodeList.size() - 1);
             return lastNode.get("id").asLong() + 1L;
         }
@@ -69,12 +76,12 @@ public final class TestProcessors {
 
         @Override
         public Map<String, Object> process(Input input) {
-            seen(input.response(), input.variables());
+            seen(input.body(), input.variables());
             return Map.of(FROM_PROCESSOR, PROCESSED);
         }
 
-        static void seen(Response response, Map<String, Object> variables) {
-            SEEN.add("body " + (response == null ? null : new String(response.body(), StandardCharsets.UTF_8)));
+        static void seen(byte[] body, Map<String, Object> variables) {
+            SEEN.add("body " + new String(body, StandardCharsets.UTF_8));
             SEEN.add("variables " + new TreeSet<>(variables.keySet()));
         }
     }

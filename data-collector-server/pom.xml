@@ -43,10 +43,13 @@
             <artifactId>data-collector-server-base</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the content store provider rawdata: the API declares `uses`, so the provider resolves on the module path
+             without being required -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
             <version>${project.version}</version>
+            <scope>runtime</scope>
         </dependency>
         <!-- the query language css: core declares `uses`, so the provider resolves on the module path without being
              required -->

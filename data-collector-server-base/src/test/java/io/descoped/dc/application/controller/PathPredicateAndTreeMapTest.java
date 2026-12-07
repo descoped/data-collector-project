@@ -1,6 +1,6 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.Request;
+import io.descoped.dc.application.spi.HttpMethod;
 import org.junit.jupiter.api.Test;
 
 import java.util.NavigableMap;
@@ -13,12 +13,12 @@ class PathPredicateAndTreeMapTest {
 
     @Test
     void thatUniqueEntriesAreAddedToTreeMap() {
-        PathPredicate key0 = PathPredicate.of(0, "/foo", Request.Method.GET);
-        PathPredicate key1 = PathPredicate.of(1, "/foo/{bar}", Request.Method.PUT);
-        PathPredicate key2 = PathPredicate.of(1, "/foo/{bar}", Request.Method.GET);
+        PathPredicate key0 = PathPredicate.of(0, "/foo", HttpMethod.GET);
+        PathPredicate key1 = PathPredicate.of(1, "/foo/{bar}", HttpMethod.PUT);
+        PathPredicate key2 = PathPredicate.of(1, "/foo/{bar}", HttpMethod.GET);
 
-        assertEquals(PathPredicate.of(1, "/foo/{bar}", Request.Method.PUT), key1);
-        assertEquals(PathPredicate.of(1, "/foo/{bar}", Request.Method.GET), key2);
+        assertEquals(PathPredicate.of(1, "/foo/{bar}", HttpMethod.PUT), key1);
+        assertEquals(PathPredicate.of(1, "/foo/{bar}", HttpMethod.GET), key2);
         assertNotEquals(key1, key2);
 
         NavigableMap<PathPredicate, PathAction> sortedMap = new TreeMap<>();
@@ -42,7 +42,7 @@ class PathPredicateAndTreeMapTest {
     void thatTheOrderingAgreesWithEquals() {
         java.util.List<PathPredicate> predicates = new java.util.ArrayList<>();
         for (int index = 0; index < 3; index++) {
-            for (Request.Method method : Request.Method.values()) {
+            for (HttpMethod method : HttpMethod.values()) {
                 predicates.add(PathPredicate.of(index, "/foo", method));
                 predicates.add(PathPredicate.of(index, "/{bar}", method));
             }

@@ -1,6 +1,5 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Each;
@@ -13,7 +12,6 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
@@ -26,6 +24,8 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
+import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.Values;
 
@@ -322,7 +322,7 @@ public final class DryRun {
     // share the host limiter; the host is masked when the URL as shown does not show it
     private static HostLimitsPreview limits(Rehearsal.Outcome outcome, ConfigurationMap configuration,
                                             Secrets secrets, DryRunClient client, SentRequest shown) {
-        io.descoped.dc.api.http.Request answered = client.answered();
+        io.descoped.dc.core.http.Request answered = client.answered();
         if (answered == null || shown == null) {
             return null;
         }
@@ -474,7 +474,7 @@ public final class DryRun {
     // a request as a dry run shows it: its URL as the engine told it, with each name that is secret, each setting and
     // each call of a function written as the mask (the mask alone for a request the engine did not tell), and its
     // headers masked
-    private static SentRequest sent(io.descoped.dc.api.http.Request request, Function function, Rehearsal.Outcome outcome,
+    private static SentRequest sent(io.descoped.dc.core.http.Request request, Function function, Rehearsal.Outcome outcome,
                                     Masking masking) {
         if (request == null) {
             return null;

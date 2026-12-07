@@ -1,21 +1,14 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.ConfigurationMap;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.TerminationException;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentTopics;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Headers;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.api.security.BusinessSSLResource;
-import io.descoped.dc.api.services.ObjectCreator;
-import io.descoped.dc.api.services.Services;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
@@ -23,17 +16,20 @@ import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SecretPlaces;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.HostMappingClient;
 import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.query.CompiledQueries;
+import io.descoped.dc.core.security.BusinessSSLResource;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
-import io.descoped.service.provider.api.ProviderConfigurator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -907,7 +903,7 @@ public class Worker {
             boolean madeContentStore = workerContentStore == null;
             if (madeContentStore) {
                 LOG.warn("ContentStore should be provided to WorkerBuilder! Creating a new instance.");
-                workerContentStore = ProviderConfigurator.configure(ContentStoreInitializer.class, configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
+                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
             return madeContentStore;

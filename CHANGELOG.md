@@ -518,6 +518,41 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **The API module is the plug-in API** ([The SDK](docs/sdk.md)). `data-collector-api` holds what a plug-in needs, in
+  packages whose Javadoc says whether they are stable: stable are `io.descoped.dc.api` (`Processor`,
+  `ProcessorProvider`), `function`, `signing`, `fetch`, `query`, `content`, `limits`, `observer`, `health`, `ids`,
+  `error` and `model`; `plan` is exported for tools and is not stable. No Jackson or service-provider-api type is in
+  an exported signature, and the module requires neither transitively; a plug-in brings its own libraries. What only
+  dc's own modules use moved out:
+  - the HTTP client (`Client`, `Request`, `Response`, `BodyHandler`, `Headers`, `HttpStatus`) to
+    `io.descoped.dc.core.http`; its static factories create the implementation, no longer found with `ServiceLoader`;
+  - `Masking` and `BusinessSSLResource` to `io.descoped.dc.core.security`, with `SecretManagerSSLResource` from
+    data-collector-server-base;
+  - `Services`, `ObjectCreator` and `TerminationException` to `io.descoped.dc.core.executor`;
+  - `CommonUtils` and `ConfigurationMap` to `io.descoped.dc.core.util`;
+  - `CompressUtils` and `DocumentParserFeature` to `io.descoped.dc.core.document`;
+  - `QueryException` to `io.descoped.dc.api.query`, and `Origin` to `io.descoped.dc.api.plan`;
+  - `InjectionParameters` to `io.descoped.dc.application.server`, `BusinessSSLResourceSupplier` to
+    `io.descoped.dc.server.ssl`, and `Tuple` to `io.descoped.dc.server.integrity`.
+- **The plug-in interfaces take plain values.** A processor gets `Processor.Input(url, status, headers, body,
+  variables)`, not the response. `FetchInfo` and `MetadataContent.Builder` take the correlation ids as `List<UUID>`
+  and the headers as `Map<String, List<String>>`; `MetadataContent.manifest(list)` writes the manifest of a message.
+  `QuerySyntaxException` gives its place as `QuerySyntaxException.Range`. The content store's health snapshot
+  (`HealthContentStreamMonitor.ContentStreamInfo`) has no Jackson annotations: core's health resource names its values,
+  and the health output is unchanged.
+- **A content store and a store of host state are chosen by `name()`.** `ContentStoreInitializer` and
+  `HostStateStoreInitializer` give their name with `name()` instead of `@ProviderName`, and
+  `ContentStoreInitializer.open(name, configuration)` and `HostStateStoreInitializer.open(name, configuration)` create
+  the store instead of service-provider-api's `ProviderConfigurator`: a name no provider has, or a required key that
+  is missing, is an `IllegalArgumentException`, and a name two providers have a `ServiceConfigurationError`. Every
+  installed provider is made to read its name, so a provider whose constructor or `name()` fails stops the choice
+  (fail closed), with a `ServiceConfigurationError` that names its class; a provider's constructor is cheap and does
+  no I/O. The server's start says which: `data.collector.limits.store` names a store that more than one provider has,
+  or `data.collector.limits.store cannot be chosen` because a provider, named by its class, cannot be loaded.
+- **The server's extension points.** A controller's `allowedMethods()` gives `HttpMethod`
+  (`io.descoped.dc.application.spi`). `UndertowApplication.initializeUndertowApplication` takes no certificate
+  supplier: the server's `BusinessSSLResourceComponent` reads `data.collector.sslBundle.secrets.provider` itself, and
+  a component is given the configuration and the components before it.
 - **Logins moved from `api 1` to `auth 1`.** `auth name { ... }`, a login by requests, and the line `auth name` of a
   request and a feed are `auth`'s words now: a text with a login says `uses api 1, auth 1, ...`. The examples that
   log in to Maskinporten (`altinn3-test`, `toll-tvinn-test`, the two FREG BRSV specifications) use an `oauth` login
@@ -862,6 +897,9 @@ may change. Every such change is listed here.
 
 ### Removed
 
+- **`JsonParser`** (data-collector-api): dc's code uses Jackson's `ObjectMapper` itself. **`CorrelationIds`**, which
+  was always empty: a list of ids. `MetadataContent.getElementNode()`, and the gzip half of `CompressUtils`, which
+  nothing used.
 - **Identities and signed bodies.** `identity name jwt { bundle, issuer, audience, scope, ttl, claim }` and
   `body form|text sign name as NAME "..."` are gone from `api 1`, with the model's `JwtIdentity` and `Sign`, the
   codes `model.duplicate-identity`, `model.duplicate-claim`, `print.duplicate-identity`, `check.unknown-identity`

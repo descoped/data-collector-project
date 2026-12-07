@@ -5,7 +5,6 @@ import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.service.provider.api.ProviderException;
-import io.descoped.service.provider.api.ProviderName;
 
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +15,6 @@ import java.util.Set;
  * never in dc's configuration. A store that cannot be opened (a setting missing, a secret not found, the database not
  * reached, tables of another version) throws, and the server does not start.
  */
-@ProviderName("postgres")
 public class PostgresHostStateStoreInitializer implements HostStateStoreInitializer {
 
     /**
@@ -24,6 +22,11 @@ public class PostgresHostStateStoreInitializer implements HostStateStoreInitiali
      */
     public PostgresHostStateStoreInitializer() {
         // no state
+    }
+
+    @Override
+    public String name() {
+        return "postgres";
     }
 
     @Override

@@ -1,10 +1,10 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
+import io.descoped.dc.core.http.BodyHandler;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Headers;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;

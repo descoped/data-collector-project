@@ -1,6 +1,5 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.http.Origin;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Limits;
@@ -8,8 +7,8 @@ import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;

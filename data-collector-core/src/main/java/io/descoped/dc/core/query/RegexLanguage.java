@@ -1,6 +1,5 @@
 package io.descoped.dc.core.query;
 
-import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
@@ -74,8 +73,8 @@ public final class RegexLanguage implements QueryLanguage {
         } catch (PatternSyntaxException e) {
             int index = e.getIndex();
             String problem = index < 0 ? e.getDescription() : e.getDescription() + " near index " + index;
-            Diagnostic.Range range = index < 0 ? null
-                    : new Diagnostic.Range(Math.min(index, text.length()), Math.min(index + 1, text.length()));
+            QuerySyntaxException.Range range = index < 0 ? null
+                    : new QuerySyntaxException.Range(Math.min(index, text.length()), Math.min(index + 1, text.length()));
             throw new QuerySyntaxException(problem, range, e);
         }
     }

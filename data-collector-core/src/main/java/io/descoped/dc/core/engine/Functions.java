@@ -14,8 +14,8 @@ import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamItems;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.executor.CommittedPositions;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -316,7 +316,7 @@ final class Functions {
 
     // the request a called function sends first: a request function's own, a feed's start request, or the request of
     // a feed's first page from its start's value
-    private io.descoped.dc.api.http.Request firstRequest(Call call, Map<String, Object> arguments,
+    private io.descoped.dc.core.http.Request firstRequest(Call call, Map<String, Object> arguments,
                                                          Map<String, Object> parameters) {
         return switch (functions.get(call.target())) {
             case Request request -> sender.request(request, arguments);

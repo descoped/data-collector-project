@@ -1,33 +1,31 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetcher;
-import io.descoped.dc.api.http.BodyHandler;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.Headers;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.Headers;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.limits.Answer;
 import io.descoped.dc.core.limits.HostBlockedException;
 import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
-import io.descoped.dc.core.limits.RetryAfter;
 import io.descoped.dc.core.limits.Renewals;
+import io.descoped.dc.core.limits.RetryAfter;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
@@ -566,12 +564,13 @@ final class RequestSender {
             Headers given = masking.headers(fetched.headers());
             String contentType = attempts.contentType != null ? attempts.contentType
                     : given.firstValue("content-type").orElse("application/octet-stream");
-            return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), CorrelationIds.create(),
-                    sent.url(), fetched.url(), fetched.status(), masking.headers(sent.headers()), given, contentType,
-                    duration, attempts.details), attempts.file);
+            return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), List.of(),
+                    sent.url(), fetched.url(), fetched.status(), masking.headers(sent.headers().asMap()),
+                    given.asMap(), contentType, duration, attempts.details), attempts.file);
         }
-        return new Fetched(response, FetchInfo.http(CorrelationIds.create(), sent.url(), response.statusCode(),
-                masking.headers(sent.headers()), masking.headers(response.headers()), duration), attempts.file);
+        return new Fetched(response, FetchInfo.http(List.of(), sent.url(), response.statusCode(),
+                masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration),
+                attempts.file);
     }
 
     private static boolean setsUserAgent(List<Map.Entry<String, String>> headers) {

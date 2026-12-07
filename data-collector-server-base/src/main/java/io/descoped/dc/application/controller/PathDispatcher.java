@@ -1,13 +1,12 @@
 package io.descoped.dc.application.controller;
 
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * Routes a request path and method to the callback bound to the matching path template.
@@ -43,7 +42,7 @@ public class PathDispatcher {
      * @param method          the method
      * @param handlerCallback the callback; it returns the status code
      */
-    public void bind(String templatePath, Request.Method method, Function<PathHandler, HttpStatus> handlerCallback) {
+    public void bind(String templatePath, HttpMethod method, ToIntFunction<PathHandler> handlerCallback) {
         PathParser templatePathParser = PathParser.create(templatePath);
         List<String> templatePathElements = templatePathParser.elements();
         int lastTemplatePathElementIndex = templatePathElements.size() - 1;
@@ -114,7 +113,7 @@ public class PathDispatcher {
      * @param exchange    the exchange
      * @return the handler, with its status code and outcome
      */
-    public PathHandler dispatch(String requestPath, Request.Method method, HttpServerExchange exchange) {
+    public PathHandler dispatch(String requestPath, HttpMethod method, HttpServerExchange exchange) {
         PathParser requestPathParser = PathParser.create(requestPath);
         List<String> requestPathElements = requestPathParser.elements();
         int lastRequestPathElementIndex = requestPathElements.size() - 1;
@@ -141,11 +140,11 @@ public class PathDispatcher {
         }
         Map<String, String> variables = bindings.extractVariables();
 
-        Function<PathHandler, HttpStatus> callback = actionEntry.getValue().pathHandler;
+        ToIntFunction<PathHandler> callback = actionEntry.getValue().pathHandler;
         PathHandler pathHandler = new PathHandler(exchange, variables);
 
         try {
-            HttpStatus status = callback.apply(pathHandler);
+            int status = callback.applyAsInt(pathHandler);
             pathHandler.statusCode(status);
         } catch (Exception e) {
             throw new RuntimeException(e);

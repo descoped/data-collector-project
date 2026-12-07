@@ -1,13 +1,12 @@
 package io.descoped.dc.api.fetch;
 
-import io.descoped.dc.api.CorrelationIds;
-import io.descoped.dc.api.http.Headers;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.UUID;
 
 /**
  * What dc records of the fetch of a piece of content, which the content store writes in its manifest: the fetcher,
@@ -23,14 +22,15 @@ import java.util.OptionalInt;
  * @param url                 the URL of the request, or {@code null}
  * @param finalUrl            the URL the fetch ended at, or {@code null}
  * @param status              the status, or empty when the fetch has none
- * @param requestHeaders      the headers sent, masked
- * @param responseHeaders     the headers given, masked
+ * @param requestHeaders      the headers sent, masked, by name; a name given twice has two values
+ * @param responseHeaders     the headers given, masked, by name
  * @param contentType         the content type of the body
  * @param durationNanoSeconds how long the fetch took, in nanoseconds
  * @param details             what the fetcher reports, by name; empty for {@code http}
  */
-public record FetchInfo(String fetcher, CorrelationIds correlationIds, String url, String finalUrl,
-                        OptionalInt status, Headers requestHeaders, Headers responseHeaders, String contentType,
+public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, String finalUrl,
+                        OptionalInt status, Map<String, List<String>> requestHeaders,
+                        Map<String, List<String>> responseHeaders, String contentType,
                         long durationNanoSeconds, Map<String, String> details) {
 
     /**
@@ -41,7 +41,7 @@ public record FetchInfo(String fetcher, CorrelationIds correlationIds, String ur
     private static final String OCTET_STREAM = "application/octet-stream";
 
     /**
-     * Creates the record; the details are copied.
+     * Creates the record; the correlation ids, the headers and the details are copied, in their order.
      *
      * @param fetcher             the name of the fetcher
      * @param correlationIds      the correlation ids
@@ -57,9 +57,10 @@ public record FetchInfo(String fetcher, CorrelationIds correlationIds, String ur
      */
     public FetchInfo {
         Objects.requireNonNull(fetcher, "fetcher");
+        correlationIds = List.copyOf(Objects.requireNonNull(correlationIds, "correlationIds"));
         Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(requestHeaders, "requestHeaders");
-        Objects.requireNonNull(responseHeaders, "responseHeaders");
+        requestHeaders = headers(Objects.requireNonNull(requestHeaders, "requestHeaders"));
+        responseHeaders = headers(Objects.requireNonNull(responseHeaders, "responseHeaders"));
         Objects.requireNonNull(contentType, "contentType");
         details = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(details, "details")));
     }
@@ -76,10 +77,20 @@ public record FetchInfo(String fetcher, CorrelationIds correlationIds, String ur
      * @param durationNanoSeconds the duration, in nanoseconds
      * @return the record
      */
-    public static FetchInfo http(CorrelationIds correlationIds, String url, int status, Headers requestHeaders,
-                                 Headers responseHeaders, long durationNanoSeconds) {
+    public static FetchInfo http(List<UUID> correlationIds, String url, int status,
+                                 Map<String, List<String>> requestHeaders, Map<String, List<String>> responseHeaders,
+                                 long durationNanoSeconds) {
+        List<String> contentType = responseHeaders.getOrDefault("content-type", List.of());
         return new FetchInfo(HTTP, correlationIds, url, url, OptionalInt.of(status), requestHeaders, responseHeaders,
-                responseHeaders.firstValue("content-type").orElse(OCTET_STREAM), durationNanoSeconds, Map.of());
+                contentType.isEmpty() ? OCTET_STREAM : contentType.getFirst(), durationNanoSeconds, Map.of());
+    }
+
+    // an unmodifiable copy, in the order given
+    private static Map<String, List<String>> headers(Map<String, List<String>> headers) {
+        Map<String, List<String>> copy = new LinkedHashMap<>();
+        headers.forEach((name, values) -> copy.put(Objects.requireNonNull(name, "a name of the headers"),
+                List.copyOf(values)));
+        return Collections.unmodifiableMap(copy);
     }
 
     /**

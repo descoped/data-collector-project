@@ -1,8 +1,6 @@
 package io.descoped.dc.application.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.services.InjectionParameters;
-import io.descoped.dc.api.services.ObjectCreator;
 import io.descoped.dc.application.controller.CORSHandler;
 import io.descoped.dc.application.controller.DispatchController;
 import io.descoped.dc.application.health.HealthApplicationMonitor;
@@ -16,8 +14,6 @@ import io.descoped.dc.application.spi.Authenticator;
 import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.application.spi.Controller;
 import io.descoped.dc.application.spi.Service;
-import io.descoped.dc.application.ssl.BusinessSSLResourceSupplier;
-import io.descoped.dc.application.ssl.SecretManagerSSLResource;
 import io.prometheus.metrics.instrumentation.jvm.JvmMetrics;
 import io.undertow.Handlers;
 import io.undertow.Undertow;
@@ -125,35 +121,28 @@ public class UndertowApplication {
     /**
      * Initializes the application on the port in {@code http.port}.
      *
-     * @param configuration               the configuration
-     * @param businessSSLResourceSupplier the business certificate resource, or {@code null}
+     * @param configuration the configuration
      * @return the application, not started
      */
-    public static UndertowApplication initializeUndertowApplication(DynamicConfiguration configuration,
-                                                                    BusinessSSLResourceSupplier businessSSLResourceSupplier) {
+    public static UndertowApplication initializeUndertowApplication(DynamicConfiguration configuration) {
         int port = Integer.parseInt(configuration.find("http.port").orElse(null));
-        return initializeUndertowApplication(configuration, port, businessSSLResourceSupplier);
+        return initializeUndertowApplication(configuration, port);
     }
 
     /**
      * Initializes the application on a port.
      *
-     * @param configuration               the configuration
-     * @param port                        the port
-     * @param businessSSLResourceSupplier the business certificate resource, or {@code null}
+     * @param configuration the configuration
+     * @param port          the port
      * @return the application, not started
      */
     public static UndertowApplication initializeUndertowApplication(DynamicConfiguration configuration,
-                                                                    Integer port,
-                                                                    BusinessSSLResourceSupplier businessSSLResourceSupplier) {
+                                                                    Integer port) {
         if (!Boolean.parseBoolean(configuration.find("prometheus.defaultExports.disabled").orElse(null))) {
             // the JVM and process metrics; registered once per registry, so a second application adds nothing
             JvmMetrics.builder().register();
         }
         LOG.info("Initializing Data Collector server ...");
-        if (businessSSLResourceSupplier != null && LOG.isInfoEnabled()) {
-            LOG.info("Use delegated certificate provider: {}", configuration.find(SecretManagerSSLResource.PROVIDER_KEY).orElse(null));
-        }
 
         MetricsApplicationResource.started();
 
@@ -170,10 +159,9 @@ public class UndertowApplication {
         // scan and register Components
         InjectionParameters componentInjectionParameters = new InjectionParameters();
         componentInjectionParameters.register(DynamicConfiguration.class, configuration);
-        componentInjectionParameters.register(BusinessSSLResourceSupplier.class, businessSSLResourceSupplier);
         Map<Class<? extends Component>, Component> components = new LinkedHashMap<>();
         for (Class<Component> componentClass : ServiceProviderDiscovery.discover(Component.class)) {
-            Component component = ObjectCreator.newInstance(componentClass, componentInjectionParameters);
+            Component component = componentInjectionParameters.newInstance(componentClass);
             component.initialize();
             componentInjectionParameters.register(componentClass, component);
             components.put(componentClass, component);
@@ -190,7 +178,7 @@ public class UndertowApplication {
 
         Map<Class<? extends Service>, Service> services = new LinkedHashMap<>();
         for (Class<Service> serviceClass : ServiceProviderDiscovery.discover(Service.class)) {
-            Service service = ObjectCreator.newInstance(serviceClass, serviceInjectionParameters);
+            Service service = serviceInjectionParameters.newInstance(serviceClass);
             if (service.isEnabled()) {
                 controllerInjectionParameters.register(serviceClass, service);
                 services.put(serviceClass, service);
@@ -202,7 +190,7 @@ public class UndertowApplication {
         HealthContextsResource healthContextsResource = healthResourceFactory.getHealthResource(HealthContextsResource.class);
         NavigableMap<String, Controller> controllers = new TreeMap<>();
         for (Class<Controller> controllerClass : ServiceProviderDiscovery.discover(Controller.class)) {
-            Controller controller = ObjectCreator.newInstance(controllerClass, controllerInjectionParameters);
+            Controller controller = controllerInjectionParameters.newInstance(controllerClass);
             String contextPath = controller.contextPath();
             controllers.put(contextPath, controller);
             healthContextsResource.add(contextPath, controller.allowedMethods(), controllerClass);

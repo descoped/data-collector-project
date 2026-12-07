@@ -30,7 +30,7 @@ import java.util.TreeMap;
  * <p>
  * Exactly these count in {@code values}: each parameter of the feed, by its name and its text, or as unset. Left out
  * are the paging value; a parameter a header whose name is secret reads; and a parameter whose name is secret
- * ({@link io.descoped.dc.api.security.Masking#isSecret}, which holds for every header a login gives and every
+ * ({@link io.descoped.dc.core.security.Masking#isSecret}, which holds for every header a login gives and every
  * parameter whose default reads a setting). A setting does not count. So no digest of
  * a secret is written to the stream, and a new key or token does not start the feed over. The specification's and
  * the worker's headers do not count.

@@ -1,11 +1,11 @@
 package io.descoped.dc.samples.ske.freg;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.http.Client;
-import io.descoped.dc.api.http.HttpStatus;
-import io.descoped.dc.api.http.Request;
-import io.descoped.dc.api.http.Response;
-import io.descoped.dc.api.util.CommonUtils;
+import io.descoped.dc.core.http.Client;
+import io.descoped.dc.core.http.HttpStatus;
+import io.descoped.dc.core.http.Request;
+import io.descoped.dc.core.http.Response;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.samples.ske.maskinporten.MaskinportenAuth;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -41,7 +41,7 @@ public class SimpleFregMaskinportenTest {
 
     @Disabled("Needs SKE's Maskinporten client and the business certificate bundle")
     @Test
-    void collectFregHendelseliste() {
+    void collectFregHendelseliste() throws Exception {
         MaskinportenAuth auth = new MaskinportenAuth(MaskinportenAuth.TEST_MASKINPORTEN_NO, configuration.find("ssb.ske.freg.test.clientId").orElse(null), CommonUtils.currentPath().resolve("pkcs12-certs"), "ssb-test-certs");
         String jwtGrant = auth.createMaskinportenJwtGrant();
         LOG.trace("jwtGrant: {}", jwtGrant);

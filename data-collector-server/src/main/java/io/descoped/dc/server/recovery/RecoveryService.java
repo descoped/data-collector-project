@@ -1,8 +1,8 @@
 package io.descoped.dc.server.recovery;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.util.CommonUtils;
 import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.content.ContentStoreComponent;

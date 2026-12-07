@@ -1,17 +1,16 @@
 package io.descoped.dc.content.provider.rawdata;
 
-import io.descoped.dc.api.CorrelationIds;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.http.Headers;
 import io.descoped.encryption.client.Algorithm;
 import io.descoped.encryption.client.EncryptionClient;
 import io.descoped.rawdata.api.RawdataClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.util.List;
 import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -106,7 +105,7 @@ class EncryptionFailsClosedTest {
     static void assertEncrypts(Map<String, String> configuration, String password, String salt) throws Exception {
         byte[] content = "PAYLOAD".getBytes(StandardCharsets.UTF_8);
         try (ContentStore store = new RawdataClientContentStoreInitializer().initialize(configuration)) {
-            FetchInfo fetchInfo = FetchInfo.http(CorrelationIds.create(), null, -1, new Headers(), new Headers(), -1);
+            FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
             store.bufferDocument("topic", "1", "entry", content, fetchInfo);
             store.publish("topic", "1");
             try (ContentStreamConsumer consumer = store.contentStream().consumer("topic")) {

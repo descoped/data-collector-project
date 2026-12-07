@@ -1,13 +1,13 @@
 package io.descoped.dc.server.integrity;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.util.CommonUtils;
-import io.descoped.dc.api.util.JsonParser;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.test.client.ResponseHelper;
@@ -31,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Test requires vm arg: --add-opens java.base/java.nio=lmdbjava --add-exports=java.base/sun.nio.ch=lmdbjava
  */
 public class IntegrityCheckTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     static final int NUMBER_OF_MESSAGES = 25000;
     private static final Logger LOG = LoggerFactory.getLogger(IntegrityCheckTest.class);
@@ -103,7 +105,7 @@ public class IntegrityCheckTest {
 
         contentStoreComponent.close();
 
-        String json = JsonParser.createJsonParser().toPrettyJSON(summary);
+        String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(summary);
         LOG.trace("summary: {}", json);
 
         // every message is checked; positions 10, 25 and 50 are produced more than once
@@ -112,7 +114,7 @@ public class IntegrityCheckTest {
     }
 
     @Test
-    void testIntegrityCheckerController() throws InterruptedException {
+    void testIntegrityCheckerController() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("content.stream.connector", "rawdata")
                 .value("rawdata.client.provider", "memory")
@@ -145,7 +147,7 @@ public class IntegrityCheckTest {
             while (true) {
                 ResponseHelper<String> response = client.get("/check-integrity/2020-test-stream");
                 if (!response.body().isEmpty()) {
-                    JsonNode statusNode = JsonParser.createJsonParser().fromJson(response.body(), JsonNode.class).get("status");
+                    JsonNode statusNode = JSON.readValue(response.body(), JsonNode.class).get("status");
                     if ("CLOSED".equals(statusNode.asText())) {
                         break;
                     }
@@ -179,20 +181,20 @@ public class IntegrityCheckTest {
         LmdbEnvironment.removePath(jsonExportPath);
         try (JsonArrayWriter writer = new JsonArrayWriter(jsonExportPath, "summary.json", 50)) {
             {
-                ObjectNode rootNode = writer.parser().createObjectNode();
-                ObjectNode childNode = writer.parser().createObjectNode();
+                ObjectNode rootNode = writer.mapper().createObjectNode();
+                ObjectNode childNode = writer.mapper().createObjectNode();
                 childNode.put("key", "value");
                 rootNode.set("field", childNode);
                 writer.write(rootNode);
             }
             {
-                ObjectNode rootNode = writer.parser().createObjectNode();
+                ObjectNode rootNode = writer.mapper().createObjectNode();
                 rootNode.put("field2", "value");
                 writer.write(rootNode);
             }
         }
 
-        JsonNode written = JsonParser.createJsonParser().fromJson(Files.readString(jsonExportPath.resolve("summary.json")), JsonNode.class);
+        JsonNode written = JSON.readValue(Files.readString(jsonExportPath.resolve("summary.json")), JsonNode.class);
         assertEquals(2, written.size());
         assertEquals("value", written.get(1).get("field2").asText());
     }

@@ -1,7 +1,7 @@
 package io.descoped.dc.test.simulator;
 
-import io.descoped.dc.api.http.Request;
 import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.application.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -25,8 +25,8 @@ public class SimulatorController implements Controller {
     }
 
     @Override
-    public Set<Request.Method> allowedMethods() {
-        return Set.of(Request.Method.values());
+    public Set<HttpMethod> allowedMethods() {
+        return Set.of(HttpMethod.values());
     }
 
     @Override

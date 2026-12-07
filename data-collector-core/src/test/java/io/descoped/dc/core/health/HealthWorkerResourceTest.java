@@ -1,12 +1,12 @@
 package io.descoped.dc.core.health;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.api.util.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthWorkerResourceTest {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     static final String TOPIC = "topic-1";
 
     static RunEvent runEvent(UUID workerId) {
@@ -29,7 +31,7 @@ class HealthWorkerResourceTest {
     }
 
     static ObjectNode rendered(HealthWorkerResource workerResource) {
-        return JsonParser.createJsonParser().mapper().convertValue(workerResource.resource(), ObjectNode.class);
+        return JSON.convertValue(workerResource.resource(), ObjectNode.class);
     }
 
     // the server lists a worker in /health before its run has started
@@ -65,7 +67,7 @@ class HealthWorkerResourceTest {
     }
 
     @Test
-    void testSerialize() {
+    void testSerialize() throws Exception {
         UUID workerId = UUID.randomUUID();
         HealthContentStreamMonitor contentStreamMonitor = new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0);
         HealthWorkerResource workerResource = new HealthWorkerResource(workerId, contentStreamMonitor);
@@ -92,11 +94,9 @@ class HealthWorkerResourceTest {
         contentStreamMonitor.addDocumentBufferSize(250);
         contentStreamMonitor.addPublishedBufferCount(2);
         contentStreamMonitor.addPublishedPositionCount(1);
-
-        JsonParser jsonParser = JsonParser.createJsonParser();
-        ObjectNode rootNode = jsonParser.createObjectNode();
+        ObjectNode rootNode = JSON.createObjectNode();
         rootNode.set(workerResource.name(), rendered(workerResource));
-        String json = jsonParser.toPrettyJSON(rootNode);
+        String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(rootNode);
 
         assertTrue(json.contains("\"" + TOPIC + "\""), json);
         assertTrue(json.contains("\"test spec\""), json);
