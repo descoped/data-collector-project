@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -92,6 +93,17 @@ public abstract class QueryLanguageContract {
      * @param document the bytes of the document
      */
     public record Failing(String query, byte[] document) {
+
+        /**
+         * A failing query and its document, neither null.
+         *
+         * @param query    the text of the query
+         * @param document the bytes of the document
+         */
+        public Failing {
+            Objects.requireNonNull(query, "query");
+            Objects.requireNonNull(document, "document");
+        }
 
         @Override
         public boolean equals(Object other) {

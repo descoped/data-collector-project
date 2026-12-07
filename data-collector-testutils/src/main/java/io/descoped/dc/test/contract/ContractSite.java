@@ -3,7 +3,6 @@ package io.descoped.dc.test.contract;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -64,21 +63,15 @@ public final class ContractSite implements AutoCloseable {
     public record Received(String origin, String path, Map<String, List<String>> headers) {
     }
 
-    // a folder only its owner can read, write or list, where the file system says who may
+    // a folder only its owner can read, write or list: made so in one step where the file system has POSIX
+    // permissions; elsewhere (Windows) the user's own temporary folder, which only that user may open, holds it
+    @SuppressWarnings("java:S5443") // the folder without POSIX permissions is in the user's own temporary folder
     private static Path ownersOnly() throws IOException {
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             return Files.createTempDirectory("dc-contract-site-",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         }
-        Path folder = Files.createTempDirectory("dc-contract-site-");
-        File file = folder.toFile();
-        boolean owner = file.setReadable(false, false) & file.setReadable(true, true)
-                & file.setWritable(false, false) & file.setWritable(true, true)
-                & file.setExecutable(false, false) & file.setExecutable(true, true);
-        if (!owner) {
-            throw new IOException("The contract's site cannot make its folder its owner's only");
-        }
-        return folder;
+        return Files.createTempDirectory("dc-contract-site-");
     }
 
     private ContractSite() throws IOException {
