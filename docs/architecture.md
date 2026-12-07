@@ -489,8 +489,8 @@ The answer of each attempt is told to the controller as its `Outcome`, decided i
 404, 410 and a fetch without a status that succeeded are `OK`; 429 and 503 with a `Retry-After` `BUSY_TOLD`, without
 it `BUSY`, and 500, 502, 504, a timeout or a failed connection `BUSY`; 401 and 403 `REFUSED` (a `401` that renews the
 request's login is the login's expiry, `OTHER`); a `cf-mitigated` header, or a 2xx HTML page (by its `Content-Type` or
-its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML (one the text writes, or dc's default
-`application/json`; dc's default for XPath does not count, as XPath reads XHTML), `BLOCKED`; anything else `OTHER`.
+its first bytes, never its URL) to a request whose `Accept` takes only JSON or XML (one the text writes, never one dc
+added), `BLOCKED`; anything else `OTHER`.
 The text of the run adds its own signals for the host (`Signals`, which `RunLimits.signals` gives the request): a
 `blocked when status` is `BLOCKED`, a `busy when status` is `BUSY_TOLD` or `BUSY` as a 429 is, and a 2xx answer under
 the `blocked when body under` size `BLOCKED` (but a 204 or a 205, and never the answer of a login's request, which

@@ -474,21 +474,25 @@ class DefaultHeadersTest {
         }
     }
 
-    // a challenge page to a request whose answer jq reads is a block, though the text writes no Accept: dc's asks for
-    // JSON
+    // dc's own Accept is no word of the text: an HTML page to a request whose answer jq reads, with no Accept written,
+    // fails the run on reading it and is no block, so the next run reaches the host at once
     @Test
     @Timeout(60)
-    void thatHtmlToARequestDcAsksJsonForIsABlock() throws Exception {
+    void thatHtmlToARequestOnlyDcAsksJsonForIsNoBlock() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.source().script(_ -> new Answer(200, "text/html",
-                    HTML_BODY.getBytes(StandardCharsets.UTF_8), Duration.ZERO));
+            engineCase.source().script(request -> request.repeat() == 0
+                    ? new Answer(200, "text/html", HTML_BODY.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
+                    : byPath(request));
 
-            Ending ending = engineCase.run(SIMPLE.formatted("", ""));
+            Ending page = engineCase.run(SIMPLE.formatted("", ""));
+            Ending after = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(Status.FAILED, ending.status());
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
-                    ending.causes()::toString);
+            assertEquals(Status.FAILED, page.status());
+            assertTrue(page.causes().stream().noneMatch(cause -> cause.startsWith("HostBlockedException")),
+                    page.causes()::toString);
+            assertEquals(Status.COMPLETED, after.status(), after.causes()::toString);
+            assertEquals(List.of(JSON, JSON), engineCase.source().requests().stream()
+                    .map(request -> values(request, "Accept")).toList());
         }
     }
 
@@ -497,7 +501,7 @@ class DefaultHeadersTest {
     @ParameterizedTest
     @CsvSource({"false, COMPLETED", "true, FAILED"})
     @Timeout(60)
-    void thatXhtmlReadByXpathIsNoBlock(boolean written, Status status) throws Exception {
+    void thatXhtmlReadByXpathIsABlockOnlyByAWrittenAccept(boolean written, Status status) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(_ -> new Answer(200, "application/xhtml+xml",
                     "<html><body><p><id>1</id></p></body></html>".getBytes(StandardCharsets.UTF_8), Duration.ZERO));

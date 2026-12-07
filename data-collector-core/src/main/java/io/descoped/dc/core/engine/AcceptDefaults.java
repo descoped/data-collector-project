@@ -40,7 +40,7 @@ final class AcceptDefaults {
      */
     static final String ANY = "*/*";
     /**
-     * JSON: jq's, and what the requests dc makes for an {@code oauth} login are answered with.
+     * JSON: what the requests dc makes for an {@code oauth} login are answered with.
      */
     static final String JSON = "application/json";
 

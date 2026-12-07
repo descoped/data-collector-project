@@ -135,8 +135,7 @@ import java.util.function.Supplier;
  * answer ({@link AcceptDefaults}; {@code application/json} for a request dc makes for an {@code oauth} login). A hop
  * that leaves out the source's headers or the login gets the default in place of a header they set. A signer reads
  * them with every other header. A dry run shows the headers the text gives, and is told what dc would add. The
- * {@code Accept} the limiter reads a block page by is the text's, or dc's {@code application/json}: another default of
- * dc does not make an HTML page a block, as XPath reads XHTML.
+ * limiter never reads a block page by an {@code Accept} dc added, only by one the text or a signer gives.
  * <p>
  * A request with a login that is answered {@code 401}, which neither its {@code accept} nor its {@code retry while}
  * takes, renews the login and is sent again once with the new headers, which is not an attempt of its own; a second
@@ -1436,17 +1435,20 @@ final class RequestSender {
         }
 
         // the answer as the limiter reads it: its status, headers, content type and first bytes, and what the request
-        // accepts, with the signals of the host it came from. What it accepts is what the text says, or dc's JSON:
-        // another default of dc is no word that an HTML page cannot be read (XPath reads XHTML)
+        // accepts, with the signals of the host it came from. The Accept dc added is not read: it is no word of the
+        // text about what the source must answer
         private Answer outcome(Response response, Request sent, Hop hop) {
             OptionalInt status = statusless ? OptionalInt.empty() : OptionalInt.of(response.statusCode());
             String type = contentType != null ? contentType
                     : response.headers().firstValue(CONTENT_TYPE).orElse(null);
-            boolean counts = AcceptDefaults.JSON.equals(prepared.accept)
-                    || prepared.writesAccept(hop, sessionSent ? session : null);
-            List<String> accepts = !counts ? List.of() : sent.headers().asMap().entrySet().stream()
+            List<String> accepts = sent.headers().asMap().entrySet().stream()
                     .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream()).toList();
+            // with no line of the text, the one value is dc's own, unless a signer gave another
+            if (!prepared.writesAccept(hop, sessionSent ? session : null)
+                    && accepts.equals(List.of(prepared.accept))) {
+                accepts = List.of();
+            }
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
             Signals signals = limits.signals(hop.url());

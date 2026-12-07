@@ -273,8 +273,8 @@ its answers of the last 2 minutes, plus 3 or the threads of the runs on the host
 (`data.collector.worker.threads` of each) when they are more, are retries. A retry the budget refuses fails the
 request at once, with `No response received` and a message that says so. An answer that is not the source's content
 but a block page (a `cf-mitigated` header; an HTML page, by its `Content-Type` or its first bytes, to a request whose
-`Accept`, written by the text or dc's own `application/json` ([The headers dc adds](#the-headers-dc-adds)), takes only
-JSON or XML; a `blocked when` status; a `2xx` answer under the `blocked when body under` size), or
+`Accept`, as the text writes it, takes only JSON or XML (an `Accept` [dc adds](#the-headers-dc-adds) never counts); a
+`blocked when` status; a `2xx` answer under the `blocked when body under` size), or
 the third `401` or `403` in a short while from a host that answered before, is a block: the request fails, and every
 request to that host fails at once until the block's cool-down ends (`data.collector.limits.block-cool-down`,
 15 minutes), with a `HostBlockedException` that names the host and why; the run ends `FAILED`. Requests to other hosts
@@ -357,11 +357,10 @@ reads no answer, but `body` reads the answer wherever it stands, and `regex` rea
 | nothing (the answer is only stored), more than one of the above, `body`, a `process` step, or `json-items` or `xml-items` | `*/*` |
 
 A source that answers `406` to the value dc chose, such as one that gives its JSON only under a media type of its own,
-is given that type with a `header Accept = "..."` line. An item stream reads a file, which
-a source often serves under a type of its own (`application/gzip` for a compressed download), so dc asks for no type
-there. The host limiter takes an HTML page for a block when the
-request accepts only JSON or XML ([Limits](#limits)): that holds for an `Accept` the text writes and for dc's
-`application/json`, not for dc's XML value, since XPath reads XHTML.
+is given that type with a `header Accept = "..."` line. An item stream reads a file, which a source often serves under
+a type of its own (`application/gzip` for a compressed download), so dc asks for no type there. The host limiter takes
+an HTML page for a block by an `Accept` the text writes ([Limits](#limits)), never by one dc added: write the line to
+have such a page counted as a block.
 
 Every attempt and every hop of a redirect sends them. A hop that leaves out the source's headers or the login's gets
 dc's value in place of a header those set. A signer reads them with the other headers. A request through a fetcher of a

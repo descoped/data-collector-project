@@ -571,9 +571,6 @@ may change. Every such change is listed here.
 
 - **A request that sets no `Accept` now sends one**, and the manifest of what it stores records it. A source that
   negotiates strictly may answer `406` where it answered before: give the type it wants with a `header Accept` line.
-  A request whose answer only jq reads is now one that accepts only JSON, so an HTML page answered with
-  a `2xx` to it is a block: the request fails and the host is blocked for the cool-down, where before the run failed on
-  reading the page as JSON.
 - **Redirects are followed by dc, one hop at a time; the HTTP client follows none.** A `301`, `302`, `303`, `307` or
   `308` with a `Location` that neither `accept` nor `retry while` takes is followed to its `Location`, resolved
   against the URL of the hop it answered (RFC 9110 15.4): a `303`, and a `301` or `302` after a `post`, becomes a
