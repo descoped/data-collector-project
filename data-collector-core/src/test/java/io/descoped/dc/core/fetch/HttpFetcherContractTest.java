@@ -54,6 +54,13 @@ class HttpFetcherContractTest extends FetcherContract {
         return true;
     }
 
+    // the client (core.http), its body handlers (core.document), and the JDK's client, as far as it logs
+    @Override
+    protected List<String> loggers() {
+        return List.of("io.descoped.dc.core.fetch", "io.descoped.dc.core.http", "io.descoped.dc.core.document",
+                "jdk.httpclient", "jdk.internal.httpclient");
+    }
+
     // http as a provider of fetchers
     static final class Http implements FetcherProvider {
 
@@ -108,7 +115,7 @@ class HttpFetcherContractTest extends FetcherContract {
                 throw new IOException("The request took longer than its timeout", e);
             } catch (ExecutionException e) {
                 dispose(file);
-                throw new IOException("The request failed: " + e.getCause().getClass().getName());
+                throw new IOException("The request failed", e.getCause());
             }
             String contentType = response.headers().firstValue("content-type").orElse(null);
             URI url = URI.create(response.url());

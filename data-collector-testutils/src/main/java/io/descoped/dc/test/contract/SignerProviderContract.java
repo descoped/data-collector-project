@@ -43,7 +43,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     given are as they were.</li>
  *     <li><b>A key is used to sign and never shown.</b> An argument of the type {@code key} is a {@link SigningKey},
  *     which signs and never gives its private key: a signer that takes one signs with it, and neither the key's text
- *     nor its private key is in a header, a line the provider logs or a failure's message.</li>
+ *     nor its private key (PKCS#8 in Base64, and its scalar {@code d} as 32 bytes in hex and Base64url) is in a
+ *     header, a line the provider logs or a failure's message.</li>
  *     <li><b>A secret never in a message.</b> The arguments are secret, and so are the headers a signer adds: neither is
  *     ever in a line the provider logs (all its levels are read, {@link CapturedLog}) or in a failure's message or its
  *     causes'.</li>
@@ -125,6 +126,16 @@ public abstract class SignerProviderContract {
      * @return the arguments
      */
     protected abstract Signing signing(String signer, String secret, SigningKey key);
+
+    /**
+     * The loggers the signers log under, which the contract reads, at every level, for a secret: those of the
+     * libraries they sign with, besides the provider's own.
+     *
+     * @return the names of the loggers; the package of the provider by default
+     */
+    protected List<String> loggers() {
+        return List.of(provider().getClass().getPackageName());
+    }
 
     // a request as dc gives it to a signer: a POST with a query, a header of its own and a body
     private static SignedRequest request(String secret) {
@@ -240,7 +251,7 @@ public abstract class SignerProviderContract {
     public void thatAKeyIsUsedToSignAndNeverShown() {
         String secret = Leaks.secret();
         SignerProvider provider = provider();
-        try (CapturedLog log = CapturedLog.open(provider.getClass().getPackageName())) {
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
             provider.signers().forEach((name, signer) -> {
                 boolean takesKey = signer.arguments().stream().anyMatch(argument -> argument.type() == ArgumentType.KEY);
                 ContractKey key = new ContractKey(Leaks.secret());
@@ -280,7 +291,7 @@ public abstract class SignerProviderContract {
         SignerProvider provider = provider();
         List<String> secrets = new ArrayList<>();
         secrets.add(secret);
-        try (CapturedLog log = CapturedLog.open(provider.getClass().getPackageName())) {
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
             List<RuntimeException> failures = new ArrayList<>();
             provider.signers().forEach((name, signer) -> {
                 Signing signing = signing(name, secret, new ContractKey(Leaks.secret()));

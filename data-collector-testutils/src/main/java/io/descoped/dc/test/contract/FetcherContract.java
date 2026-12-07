@@ -148,6 +148,16 @@ public abstract class FetcherContract {
     protected abstract boolean sendsRequests();
 
     /**
+     * The loggers the fetcher logs under, which the contract reads, at every level, for a secret: those of the
+     * libraries it fetches with, besides its own.
+     *
+     * @return the names of the loggers; the package of the provider by default
+     */
+    protected List<String> loggers() {
+        return List.of(provider().getClass().getPackageName());
+    }
+
+    /**
      * Starts the site of a test.
      */
     @BeforeEach
@@ -245,16 +255,25 @@ public abstract class FetcherContract {
         FetcherProvider provider = provider();
         Fetcher first = provider.open(context());
         Fetcher second = provider.open(context());
-        assertNotNull(first, "a fetcher is opened");
-        assertEquals(List.of(), site.received(), "opening a fetcher sends nothing");
+        // each is closed once, as dc closes a run's fetcher, also when the test fails
+        boolean firstClosed = false;
         try {
+            assertNotNull(first, "a fetcher is opened");
+            assertNotNull(second, "a fetcher is opened");
+            assertEquals(List.of(), site.received(), "opening a fetcher sends nothing");
             assertArrayEquals(ContractSite.PAGE, body(fetch(first, page)));
             assertArrayEquals(ContractSite.PAGE, body(fetch(second, page)));
+            firstClosed = true;
             first.close();
             assertArrayEquals(ContractSite.PAGE, body(fetch(second, page)), "a run's fetcher works on when another"
                     + " run's is closed");
         } finally {
-            second.close();
+            if (!firstClosed && first != null) {
+                first.close();
+            }
+            if (second != null) {
+                second.close();
+            }
         }
     }
 
@@ -492,7 +511,7 @@ public abstract class FetcherContract {
     @Timeout(60)
     public void thatASecretIsNeverShown() throws Exception {
         FetcherProvider provider = provider();
-        try (CapturedLog log = CapturedLog.open(provider.getClass().getPackageName())) {
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
             Fetcher fetcher = provider.open(context());
             try {
                 Fetched page = fetch(fetcher, request(Ask.PAGE).orElseThrow());

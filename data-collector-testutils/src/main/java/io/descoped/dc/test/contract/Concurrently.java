@@ -12,7 +12,8 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Work the contracts run on many threads at once, as the items of a run do: each thread starts when all are ready, and
- * the first failure of any thread is the test's.
+ * the threads are waited for in their order, so the failure the test gets is that of the first thread, by number, that
+ * failed, not the one that failed first in time; the others' failures are not reported.
  */
 final class Concurrently {
 
@@ -40,7 +41,7 @@ final class Concurrently {
      *
      * @param threads how many threads
      * @param work    the work of each
-     * @throws Exception the first failure of a thread, as it was thrown
+     * @throws Exception the failure of the thread of the lowest number that failed, as it was thrown
      */
     static void run(int threads, Work work) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(threads);

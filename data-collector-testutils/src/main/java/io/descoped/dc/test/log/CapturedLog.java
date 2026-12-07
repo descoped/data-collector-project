@@ -12,7 +12,9 @@ import org.apache.logging.log4j.core.config.Property;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -23,15 +25,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@link #open(String...)} also captures every line of the loggers it names, at every level, whatever the log
  * configuration of the test says: the contracts of the plug-ins open it with the package of the plug-in, so that a line
  * a plug-in logs at {@code DEBUG} is read as well. Those lines are captured only, not written by the test's own
- * appenders.
+ * appenders. A logger the configuration names is set to every level while the capture is open, and back to its own
+ * level when it is closed.
  */
 public final class CapturedLog extends AbstractAppender implements AutoCloseable {
 
     private static final String DC = "io.descoped.dc";
 
     private final List<String> lines = new CopyOnWriteArrayList<>();
-    // the configurations of loggers the capture was added to, and the names of those it made
+    // the configurations of loggers the capture was added to, the levels of those it set to every level, and the names
+    // of those it made
     private final List<LoggerConfig> joined = new ArrayList<>();
+    private final Map<LoggerConfig, Level> levels = new LinkedHashMap<>();
     private final List<String> made = new ArrayList<>();
 
     private CapturedLog() {
@@ -63,12 +68,19 @@ public final class CapturedLog extends AbstractAppender implements AutoCloseable
         captured.joined.add(dc);
         for (String name : loggers) {
             LoggerConfig existing = configuration.getLoggerConfig(name);
-            if (captured.joined.contains(existing) && existing.getName().equals(name) || captured.made.contains(name)) {
+            if (captured.made.contains(name)) {
                 continue;
             }
             if (existing.getName().equals(name)) {
-                existing.addAppender(captured, Level.ALL, null);
-                captured.joined.add(existing);
+                // a logger the configuration names: joined, and at every level until the capture is closed
+                if (!captured.joined.contains(existing)) {
+                    existing.addAppender(captured, Level.ALL, null);
+                    captured.joined.add(existing);
+                }
+                if (!captured.levels.containsKey(existing)) {
+                    captured.levels.put(existing, existing.getLevel());
+                    existing.setLevel(Level.ALL);
+                }
             } else {
                 // a logger of its own at every level, which writes to this capture alone
                 LoggerConfig own = new LoggerConfig(name, Level.ALL, false);
@@ -105,6 +117,7 @@ public final class CapturedLog extends AbstractAppender implements AutoCloseable
     public void close() {
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         joined.forEach(logger -> logger.removeAppender(getName()));
+        levels.forEach(LoggerConfig::setLevel);
         made.forEach(context.getConfiguration()::removeLogger);
         context.updateLoggers();
         stop();

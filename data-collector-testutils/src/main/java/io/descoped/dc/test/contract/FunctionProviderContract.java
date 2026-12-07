@@ -128,6 +128,16 @@ public abstract class FunctionProviderContract {
     }
 
     /**
+     * The loggers the functions log under, which the contract reads, at every level, for a secret: those of the
+     * libraries they use, besides the provider's own.
+     *
+     * @return the names of the loggers; the package of the provider by default
+     */
+    protected List<String> loggers() {
+        return List.of(provider().getClass().getPackageName());
+    }
+
+    /**
      * The provider's name is a name of the text; its version, meaning and functions are given, the same each time
      * they are asked; each function says what it does, takes and gives, and takes no key.
      */
@@ -215,7 +225,7 @@ public abstract class FunctionProviderContract {
         FunctionProvider provider = provider();
         List<String> secrets = new ArrayList<>();
         secrets.add(secret);
-        try (CapturedLog log = CapturedLog.open(provider.getClass().getPackageName())) {
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
             List<RuntimeException> failures = new ArrayList<>();
             provider.functions().forEach((name, function) -> {
                 Call call = call(name, secret);
