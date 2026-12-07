@@ -1,0 +1,10 @@
+specification S "s" {
+  uses api 1, crawl 1
+  topic "t"
+
+  crawl site "https://example.org/" {
+    within "https://example.org/"
+    sitemaps from robots
+    keep html, pdf, html, xlsx, pdf
+  }
+}

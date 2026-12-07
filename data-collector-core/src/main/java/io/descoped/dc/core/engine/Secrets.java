@@ -2,6 +2,7 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -170,6 +171,7 @@ public final class Secrets {
             Signer signer = switch (function) {
                 case Request request -> request.signer();
                 case Feed feed -> feed.signer();
+                case Crawl _ -> null;
             };
             if (signer != null) {
                 signers.add(signer);
@@ -184,6 +186,7 @@ public final class Secrets {
         return switch (function) {
             case Request request -> request.steps();
             case Feed feed -> feed.steps();
+            case Crawl _ -> List.of();
         };
     }
 
@@ -191,6 +194,7 @@ public final class Secrets {
         return switch (function) {
             case Request request -> request.headers();
             case Feed feed -> feed.headers();
+            case Crawl _ -> Map.of();
         };
     }
 

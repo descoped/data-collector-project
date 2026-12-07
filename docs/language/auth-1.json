@@ -3,8 +3,8 @@
   "version": "1",
   "kind": "domain",
   "title": "Logins",
-  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes or by a standard OAuth 2.0 grant dc makes, and the line of a request that uses one.",
-  "buildsOn": ["api"],
+  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes or by a standard OAuth 2.0 grant dc makes, and the line of a request, a feed or a crawl that uses one.",
+  "buildsOn": ["api", "crawl"],
   "blocks": [
     {
       "name": "auth",
@@ -87,6 +87,21 @@
       "excludes": [],
       "default": null,
       "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "auth",
+      "in": "crawl",
+      "group": "login",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it goes to the origin of the source's URL or to one the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {

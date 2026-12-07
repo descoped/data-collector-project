@@ -181,7 +181,16 @@ final class Models {
                         List.of(), null))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
                 List.of(signer, login),
-                functions(signIn, upload, formPost, loop, streamLoop, stream), "sign-in");
+                functions(signIn, upload, formPost, loop, streamLoop, stream, site()), "sign-in");
+    }
+
+    // a crawl, of every line; a crawl is alone in a specification that runs, which the dump does not care about
+    private static Crawl site() {
+        return new Crawl("site", new Template("/"), "api", List.of(
+                new Within(new Template("/"), List.of(new Template("/login"), new Template("/search"))),
+                new Within(new Template("https://files.${host}/"), List.of())),
+                List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap.xml"))), List.of("html", "pdf"),
+                5000L, List.of(new Template("/data/")));
     }
 
     static LanguageQuery jq(String text) {

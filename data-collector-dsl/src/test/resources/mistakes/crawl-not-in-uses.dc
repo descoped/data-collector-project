@@ -1,0 +1,11 @@
+specification MISTAKE "Mistakes" {
+  uses api 1
+  topic "mistakes"
+  source "https://www.example.org"
+
+  crawl site "/" {
+    auth login
+    within "/"
+    sitemaps from robots
+  }
+}

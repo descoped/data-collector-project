@@ -1,5 +1,5 @@
 specification S "s" {
-  uses api 1, jq 1
+  uses api 1, crawl 1, jq 1
   topic "t"
 
   source "https://example.org" {
@@ -35,5 +35,11 @@ specification S "s" {
   get wait "https://example.org/wait" {
     retry while 503 every -5s
     store wait
+  }
+
+  crawl site "https://example.org/" {
+    within "https://example.org/"
+    sitemaps from robots
+    pages at most -1
   }
 }

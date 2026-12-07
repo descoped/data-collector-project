@@ -20,7 +20,16 @@ import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
+import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Keep;
+import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.RobotsSitemaps;
+import io.descoped.dc.dsl.syntax.SitemapSource;
+import io.descoped.dc.dsl.syntax.SitemapUrl;
+import io.descoped.dc.dsl.syntax.Sitemaps;
+import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Feed;
@@ -96,8 +105,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Every production of the grammar has a test named for it, with its smallest valid form, each optional part and each
  * alternative. {@link #everyProductionOfTheGrammarHasATest()} reads the grammar from the documents of the language,
- * {@code docs/language/*.md} (the core's, {@code api}'s, and the {@code term} of each query language), and checks that
- * none is missing:
+ * {@code docs/language/*.md} (the core's, {@code api}'s, {@code auth}'s, {@code crawl}'s, and the {@code term} of each
+ * query language), and checks that none is missing:
  *
  * <table>
  *     <caption>Productions and their tests</caption>
@@ -121,7 +130,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>parameters</td><td>{@link #parameters()}</td><td>uses</td><td>{@link #uses()}</td></tr>
  *     <tr><td>feature-use</td><td>{@link #featureUse()}</td><td>version</td><td>{@link #version()}</td></tr>
  *     <tr><td>signed</td><td>{@link #signed()}</td><td>signer-arg</td><td>{@link #signerArg()}</td></tr>
- *     <tr><td>limit-line</td><td>{@link #limitLine()}</td><td></td><td></td></tr>
+ *     <tr><td>limit-line</td><td>{@link #limitLine()}</td><td>crawl</td><td>{@link #crawl()}</td></tr>
+ *     <tr><td>crawl-line</td><td>{@link #crawlLine()}</td><td>sitemap</td><td>{@link #sitemap()}</td></tr>
  * </table>
  */
 class GrammarTest {
@@ -504,6 +514,8 @@ class GrammarTest {
         var functions = specification(wrap("get f \"u\" {}\nfeed p \"u\" { start a = 1 next a = body }")).functions();
         assertInstanceOf(Request.class, functions.get(0));
         assertInstanceOf(Feed.class, functions.get(1));
+        assertInstanceOf(Crawl.class, specification(crawlText("within \"/\"\nsitemaps from robots")).functions()
+                .getFirst());
     }
 
     @Test
@@ -989,6 +1001,120 @@ class GrammarTest {
                 .toList());
     }
 
+    // ---- the crawl
+
+    @Test
+    void crawl() {
+        Crawl smallest = crawl("within \"/\"\nsitemaps from robots");
+        assertEquals("site", smallest.name().text());
+        assertEquals("\"/\"", written(smallest.url()));
+        assertEquals(2, smallest.lines().size());
+
+        Crawl full = crawl("""
+                auth login
+                within "/" except "/logg-inn", "/sok"
+                within "https://filer.example.no/"
+                sitemaps from robots, "/sitemap-extra.xml"
+                keep html, pdf, docx, xlsx
+                pages at most 5000
+                robots allow "/data/"
+                robots allow "/open/\"""");
+        assertEquals(List.of(RequestAuth.class, Within.class, Within.class, Sitemaps.class, Keep.class, Pages.class,
+                RobotsAllow.class, RobotsAllow.class), full.lines().stream().map(Object::getClass).toList());
+        Crawl parameter = (Crawl) specification("""
+                specification S "s" {
+                  uses api 1, crawl 1
+                  topic "t"
+                  parameter start = "https://example.org/"
+                  crawl site "${start}" {
+                    within "${start}"
+                    sitemaps from "${start}sitemap.xml"
+                  }
+                }""").functions().getFirst();
+        assertEquals("\"${start}\"", written(parameter.url()));
+    }
+
+    @Test
+    void crawlLine() {
+        List<?> lines = crawl("""
+                auth login
+                within "/" except "/a", "/b"
+                within "https://other.example.org/"
+                sitemaps from robots
+                keep html
+                pages at most 10
+                robots allow "/data/\"""").lines();
+        assertEquals("login", assertInstanceOf(RequestAuth.class, lines.get(0)).name().text());
+        Within except = assertInstanceOf(Within.class, lines.get(1));
+        assertEquals("\"/\"", written(except.prefix()));
+        assertEquals(List.of("\"/a\"", "\"/b\""), except.except().stream().map(GrammarTest::written).toList());
+        Within whole = assertInstanceOf(Within.class, lines.get(2));
+        assertEquals("\"https://other.example.org/\"", written(whole.prefix()));
+        assertEquals(List.of(), whole.except());
+        assertInstanceOf(Sitemaps.class, lines.get(3));
+        assertEquals(List.of("html"), names(assertInstanceOf(Keep.class, lines.get(4)).kinds()));
+        assertEquals(10, assertInstanceOf(Pages.class, lines.get(5)).most().value());
+        assertEquals("\"/data/\"", written(assertInstanceOf(RobotsAllow.class, lines.get(6)).prefix()));
+
+        Keep kinds = (Keep) crawl("within \"/\"\nsitemaps from robots\nkeep html, pdf, docx").lines().get(2);
+        assertEquals(List.of("html", "pdf", "docx"), names(kinds.kinds()));
+    }
+
+    @Test
+    void sitemap() {
+        Crawl crawl = (Crawl) specification(crawlText("""
+                within "/"
+                sitemaps from robots, "/sitemap.xml", setting 'sitemap', robots.url('x')""")
+                .replace("auth 1", "auth 1, robots 1")).functions().getFirst();
+        Sitemaps sitemaps = (Sitemaps) crawl.lines().get(1);
+        List<SitemapSource> sources = sitemaps.sources();
+        assertEquals(4, sources.size());
+        assertInstanceOf(RobotsSitemaps.class, sources.get(0));
+        assertEquals("\"/sitemap.xml\"", written(assertInstanceOf(SitemapUrl.class, sources.get(1)).url()));
+        assertEquals("setting 'sitemap'", written(assertInstanceOf(SitemapUrl.class, sources.get(2)).url()));
+        // robots and a '.' is a call of a function of a provider named robots, not the sitemaps of robots.txt
+        assertEquals("robots.url('x')", written(assertInstanceOf(SitemapUrl.class, sources.get(3)).url()));
+    }
+
+    // a crawl must have a within and a source of URLs, its lines stand in the order of its sections, and a word kept
+    // for a later version of crawl is refused where a line starts
+    @Test
+    void aCrawlHoldsItsScopeItsSitemapsAndTheOrderOfItsLines() {
+        assertEquals(List.of("5:3 " + SyntaxCodes.MISSING), mistakes(crawlText("keep html")));
+        assertEquals(List.of("7:5 " + SyntaxCodes.OUT_OF_ORDER), mistakes(crawlText("""
+                sitemaps from robots
+                within "/"
+                keep html""")));
+        assertEquals(List.of("8:5 " + SyntaxCodes.REPEATED), mistakes(crawlText("""
+                within "/"
+                sitemaps from robots
+                sitemaps from "/sitemap.xml\"""")));
+        assertEquals(List.of("8:5 " + SyntaxCodes.NOT_YET_SUPPORTED), mistakes(crawlText("""
+                within "/"
+                sitemaps from robots
+                follow links to depth 2""")));
+        assertEquals(List.of("7:5 " + SyntaxCodes.EXPECTED), mistakes(crawlText("""
+                within "/" except
+                sitemaps from robots""")));
+    }
+
+    private static Crawl crawl(String lines) {
+        return (Crawl) specification(crawlText(lines)).functions().getFirst();
+    }
+
+    // a specification of one crawl, with its lines
+    private static String crawlText(String lines) {
+        StringBuilder text = new StringBuilder("""
+                specification S "s" {
+                  uses api 1, crawl 1, auth 1
+                  topic "t"
+                  source "https://www.example.org"
+                  crawl site "/" {
+                """);
+        lines.lines().forEach(line -> text.append("    ").append(line).append('\n'));
+        return text.append("  }\n}\n").toString();
+    }
+
     // ---- what the grammar holds of a block's lines
 
     // a line that stands once in its block is a mistake the second time, reported at the second and read all the
@@ -1054,7 +1180,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(44, productions.size(), productions::toString);
+        assertEquals(47, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

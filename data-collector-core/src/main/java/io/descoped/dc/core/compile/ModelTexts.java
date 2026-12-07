@@ -2,6 +2,7 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
@@ -17,6 +18,7 @@ import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestBody;
 import io.descoped.dc.api.model.RequestLogin;
+import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
@@ -24,6 +26,7 @@ import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.Within;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.engine.Secrets;
@@ -143,6 +146,31 @@ final class ModelTexts {
         switch (function) {
             case Request request -> request(request, at);
             case Feed feed -> feed(feed, at);
+            case Crawl crawl -> crawl(crawl, at);
+        }
+    }
+
+    // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes
+    private void crawl(Crawl crawl, StepAddress at) {
+        if (crawl.login() != null) {
+            logins.add(crawl.login());
+        }
+        table.value(at, "url", crawl.url());
+        for (int i = 0; i < crawl.within().size(); i++) {
+            Within within = crawl.within().get(i);
+            StepAddress line = at.part("within").index(i);
+            table.value(line, "prefix", within.prefix());
+            for (int j = 0; j < within.except().size(); j++) {
+                table.value(line.part("except").index(j), null, within.except().get(j));
+            }
+        }
+        for (int i = 0; i < crawl.sitemaps().size(); i++) {
+            if (crawl.sitemaps().get(i) instanceof SitemapUrl(var url)) {
+                table.value(at.part("sitemaps").index(i), null, url);
+            }
+        }
+        for (int i = 0; i < crawl.robotsAllow().size(); i++) {
+            table.value(at.part("robotsAllow").index(i), null, crawl.robotsAllow().get(i));
         }
     }
 

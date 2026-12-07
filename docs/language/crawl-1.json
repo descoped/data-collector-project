@@ -1,0 +1,161 @@
+{
+  "feature": "crawl",
+  "version": "1",
+  "kind": "domain",
+  "title": "Crawling a web site",
+  "meaning": "Crawling a web site: a function that starts at a URL and the sitemaps it names, keeps to a declared scope, obeys robots.txt, and stores the documents of the kinds it keeps.",
+  "buildsOn": ["api"],
+  "blocks": [
+    {
+      "name": "crawl",
+      "noun": "the crawl",
+      "meaning": "The login of a crawl, its scope, where its URLs come from besides its own, the kinds it keeps, its bound, and where it overrides robots.txt.",
+      "sections": ["the login", "the scope", "where URLs come from", "what is kept", "the bound", "robots"],
+      "atLeastOne": "source of URLs",
+      "entry": []
+    }
+  ],
+  "slots": [],
+  "words": [
+    {
+      "word": "crawl",
+      "in": "specification",
+      "group": "function",
+      "order": 2,
+      "follows": [
+        {"slot": "name", "role": "the id of the function"},
+        {"slot": "value", "role": "the URL of the crawl's first entry, which the parameters fill in; one that starts with / is relative to the source's"},
+        {"opens": "crawl"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification.",
+      "codes": ["model.duplicate-function", "check.no-source", "crawl.not-alone", "crawl.out-of-scope", "crawl.secret", "lower.crawl-not-built"]
+    },
+    {
+      "word": "within",
+      "in": "crawl",
+      "group": "scope",
+      "order": 1,
+      "follows": [
+        {"slot": "value", "role": "a URL prefix, which the parameters fill in; one that starts with / is relative to the source's"},
+        {
+          "option": [
+            {"keyword": "except"},
+            {
+              "repeat": [
+                {"slot": "value", "role": "a prefix under it that the scope leaves out"}
+              ],
+              "separator": ","
+            }
+          ]
+        }
+      ],
+      "required": true,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A prefix of the scope: a URL is in the scope when its canonical form starts with the canonical form of a within and with none of its excepts; a plain prefix, so \"/docs/\" is a folder and \"/docs\" takes /docs-old too. dc fetches nothing outside the scope.",
+      "codes": ["check.no-source", "crawl.not-a-prefix", "crawl.secret"]
+    },
+    {
+      "word": "sitemaps",
+      "in": "crawl",
+      "group": "source of URLs",
+      "order": 2,
+      "follows": [
+        {"keyword": "from"},
+        {
+          "repeat": [
+            {
+              "choice": [
+                [
+                  {"keyword": "robots"}
+                ],
+                [
+                  {"slot": "value", "role": "the URL of a sitemap, which the parameters fill in; one that starts with / is relative to the source's"}
+                ]
+              ]
+            }
+          ],
+          "separator": ","
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The sitemaps whose entries the crawl takes, read in the order written: robots, the Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL. dc guesses no sitemap. A sitemap of an origin outside the scope is not read.",
+      "codes": ["check.no-source", "model.duplicate-sitemap", "crawl.out-of-scope", "crawl.secret"]
+    },
+    {
+      "word": "keep",
+      "in": "crawl",
+      "group": "kept",
+      "order": 3,
+      "follows": [
+        {
+          "repeat": [
+            {"slot": "name", "role": "a kind of document: html, xml, json, text, other, pdf, docx, xlsx, pptx, png, jpeg, gif, webp, gzip, zip or binary"}
+          ],
+          "separator": ","
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "every kind",
+      "meaning": "The kinds of document the crawl stores, each told by its Content-Type, then by its first bytes, never by its URL; a document of another kind is fetched and not stored.",
+      "codes": ["crawl.unknown-kind", "model.duplicate-kind"]
+    },
+    {
+      "word": "pages",
+      "in": "crawl",
+      "group": "bound",
+      "order": 4,
+      "follows": [
+        {"keyword": "at"},
+        {"keyword": "most"},
+        {"slot": "number", "role": "the most entries, a whole number from 1"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "the most the operator sets",
+      "meaning": "The most entries the crawl fetches; it ends when it has as many. Above the most the operator sets, the run fails at its start.",
+      "codes": ["model.out-of-range"]
+    },
+    {
+      "word": "robots",
+      "in": "crawl",
+      "group": "robots",
+      "order": 5,
+      "follows": [
+        {"keyword": "allow"},
+        {"slot": "value", "role": "a URL prefix, which the parameters fill in; one that starts with / is relative to the source's"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services.",
+      "codes": ["check.no-source", "crawl.out-of-scope", "crawl.not-a-prefix", "crawl.secret"]
+    }
+  ],
+  "reserved": ["follow"],
+  "codes": [
+    {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
+    {"code": "model.duplicate-kind", "meaning": "A kind written twice in keep."},
+    {"code": "model.duplicate-sitemap", "meaning": "A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it."},
+    {"code": "model.out-of-range", "meaning": "A pages at most below 1."},
+    {"code": "check.no-source", "meaning": "A URL or a prefix written with / first in a specification without a source."},
+    {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification."},
+    {"code": "crawl.not-a-prefix", "meaning": "A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within."},
+    {"code": "crawl.out-of-scope", "meaning": "The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope."},
+    {"code": "crawl.unknown-kind", "meaning": "A kind in keep that is not a kind of document dc tells."},
+    {"code": "crawl.secret", "meaning": "A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream."},
+    {"code": "lower.crawl-not-built", "meaning": "A crawl, which dc reads and checks and does not run yet."}
+  ]
+}

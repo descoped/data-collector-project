@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the diagnostics of {@code <name>.txt}, one per line, {@code line:column [start-end] code: message}. The files are
  * the ten mistakes of the parser trial ({@code trial-*}), each lexical mistake ({@code lex-*}), the mistakes of the
  * uses line and of a word of a feature it does not name ({@code spec-*}), the places a reader is likely to get wrong
- * at each level ({@code file-*}, {@code header-*}, {@code identity-*}, {@code auth-*}, {@code function-*},
- * {@code request-*}, {@code feed-*}, {@code step-*}), the rules a block holds of its lines: a line it must have, a
+ * at each level ({@code file-*}, {@code header-*}, {@code identity-*}, {@code auth-*}, {@code crawl-*},
+ * {@code function-*}, {@code request-*}, {@code feed-*}, {@code step-*}), the rules a block holds of its lines: a line it must have, a
  * line that stands once and lines that do not stand together ({@code block-*}), and every word kept for later
  * ({@code later-words}), which elsewhere are names ({@code later-words-as-names}, no mistake).
  */
@@ -88,7 +88,7 @@ class MistakesTest {
                 .filter(diagnostic -> diagnostic.code().equals(SyntaxCodes.NOT_YET_SUPPORTED))
                 .map(diagnostic -> diagnostic.message().substring(1, diagnostic.message().indexOf('\'', 1)))
                 .sorted().toList();
-        assertEquals(List.of("backoff", "crawl", "delay", "else", "fragment", "if", "poll", "use"), words);
+        assertEquals(List.of("backoff", "delay", "else", "follow", "fragment", "if", "poll", "use"), words);
         assertEquals(words.size(), result.diagnostics().size(), () -> Texts.diagnostics(result));
     }
 

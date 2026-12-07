@@ -61,6 +61,7 @@ class LanguageControllerTest {
     private static final List<String> FEATURES = List.of(
             "core 1 core /language/core/1",
             "api 1 domain /language/api/1",
+            "crawl 1 domain /language/crawl/1",
             "auth 1 domain /language/auth/1",
             "css 1 query-language /language/css/1",
             "jq 1 query-language /language/jq/1",
@@ -90,8 +91,8 @@ class LanguageControllerTest {
     // server at 1.2 answers is held by LanguageFeaturesTest, with a provider at 1.2, as the server finds it
     @Test
     void thatAFeatureOrAVersionTheServerDoesNotReadIsNotFoundWithTheList() {
-        for (String path : List.of("/language/api/2", "/language/api/1.1", "/language/crawl/1", "/language/api",
-                "/language/api/one", "/language/api/1/words", "/language/sign/1")) {
+        for (String path : List.of("/language/api/2", "/language/api/1.1", "/language/crawl/2", "/language/browse/1",
+                "/language/api", "/language/api/one", "/language/api/1/words", "/language/sign/1")) {
             JsonNode answer = json(client.get(path).expect404NotFound().body());
             assertEquals(FEATURES, listed(answer), path);
             assertTrue(answer.get("message").asText().startsWith("This server has no feature of that name in a"

@@ -106,8 +106,8 @@ data-name  = name | string ;
 ```
 
 A feature adds to the core's grammar: [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`,
-[`auth 1`](auth.md#grammar) adds `auth`, a login, to `header` and the `auth` line to `request-line`, and a query
-language defines a `term` of a query. The core defines no `function`: a text without
+[`crawl 1`](crawl.md#grammar) adds `crawl` to `function`, [`auth 1`](auth.md#grammar) adds `auth`, a login, to
+`header` and the `auth` line to `request-line` and `crawl-line`, and a query language defines a `term` of a query. The core defines no `function`: a text without
 a feature that gives one cannot be written.
 
 **Names that another system reads.** A `data-name` is the name of a header, of a claim, of a part or of an entry of a
@@ -142,7 +142,7 @@ A file holds one specification (`syntax.second-specification`), and nothing afte
 refused with "not yet supported" (`syntax.not-yet-supported`); elsewhere they are names like any other word:
 
 <!-- generated reserved -->
-`delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use`, `crawl`
+`delay`, `backoff`, `if`, `else`, `poll`, `fragment`, `use`
 <!-- end generated reserved -->
 
 ## The uses line and conformance
@@ -160,20 +160,19 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 
 - A text without its `uses` line first is `spec.missing-uses`, a feature named twice `spec.duplicate-feature`, and the
   core named `spec.core-named`: every text is the core.
-- A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a login when `auth`
-  is, a query in `xpath` when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is, a fetcher `fetch with files(...)` when `files` is. The
+- A text uses a feature only when its `uses` line names it: a word of `api` when `api` is named, a crawl when
+  `crawl` is, a login when `auth` is, a query in `xpath` when `xpath` is, a call `sign.hmac(...)` when `sign` is, a signer `signed by hmac.sha256(...)` when `hmac` is, a fetcher `fetch with files(...)` when `files` is. The
   parser reports a word of a feature the line does not name at the word (`spec.not-in-uses`, once for each feature).
 - A word a feature takes from one it builds on stays its owner's: `auth` builds on `api`, and the block of a login by
   requests takes `api`'s request words (`post`, `header`, `body`, `next` and the others), so a text with such a login
   names `api` as well as `auth` ([Words a feature takes](README.md#words-a-feature-takes)).
 - When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose message names
-  the features dc has) in a version it reads (`spec.unknown-version`), `api` must be named, and so must `auth` when
-  the specification has a login or a request that names one. A specification that
+  the features dc has) in a version it reads (`spec.unknown-version`), `api` must be named, `crawl` when the
+  specification has a crawl, and `auth` when it has a login or a request, a feed or a crawl that names one. A specification that
   fails here is checked no further.
 - No feature takes a word of the core or of another feature, and one thing has one way to be said: dc refuses a query
-  language, a provider of functions, a provider of signers or a fetcher whose name is a word of the core, of `api` or
-  of `auth`, a
-  reserved word, or the name of a feature dc builds in (`core`, `api`, `auth`), or `http`, the fetcher of `api`, and two of
+  language, a provider of functions, a provider of signers or a fetcher whose name is a word of the core, of `api`,
+  of `crawl` or of `auth`, a reserved word, or the name of a feature dc builds in (`core`, `api`, `crawl`, `auth`), or `http`, the fetcher of `api`, and two of
   them that give one name.
 
 **Versions.** A version is a major and a minor: `1` is `1.0`, `1.2` is major 1, minor 2. dc reads a text written for a

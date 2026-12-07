@@ -7,8 +7,9 @@ import java.util.Objects;
  * A feature of the language, with its name and its version: the words it owns and where each stands, the blocks and
  * the kinds of slot it defines, the functions or the signers it gives or the options its fetcher takes, and the codes
  * of the diagnostics it can give. A text names the features it uses on its {@code uses} line, all but the core, which
- * every text is. The parser reads the words of the core, of {@code api} and of {@code auth}; the feature of a query
- * language, of a provider of functions, of a provider of signers or of a fetcher describes what it gives.
+ * every text is. The parser reads the words of the core, of {@code api}, of {@code crawl} and of {@code auth}; the
+ * feature of a query language, of a provider of functions, of a provider of signers or of a fetcher describes what it
+ * gives.
  * <p>
  * A feature may build on another ({@code auth} builds on {@code api}): it may add lines to the blocks of the feature it
  * builds on, and its own blocks may take named words of that feature ({@link #takes()}), which keep their owner. A

@@ -3,6 +3,7 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -279,8 +280,8 @@ public final class DryRun {
      *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
-     * @throws DryRunRefusedException   when the function cannot be tried, or the default of a parameter the dry run
-     *                                  does not give cannot be evaluated
+     * @throws DryRunRefusedException   when the function cannot be tried (a crawl is refused before the check), or
+     *                                  the default of a parameter the dry run does not give cannot be evaluated
      * @throws NullPointerException     if an argument is {@code null}
      */
     public static Result run(Specification model, String function, SavedResponse response,
@@ -292,6 +293,10 @@ public final class DryRun {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
+        if (model.functions().get(function) instanceof Crawl) {
+            throw new DryRunRefusedException("The function '" + function + "' is a crawl, and a dry run tries one"
+                    + " page of a request or a feed");
+        }
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
@@ -425,6 +430,7 @@ public final class DryRun {
         return switch (model.functions().get(id)) {
             case Request request -> request;
             case Feed feed -> feed.page();
+            case Crawl crawl -> throw new IllegalStateException("a dry run refuses the crawl " + crawl.id());
         };
     }
 
@@ -494,6 +500,7 @@ public final class DryRun {
         String login = switch (function) {
             case Request own -> own.login();
             case Feed feed -> feed.page().login();
+            case Crawl crawl -> crawl.login();
         };
         return new SentRequest(request.method().name(), outcome.urls().getOrDefault(request, Masking.MASK),
                 Collections.unmodifiableMap(headers), login, outcome.defaults().getOrDefault(request, Map.of()));

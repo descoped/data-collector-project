@@ -177,12 +177,13 @@ model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not export
 parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
-has five steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+has six steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
 1. **The conformance of the specification** (`ModelFeatures`, codes `spec.*` of `SpecCodes`, data-collector-dsl): each
    feature the model's `uses` names is one dc has (`spec.unknown-feature`, whose message names the features dc has),
-   in a version dc reads (`spec.unknown-version`), the core is not named (`spec.core-named`), and `api` is named
+   in a version dc reads (`spec.unknown-version`), the core is not named (`spec.core-named`), and `api` is named,
+   `crawl` when the model has a crawl and `auth` when it has a login or a function that names one
    (`spec.not-in-uses`). The features dc has are `LanguageFeatures` (`io.descoped.dc.core.language`): the core and
    `api` of the tables of data-collector-dsl, each query language, each provider of functions, each provider of
    signers and each fetcher (`FetcherProviders`, beside `http`, which is part of `api`). The field is
@@ -199,7 +200,11 @@ find; the warnings of an earlier step come first:
    written with `/` first, or a request with a signer of its own, has a source, a request whose URL its text says goes
    to an origin its login or its own signer is for (`check.not-for-host`, `HostBinding`), and a login's `for` written
    whole is an origin (`check.not-an-origin`)). A function nothing reaches and header names that differ only in case
-   are warnings. See [Specification language](language/api.md#checks-on-the-model).
+   are warnings. See [Specification language](language/api.md#checks-on-the-model). Beside them, the checks of a
+   crawl (`CrawlChecks`, codes `crawl.*` of `CrawlCodes`): a crawl is the only function, reads no secret, setting or
+   call, its `within` and `except` lines are prefixes of URLs, and its URL, sitemaps and `robots allow` lines are in its
+   scope, by the canonical form of a URL (`io.descoped.dc.core.crawl.CanonicalUrl`, rule 1) and `Scope`; see
+   [crawl](language/crawl.md#checks-on-the-model).
 3. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
    although the records fit together. A query of a language the `uses` does not name (`spec.not-in-uses`, the one code of
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
@@ -235,6 +240,8 @@ find; the warnings of an earlier step come first:
    `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
    read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
    options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
+6. **A crawl**, which dc reads and checks and does not run yet (`lower.crawl-not-built`): a specification with one,
+   that passes every step before, is refused by a worker and by a dry run.
 
 | Code | When |
 |---|---|

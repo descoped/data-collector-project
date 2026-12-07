@@ -2,6 +2,7 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
@@ -11,9 +12,11 @@ import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.Within;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -116,6 +119,30 @@ final class FunctionShape {
         switch (function) {
             case Request request -> request(request, at, seen);
             case Feed feed -> feed(feed, at, seen);
+            case Crawl crawl -> crawl(crawl, at);
+        }
+    }
+
+    // a crawl: its login, and its URL and prefixes, which start with / only with a source; its own checks are dc's
+    private void crawl(Crawl crawl, StepAddress at) {
+        login(crawl.login(), at, "crawl");
+        url(crawl.url(), at, URL);
+        hosts.check(at, URL, crawl.url(), crawl.login(), null, "the crawl " + crawl.id());
+        for (int i = 0; i < crawl.within().size(); i++) {
+            Within within = crawl.within().get(i);
+            StepAddress withinAt = at.part("within").index(i);
+            url(within.prefix(), withinAt, "prefix");
+            for (int j = 0; j < within.except().size(); j++) {
+                url(within.except().get(j), withinAt.part("except").index(j), null);
+            }
+        }
+        for (int i = 0; i < crawl.sitemaps().size(); i++) {
+            if (crawl.sitemaps().get(i) instanceof SitemapUrl(var url)) {
+                url(url, at.part("sitemaps").index(i), null);
+            }
+        }
+        for (int i = 0; i < crawl.robotsAllow().size(); i++) {
+            url(crawl.robotsAllow().get(i), at.part("robotsAllow").index(i), null);
         }
     }
 

@@ -1,6 +1,7 @@
 package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
@@ -82,6 +83,9 @@ final class CallPaths {
         switch (function) {
             case Request request -> pushAll(request.steps(), enter.at(), enter.context(), inherited);
             case Feed feed -> pushAll(feed.steps(), enter.at(), enter.context(), inherited);
+            case Crawl _ -> {
+                // a crawl has no steps and calls nothing
+            }
         }
     }
 

@@ -1,0 +1,291 @@
+# crawl 1: crawling a web site
+
+<!-- generated about -->
+| | |
+|---|---|
+| Feature | `crawl` |
+| Version | 1 |
+| Kind | domain |
+| Uses line | `uses crawl 1` |
+| Builds on | `api` |
+| JSON document | [`crawl-1.json`](crawl-1.json) |
+<!-- end generated about -->
+
+`crawl` is the feature of crawling a web site: a function, `crawl`, that starts at a URL and the sitemaps it names,
+keeps to a scope the text declares, obeys `robots.txt`, fetches each document of its scope once and stores the kinds
+of document it keeps, raw. It builds on [`api`](api.md): the source, its headers and its `limits` are `api`'s, so a
+text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes no word of `api`; [`auth`](auth.md) adds its
+line `auth name` to it.
+
+**dc reads and checks a crawl, and does not run one yet.** A specification with a crawl is refused by a worker and
+by a dry run (`lower.crawl-not-built`); what this document says of a run is what a run of it will do.
+
+- [An example](#an-example)
+- [Grammar](#grammar)
+- [The rules of a text](#the-rules-of-a-text)
+- [The model](#the-model)
+- [URLs: the canonical form](#urls-the-canonical-form)
+- [The scope](#the-scope)
+- [robots.txt, and the override](#robotstxt-and-the-override)
+- [Sitemaps](#sitemaps)
+- [Documents](#documents)
+- [Checks on the model](#checks-on-the-model)
+- [Blocks and words](#blocks-and-words)
+- [Reserved words](#reserved-words)
+- [Codes](#codes)
+
+## An example
+
+A site and its file server: the site's sitemaps, those its `robots.txt` lists and one more, the kinds of document to
+keep, a bound, and an override of `robots.txt` for a folder of one's own.
+
+```
+specification SITE "Example site" {
+  uses api 1, crawl 1
+  topic "example-site-${run}"
+  parameter run = "2026-12-07"
+
+  source "https://www.example.no" {
+    limits {
+      at most 2 at once
+      blocked when body under 2 KB
+    }
+    limits for "https://filer.example.no" {
+      at most 1 at once
+    }
+  }
+
+  crawl site "/" {
+    within "/" except "/logg-inn", "/sok"
+    within "https://filer.example.no/"
+    sitemaps from robots, "/sitemap-extra.xml"
+    keep html, pdf, docx, xlsx
+    pages at most 5000
+    robots allow "/data/"
+  }
+}
+```
+
+A site without a `robots.txt`, or whose `robots.txt` lists no sitemap, names its sitemaps itself:
+
+```
+  crawl site "/" {
+    within "/"
+    sitemaps from "/sitemap.xml"
+  }
+```
+
+## Grammar
+
+In the notation of [the core's grammar](core.md#grammar). `crawl` adds a crawl to the `function` of
+[`api`](api.md#grammar):
+
+```
+function   = crawl ;
+crawl      = "crawl" name value "{" { crawl-line } "}" ;
+crawl-line = "within" value [ "except" value { "," value } ]
+           | "sitemaps" "from" sitemap { "," sitemap }
+           | "keep" name { "," name }
+           | "pages" "at" "most" integer
+           | "robots" "allow" value ;
+sitemap    = "robots" | value ;
+```
+
+[`auth`](auth.md#grammar) adds `crawl-line = "auth" name ;`, the first line of a crawl. `value` is the core's: a
+string the parameters fill in, or a setting, a secret or a call, which a crawl refuses (`crawl.secret`). After
+`sitemaps from`, `robots` is the keyword unless a `.` follows it: `robots.url('x')` is a call of a provider named
+`robots`.
+
+## The rules of a text
+
+The order of the grammar is a rule: `auth`, then the `within` lines, then `sitemaps`, then `keep`, then `pages`, then
+the `robots allow` lines (`syntax.out-of-order`, read all the same).
+
+**What a block must have, and what stands once.** A crawl has at least one `within` (`syntax.missing`) and one
+`sitemaps` line (`syntax.missing`: it must have a source of URLs besides its own); `sitemaps`, `keep`, `pages` and
+`auth` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
+each word.
+
+**One rule for `/`.** Every value of a crawl that starts with `/` (its URL, a `within`, an `except`, a sitemap, a
+`robots allow`) is the source's URL followed by it, as a URL of `api` is: `"/sok"` under the source
+`"https://www.example.no"` is `https://www.example.no/sok`. A specification without a source has no such value
+(`check.no-source`).
+
+**A crawl is the only function of its specification** (`crawl.not-alone`): a crawl owns the order of its topic and of
+its pages topic, and a feed beside it would mix them. Two texts do what one mixed text would. A crawl takes no
+parameters; the specification's parameters fill its values.
+
+**Conformance.** A word of `crawl` needs `crawl` on the `uses` line (`spec.not-in-uses`, at the first such word), and
+a crawl needs `api` too. A specification with a crawl whose `uses` does not name `crawl` is refused when dc checks it.
+`follow` is reserved: it is the word of following links, which a later version of `crawl 1` adds
+(`syntax.not-yet-supported`).
+
+## The model
+
+A crawl is a `Crawl` of `io.descoped.dc.api.model`, a `Function` beside `Request` and `Feed`:
+
+| Record | Holds |
+|---|---|
+| `Crawl` | `id`; `url`, the first entry; `login`, or none; `within`, at least one; `sitemaps`, at least one; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
+| `Within` | `prefix` and `except`, the prefixes it leaves out |
+| `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
+
+The source map gives each line its place: a crawl's `auth` line is its `.part("login")`; each `within` line
+`.part("within").index(i)` (`site:within[1]`), its prefix `.part("prefix")` and each except `.part("except").index(j)`
+under it; the `sitemaps` line `.part("sitemaps")` and each source on it `.part("sitemaps").index(k)`
+(`site:sitemaps[0]`); the `keep` line `.part("keep")` and each kind `.part("keep").index(k)`; the number of `pages at
+most` `.part("pages")`; each `robots allow` `.part("robotsAllow").index(i)`.
+
+## URLs: the canonical form
+
+dc requests, compares and keeps a URL of a crawl in its canonical form, by **rule 1**, which every record of a crawl
+names:
+
+1. The C0 controls and spaces at its ends are dropped, and every tab, CR and LF in it, as the WHATWG URL standard
+   does.
+2. A reference is resolved against its base by RFC 3986 5.2.
+3. The scheme is lower case, and only `http` and `https` are URLs of a crawl. A URL with user information is not one.
+4. The host is lower case, an IDN its A-label (`blåbær.no` is `xn--blbr-roah.no`), a trailing dot dropped. dc's
+   IDNA is IDNA2003 (`java.net.IDN`), which maps the deviation characters of UTS 46 (`ß`, `ς`, the zero width
+   joiner U+200D and non-joiner U+200C) to other letters, and so to another registered domain: a host with one has
+   no canonical form, and is no URL of a crawl. A host whose last label is a number (digits, or `0x` and hex digits)
+   is an IPv4 address, and only its form of four decimal numbers from 0 to 255 without leading zeros is one
+   (`127.0.0.1`; not `0x7f.0.0.1`, `2130706433` or `127.1`), as dc's guard against addresses takes it. An IPv6
+   address is written as RFC 5952 says: hex digits in lower case without leading zeros, the longest run of two or
+   more zero groups as `::`, an IPv4-mapped address with its IPv4 address dotted (`[::ffff:192.0.2.1]`); no name is
+   looked up.
+5. The default port (80, 443) is dropped, and an empty path is `/`.
+6. In the path and the query, percent-encoding is normalised (hex digits upper case, an encoded unreserved character
+   decoded, RFC 3986 6.2.2), and what a URI cannot hold is percent-encoded as UTF-8: a space, `"<>\^`{|}`, `[` and
+   `]`, a `%` that starts no escape, and every character outside ASCII.
+7. Dot segments are removed from the path (RFC 3986 5.2.4), after the encoding is normalised, so that `%2E%2E` is
+   `..`.
+8. The fragment is dropped. The query is kept as it is: never sorted, no parameter removed.
+9. A canonical URL is shorter than 2 048 characters, as a URL of a sitemap is (sitemaps.org); a longer one is not a
+   URL of the crawl.
+
+The canonical form of a canonical form is itself. `<link rel=canonical>` is not used.
+
+## The scope
+
+A URL is in the scope when its canonical form starts with the canonical form of a `within` prefix and with none of
+that line's `except` prefixes. The prefixes are plain text: `"/docs/"` is a folder, `"/docs"` also takes `/docs-old`.
+Every `within` names its origin, so the origins of a crawl are known before it runs: `robots.txt` is read for each,
+and dc's guard against private addresses counts them as hosts the text writes. A URL outside the scope is never
+fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
+
+## robots.txt, and the override
+
+- **At the start**, dc reads `/robots.txt` of each origin of the scope (RFC 9309), in the order written, with the
+  crawl's login when it has one. A `robots.txt` that cannot be read (5xx, 429, no answer after the attempts) fails the
+  run before anything is written; a 404 allows everything.
+- **Every entry** is checked against its origin's `robots.txt`: a URL it disallows is not fetched.
+- **`crawl-delay`** caps its host's spacing. One above `data.collector.crawl.max-crawl-delay` fails the run at its
+  start.
+- **The override.** `robots allow "prefix"` overrides robots for a URL under the prefix, for one's own services: the URL
+  is fetched although its origin's `robots.txt` disallows it, and a page's `noindex` and `nofollow` do not hold. It
+  applies only on a host the operator lists in `data.collector.crawl.robots-override-hosts` (exact hosts or
+  `*.example.no`, none by default); at the start of a run every origin a `robots allow` applies to must be listed, or
+  the run fails before anything is sent. The record of an entry it lets through says `"robots":"overridden"`.
+- **A whole origin.** A `robots allow` that covers an origin's root (`robots allow "/"`, or
+  `robots allow "https://filer.example.no/"`) bypasses that origin's `robots.txt`: one that cannot be read does not
+  fail the run, and the sitemaps the crawl names are read whatever it says. When it can be read, its `crawl-delay`
+  still caps.
+- The override never lifts a `crawl-delay` of a `robots.txt` that can be read, or a limit. A `robots allow` reaches
+  part of the scope (`crawl.out-of-scope`), and is written as a prefix (`crawl.not-a-prefix`).
+
+## Sitemaps
+
+- `sitemaps from` names where the crawl's entries come from besides its own URL, read in the order written:
+  `robots`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, in scope order and file order, or a
+  sitemap's URL. dc guesses no sitemap: a site without `robots.txt`, or whose `robots.txt` lists none, names its own
+  (`sitemaps from "/sitemap.xml"`), and needs no override for it.
+- Only the scope's: a sitemap whose origin is none of the scope's is not read (`crawl.out-of-scope` when the text
+  writes it whole), and an entry is taken only when its host is the host of its sitemap and it is in the scope.
+- A sitemap the text names is read only where `robots.txt` allows it, or the override; one a `robots.txt` lists is
+  allowed by that listing.
+- An index's sitemaps are read depth first, each sitemap once a run. A sitemap the text or a `robots.txt` names is at
+  depth 0, one an index lists one deeper; an index at depth 2 is read, and the sitemaps it lists are not. A
+  sitemap answered 404, 410 or another 4xx is skipped; one answered 5xx, 429 or not at all fails the run.
+
+## Documents
+
+- Each entry is fetched with a `GET` as a request of `api` is: the source's headers, the crawl's login, the host
+  limiter, redirects one hop at a time, the guard against addresses dc must not reach, body decoding and the most of a
+  body. Every redirect hop must stay in the scope.
+- **The kinds kept.** The kind of a document is told by its `Content-Type`, then by its first bytes, never by its URL:
+  `html`, `xml`, `json`, `text`, `other`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip`
+  or `binary`. A document of a kind in `keep` (or of any kind, without `keep`) is stored raw; one of another kind is
+  fetched and not stored. A kind dc does not tell is refused (`crawl.unknown-kind`).
+- **The bound.** `pages at most n` is the most entries the crawl fetches; without it, the operator's most
+  (`data.collector.crawl.max-pages`). One above the operator's most fails the run at its start.
+- dc stores what a site gives, raw, converts nothing, and never poses as a browser.
+
+## Checks on the model
+
+dc checks a crawl before it runs, with the checks of [`api`](api.md#checks-on-the-model) (`check.unknown-auth`,
+`check.not-for-host` on its URL, `check.no-source` on each value that starts with `/`). A value is checked when the text
+writes it whole, without a name or a call in it (and, when it starts with `/`, with the source's URL written whole);
+a value a parameter fills is checked when the run starts.
+
+- **`crawl.not-alone`**: a crawl beside another function.
+- **`crawl.not-a-prefix`**: a `within`, an `except` or a `robots allow` that is not an absolute `http` or `https` URL
+  with a host, without user information and without a fragment; or an `except` that does not start with its
+  `within`.
+- **`crawl.out-of-scope`**: the crawl's URL outside the scope, a sitemap of an origin that is none of the scope's, or
+  a `robots allow` that reaches nothing of the scope; checked when every `within` and `except` is written whole.
+- **`crawl.unknown-kind`**: a kind in `keep` that is not one dc tells.
+- **`crawl.secret`**: a value of a crawl that reads a secret, a setting or a call, directly, through a parameter, or,
+  when it starts with `/`, through the source's URL. A crawl writes its URLs to the stream, so they read none.
+- **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most` below
+  1, when the text is read.
+- **`model.duplicate-sitemap`**: a source written twice in `sitemaps from`: `robots`, or the same URL. Reading the
+  text finds one written the same way; the compile finds two URLs written whole whose canonical forms are the same
+  (`"/sitemap.xml"` and `"https://www.example.no/sitemap.xml"` under that source).
+
+## Blocks and words
+
+### Blocks
+
+<!-- generated blocks -->
+| Block | What it is | Its lines, in order | Has one at least of |
+|---|---|---|---|
+| `crawl` | The login of a crawl, its scope, where its URLs come from besides its own, the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
+<!-- end generated blocks -->
+
+### Words
+
+<!-- generated words -->
+| Word | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|
+| `crawl` | `specification`, the functions | `"crawl" name value "{" crawl-block "}"` |  | A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification. |
+| `within` | `crawl`, the scope | `"within" value [ "except" value { "," value } ]` | required | A prefix of the scope: a URL is in the scope when its canonical form starts with the canonical form of a within and with none of its excepts; a plain prefix, so "/docs/" is a folder and "/docs" takes /docs-old too. dc fetches nothing outside the scope. |
+| `sitemaps` | `crawl`, where URLs come from | `"sitemaps" "from" ( "robots" \| value ) { "," ( "robots" \| value ) }` | once | The sitemaps whose entries the crawl takes, read in the order written: robots, the Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL. dc guesses no sitemap. A sitemap of an origin outside the scope is not read. |
+| `keep` | `crawl`, what is kept | `"keep" name { "," name }` | once; without it: `every kind` | The kinds of document the crawl stores, each told by its Content-Type, then by its first bytes, never by its URL; a document of another kind is fetched and not stored. |
+| `pages` | `crawl`, the bound | `"pages" "at" "most" number` | once; without it: `the most the operator sets` | The most entries the crawl fetches; it ends when it has as many. Above the most the operator sets, the run fails at its start. |
+| `robots` | `crawl`, robots | `"robots" "allow" value` |  | Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services. |
+<!-- end generated words -->
+
+## Reserved words
+
+<!-- generated reserved -->
+`follow`
+<!-- end generated reserved -->
+
+## Codes
+
+<!-- generated codes -->
+| Code | What is wrong |
+|---|---|
+| `model.duplicate-function` | Two functions with the same id. |
+| `model.duplicate-kind` | A kind written twice in keep. |
+| `model.duplicate-sitemap` | A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it. |
+| `model.out-of-range` | A pages at most below 1. |
+| `check.no-source` | A URL or a prefix written with / first in a specification without a source. |
+| `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification. |
+| `crawl.not-a-prefix` | A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within. |
+| `crawl.out-of-scope` | The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope. |
+| `crawl.unknown-kind` | A kind in keep that is not a kind of document dc tells. |
+| `crawl.secret` | A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream. |
+| `lower.crawl-not-built` | A crawl, which dc reads and checks and does not run yet. |
+<!-- end generated codes -->

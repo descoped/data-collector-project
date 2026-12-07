@@ -4,6 +4,7 @@ import io.descoped.dc.dsl.language.ApiFeature;
 import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
@@ -129,7 +130,7 @@ class LanguageTest {
     @Test
     void aBlockOfAuthTakesTheRequestWordsOfApiWhichStayApis() {
         Language language = Language.BUILT_IN;
-        assertEquals(List.of(ApiFeature.NAME), AuthFeature.FEATURE.buildsOn());
+        assertEquals(List.of(ApiFeature.NAME, CrawlFeature.NAME), AuthFeature.FEATURE.buildsOn());
         assertEquals(AuthFeature.NAME, language.ownerOf("auth").name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(ApiFeature.REQUEST, "auth")).name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.LOGIN_REQUEST, "expires")).name());
@@ -153,7 +154,8 @@ class LanguageTest {
                         List.of(new Feature.Taken(ApiFeature.NAME, inOther))))));
         assertTrue(notABase.getMessage().contains("takes get"), notABase.getMessage());
         IllegalArgumentException notItsBlock = assertThrows(IllegalArgumentException.class, () -> new Language(
-                List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, AuthFeature.FEATURE, domain(List.of(ApiFeature.NAME),
+                List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, CrawlFeature.FEATURE, AuthFeature.FEATURE,
+                        domain(List.of(ApiFeature.NAME),
                         block, List.of(), List.of(new Feature.Taken(ApiFeature.NAME, get))))));
         assertTrue(notItsBlock.getMessage().contains("not a block of its own"), notItsBlock.getMessage());
         Word inRequest = new Word("other", ApiFeature.REQUEST, "line", 0, List.of(), false, true, List.of(), null,
@@ -201,6 +203,42 @@ class LanguageTest {
         assertEquals(5, notInUses.getFirst().span().line(), "at post, the first word of api, in the login");
         assertTrue(notInUses.getFirst().message().startsWith("'post' is a word of the feature api"),
                 notInUses.getFirst().message());
+    }
+
+    // crawl builds on api and takes none of its words; auth builds on crawl too and adds its auth line to the crawl's
+    // block; a crawl, and its auth line, need their features on the uses line
+    @Test
+    void aCrawlIsAWordOfCrawlWhoseBlockTakesTheAuthLineOfAuth() {
+        Language language = Language.BUILT_IN;
+        assertEquals(List.of(CoreFeature.NAME, ApiFeature.NAME, CrawlFeature.NAME, AuthFeature.NAME),
+                language.features().stream().map(Feature::name).toList());
+        assertEquals(List.of(ApiFeature.NAME), CrawlFeature.FEATURE.buildsOn());
+        assertEquals(List.of(), CrawlFeature.FEATURE.takes());
+        assertEquals(CrawlFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "crawl")).name());
+        assertEquals(AuthFeature.NAME, language.owner(language.word(CrawlFeature.CRAWL, "auth")).name());
+        // in the order of the tables: crawl's words, then auth's line
+        assertEquals(List.of("within", "sitemaps", "keep", "pages", "robots", "auth"),
+                language.words(CrawlFeature.CRAWL).stream().map(Word::word).toList());
+        assertFalse(language.reserved().contains("crawl"), "crawl is a word of crawl 1 now");
+        assertTrue(language.reserved().contains("follow"), "follow is kept for a later version of crawl");
+
+        List<SyntaxDiagnostic> noCrawl = SpecificationParser.parse("t.dc", """
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  crawl site "https://example.org/" {
+                    auth login
+                    within "https://example.org/"
+                    sitemaps from robots
+                  }
+                }
+                """).diagnostics();
+        assertEquals(List.of(SpecCodes.NOT_IN_USES, SpecCodes.NOT_IN_USES), noCrawl.stream()
+                .map(SyntaxDiagnostic::code).toList());
+        assertTrue(noCrawl.get(0).message().startsWith("'crawl' is a word of the feature crawl"),
+                noCrawl.get(0).message());
+        assertTrue(noCrawl.get(1).message().startsWith("'auth' is a word of the feature auth"),
+                noCrawl.get(1).message());
     }
 
     // a domain feature named other, of one block, with the words and the taken words given

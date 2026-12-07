@@ -218,7 +218,8 @@ class QueryLanguagesTest {
         assertEquals("spec.unknown-feature", diagnostic.code());
         assertNull(diagnostic.address());
         assertEquals("uses[jsonpath]", diagnostic.field());
-        assertEquals("The feature jsonpath is not one dc has: it has api 1, auth 1, css 1, jq 1, regex 1, xpath 1",
+        assertEquals("The feature jsonpath is not one dc has: it has api 1, crawl 1, auth 1, css 1, jq 1,"
+                + " regex 1, xpath 1",
                 diagnostic.message());
     }
 

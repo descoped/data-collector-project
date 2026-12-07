@@ -1,1 +1,1 @@
-3:3 [64-69] syntax.expected: expected a header (topic, parameter, source, auth), a function (get, post, put, delete, feed) or '}', found 'tpoic'
+3:3 [64-69] syntax.expected: expected a header (topic, parameter, source, auth), a function (get, post, put, delete, feed, crawl) or '}', found 'tpoic'

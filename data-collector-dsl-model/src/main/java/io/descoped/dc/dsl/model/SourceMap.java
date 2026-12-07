@@ -50,7 +50,14 @@ import java.util.Set;
  *   <li>the <code>signed by</code> line of a request, a feed or a request of a login is its {@code .part("signer")},
  *       and each argument {@code .part("signer").part("arguments").key(name)};</li>
  *   <li>the <code>fetch with</code> line of a request or a feed is its {@code .part("fetch")}, and each option
- *       {@code .part("fetch").part("options").key(name)}.</li>
+ *       {@code .part("fetch").part("options").key(name)};</li>
+ *   <li>a crawl's <code>auth</code> line is its {@code .part("login")}; each <code>within</code> line
+ *       {@code .part("within").index(i)} ({@code site:within[1]}), its prefix {@code .part("prefix")} and each except
+ *       {@code .part("except").index(j)} under it; the <code>sitemaps</code> line {@code .part("sitemaps")} and each
+ *       source on it {@code .part("sitemaps").index(k)} ({@code site:sitemaps[0]}); the <code>keep</code> line
+ *       {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of its
+ *       <code>pages at most</code> {@code .part("pages")}; and the prefix of each <code>robots allow</code>
+ *       {@code .part("robotsAllow").index(i)}.</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.

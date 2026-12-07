@@ -42,7 +42,8 @@ class LanguageDocumentsTest {
 
     // the features dc has, in the order LanguageFeatures gives them: data-collector-query-css is on the path of these
     // tests, as it is in the server
-    private static final List<String> FEATURES = List.of("core", "api", "auth", "css", "jq", "regex", "xpath");
+    private static final List<String> FEATURES = List.of("core", "api", "crawl", "auth", "css", "jq", "regex",
+            "xpath");
 
     private static List<Feature> features() {
         return LanguageFeatures.installed().features();

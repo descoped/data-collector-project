@@ -18,7 +18,16 @@ import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.Crawl;
+import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.Keep;
+import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.RobotsSitemaps;
+import io.descoped.dc.dsl.syntax.SitemapUrl;
+import io.descoped.dc.dsl.syntax.Sitemaps;
+import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeatureUse;
@@ -441,6 +450,7 @@ final class Printer {
             case SourceLine line -> sourceLine(line);
             case LimitLine line -> limitLine(line);
             case FeedLine line -> feedLine(line);
+            case CrawlLine line -> crawlLine(line);
             case Step step -> step(step);
             case ItemVariable variable -> line(variable.trivia(),
                     new Line().word("var").name(variable.name()).word(EQUALS).query(variable.query()));
@@ -607,6 +617,52 @@ final class Printer {
                 feed.paging().stream().filter(line -> !(line instanceof Start)).forEach(statements::add);
                 block(feed.trivia(), statements, feed.close());
             }
+            case Crawl crawl -> {
+                Value url = required(crawl.url(), "the URL of a crawl");
+                open(crawl.trivia(), new Line().word("crawl").name(crawl.name()).value(url).word(OPEN));
+                block(crawl.trivia(), crawl.lines(), crawl.close());
+            }
+        }
+    }
+
+    private void crawlLine(CrawlLine line) {
+        switch (line) {
+            case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
+            case Within within -> {
+                Line text = new Line().word("within").value(within.prefix());
+                values(text, "except", within.except());
+                line(within.trivia(), text);
+            }
+            case Sitemaps sitemaps -> {
+                Line text = new Line().word("sitemaps").word("from");
+                for (int i = 0; i < sitemaps.sources().size(); i++) {
+                    if (i > 0) {
+                        text.tight(COMMA);
+                    }
+                    switch (sitemaps.sources().get(i)) {
+                        case RobotsSitemaps _ -> text.word("robots");
+                        case SitemapUrl sitemap -> text.value(sitemap.url());
+                    }
+                }
+                line(sitemaps.trivia(), text);
+            }
+            case Keep keep -> line(keep.trivia(), new Line().names("keep", keep.kinds()));
+            case Pages pages -> line(pages.trivia(), new Line().word("pages").word("at").word("most")
+                    .word(pages.most().written()));
+            case RobotsAllow allow -> line(allow.trivia(), new Line().word("robots").word("allow")
+                    .value(allow.prefix()));
+        }
+    }
+
+    // a keyword and the values after it, separated by commas; nothing when there are none
+    private static void values(Line line, String keyword, List<Value> values) {
+        for (int i = 0; i < values.size(); i++) {
+            if (i == 0) {
+                line.word(keyword);
+            } else {
+                line.tight(COMMA);
+            }
+            line.value(values.get(i));
         }
     }
 

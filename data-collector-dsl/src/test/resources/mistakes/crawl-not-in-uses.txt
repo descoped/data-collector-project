@@ -1,0 +1,2 @@
+6:3 [105-110] spec.not-in-uses: 'crawl' is a word of the feature crawl, which the uses line does not name: a text names every feature it uses there, such as uses crawl 1
+7:5 [126-130] spec.not-in-uses: 'auth' is a word of the feature auth, which the uses line does not name: a text names every feature it uses there, such as uses auth 1

@@ -77,6 +77,10 @@ class ModelSecretsTest {
                 // the name of a secret or of a credential is not the secret: the provider holds what it names
                 new Secret("password"), new ClientProof(ClientProof.Kind.KEY, "client-key")));
         records.addAll(request.steps());
+        Within within = new Within(TEMPLATE, List.of(TEMPLATE));
+        SitemapUrl sitemap = new SitemapUrl(TEMPLATE);
+        records.addAll(List.of(new Crawl("site", TEMPLATE, "login", List.of(within), List.of(new RobotsSitemaps(),
+                sitemap), List.of("html"), 10L, List.of(TEMPLATE)), within, sitemap, new RobotsSitemaps()));
         return records;
     }
 

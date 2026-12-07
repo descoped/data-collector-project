@@ -124,7 +124,7 @@ public final class CoreFeature {
                     word("true", VALUE, VALUE, 0).means("The boolean true.").build(),
                     word("false", VALUE, VALUE, 0).means("The boolean false.").build()),
             List.of(),
-            List.of("delay", "backoff", "if", "else", "poll", "fragment", "use", "crawl"),
+            List.of("delay", "backoff", "if", "else", "poll", "fragment", "use"),
             List.of(),
             List.of(), List.of(), List.of(
                     new DiagnosticCode("syntax.unexpected-character", "A character that starts no token, such as"
