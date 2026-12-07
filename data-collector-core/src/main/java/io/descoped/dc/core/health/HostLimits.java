@@ -1,6 +1,7 @@
 package io.descoped.dc.core.health;
 
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.core.executor.HostStatus;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 import io.descoped.dc.core.limits.LimitSettings;
@@ -14,7 +15,7 @@ import java.util.Optional;
 
 /**
  * The host limiter of the JVM, which the server's tasks share, as an operator sees it and acts on it: each host's
- * state by its name alone ({@link HealthHostLimitsResource.Host}), the hosts its store keeps, the block of a host
+ * state by its name alone ({@link HostStatus}), the hosts its store keeps, the block of a host
  * cleared, and the store the server gives it. No URL, no header and no body.
  */
 public final class HostLimits {
@@ -28,7 +29,7 @@ public final class HostLimits {
      *
      * @return the hosts
      */
-    public static List<HealthHostLimitsResource.Host> hosts() {
+    public static List<HostStatus> hosts() {
         List<HostState> all = new ArrayList<>(HostLimiters.shared().hosts());
         all.addAll(HostLimiters.shared().kept());
         all.sort(Comparator.comparing(HostState::host));
@@ -41,7 +42,7 @@ public final class HostLimits {
      * @param host the host's name, in any case
      * @return its state, or empty when the limiter holds nothing for it and its store keeps nothing of it
      */
-    public static Optional<HealthHostLimitsResource.Host> host(String host) {
+    public static Optional<HostStatus> host(String host) {
         return HostLimiters.shared().host(host).map(HostLimits::view);
     }
 
@@ -130,11 +131,11 @@ public final class HostLimits {
      * @param state the state
      * @return the view
      */
-    static HealthHostLimitsResource.Host view(HostState state) {
+    static HostStatus view(HostState state) {
         HostState.BlockState block = state.block();
-        return new HealthHostLimitsResource.Host(state.host(), state.limit(), state.inFlight(), state.waiting(),
+        return new HostStatus(state.host(), state.limit(), state.inFlight(), state.waiting(),
                 state.spacing().toMillis(), state.pause().toMillis(), block == null ? null
-                : new HealthHostLimitsResource.Block(block.why(), block.endsIn().toMillis(), block.count()),
+                : new HostStatus.Block(block.why(), block.endsIn().toMillis(), block.count()),
                 state.runs(), state.ended(), state.ceiling(), state.stored(), state.share(), state.instances(),
                 state.fallback());
     }

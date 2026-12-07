@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The plug-in API module exports the stable packages and {@code plan} to every module, and its internal package to
+ * The plug-in API module exports the stable packages to every module, and its internal package to
  * dc's own core and server alone, which a plug-in cannot read; it requires no module transitively, and has no
  * type of another library in a signature of a stable package, nor an annotation of one on what a plug-in sees: a
  * plug-in needs this module and its own libraries only.
@@ -47,10 +47,9 @@ class PluginApiTest {
             "io.descoped.dc.api.limits",
             "io.descoped.dc.api.model",
             "io.descoped.dc.api.observer",
+            "io.descoped.dc.api.plan",
             "io.descoped.dc.api.query",
             "io.descoped.dc.api.signing");
-
-    static final Set<String> NOT_STABLE = Set.of("io.descoped.dc.api.plan");
 
     static final Module MODULE = Processor.class.getModule();
 
@@ -58,7 +57,7 @@ class PluginApiTest {
     static final String INTERNAL = "io.descoped.dc.api.internal";
 
     @Test
-    void thatTheModuleExportsTheStablePackagesAndPlanOnly() {
+    void thatTheModuleExportsTheStablePackagesOnly() {
         ModuleDescriptor descriptor = MODULE.getDescriptor();
         assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server]"), descriptor.exports()
                 .stream()
@@ -69,9 +68,7 @@ class PluginApiTest {
                 .filter(export -> !export.isQualified())
                 .map(ModuleDescriptor.Exports::source)
                 .collect(Collectors.toCollection(TreeSet::new));
-        Set<String> expected = new TreeSet<>(STABLE);
-        expected.addAll(NOT_STABLE);
-        assertEquals(expected, exported);
+        assertEquals(new TreeSet<>(STABLE), exported);
     }
 
     @Test
@@ -84,7 +81,7 @@ class PluginApiTest {
     }
 
     @Test
-    void thatNoSignatureOfAStablePackageHasATypeOfAnotherLibraryOrOfPlan() throws IOException {
+    void thatNoSignatureOfAStablePackageHasATypeOfAnotherLibrary() throws IOException {
         List<Class<?>> types = publicTypes();
         assertTrue(types.contains(Processor.Input.class) && types.contains(
                 io.descoped.dc.api.fetch.FetchInfo.class), "the types of the stable packages are read");
@@ -98,7 +95,7 @@ class PluginApiTest {
     }
 
     @Test
-    void thatNoAnnotationOnAStablePackageIsOfAnotherLibraryOrOfPlan() throws IOException {
+    void thatNoAnnotationOnAStablePackageIsOfAnotherLibrary() throws IOException {
         List<Class<?>> types = publicTypes();
         assertTrue(annotations(io.descoped.dc.api.health.HealthResourceExclude.class).stream()
                 .anyMatch(annotation -> annotation.annotationType() == java.lang.annotation.Retention.class),

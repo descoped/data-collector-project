@@ -1,4 +1,4 @@
-package io.descoped.dc.core.executor;
+package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;

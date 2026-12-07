@@ -1,7 +1,7 @@
 package io.descoped.dc.core.controller;
 
 /**
- * An empty class that keeps this package in the module, so that it can be exported and opened.
+ * An empty class that keeps this package in the module, so that it can be opened to the tests.
  */
 public class CircumventIllegalModulePackage {
 

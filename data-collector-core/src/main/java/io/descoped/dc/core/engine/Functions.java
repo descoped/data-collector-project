@@ -14,7 +14,6 @@ import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.StreamItems;
-import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;

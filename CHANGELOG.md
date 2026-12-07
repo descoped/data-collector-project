@@ -22,6 +22,22 @@ may change. Every such change is listed here.
   the server's start, naming the key. The requests dc makes for an `oauth` login send `Accept: application/json`. A
   dry run gives each request a `defaultHeaders` object, what a run would add. A query language says its `Accept`
   (`QueryLanguage.accept()`, its `contentType()` unless it says more). dc sends no `Cache-Control` or `Pragma`.
+- **The embedding API of core, and a sample that embeds dc.** A Java application uses dc without the server through
+  two packages, stable from the first SDK release: `io.descoped.dc.core.executor` (the worker and its builder and
+  observers, `SpecificationCheck`, `DryRun`, and what they give and throw) and `io.descoped.dc.core.certificate`
+  (`BusinessSSLResource` and `SecretManagerSSLResource`). Core exports `health`, `http`, `language`, `observer`,
+  `security` and `util` to the server alone, and nothing else: `content`, `metrics`, `controller` and `service` are no
+  longer exported (`controller` and `service`, which hold core's tests, are opened). It requires only the plug-in API
+  transitively (no longer dynamic-configuration, Jackson,
+  `java.xml` or the language), and no longer depends on dynamic-configuration. Java API changes:
+  `BusinessSSLResource` and `SecretManagerSSLResource` move from `core.security` to `core.certificate`, and the latter
+  takes the configuration as a `Map<String, String>`; a host's state in a dry run's result is `HostStatus`;
+  `Worker.services()`, `WorkerBuilder.addressResolver`, `Services`, `ObjectCreator`, `ProcessorRegistry`,
+  `PageMark` and `CommittedPositions` are no longer public API; `resetMaxNumberOfIterations()` and the builder's
+  public constructor are removed (`Worker.newBuilder()`). A processor's constructor can take the services that are
+  of the plug-in API (`ContentStore`, `WorkerEvent`). `io.descoped.dc.api.plan`, whose diagnostics the embedding API
+  gives, is a stable package of the plug-in API. See [Embedding dc](docs/sdk.md#embedding-dc).
+
 - **Plug-ins are added to the server and its image without building them.** Each folder of `data.collector.plugins.dir`
   (the image sets `/opt/dc/plugins`, empty and owned by root) is a plug-in: its jar and its libraries, loaded into a
   module layer of its own above dc's, so two plug-ins can bring two versions of a library, and a module dc has is
@@ -211,8 +227,6 @@ may change. Every such change is listed here.
   `PlanException` when the check finds an error. The server runs a task from the model of its text.
 - **`WorkerBuilder.processor(Class)`** registers a processor's class, under its qualified name, which a `process`
   step can name.
-- **`Worker.services()`** gives the worker's services: the configuration, the content store, the HTTP client, the
-  certificates, the processors, the compiled texts and queries and the committed positions.
 - **A check of a specification without a worker:** `SpecificationCheck.of(model)` (`io.descoped.dc.core.executor`)
   runs the checks on the model, then the limits of dc (what the engine cannot run, codes `lower.*`), then compiles
   the texts and queries a run evaluates (codes `expression.*` and `query.*`), each step only when the one before it
@@ -626,14 +640,14 @@ may change. Every such change is listed here.
 - **The API module is the plug-in API** ([The SDK](docs/sdk.md)). `data-collector-api` holds what a plug-in needs, in
   packages whose Javadoc says whether they are stable: stable are `io.descoped.dc.api` (`Processor`,
   `ProcessorProvider`), `function`, `signing`, `fetch`, `query`, `content`, `limits`, `observer`, `health`, `ids`,
-  `error` and `model`; `plan` is exported for tools and is not stable. No Jackson or service-provider-api type is in
+  `error`, `model` and `plan`. No Jackson or service-provider-api type is in
   an exported signature, and the module requires neither transitively; a plug-in brings its own libraries. What only
   dc's own modules use moved out:
   - the HTTP client (`Client`, `Request`, `Response`, `BodyHandler`, `Headers`, `HttpStatus`) to
     `io.descoped.dc.core.http`; its static factories create the implementation, no longer found with `ServiceLoader`;
-  - `Masking` and `BusinessSSLResource` to `io.descoped.dc.core.security`, with `SecretManagerSSLResource` from
-    data-collector-server-base;
-  - `Services`, `ObjectCreator` and `TerminationException` to `io.descoped.dc.core.executor`;
+  - `Masking` to `io.descoped.dc.core.security`; `BusinessSSLResource`, and `SecretManagerSSLResource` from
+    data-collector-server-base, to `io.descoped.dc.core.certificate`;
+  - `Services`, `ObjectCreator` (core's own, not public) and `TerminationException` to `io.descoped.dc.core.executor`;
   - `CommonUtils` and `ConfigurationMap` to `io.descoped.dc.core.util`;
   - `CompressUtils` and `DocumentParserFeature` to `io.descoped.dc.core.document`;
   - `QueryException` to `io.descoped.dc.api.query`, and `Origin` to `io.descoped.dc.api.plan`;
@@ -896,12 +910,12 @@ may change. Every such change is listed here.
   `paginateStarted`, with the read-ahead; `pageStarted` and `pageEntriesCompleted`;
   `positionsExpected` and `positionsCompleted`, with their counts; `positionsReleased`, with the first and the last
   position of the positions released in order (a `PositionEvent`); and `positionRead`, the last position of a topic
-  read from the content store. `entryFannedOut` names the step kind `Items` and the id of its function. An
-  observer can be added to the engine for a while with `EngineObservers.instance().add(observer)` and removed with
+  read from the content store. `entryFannedOut` names the step kind `Items` and the id of its function. The server
+  adds an observer to the engine for a while with `EngineObservers.instance().add(observer)` and removes it with
   `remove`. The health output is unchanged.
 - **A worker's health is built from the engine's events.** `HealthWorkerMonitor` is an engine observer of one worker,
   known by its id; the server adds it to the engine observers when the worker starts and removes it when the worker
-  finishes. Core exports `io.descoped.dc.core.observer`, so that the server, and a test, can add one. The worker no
+  finishes. Core exports `io.descoped.dc.core.observer` to the server, so that it can add one. The worker no
   longer updates it. It is made with the worker's
   id and the content store's monitor: `new HealthWorkerResource(workerId, contentStore.monitor())`, added to the
   server's health with `HealthResourceFactory.addHealthResource(id, resource)`. Two values of the health output

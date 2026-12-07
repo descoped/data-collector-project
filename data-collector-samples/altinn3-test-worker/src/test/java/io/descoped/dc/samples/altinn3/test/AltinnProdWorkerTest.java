@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.security.SecretManagerSSLResource;
+import io.descoped.dc.core.certificate.SecretManagerSSLResource;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
@@ -57,7 +57,7 @@ class AltinnProdWorkerTest {
         Worker.newBuilder()
                 .configuration(configuration.asMap())
                 .specification(ExampleSpecifications.load("altinn3-test"))
-                .useBusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration))
+                .useBusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration.asMap()))
                 .build()
                 .run();
     }

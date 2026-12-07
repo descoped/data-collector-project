@@ -6,6 +6,7 @@
  * ({@link io.descoped.dc.api.plan.Diagnostic}) and the refusal of a specification that has an error
  * ({@link io.descoped.dc.api.plan.PlanException}), and the origin of a URL ({@link io.descoped.dc.api.plan.Origin}).
  * <p>
- * Not stable: for tools; may change in a minor.
+ * Stable: part of the plug-in API; the embedding API of core gives these diagnostics. From the first SDK release, a
+ * minor version only adds to it.
  */
 package io.descoped.dc.api.plan;

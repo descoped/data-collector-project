@@ -2,7 +2,7 @@ package io.descoped.dc.server.ssl;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.application.spi.Component;
-import io.descoped.dc.core.security.SecretManagerSSLResource;
+import io.descoped.dc.core.certificate.SecretManagerSSLResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,7 +25,7 @@ public class BusinessSSLResourceComponent implements Component {
     public BusinessSSLResourceComponent(DynamicConfiguration configuration) {
         String provider = configuration.find(SecretManagerSSLResource.PROVIDER_KEY).orElse(null);
         this.businessSSLResourceSupplier = provider == null ? null
-                : new BusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration));
+                : new BusinessSSLResourceSupplier(() -> new SecretManagerSSLResource(configuration.asMap()));
         if (provider != null) {
             LOG.info("Use delegated certificate provider: {}", provider);
         }

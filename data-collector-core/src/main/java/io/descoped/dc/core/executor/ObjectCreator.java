@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Creates objects whose constructor parameters are services.
  */
-public class ObjectCreator {
+final class ObjectCreator {
 
     private ObjectCreator() {
     }
@@ -26,7 +26,7 @@ public class ObjectCreator {
      * @throws IllegalStateException if no constructor fits or the constructor fails
      */
     @SuppressWarnings("unchecked") // the constructor is the class's own
-    public static <T> T newInstance(Class<T> clazz, Services services) {
+    static <T> T newInstance(Class<T> clazz, Services services) {
         List<Constructor<?>> constructors = new ArrayList<>(List.of(clazz.getConstructors()));
 
         // add default constructor unless declared

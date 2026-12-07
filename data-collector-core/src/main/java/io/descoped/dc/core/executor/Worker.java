@@ -8,10 +8,12 @@ import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.engine.CommittedPositions;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.AddressGuard;
@@ -22,7 +24,6 @@ import io.descoped.dc.core.http.ObservedClient;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.query.CompiledQueries;
-import io.descoped.dc.core.security.BusinessSSLResource;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.util.ConfigurationMap;
@@ -209,14 +210,10 @@ public class Worker {
         return workerId;
     }
 
-    /**
-     * The worker's services, which the builder registered: the configuration, the content store, the HTTP client, the
-     * certificate factory when certificates are scanned, the processors ({@link ProcessorRegistry}), the compiled texts
-     * and queries of the specification, the committed positions and the event that names the worker.
-     *
-     * @return the services
-     */
-    public Services services() {
+    // the worker's services, which the builder registered: the configuration, the content store, the HTTP client, the
+    // certificate factory when certificates are scanned, the processors (ProcessorRegistry), the compiled texts and
+    // queries of the specification, the committed positions and the event that names the worker. A test reads them
+    Services services() {
         return services;
     }
 
@@ -232,19 +229,6 @@ public class Worker {
             pageTopic = topic + "-pages";
             contentStore.contentStream().producer(pageTopic);
         }
-    }
-
-    /*
-     * Aimed at test case scenarios where you want to execute subsequent runs
-     */
-
-    /**
-     * Removes the entry limit of the task ({@link WorkerBuilder#stopAtNumberOfIterations(Integer)}), so that the
-     * worker can run again. A worker that made its own content store closes it at the end of a run, so it can run again only with
-     * {@link WorkerBuilder#keepContentStoreOpenOnWorkerCompletion(boolean)} set; otherwise build a new worker.
-     */
-    public void resetMaxNumberOfIterations() {
-        engine.resetLimit();
     }
 
     // the run's failure is the first one; a later one is suppressed under it
@@ -495,11 +479,8 @@ public class Worker {
         private boolean shareHostLimits;
         private AddressGuard.Resolver addressResolver = AddressGuard.Resolver.SYSTEM;
 
-        /**
-         * Creates an empty builder.
-         */
-        public WorkerBuilder() {
-            // the state is in the fields
+        private WorkerBuilder() {
+            // made by Worker.newBuilder()
         }
 
         /**
@@ -704,14 +685,9 @@ public class Worker {
             return this;
         }
 
-        /**
-         * Gives the worker what resolves a host name for its guard against addresses it must not reach
-         * ({@link AddressGuard}), in place of the system's: a test's resolver, so that no test resolves a real name.
-         *
-         * @param resolver the resolver
-         * @return this builder
-         */
-        public WorkerBuilder addressResolver(AddressGuard.Resolver resolver) {
+        // what resolves a host name for the guard against addresses dc must not reach (AddressGuard), in place of the
+        // system's: a test's resolver, so that no test resolves a real name
+        WorkerBuilder addressResolver(AddressGuard.Resolver resolver) {
             this.addressResolver = Objects.requireNonNull(resolver, "resolver");
             return this;
         }

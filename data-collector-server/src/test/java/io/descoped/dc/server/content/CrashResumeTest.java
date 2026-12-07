@@ -1,11 +1,11 @@
 package io.descoped.dc.server.content;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.core.executor.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.test.server.TestServer;
@@ -136,12 +136,12 @@ class CrashResumeTest {
     static final List<String> PAGES = List.of("1", "11", "21", "31", "41");
 
     // the paging value of each page kept on the topic's pages, in order
-    static List<String> pages(ContentStore contentStore, String topic) throws InterruptedException {
+    static List<String> pages(ContentStore contentStore, String topic) throws InterruptedException, IOException {
         List<String> pages = new ArrayList<>();
         ContentStreamConsumer consumer = contentStore.contentStream().consumer(topic + "-pages");
         ContentStreamBuffer buffer;
         while ((buffer = consumer.receive(2, TimeUnit.SECONDS)) != null) {
-            pages.add(String.valueOf(PageMark.parse(buffer.position()).page()));
+            pages.add(new ObjectMapper().readTree(buffer.position()).get("page").asText());
         }
         return pages;
     }

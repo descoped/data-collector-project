@@ -1,6 +1,6 @@
 package io.descoped.dc.server.ssl;
 
-import io.descoped.dc.core.security.BusinessSSLResource;
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 
 import java.util.function.Supplier;
 

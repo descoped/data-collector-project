@@ -19,7 +19,7 @@ import java.util.function.Function;
  * The worker registers the registry in its services, and makes a new processor of the registry for each
  * {@code process} step that runs.
  */
-public final class ProcessorRegistry {
+final class ProcessorRegistry {
 
     private final Map<String, Class<? extends Processor>> classByName;
 
@@ -36,7 +36,7 @@ public final class ProcessorRegistry {
      * @throws UnresolvedNameException if a name is neither a provider's nor a registered class's
      * @throws IllegalStateException   if a name names more than one processor
      */
-    public static ProcessorRegistry resolve(Collection<String> names, Collection<Class<? extends Processor>> registered) {
+    static ProcessorRegistry resolve(Collection<String> names, Collection<Class<? extends Processor>> registered) {
         return resolve(names, registered, ProcessorProvider::find);
     }
 
@@ -73,7 +73,7 @@ public final class ProcessorRegistry {
      * @return the class
      * @throws IllegalStateException if the run has no processor of that name
      */
-    public Class<? extends Processor> processorClass(String name) {
+    Class<? extends Processor> processorClass(String name) {
         Class<? extends Processor> processorClass = classByName.get(name);
         if (processorClass == null) {
             throw new IllegalStateException(unknown(name));

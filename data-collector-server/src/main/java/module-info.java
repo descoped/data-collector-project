@@ -10,6 +10,7 @@ module io.descoped.dc.server {
     requires transitive io.descoped.dynamic.config;
     requires transitive io.descoped.dc.api;
     requires transitive io.descoped.dc.core;
+    requires io.descoped.dc.dsl;
     requires io.descoped.dc.dsl.model;
     requires transitive io.descoped.dc.application;
     requires io.descoped.rawdata.api;
@@ -17,7 +18,7 @@ module io.descoped.dc.server {
     // required: the API modules declare `uses` (io.descoped.dc.api of ContentStoreInitializer), so they resolve.
 
     requires org.slf4j;
-    requires com.fasterxml.jackson.databind;
+    requires transitive com.fasterxml.jackson.databind; // in exported signatures (LimitsController, JsonArrayWriter)
     requires org.apache.tika.core;
 
     requires transitive undertow.core;

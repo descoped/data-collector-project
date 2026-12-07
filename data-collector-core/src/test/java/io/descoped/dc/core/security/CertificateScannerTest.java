@@ -1,7 +1,9 @@
 package io.descoped.dc.core.security;
 
 import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.http.Client;
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
@@ -234,9 +236,9 @@ class CertificateScannerTest {
 
         Worker worker = workerWithBundle("pem-bundle").buildCertificateFactory(scanDir).build();
 
-        CertificateFactory factory = worker.services().get(CertificateFactory.class);
+        CertificateFactory factory = WorkerInternals.service(worker, CertificateFactory.class);
         assertEquals(Set.of("pem-bundle"), factory.getBundleNames());
-        assertNotNull(worker.services().get(Client.class));
+        assertNotNull(WorkerInternals.service(worker, Client.class));
     }
 
     @Test
@@ -280,7 +282,7 @@ class CertificateScannerTest {
 
         Worker worker = workerWithBundle("p12-bundle").useBusinessSSLResourceSupplier(() -> resource).build();
 
-        CertificateFactory factory = worker.services().get(CertificateFactory.class);
+        CertificateFactory factory = WorkerInternals.service(worker, CertificateFactory.class);
         assertEquals(Set.of("p12-bundle"), factory.getBundleNames());
     }
 }

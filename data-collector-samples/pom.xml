@@ -163,6 +163,8 @@
     </properties>
 
     <modules>
+        <!-- its parent is the root: it depends on what an application that embeds dc does, and nothing here -->
+        <module>embedding</module>
         <module>moveit-test-worker</module>
         <module>altinn3-test-worker</module>
         <module>ske-sirius-worker</module>

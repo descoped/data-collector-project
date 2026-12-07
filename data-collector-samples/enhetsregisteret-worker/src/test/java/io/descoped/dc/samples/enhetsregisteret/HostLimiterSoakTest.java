@@ -100,6 +100,8 @@ class HostLimiterSoakTest {
                         "data.collector.http.client.timeout.seconds", "30",
                         "data.collector.http.request.timeout.seconds", "30"))
                 .readAhead(40)
+                // the JVM's limiters, which the test reads after the run
+                .shareHostLimits()
                 .build();
         AtomicReference<String> status = new AtomicReference<>();
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -150,7 +152,7 @@ class HostLimiterSoakTest {
             for (int limit : record.limits) {
                 assertTrue(limit >= 1 && limit <= AT_ONCE, () -> "within at most 4 at once: " + record.limits);
             }
-            HostLimiters limiters = worker.services().get(HostLimiters.class);
+            HostLimiters limiters = HostLimiters.shared();
             assertEquals(0, limiters.openPasses(), "every place taken is given back");
             assertEquals(List.of(), limiters.hosts().stream().filter(host -> host.runs() > 0).toList(),
                     "the run left its hosts");

@@ -1,9 +1,9 @@
 /**
  * The plug-in API of the Data Collector: the service interfaces a plug-in implements (processors, functions, signers of
  * requests, fetchers, query languages, content stores, stores of host state, engine observers, health resources) and
- * the plain values they take and give, among them the model of a specification. Each of these packages is stable:
- * from the first SDK release a minor version only adds to it. The checks of a model ({@code plan}) are exported for
- * tools and are not stable. No type of another library is in an exported signature, so a plug-in needs this module
+ * the plain values they take and give, among them the model of a specification and the checks of a model with their
+ * diagnostics ({@code plan}). Each of these packages is stable:
+ * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module
  * and its own libraries only (see {@code docs/sdk.md}).
  */
 // module: the qualified export names dc's modules that are built after this one
@@ -38,9 +38,7 @@ module io.descoped.dc.api {
     exports io.descoped.dc.api.limits;
     exports io.descoped.dc.api.model;
     exports io.descoped.dc.api.observer;
+    exports io.descoped.dc.api.plan;
     exports io.descoped.dc.api.query;
     exports io.descoped.dc.api.signing;
-
-    // not stable: for tools
-    exports io.descoped.dc.api.plan;
 }
