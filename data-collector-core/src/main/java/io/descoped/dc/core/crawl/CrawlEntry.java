@@ -113,21 +113,6 @@ public record CrawlEntry(String url, Found found, int depth, String lastmod, boo
         return new long[]{word(digest, 0), word(digest, Long.BYTES)};
     }
 
-    /**
-     * The 128 bits of a position.
-     *
-     * @param position 32 hex digits
-     * @return the high and the low 64 bits
-     * @throws IllegalArgumentException when it is not 32 hex digits
-     */
-    static long[] bitsOf(String position) {
-        if (position.length() != POSITION_BYTES * 2) {
-            throw new IllegalArgumentException("A position of a crawl is 32 hex digits");
-        }
-        byte[] bytes = HEX.parseHex(position);
-        return new long[]{word(bytes, 0), word(bytes, Long.BYTES)};
-    }
-
     private static long word(byte[] bytes, int from) {
         long word = 0;
         for (int i = from; i < from + Long.BYTES; i++) {

@@ -32,7 +32,7 @@ public abstract class BufferingContentStore implements ContentStore {
     private static final String PAGES_SUFFIX = "-pages";
     private static final String POSITION = "position";
     // how long a read of a topic waits for each message
-    private static final int READ_WAIT_SECONDS = 10;
+    private static final int READ_WAIT_SECONDS = 60;
 
     private final ContentStoreLimits limits;
     private final HealthContentStreamMonitor monitor;

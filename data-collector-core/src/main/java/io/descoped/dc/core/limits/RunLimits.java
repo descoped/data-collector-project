@@ -131,7 +131,7 @@ public final class RunLimits implements AutoCloseable {
         Gate gate = registry == null ? null : joined.get(host);
         if (gate != null) {
             List<Gate.Change> tell = new ArrayList<>(1);
-            gate.register(this, delayed.caps(), places, settings, tell);
+            gate.recap(this, delayed.caps(), tell);
             tell(host, tell);
         }
     }

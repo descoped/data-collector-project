@@ -148,13 +148,18 @@ final class CrawlLoop {
         this.loginGoes = loginGoes;
         this.id = plan.crawl().id();
         this.robots = new RobotsRules(plan.robotsAllow());
+        // a hop of an entry stays in the scope and where robots.txt allows it, or the override
         this.entries = new RequestSender.Crawling(target -> {
             String canonical = CanonicalUrl.of(target);
-            return canonical != null && plan.scope().contains(canonical);
+            if (canonical == null || !plan.scope().contains(canonical)) {
+                return RequestSender.LEFT_SCOPE;
+            }
+            return robots.check(canonical) == RobotsRules.Verdict.DISALLOWED ? RequestSender.DISALLOWED : null;
         }, 0, true);
         this.sitemaps = new RequestSender.Crawling(target -> {
             String canonical = CanonicalUrl.of(target);
-            return canonical != null && plan.scope().origins().contains(CanonicalUrl.origin(canonical));
+            return canonical != null && plan.scope().origins().contains(CanonicalUrl.origin(canonical)) ? null
+                    : RequestSender.LEFT_SCOPE;
         }, 0, false);
     }
 
@@ -265,7 +270,7 @@ final class CrawlLoop {
 
     // the robots.txt of each origin of the scope, before anything else is sent
     private void readRobots() {
-        RequestSender.Crawling crawling = new RequestSender.Crawling(_ -> true, ROBOTS_REDIRECTS, false);
+        RequestSender.Crawling crawling = new RequestSender.Crawling(_ -> null, ROBOTS_REDIRECTS, false);
         for (String origin : plan.scope().origins()) {
             RobotsTxt file;
             RuntimeException failure = null;
@@ -425,7 +430,8 @@ final class CrawlLoop {
         }
         String message = failure.getMessage();
         if (failure instanceof ExecutionException && message != null
-                && (message.startsWith("redirect.") || message.startsWith(RequestSender.LEFT_SCOPE + ":"))) {
+                && (message.startsWith("redirect.") || message.startsWith(RequestSender.LEFT_SCOPE + ":")
+                || message.startsWith(RequestSender.DISALLOWED + ":"))) {
             return message.substring(0, message.indexOf(':'));
         }
         return null;
@@ -604,6 +610,7 @@ final class CrawlLoop {
                 lock.unlock();
             }
             limit.itemStarted();
+            events.itemStarted(KIND, id);
             group.fork(() -> {
                 try {
                     control.check();
@@ -613,7 +620,6 @@ final class CrawlLoop {
                     ended(index, false, e);
                 }
             });
-            events.itemStarted(KIND, id);
         }
 
         private Slot slot(int index) {

@@ -97,7 +97,7 @@ public final class SimulatedSite implements SimulatedSource {
     }
 
     /**
-     * The requests with their headers.
+     * The requests with their headers and when each came.
      *
      * @return the requests
      */
@@ -134,7 +134,7 @@ public final class SimulatedSite implements SimulatedSource {
                 String.join(", ", values)));
         Page page;
         synchronized (lock) {
-            requests.add(new Request(exchange.getRequestMethod().toString(), url, headers));
+            requests.add(new Request(exchange.getRequestMethod().toString(), url, headers, System.nanoTime()));
             int count = served.merge(url, 1, Integer::sum) - 1;
             List<Page> answers = pages.get(url);
             page = answers == null ? Page.status(404) : answers.get(Math.min(count, answers.size() - 1));
@@ -154,8 +154,9 @@ public final class SimulatedSite implements SimulatedSource {
      * @param method  the method
      * @param url     the URL, as the crawl requested it
      * @param headers the headers, each name with its values joined
+     * @param nanos   when the site got it, as {@link System#nanoTime()}
      */
-    public record Request(String method, String url, Map<String, String> headers) {
+    public record Request(String method, String url, Map<String, String> headers, long nanos) {
 
         /**
          * The request as its method and URL.

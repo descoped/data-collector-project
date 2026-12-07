@@ -66,7 +66,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -342,20 +342,25 @@ final class RequestSender {
      * {@code 5xx}, none), which is tried again as any request's is; a redirect is followed whatever the status, each
      * hop only where the crawl allows it, and at most the hops given; a {@code 401} renews the crawl's login once.
      *
-     * @param hop       whether a redirect may lead to a URL; one it refuses fails the request with
-     *                  {@value #LEFT_SCOPE}
+     * @param hop       the code of a redirect to a URL that the crawl refuses, {@value #LEFT_SCOPE} or
+     *                  {@value #DISALLOWED}, which fails the request; {@code null} for a URL it may lead to
      * @param redirects the least of the most hops the request follows: it follows the larger of this and
      *                  {@code data.collector.http.redirects.max}
      * @param sized     whether the limiter reads the size of its answer ({@code blocked when body under}): a
      *                  document's answer, not a {@code robots.txt}'s or a sitemap's
      */
-    record Crawling(Predicate<String> hop, int redirects, boolean sized) {
+    record Crawling(Function<String, String> hop, int redirects, boolean sized) {
     }
 
     /**
      * The code of a redirect of a crawl's request that leaves what the crawl allows.
      */
     static final String LEFT_SCOPE = "crawl.left-scope";
+
+    /**
+     * The code of a redirect of a crawl's request to a URL its {@code robots.txt} disallows, with no override.
+     */
+    static final String DISALLOWED = "crawl.disallowed";
 
     /**
      * Sends a request of a crawl ({@link Crawling}).
@@ -1288,9 +1293,10 @@ final class RequestSender {
                     throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
                             + " leaves https for http, which dc never follows");
                 }
-                if (prepared.crawling != null && !prepared.crawling.hop().test(target.toString())) {
-                    throw refusedRedirect(LEFT_SCOPE, "The redirect from " + from + " to " + to + " leaves what"
-                            + " the crawl fetches");
+                String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
+                if (refused != null) {
+                    throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
+                            refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
                 }
                 if (prepared.cookies != null) {
                     // a login by requests keeps the cookies each hop of its request is given

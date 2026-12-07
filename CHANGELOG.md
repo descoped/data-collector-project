@@ -28,8 +28,8 @@ may change. Every such change is listed here.
   `refused`, `failed`, `too-large` or `redirect`) and its document (`document`) when it is of a kind the crawl keeps.
   Each batch, and the seeding, has a commit record in `<topic>-pages`, and a stopped or failed crawl resumes at the
   batch after its last commit, each entry still once; a crawl of other values on the topic is refused. A redirect stays
-  in the scope (`crawl.left-scope`); a block of a host, ten failed entries in a row and a sitemap that cannot be read
-  fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
+  in the scope (`crawl.left-scope`) and where `robots.txt` allows it (`crawl.disallowed`); a block of a host, ten
+  failed entries in a row and a sitemap that cannot be read fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
   `.failures-in-a-row`, and `data.collector.limits.crawl-default.at-once` and `.spacing`, the limits of a host of the
   scope the text says nothing of. `lower.crawl-not-built` is gone. Following links is not in it yet.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and

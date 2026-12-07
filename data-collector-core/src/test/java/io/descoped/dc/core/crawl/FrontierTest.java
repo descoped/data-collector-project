@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,15 +26,11 @@ class FrontierTest {
         assertEquals(Frontier.Fate.APPENDED, frontier.offer(entry("/a")));
         assertEquals(Frontier.Fate.SEEN, frontier.offer(entry("/a")));
         assertEquals(Frontier.Fate.APPENDED, frontier.offer(entry("/b")));
-        assertTrue(frontier.see("https://www.site.test/c"), "a redirect's target is seen, not appended");
-        assertEquals(Frontier.Fate.SEEN, frontier.offer(entry("/c")));
         assertEquals(Frontier.Fate.APPENDED, frontier.offer(entry("/d")));
         assertTrue(frontier.isFull());
         assertEquals(Frontier.Fate.FULL, frontier.offer(entry("/e")));
         assertEquals(Frontier.Fate.SEEN, frontier.offer(entry("/b")), "seen comes before full");
         assertEquals(3, frontier.size());
-        assertTrue(frontier.hasSeen(CrawlEntry.position("https://www.site.test/c")));
-        assertFalse(frontier.hasSeen(CrawlEntry.position("https://www.site.test/e")));
     }
 
     @Test
@@ -56,8 +51,7 @@ class FrontierTest {
         assertTrue(position.matches("[0-9a-f]{32}"));
         assertEquals(position, entry("/").position());
         long[] bits = CrawlEntry.bits("https://www.site.test/");
-        assertEquals(bits[0], CrawlEntry.bitsOf(position)[0]);
-        assertEquals(bits[1], CrawlEntry.bitsOf(position)[1]);
+        assertEquals(position, "%016x%016x".formatted(bits[0], bits[1]));
     }
 
     @Test

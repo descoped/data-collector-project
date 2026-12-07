@@ -469,7 +469,7 @@ it sends anything, naming the key, never the value.
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.crawl.max-pages` | 10 000 | The most entries of a crawl whose text has no `pages at most`, and the most a text may say: one above it fails the run at its start. |
+| `data.collector.crawl.max-pages` | 10 000 | The most entries of a crawl whose text has no `pages at most`, and the most a text may say: one above it fails the run at its start. For a crawl without `pages at most` it is part of the crawl's fingerprint, so a change of it refuses a resume of that crawl on its topic (give the run a new topic). |
 | `data.collector.crawl.robots-override-hosts` | not set | The hosts on which a crawl's `robots allow` may override `robots.txt`, exact (`www.example.no`) or every subdomain (`*.example.no`), joined with `,`. A `robots allow` on a host not listed fails the run before it sends anything: a text alone never overrides `robots.txt`. |
 | `data.collector.crawl.max-crawl-delay` | `PT30S` | The longest `crawl-delay` of a `robots.txt` a crawl keeps to; a longer one fails the run at its start, naming the host. |
 | `data.collector.crawl.failures-in-a-row` | 10 | The entries in a row, in the crawl's order, that failed (a 5xx, a 429 or no answer after the attempts) at which the run fails. |

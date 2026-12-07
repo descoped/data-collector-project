@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -147,6 +148,92 @@ class CrawlRunTest {
             assertTrue(batch.get("ended").asBoolean());
             String robots = site().received().getFirst().header("Accept");
             assertTrue(robots.startsWith("text/plain"), robots);
+        }
+    }
+
+    // a hop of an entry is checked as an entry is: in the scope, and where robots.txt allows it, or the override; one
+    // that is not is never requested
+    private void layOutRedirects() {
+        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private/\n"))
+                .serve(FILES + "/robots.txt", Page.text("User-agent: *\nDisallow: /secret/\n"))
+                .serve(SITE + "/sitemap.xml", Page.xml(urlset("/jump", "/to-files", "/fine")))
+                .serve(SITE + "/", Page.html("<html>start</html>"))
+                .serve(SITE + "/jump", Page.redirect(301, "/private/hidden"))
+                .serve(SITE + "/to-files", Page.redirect(302, FILES + "/secret/doc"))
+                .serve(SITE + "/fine", Page.redirect(302, FILES + "/open/doc"))
+                .serve(SITE + "/private/hidden", Page.html("<html>hidden</html>"))
+                .serve(FILES + "/secret/doc", Page.html("<html>secret</html>"))
+                .serve(FILES + "/open/doc", Page.html("<html>open</html>"));
+    }
+
+    @Test
+    void aRedirectToWhatRobotsDisallowsIsNotFollowed() throws InterruptedException {
+        layOutRedirects();
+        try (EngineCase crawl = crawlCase()) {
+            EngineCase.Ending ending = crawl.run(text("""
+                    within "/"
+                    within "https://files.site.test/"
+                    sitemaps from "/sitemap.xml\""""));
+            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("/ stored +document", "/jump redirect crawl.disallowed",
+                    "/to-files redirect crawl.disallowed", "/fine stored +document"), stream(crawl));
+            List<String> requests = site().requests();
+            assertFalse(requests.contains("GET " + SITE + "/private/hidden"), "robots disallows it on the source");
+            assertFalse(requests.contains("GET " + FILES + "/secret/doc"), "and on the second origin");
+            assertTrue(requests.contains("GET " + FILES + "/open/doc"), requests::toString);
+        }
+    }
+
+    @Test
+    void aRedirectTheOverrideAllowsIsFollowed() throws InterruptedException {
+        layOutRedirects();
+        try (EngineCase crawl = crawlCase()) {
+            crawl.configure("data.collector.crawl.robots-override-hosts", "*.site.test");
+            EngineCase.Ending ending = crawl.run(text("""
+                    within "/"
+                    within "https://files.site.test/"
+                    sitemaps from "/sitemap.xml"
+                    robots allow "/private/\""""));
+            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("/ stored +document", "/jump stored +document",
+                    "/to-files redirect crawl.disallowed", "/fine stored +document"), stream(crawl));
+            assertTrue(site().requests().contains("GET " + SITE + "/private/hidden"));
+            assertFalse(site().requests().contains("GET " + FILES + "/secret/doc"), "the override is for its prefix");
+        }
+    }
+
+    // a host of the scope the text gives no limits has the crawl's defaults: here a start every 200 ms; a host with a
+    // limits block has its own, without that spacing
+    @Test
+    void aHostWithoutLimitsHasTheCrawlDefaults() throws InterruptedException {
+        List<String> paths = IntStream.range(0, 6).mapToObj(i -> "/d" + i).toList();
+        site().serve(SITE + "/robots.txt", Page.status(404))
+                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .serve(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().serve(SITE + path, Page.html("<html>" + path + "</html>")));
+        String text = text("""
+                within "/"
+                sitemaps from "/sitemap.xml\"""");
+        try (EngineCase crawl = crawlCase()) {
+            crawl.configure("data.collector.limits.crawl-default.spacing", "PT0.2S");
+            crawl.configure("data.collector.worker.threads", "8");
+            assertEquals(EngineCase.Status.COMPLETED, crawl.run(text).status());
+            List<Long> starts = site().received().stream().map(SimulatedSite.Request::nanos).toList();
+            for (int i = 1; i < starts.size(); i++) {
+                long gap = starts.get(i) - starts.get(i - 1);
+                assertTrue(gap >= TimeUnit.MILLISECONDS.toNanos(190), "the default spacing: " + gap);
+            }
+        }
+        site().forgetRequests();
+        try (EngineCase crawl = crawlCase()) {
+            crawl.configure("data.collector.limits.crawl-default.spacing", "PT0.2S");
+            crawl.configure("data.collector.worker.threads", "8");
+            String limited = text.replace("source \"https://www.site.test\"",
+                    "source \"https://www.site.test\" {\n    limits {\n      at most 8 at once\n    }\n  }");
+            assertEquals(EngineCase.Status.COMPLETED, crawl.run(limited).status());
+            List<Long> starts = site().received().stream().map(SimulatedSite.Request::nanos).toList();
+            long took = starts.getLast() - starts.getFirst();
+            assertTrue(took < TimeUnit.MILLISECONDS.toNanos(190L * (starts.size() - 1)), "no default spacing: " + took);
         }
     }
 

@@ -215,7 +215,8 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
 
 - Each entry is fetched with a `GET` as a request of `api` is: the source's headers, the crawl's login, the host
   limiter, redirects one hop at a time, the guard against addresses dc must not reach, body decoding and the most of a
-  body. Every redirect hop must stay in the scope.
+  body. Every redirect hop must stay in the scope, and go where its origin's `robots.txt` allows it (or an override
+  that applies to the hop's URL): dc checks each hop before it sends it.
 - **The kinds kept.** The kind of a document is told by its `Content-Type`, then by its first bytes, never by its URL:
   `html`, `xml`, `json`, `text`, `other`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip`
   or `binary`. A document of a kind in `keep` (or of any kind, without `keep`) is stored raw; one of another kind is
@@ -252,7 +253,7 @@ let it through, and what came of it:
 | `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or an answer dc cannot decode (with its `code`). |
 | `failed` | A 5xx, a 429 or no answer, after the attempts the host's retry budget allows. |
 | `too-large` | A body over the most a body may be (`response.too-large`). |
-| `redirect` | A redirect dc does not follow, with its `code`: `crawl.left-scope` (a hop out of the scope), `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or `address.refused`. |
+| `redirect` | A redirect dc does not follow, with its `code`: `crawl.left-scope` (a hop out of the scope), `crawl.disallowed` (a hop to a URL its origin's `robots.txt` disallows, with no override), `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or `address.refused`. |
 
 A record's manifest entry has the resource type `record` and no URL, kind or HTTP info: it is dc's, not the site's.
 

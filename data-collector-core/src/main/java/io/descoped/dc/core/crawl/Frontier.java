@@ -34,7 +34,7 @@ public final class Frontier {
          */
         APPENDED,
         /**
-         * Its position is seen: an entry before it, or a redirect's target, has it.
+         * Its position is seen: an entry before it has it.
          */
         SEEN,
         /**
@@ -78,26 +78,6 @@ public final class Frontier {
         seen.add(bits);
         entries.add(entry);
         return Fate.APPENDED;
-    }
-
-    /**
-     * Marks a URL seen without appending it: the target of a redirect, which a later entry need not fetch again.
-     *
-     * @param canonical the canonical URL
-     * @return {@code true} when it was not seen
-     */
-    public boolean see(String canonical) {
-        return seen.add(CrawlEntry.bits(canonical));
-    }
-
-    /**
-     * Whether a position is of an entry F has seen.
-     *
-     * @param position 32 hex digits
-     * @return {@code true} when it is
-     */
-    public boolean hasSeen(String position) {
-        return seen.contains(CrawlEntry.bitsOf(position));
     }
 
     /**
