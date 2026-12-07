@@ -8,9 +8,12 @@ import io.descoped.dc.core.health.HostLimits;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
+import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceConfigurationError;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 /**
  * The server's store of host state, as a component of the application: opened when the application is made, before
@@ -19,7 +22,8 @@ import java.util.Set;
  * names a provider of {@link HostStateStoreInitializer}, such as {@code postgres}, which instances of dc share: then
  * the limiter shares the budget of each host and egress ({@code data.collector.limits.egress}) with them through
  * leases renewed every {@code data.collector.limits.lease}. A store that cannot be opened, a provider that is not
- * there, or a setting that is not of its form fails the server's start (fail closed, as an index of the integrity
+ * there, a name two providers give, an installed provider that cannot be loaded (named by its class), or a setting
+ * that is not of its form fails the server's start (fail closed, as an index of the integrity
  * check does). The component closes after the services have stopped, so after the tasks: what the
  * limiter learned since it was last written is written first, and the hosts no task uses are dropped from memory.
  */
@@ -72,21 +76,34 @@ public class HostStateComponent implements Component {
 
     // the store the configuration names: the LMDB of the server, or a provider's
     static HostStateStore open(DynamicConfiguration configuration) {
+        return open(configuration, HostStateStoreInitializer::names, HostStateStoreInitializer::open);
+    }
+
+    // with the names of the providers there are, and how the provider of a name opens its store
+    static HostStateStore open(DynamicConfiguration configuration, Supplier<Set<String>> installed,
+                               BiFunction<String, Map<String, String>, HostStateStore> opener) {
         String name = configuration.find(STORE).map(String::strip).orElse("");
         if (name.isEmpty() || name.equals("local")) {
             return LmdbHostStateStore.open(configuration);
         }
-        Set<String> names = HostStateStoreInitializer.names();
+        Set<String> names;
+        try {
+            names = installed.get();
+        } catch (ServiceConfigurationError e) {
+            // every provider is made to read its name: one that cannot be made stops the choice, named by its class
+            throw new IllegalStateException(STORE + " cannot be chosen: " + e.getMessage(), e);
+        }
         if (!names.contains(name)) {
             throw new IllegalArgumentException(STORE + " names no store of host state this server has; it has local"
                     + (names.isEmpty() ? "" : " and " + String.join(", ", names)));
         }
         try {
             // a setting the provider requires that is missing, or one it refuses, is named by its key in what it throws
-            return HostStateStoreInitializer.open(name, configuration.asMap());
-        } catch (ServiceConfigurationError _) {
+            return opener.apply(name, configuration.asMap());
+        } catch (ServiceConfigurationError e) {
+            // the providers were made above, so this is a name two of them give
             throw new IllegalArgumentException(STORE + " names a store of host state that more than one provider"
-                    + " on the module path has");
+                    + " on the module path has", e);
         }
     }
 

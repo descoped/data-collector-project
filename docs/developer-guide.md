@@ -1559,7 +1559,10 @@ the plug-in API and its own libraries only ([The SDK](sdk.md)).
 - `ContentStore initialize(Map<String, String> configuration)`: creates the store. The map is unmodifiable and holds
   the whole configuration given to the worker or the server.
 
-The class needs a public no-argument constructor.
+The class needs a public no-argument constructor. dc makes every installed provider to read its name, also when it
+chooses another, so the constructor and `name()` are cheap and do no I/O; the work belongs in `initialize`. A provider
+whose constructor or `name()` fails stops the choice of any store (fail closed), with a `ServiceConfigurationError`
+that names its class.
 
 ```java
 import io.descoped.dc.api.content.ContentStore;

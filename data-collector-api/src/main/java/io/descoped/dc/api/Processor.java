@@ -54,7 +54,8 @@ public interface Processor {
         }
 
         /**
-         * The body of the answer.
+         * The body of the answer. Each call returns a new copy of the bytes, so the input stays as dc gave it: read the
+         * body once and keep it, rather than calling this for each look at it.
          *
          * @return a copy of the bytes
          */

@@ -14,6 +14,11 @@ import java.util.Set;
  * {@code META-INF/services}, has a public constructor without parameters, and is a runtime dependency of the server,
  * never {@code requires}d: this module declares {@code uses} for it.
  * <p>
+ * dc makes every installed provider to read its name, also to choose another one or to list the names, so the
+ * constructor and {@link #name()} are cheap and do no I/O: the work belongs in {@link #initialize(Map)}. A provider
+ * whose constructor or {@code name()} fails stops the choice of any provider, with a {@link ServiceConfigurationError}
+ * that names its class.
+ * <p>
  * A store that cannot be opened throws: the server does not start without the store it was told to use. A secret the
  * store needs (a password) is read with the secrets client, never from dc's configuration, and never reaches a log
  * or a message.

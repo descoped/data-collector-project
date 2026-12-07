@@ -537,12 +537,18 @@ may change. Every such change is listed here.
 - **The plug-in interfaces take plain values.** A processor gets `Processor.Input(url, status, headers, body,
   variables)`, not the response. `FetchInfo` and `MetadataContent.Builder` take the correlation ids as `List<UUID>`
   and the headers as `Map<String, List<String>>`; `MetadataContent.manifest(list)` writes the manifest of a message.
-  `QuerySyntaxException` gives its place as `QuerySyntaxException.Range`.
+  `QuerySyntaxException` gives its place as `QuerySyntaxException.Range`. The content store's health snapshot
+  (`HealthContentStreamMonitor.ContentStreamInfo`) has no Jackson annotations: core's health resource names its values,
+  and the health output is unchanged.
 - **A content store and a store of host state are chosen by `name()`.** `ContentStoreInitializer` and
   `HostStateStoreInitializer` give their name with `name()` instead of `@ProviderName`, and
   `ContentStoreInitializer.open(name, configuration)` and `HostStateStoreInitializer.open(name, configuration)` create
   the store instead of service-provider-api's `ProviderConfigurator`: a name no provider has, or a required key that
-  is missing, is an `IllegalArgumentException`, and a name two providers have a `ServiceConfigurationError`.
+  is missing, is an `IllegalArgumentException`, and a name two providers have a `ServiceConfigurationError`. Every
+  installed provider is made to read its name, so a provider whose constructor or `name()` fails stops the choice
+  (fail closed), with a `ServiceConfigurationError` that names its class; a provider's constructor is cheap and does
+  no I/O. The server's start says which: `data.collector.limits.store` names a store that more than one provider has,
+  or `data.collector.limits.store cannot be chosen` because a provider, named by its class, cannot be loaded.
 - **The server's extension points.** A controller's `allowedMethods()` gives `HttpMethod`
   (`io.descoped.dc.application.spi`). `UndertowApplication.initializeUndertowApplication` takes no certificate
   supplier: the server's `BusinessSSLResourceComponent` reads `data.collector.sslBundle.secrets.provider` itself, and

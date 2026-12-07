@@ -21,9 +21,10 @@ Every module is built and released with one version, so a plug-in is built for o
 
 Each package of `io.descoped.dc.api` says in its Javadoc whether it is stable. A **stable** package is part of the
 plug-in API: from the first SDK release, a minor version only adds to it, and a removal or a change needs a major.
-No type of another library is in a signature of a stable package: a plug-in takes and gives `java.*` types (bytes,
-strings, lists and maps of plain values) and dc's own records and interfaces. The API module requires Jackson and SLF4J
-for its own code, never transitively, so a plug-in brings the libraries it uses itself.
+No type of another library is in a signature of a stable package, and no annotation of one is on what a plug-in sees:
+a plug-in takes and gives `java.*` types (bytes, strings, lists and maps of plain values) and dc's own records and
+interfaces. The API module requires Jackson's databind and SLF4J for its own code, never transitively, so a plug-in
+brings the libraries it uses itself.
 
 | Package | Stable | What it holds |
 |---|---|---|
@@ -45,7 +46,9 @@ A provider is chosen by its name: each initializer has a `name()`, and `ContentS
 configuration)` and `HostStateStoreInitializer.open(name, configuration)` create the store of the provider of that
 name, after checking that the configuration has every key the provider requires (`configurationKeys()`). The API
 module declares `uses` for each service it loads, so a provider module on the module path is found without being
-required.
+required. dc makes every installed provider to read its name, so a provider's constructor and `name()` are cheap and do
+no I/O, and the work is done in `initialize`: a provider whose constructor or `name()` fails stops the choice of any
+provider (fail closed), with an error that names its class.
 
 ## What is the SDK's and what is a plug-in
 
@@ -82,7 +85,7 @@ module com.example.dc.css {
 Its POM depends on `data-collector-api` (with the version of the BOM), on its own libraries, and, in test scope, on
 `data-collector-testutils`. The service is registered both ways: with `provides` in `module-info.java` for the module
 path, and in `src/main/resources/META-INF/services/<the interface's name>` for the class path. Its class is public,
-with a public constructor without parameters; it does not need to be exported.
+with a public constructor without parameters that is cheap and does no I/O; it does not need to be exported.
 
 Then:
 

@@ -1,7 +1,5 @@
 package io.descoped.dc.api.content;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import io.descoped.dc.api.health.HealthResourceUtils;
 
 import java.time.Instant;
@@ -217,114 +215,93 @@ public class HealthContentStreamMonitor {
     }
 
     /**
-     * A snapshot of the counters, as the health endpoint renders it.
+     * A snapshot of the counters, as plain values; the health endpoint names and renders them.
      */
-    @JsonInclude(JsonInclude.Include.NON_NULL)
     @SuppressWarnings("WeakerAccess")
     public static class ContentStreamInfo {
         /**
          * The time of the last publish (ISO-8601), or {@code null} if nothing is published.
          */
-        @JsonProperty("last-seen")
         public final String lastSeenTimestamp;
 
         /**
          * The count of page documents.
          */
-        @JsonProperty("page-document-count")
         public final Long paginationDocumentCount;
         /**
          * The average size of a page document, in bytes.
          */
-        @JsonProperty("avg-page-document-size-bytes")
         public final Integer averagePaginationDocumentSize;
         /**
          * The write duration of the last page document, in milliseconds.
          */
-        @JsonProperty("last-page-document-write-duration-millis")
         public final Long lastPaginationDocumentWriteDuration;
         /**
          * The average write duration of a page document, in milliseconds.
          */
-        @JsonProperty("avg-page-document-write-duration-millis")
         public final Integer averagePaginationDocumentWriteDuration;
 
         /**
          * The count of buffered page entries.
          */
-        @JsonProperty("page-entry-count")
         public final Long paginationEntryBufferCount;
         /**
          * The average size of a page entry, in bytes.
          */
-        @JsonProperty("avg-page-entry-size-bytes")
         public final Integer averagePaginationEntryBufferSize;
         /**
          * The write duration of the last page entry, in milliseconds.
          */
-        @JsonProperty("last-page-entry-write-duration-millis")
         public final Long lastEntryBufferWriteDuration;
         /**
          * The average write duration of a page entry, in milliseconds.
          */
-        @JsonProperty("avg-page-entry-write-duration-millis")
         public final Integer averageEntryBufferWriteDuration;
 
         /**
          * The count of buffered documents.
          */
-        @JsonProperty("entry-document-count")
         public final Long documentBufferCount;
         /**
          * The average size of a document, in bytes.
          */
-        @JsonProperty("avg-entry-document-size-bytes")
         public final Integer averageDocumentBufferSize;
         /**
          * The write duration of the last document, in milliseconds.
          */
-        @JsonProperty("last-entry-document-write-duration-millis")
         public final Long lastDocumentBufferWriteDuration;
         /**
          * The average write duration of a document, in milliseconds.
          */
-        @JsonProperty("avg-entry-document-write-duration-millis")
         public final Integer averageDocumentBufferWriteDuration;
 
         /**
          * The number of positions buffered.
          */
-        @JsonProperty("active-position-count")
         public final Integer activePositionCount;
         /**
          * The number of content buffers buffered.
          */
-        @JsonProperty("active-buffer-count")
         public final Integer activeBufferCount;
         /**
          * The count of published buffers.
          */
-        @JsonProperty("published-buffer-count")
         public final Long publishedBufferCount;
         /**
          * The number of buffers of the last publish.
          */
-        @JsonProperty("last-published-buffer-count")
         public final Long lastPublishedBufferCount;
         /**
          * The count of published positions.
          */
-        @JsonProperty("published-position-count")
         public final Long publishedPositionCount;
         /**
          * The duration of the last publish, in milliseconds.
          */
-        @JsonProperty("last-published-position-write-duration-millis")
         public final Long lastPublishWriteDuration;
         /**
          * The average duration of a publish, in milliseconds.
          */
-        @JsonProperty("avg-published-position-write-duration-millis")
         public final Integer averagePublishWriteDuration;
 
         ContentStreamInfo(String lastSeenTimestamp,

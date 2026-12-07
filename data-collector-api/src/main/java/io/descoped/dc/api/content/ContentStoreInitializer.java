@@ -13,6 +13,9 @@ import java.util.Set;
  * <p>A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
  * {@code META-INF/services}, and it has a public constructor without parameters. This module declares {@code uses} for
  * it, so a provider module on the module path is resolved without being required.
+ * <p>dc makes every installed provider to read its name, also to choose another one, so the constructor and
+ * {@link #name()} are cheap and do no I/O: the work belongs in {@link #initialize(Map)}. A provider whose constructor or
+ * {@code name()} fails stops the choice of any provider, with a {@link ServiceConfigurationError} that names its class.
  */
 public interface ContentStoreInitializer {
 

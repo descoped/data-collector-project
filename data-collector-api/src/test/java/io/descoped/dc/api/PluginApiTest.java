@@ -3,9 +3,11 @@ package io.descoped.dc.api;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.lang.module.ModuleDescriptor;
 import java.lang.module.ModuleReader;
 import java.lang.module.ResolvedModule;
+import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -28,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The plug-in API module exports the stable packages and {@code plan}, requires no module transitively, and has no
- * type of another library in a signature of a stable package: a plug-in needs this module and its own libraries only.
+ * type of another library in a signature of a stable package, nor an annotation of one on what a plug-in sees: a
+ * plug-in needs this module and its own libraries only.
  */
 class PluginApiTest {
 
@@ -83,6 +86,52 @@ class PluginApiTest {
                     .forEach(name -> foreign.add(type.getName() + ": " + name)));
         }
         assertEquals(List.of(), foreign);
+    }
+
+    @Test
+    void thatNoAnnotationOnAStablePackageIsOfAnotherLibraryOrOfPlan() throws IOException {
+        List<Class<?>> types = publicTypes();
+        assertTrue(annotations(io.descoped.dc.api.health.HealthResourceExclude.class).stream()
+                .anyMatch(annotation -> annotation.annotationType() == java.lang.annotation.Retention.class),
+                "the annotations of the stable packages are read");
+        List<String> foreign = new ArrayList<>();
+        for (Class<?> type : types) {
+            annotations(type).stream()
+                    .map(annotation -> annotation.annotationType().getName())
+                    .filter(name -> !allowed(name))
+                    .forEach(name -> foreign.add(type.getName() + ": @" + name));
+        }
+        assertEquals(List.of(), foreign);
+    }
+
+    // the annotations a plug-in sees on a type: on it, and on its fields, constructors, methods, their parameters,
+    // and its record components
+    static List<Annotation> annotations(Class<?> type) {
+        List<AnnotatedElement> elements = new ArrayList<>();
+        elements.add(type);
+        for (Field field : type.getDeclaredFields()) {
+            if (seen(field.getModifiers()) && !field.isSynthetic()) {
+                elements.add(field);
+            }
+        }
+        List<Annotation> annotations = new ArrayList<>();
+        for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+            if (seen(constructor.getModifiers()) && !constructor.isSynthetic()) {
+                elements.add(constructor);
+                Stream.of(constructor.getParameterAnnotations()).forEach(each -> annotations.addAll(List.of(each)));
+            }
+        }
+        for (Method method : type.getDeclaredMethods()) {
+            if (seen(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {
+                elements.add(method);
+                Stream.of(method.getParameterAnnotations()).forEach(each -> annotations.addAll(List.of(each)));
+            }
+        }
+        if (type.isRecord()) {
+            elements.addAll(List.of(type.getRecordComponents()));
+        }
+        elements.forEach(element -> annotations.addAll(List.of(element.getDeclaredAnnotations())));
+        return annotations;
     }
 
     // the public and protected types of the stable packages, nested ones too

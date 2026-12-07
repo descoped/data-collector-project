@@ -1,10 +1,10 @@
 package io.descoped.dc.core.health;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
@@ -506,9 +506,9 @@ public class HealthWorkerMonitor implements EngineObserver {
         @JsonProperty("last-position")
         public final String lastPosition;
         /**
-         * The content stream's own information, rendered inline.
+         * The content stream's own information, rendered inline ({@link #contentStreamProperties()}).
          */
-        @JsonUnwrapped
+        @JsonIgnore
         public final HealthContentStreamMonitor.ContentStreamInfo contentStream;
 
         ContentStoreInfo(String topic, String startPosition, String lastPosition, HealthContentStreamMonitor.ContentStreamInfo contentStream) {
@@ -526,6 +526,48 @@ public class HealthWorkerMonitor implements EngineObserver {
         @JsonIgnore
         public String getTopic() {
             return topic;
+        }
+
+        /**
+         * The content stream's own information as the health endpoint names it, after the positions, in this order; a
+         * value that is not there is left out, and so is the whole part before the run has started.
+         *
+         * @return the names and values
+         */
+        @JsonAnyGetter
+        public Map<String, Object> contentStreamProperties() {
+            Map<String, Object> properties = new LinkedHashMap<>();
+            HealthContentStreamMonitor.ContentStreamInfo info = contentStream;
+            if (info == null) {
+                return properties;
+            }
+            put(properties, "last-seen", info.lastSeenTimestamp);
+            put(properties, "page-document-count", info.paginationDocumentCount);
+            put(properties, "avg-page-document-size-bytes", info.averagePaginationDocumentSize);
+            put(properties, "last-page-document-write-duration-millis", info.lastPaginationDocumentWriteDuration);
+            put(properties, "avg-page-document-write-duration-millis", info.averagePaginationDocumentWriteDuration);
+            put(properties, "page-entry-count", info.paginationEntryBufferCount);
+            put(properties, "avg-page-entry-size-bytes", info.averagePaginationEntryBufferSize);
+            put(properties, "last-page-entry-write-duration-millis", info.lastEntryBufferWriteDuration);
+            put(properties, "avg-page-entry-write-duration-millis", info.averageEntryBufferWriteDuration);
+            put(properties, "entry-document-count", info.documentBufferCount);
+            put(properties, "avg-entry-document-size-bytes", info.averageDocumentBufferSize);
+            put(properties, "last-entry-document-write-duration-millis", info.lastDocumentBufferWriteDuration);
+            put(properties, "avg-entry-document-write-duration-millis", info.averageDocumentBufferWriteDuration);
+            put(properties, "active-position-count", info.activePositionCount);
+            put(properties, "active-buffer-count", info.activeBufferCount);
+            put(properties, "published-buffer-count", info.publishedBufferCount);
+            put(properties, "last-published-buffer-count", info.lastPublishedBufferCount);
+            put(properties, "published-position-count", info.publishedPositionCount);
+            put(properties, "last-published-position-write-duration-millis", info.lastPublishWriteDuration);
+            put(properties, "avg-published-position-write-duration-millis", info.averagePublishWriteDuration);
+            return properties;
+        }
+
+        private static void put(Map<String, Object> properties, String name, Object value) {
+            if (value != null) {
+                properties.put(name, value);
+            }
         }
     }
 

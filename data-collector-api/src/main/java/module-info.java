@@ -10,7 +10,6 @@ module io.descoped.dc.api {
     // used inside this module only: no exported signature has a type of them
     requires org.slf4j;
     requires com.fasterxml.jackson.databind;
-    requires com.fasterxml.jackson.annotation;
 
     uses io.descoped.dc.api.ProcessorProvider;
     // the providers of a content store (content.stream.connector) and of a store of host state
