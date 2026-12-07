@@ -145,10 +145,12 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   an issuer the operator bound the credential to, a `secret '...'` (directly, through a name or a call, in a request
   or a login's request or header) only to the origins `data.collector.credentials.<name>.origins` binds it to, and a
   signer's `key` argument only to sign for those origins (a secret or key bound to no origin, or to issuers only, refuses
-  the run), a redirect carries a credential only to an origin it is bound to (what is not bound is left out, and a
+  the run), a redirect carries a credential only to an origin it is bound to (what is not bound is left out, a header that holds a setting or a call and reads no secret stays at the request's
+  origin, and a
   307/308 body, a request target or a fetcher's option that reads a secret not bound to the hop's origin fails it,
   `redirect.secret`), dc reaches no loopback, private, link-local, shared or metadata address for a host the text does
-  not write (`AddressGuard`, every hop; a written host only never a metadata address; the operator's
+  not write (`AddressGuard`, every hop; a written host only never a metadata address; a host that is a number not in
+  canonical IPv4 form is refused everywhere; the operator's
   `data.collector.http.allowed-addresses`), a refresh token a login rotates is written back to the secrets
   provider as soon as the issuer's 2xx answer is read, before it is checked and before the new access token is used (a failed write fails the run), a DPoP key lives in memory for the run and
   a proof is never logged, cached or shown, and a login's cookies stay in memory and go only where both the cookie's
