@@ -244,7 +244,8 @@ public abstract class ContentStoreContract {
     }
 
     /**
-     * A document without a position, a content key, content or a request is refused, and nothing is buffered.
+     * A document without a position, a content key or content is refused, and an entry without a request, and
+     * nothing is buffered. A document without a request is a record dc writes itself ({@link #thatARecordHasNoRequest}).
      */
     @Test
     public void thatADocumentWithAPartMissingIsRefusedAndNothingIsBuffered() {
@@ -254,7 +255,6 @@ public abstract class ContentStoreContract {
             refused(NullPointerException.class, "a document without a position", () -> store.bufferDocument(TOPIC, null, DOCUMENT, content, request));
             refused(NullPointerException.class, "a document without a content key", () -> store.bufferDocument(TOPIC, "1", null, content, request));
             refused(NullPointerException.class, "a document without content", () -> store.bufferDocument(TOPIC, "1", DOCUMENT, null, request));
-            refused(NullPointerException.class, "a document without a request", () -> store.bufferDocument(TOPIC, "1", DOCUMENT, content, null));
             refused(NullPointerException.class, "an entry without a position", () -> store.bufferPaginationEntryDocument(TOPIC, null, ENTRY, content, request, Map.of()));
             refused(NullPointerException.class, "an entry without a content key", () -> store.bufferPaginationEntryDocument(TOPIC, "1", null, content, request, Map.of()));
             refused(NullPointerException.class, "an entry without content", () -> store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, null, request, Map.of()));
@@ -262,7 +262,6 @@ public abstract class ContentStoreContract {
             refused(NullPointerException.class, "a page without a position", () -> store.addPaginationDocument(TOPIC, null, "page", content, request));
             refused(NullPointerException.class, "a page without a content key", () -> store.addPaginationDocument(TOPIC, "1", null, content, request));
             refused(NullPointerException.class, "a page without content", () -> store.addPaginationDocument(TOPIC, "1", "page", null, request));
-            refused(NullPointerException.class, "a page without a request", () -> store.addPaginationDocument(TOPIC, "1", "page", content, null));
             refused(NullPointerException.class, "a publish of a missing position", () -> store.publish(TOPIC, (String) null));
 
             assertEquals(List.of(), keys(store, "1"));
@@ -652,6 +651,85 @@ public abstract class ContentStoreContract {
                             manifest.get(2).get("metadata").get("sha-256").asText());
                 }
             }
+        }
+    }
+
+    /**
+     * A document or a page document without a request is a record dc writes itself: buffered and published as any
+     * other, its manifest entry has the resource type {@code record}, its topic, position, content key and length, and
+     * no URL, kind, size, SHA-256 or HTTP info.
+     *
+     * @throws InterruptedException if what was published cannot be read
+     */
+    @Test
+    public void thatARecordHasNoRequest() throws InterruptedException {
+        try (ContentStore store = store()) {
+            store.bufferDocument(TOPIC, "1", "record", bytes("{\"a\":1}"), null);
+            store.bufferDocument(TOPIC, "1", DOCUMENT, bytes("a document"), request());
+            assertEquals(List.of("record", DOCUMENT), keys(store, "1"));
+            store.publish(TOPIC, "1");
+            store.addPaginationDocument(TOPIC, "p1", "commit", bytes("{\"commit\":1}"), null);
+            assertEquals("1", store.lastPosition(TOPIC));
+            assertEquals("p1", store.lastPosition(PAGES));
+            store.closeTopic(TOPIC);
+            store.closeTopic(PAGES);
+            if (!keepsContent() || encrypts()) {
+                return;
+            }
+            try (ContentStreamConsumer consumer = store.contentStream().consumer(TOPIC)) {
+                JsonNode manifest = manifest(consumer.receive(5, TimeUnit.SECONDS));
+                assertEquals(2, manifest.size());
+                JsonNode record = manifest.get(0);
+                assertEquals("record 7", record.get("metadata").get("resource-type").asText() + " "
+                        + record.get("metadata").get("content-length").asInt());
+                for (String absent : List.of("url", "kind", "size", "sha-256", "content-type")) {
+                    assertNull(record.get("metadata").get(absent), "a record has no " + absent);
+                }
+                assertNull(record.get("http-info"), "a record has no HTTP info");
+                assertNull(record.get("fetch-info"), "a record has no fetch info");
+                assertEquals("document", manifest.get(1).get("metadata").get("resource-type").asText());
+            }
+            try (ContentStreamConsumer consumer = store.contentStream().consumer(PAGES)) {
+                JsonNode record = manifest(consumer.receive(5, TimeUnit.SECONDS)).get(0);
+                assertEquals("record", record.get("metadata").get("resource-type").asText());
+                assertNull(record.get("http-info"));
+            }
+        }
+    }
+
+    /**
+     * A topic is read from its first message to a position while it is written, its producer open: each message's
+     * position and its content under a key, as the store was given it (decrypted where the store encrypts), and none
+     * after the position. The read closes the producer, and the next write opens it again. A store that keeps no
+     * content cannot be read to the position.
+     *
+     * @throws InterruptedException if the topic cannot be read
+     */
+    @Test
+    public void thatATopicIsReadToAPositionWhileItIsWritten() throws InterruptedException {
+        try (ContentStore store = store()) {
+            store.contentStream().producer(PAGES);
+            store.addPaginationDocument(TOPIC, "1", "commit", bytes("one"), null);
+            store.addPaginationDocument(TOPIC, "2", "commit", bytes("two"), null);
+            store.addPaginationDocument(TOPIC, "3", "other", bytes("three"), null);
+            store.addPaginationDocument(TOPIC, "4", "commit", bytes("four"), null);
+            List<String> read = new ArrayList<>();
+            if (!keepsContent()) {
+                refused(IllegalStateException.class, "a topic of a store that keeps no content",
+                        () -> store.read(PAGES, "3", "commit", (position, content) -> read.add(position)));
+                return;
+            }
+            store.read(PAGES, "3", "commit", (position, content) -> read.add(position + " "
+                    + (content == null ? null : new String(content, StandardCharsets.UTF_8))));
+            assertEquals(List.of("1 one", "2 two", "3 null"), read, "to the position, decrypted, a key it lacks null");
+
+            store.addPaginationDocument(TOPIC, "5", "commit", bytes("five"), null);
+            assertEquals("5", store.lastPosition(PAGES), "the next write opens the producer again");
+            read.clear();
+            store.read(PAGES, "5", "commit", (position, content) -> read.add(position));
+            assertEquals(List.of("1", "2", "3", "4", "5"), read);
+            refused(NullPointerException.class, "a read without a position",
+                    () -> store.read(PAGES, null, "commit", (position, content) -> read.add(position)));
         }
     }
 

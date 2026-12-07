@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.node.ValueNode;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -77,7 +78,12 @@ public class MetadataContent {
         /**
          * A document fetched for an entry.
          */
-        DOCUMENT
+        DOCUMENT,
+        /**
+         * A record dc writes itself, of no request: a crawl's record of an entry, or of a commit of its frontier. Its
+         * metadata has no URL, kind, size, SHA-256 or HTTP info.
+         */
+        RECORD
     }
 
     /**
@@ -92,6 +98,8 @@ public class MetadataContent {
         private final ObjectNode stateNode = JSON.createObjectNode();
         // the fetch info of a fetch through another fetcher than http, or null for http
         private ObjectNode fetchInfoNode;
+        // a record dc writes itself has neither HTTP info nor fetch info
+        private boolean record;
 
         /**
          * Creates an empty builder.
@@ -151,7 +159,8 @@ public class MetadataContent {
          * @return this builder
          */
         public Builder resourceType(ResourceType resourceType) {
-            metadataNode.put("resource-type", resourceType.name().toLowerCase());
+            metadataNode.put("resource-type", resourceType.name().toLowerCase(Locale.ROOT));
+            record = resourceType == ResourceType.RECORD;
             return this;
         }
 
@@ -325,7 +334,8 @@ public class MetadataContent {
         }
 
         /**
-         * Builds the metadata: the HTTP info, or the fetch info when it is set; the state is left out when it is empty.
+         * Builds the metadata: the HTTP info, or the fetch info when it is set, or neither for a
+         * {@link ResourceType#RECORD record}; the state is left out when it is empty.
          *
          * @return the metadata
          */
@@ -334,7 +344,7 @@ public class MetadataContent {
             elementNode.set("metadata", metadataNode);
             if (fetchInfoNode != null) {
                 elementNode.set("fetch-info", fetchInfoNode);
-            } else {
+            } else if (!record) {
                 httpInfoNode.set("request-headers", requestHeaderNode);
                 httpInfoNode.set("response-headers", responseHeaderNode);
                 elementNode.set("http-info", httpInfoNode);

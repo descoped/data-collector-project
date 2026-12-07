@@ -4,6 +4,7 @@ import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Where the engine buffers each position's documents and publishes them to a topic of the content stream. A
@@ -16,15 +17,17 @@ import java.util.Set;
  *     {@link IllegalArgumentException}, a missing one with a {@link NullPointerException}, wherever the store reads
  *     or writes the topic.</li>
  *     <li>A document is buffered under a position with a content key, in the order given; buffering a content key
- *     again replaces the content and adds a manifest entry. A missing position, content key, content or request is
- *     refused with a {@link NullPointerException}, and nothing is buffered.</li>
+ *     again replaces the content and adds a manifest entry. A missing position, content key or content is refused
+ *     with a {@link NullPointerException}, and nothing is buffered; so is an entry without its request. A document or a
+ *     page document without a request is a record dc writes itself: its manifest entry has the resource type
+ *     {@code record}, and no URL, kind, size, SHA-256 or HTTP info.</li>
  *     <li>{@link #publish} writes positions in the order given and drops their buffers. A position with nothing
  *     buffered, or named twice, is refused with an {@link IllegalArgumentException} before anything is written. A
  *     position that breaks the {@link #limits() limits} is refused when its write is checked: the writes before it
  *     are stored, and the buffers of every position of the publish are dropped.</li>
  *     <li>{@link #lastPosition} is the last position written to a topic, as soon as the publish returns; a page
  *     document moves the last position of the topic's page topic. What was written can be read again, from a store
- *     that keeps it, once the topic is closed ({@link #closeTopic}).</li>
+ *     that keeps it, once the topic is closed ({@link #closeTopic}), and with {@link #read} while it is written.</li>
  *     <li>After {@link #close()}, reading the last position, buffering and publishing throw a
  *     {@link ClosedContentStreamException}.</li>
  * </ul>
@@ -76,7 +79,7 @@ public interface ContentStore extends AutoCloseable {
      * @param position        the page's position
      * @param contentKey      the content key
      * @param content         the content
-     * @param fetchInfo       what dc records of the fetch of the page
+     * @param fetchInfo       what dc records of the fetch of the page, or {@code null} for a record dc writes itself
      */
     void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
 
@@ -99,9 +102,29 @@ public interface ContentStore extends AutoCloseable {
      * @param position        the position
      * @param contentKey      the content key
      * @param content         the content
-     * @param fetchInfo       what dc records of the fetch of the content
+     * @param fetchInfo       what dc records of the fetch of the content, or {@code null} for a record dc writes
+     *                        itself
      */
     void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
+
+    /**
+     * Reads what a topic holds under a content key, from its first message to the message at a position, in the order
+     * of the stream, each content as the store was given it (a store that encrypts decrypts it). The topic's producer
+     * is closed first, so that a store that shows a topic only once it is closed shows all of it; the next write opens
+     * it again. A crawl reads its page topic so when it resumes.
+     *
+     * @param topic      the topic
+     * @param position   the position of the last message read
+     * @param contentKey the content key
+     * @param each       given each message's position and its content under the key, or {@code null} when the
+     *                   message has none
+     * @throws IllegalStateException        when the topic does not reach the position: no message comes in time, as
+     *                                      from a store that keeps no content
+     * @throws ClosedContentStreamException when the store is closed
+     * @throws InterruptedException         when the thread is interrupted while it waits for a message
+     */
+    void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each)
+            throws InterruptedException;
 
     /**
      * Publishes the buffered content of positions to a topic, in the order given.

@@ -87,6 +87,16 @@ public class RawdataClientContentStore extends BufferingContentStore {
         return tryEncryptContent(content);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return the content decrypted, when the store has a key; the content otherwise
+     */
+    @Override
+    protected byte[] given(byte[] stored) {
+        return secretKey != null ? encryptionClient.decrypt(secretKey, stored) : stored;
+    }
+
     @Override
     public ContentStream contentStream() {
         return contentStream;
