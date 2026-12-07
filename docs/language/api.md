@@ -350,14 +350,16 @@ reads no answer, but `body` reads the answer wherever it stands, and `regex` rea
 
 | What reads the answer | `Accept` |
 |---|---|
-| `jq`, `json-items` | `application/json` |
-| `xpath`, `xml-items` | `application/xml, text/xml;q=0.9` |
+| `jq` | `application/json` |
+| `xpath` | `application/xml, text/xml;q=0.9` |
 | `css` | `text/html, application/xhtml+xml;q=0.9` |
 | a query language of a provider | what the language says, its content type unless it says more ([the plug-in API](../sdk.md#the-media-type-of-a-query-language)) |
-| nothing (the answer is only stored), more than one of the above, `body`, or a `process` step | `*/*` |
+| nothing (the answer is only stored), more than one of the above, `body`, a `process` step, or `json-items` or `xml-items` | `*/*` |
 
 A source that answers `406` to the value dc chose, such as one that gives its JSON only under a media type of its own,
-is given that type with a `header Accept = "..."` line. The host limiter takes an HTML page for a block when the
+is given that type with a `header Accept = "..."` line. An item stream reads a file, which
+a source often serves under a type of its own (`application/gzip` for a compressed download), so dc asks for no type
+there. The host limiter takes an HTML page for a block when the
 request accepts only JSON or XML ([Limits](#limits)): that holds for an `Accept` the text writes and for dc's
 `application/json`, not for dc's XML value, since XPath reads XHTML.
 

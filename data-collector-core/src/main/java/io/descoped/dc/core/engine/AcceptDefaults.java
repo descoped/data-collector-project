@@ -16,11 +16,9 @@ import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
-import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.CompiledQueries;
-import io.descoped.dc.core.query.XPathLanguage;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,11 +26,12 @@ import java.util.Set;
 
 /**
  * The {@code Accept} dc sends with a request whose text sets none: what reads the answer decides it, as the model says
- * before anything is sent. When every query that reads the response is of one kind, it is that kind's: a query
- * language's own ({@link QueryLanguage#accept()}), jq's for {@code json-items} and XPath's for {@code xml-items}.
- * Otherwise it is {@link #ANY}: nothing reads the answer (it is only stored), queries of more than one kind do, its
- * {@code body} is read as it is, or a processor, whose code dc does not see into, may read it. A query that reads an
- * item, or an element of an {@code each}, reads no answer; {@code body} reads it wherever it stands.
+ * before anything is sent. When every query that reads the response is of one language, it is that language's own
+ * ({@link QueryLanguage#accept()}). Otherwise it is {@link #ANY}: nothing reads the answer (it is only stored), queries
+ * of more than one kind do, its {@code body} is read as it is, a processor, whose code dc does not see into, may read
+ * it, or an item stream ({@code json-items}, {@code xml-items}) reads it: that is a file, often one the source serves
+ * under a media type of its own, such as {@code application/gzip}, and refuses to give as JSON or XML. A query that
+ * reads an item, or an element of an {@code each}, reads no answer; {@code body} reads it wherever it stands.
  */
 final class AcceptDefaults {
 
@@ -41,7 +40,7 @@ final class AcceptDefaults {
      */
     static final String ANY = "*/*";
     /**
-     * JSON: what jq reads, and what the requests dc makes for an {@code oauth} login are answered with.
+     * JSON: jq's, and what the requests dc makes for an {@code oauth} login are answered with.
      */
     static final String JSON = "application/json";
 
@@ -159,9 +158,9 @@ final class AcceptDefaults {
                 }
             }
             case ResponseBody _ -> read.add(ANY);
-            case StreamItems items -> {
+            case StreamItems _ -> {
                 if (onResponse) {
-                    read.add(items.format() == StreamFormat.JSON ? JSON : XPathLanguage.ACCEPT);
+                    read.add(ANY);
                 }
             }
             case Reference _ -> {

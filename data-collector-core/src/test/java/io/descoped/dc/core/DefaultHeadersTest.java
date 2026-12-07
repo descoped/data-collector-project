@@ -96,13 +96,14 @@ class DefaultHeadersTest {
         return Answer.json(JSON_BODY);
     }
 
-    // the split of the items of a response decides what the request accepts
+    // the split of the items of a response decides what the request accepts; an item stream reads a file, and takes
+    // anything
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "items jq '.items[]' key jq '.id' | /list.json | application/json",
-            "items json-items key jq '.id' | /list.json | application/json",
+            "items json-items key jq '.id' | /list.json | */*",
             "items xpath '/r/item' key xpath '/item/id' | /list.xml | application/xml, text/xml;q=0.9",
-            "items xml-items key xpath '/item/id' | /list.xml | application/xml, text/xml;q=0.9",
+            "items xml-items key xpath '/item/id' | /list.xml | */*",
             "items css 'li' key css 'li::attr(data-id)' | /list.html | text/html, application/xhtml+xml;q=0.9"})
     @Timeout(60)
     void thatTheAcceptIsTheKindThatSplitsTheAnswer(String items, String path, String accept) throws Exception {

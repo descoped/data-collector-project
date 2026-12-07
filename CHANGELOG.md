@@ -13,9 +13,10 @@ may change. Every such change is listed here.
 ### Added
 
 - **The headers dc sends by default.** A request whose source, login and own `header` lines set none of them gets an
-  `Accept` from what reads its answer (`application/json` for jq and `json-items`, `application/xml, text/xml;q=0.9`
-  for XPath and `xml-items`, `text/html, application/xhtml+xml;q=0.9` for css, `*/*` for an answer that is only
-  stored, read by more than one kind or as `body`, or one a processor may read), and an `Accept-Language` when
+  `Accept` from what reads its answer (`application/json` for jq, `application/xml, text/xml;q=0.9` for XPath,
+  `text/html, application/xhtml+xml;q=0.9` for css, `*/*` for an answer that is only stored, read by more than one
+  kind or as `body`, one a processor may read, or the file `json-items` or `xml-items` reads), and an
+  `Accept-Language` when
   `data.collector.http.accept-language` names one. `data.collector.http.contact`, an `http(s)` URL or a `mailto:`
   address, is named in dc's `User-Agent`: `data-collector/<version> (+<contact>)`. A wrong value of either key fails
   the server's start, naming the key. The requests dc makes for an `oauth` login send `Accept: application/json`. A
@@ -570,7 +571,7 @@ may change. Every such change is listed here.
 
 - **A request that sets no `Accept` now sends one**, and the manifest of what it stores records it. A source that
   negotiates strictly may answer `406` where it answered before: give the type it wants with a `header Accept` line.
-  A request whose answer only jq or `json-items` read is now one that accepts only JSON, so an HTML page answered with
+  A request whose answer only jq reads is now one that accepts only JSON, so an HTML page answered with
   a `2xx` to it is a block: the request fails and the host is blocked for the cool-down, where before the run failed on
   reading the page as JSON.
 - **Redirects are followed by dc, one hop at a time; the HTTP client follows none.** A `301`, `302`, `303`, `307` or
