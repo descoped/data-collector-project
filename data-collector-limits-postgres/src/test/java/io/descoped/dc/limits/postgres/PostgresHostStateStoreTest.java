@@ -3,7 +3,7 @@ package io.descoped.dc.limits.postgres;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.dc.api.limits.StoredHost;
-import io.descoped.dc.test.limits.HostStateStoreContract;
+import io.descoped.dc.test.contract.HostStateStoreContract;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

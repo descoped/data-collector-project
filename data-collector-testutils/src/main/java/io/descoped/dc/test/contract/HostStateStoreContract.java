@@ -1,4 +1,4 @@
-package io.descoped.dc.test.limits;
+package io.descoped.dc.test.contract;
 
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
