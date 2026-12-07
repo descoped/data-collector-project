@@ -145,6 +145,7 @@ public final class Renewals {
      * @throws IllegalStateException when another instance held it for longer than {@link #WAIT}, or the store cannot
      *                               be reached; the message names the refresh token, never its value
      */
+    @SuppressWarnings("java:S2245") // the random part only spreads the pauses of instances that wait; it guards nothing
     public Held renewal(String name) throws InterruptedException {
         HostStateStore on = store.get();
         if (on == null) {
