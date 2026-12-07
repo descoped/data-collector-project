@@ -5,15 +5,10 @@ import io.descoped.dc.core.security.Masking;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
-import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
-import org.xml.sax.XMLReader;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.parsers.SAXParserFactory;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -21,7 +16,6 @@ import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
@@ -70,51 +64,16 @@ public class XmlTokenParser implements DocumentParserFeature {
         }
     }
 
-    static XMLReader createSAXFactory() {
-        try {
-            SAXParserFactory sax = SAXParserFactory.newInstance();
-            // Disable external entities
-            sax.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            sax.setNamespaceAware(false);
-            return sax.newSAXParser().getXMLReader();
-        } catch (SAXException | ParserConfigurationException e) {
-            throw new QueryException(e);
-        }
-    }
-
-    static DocumentBuilder createDocumentBuilder() {
-        try {
-            DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
-
-            // Disable external entities
-            documentBuilderFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            documentBuilderFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            documentBuilderFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            documentBuilderFactory.setExpandEntityReferences(false);
-
-            documentBuilderFactory.setNamespaceAware(false);
-            return documentBuilderFactory.newDocumentBuilder();
-        } catch (ParserConfigurationException e) {
-            throw new QueryException(e);
-        }
-    }
-
     /**
      * @param source xml byte array
      * @return Document
      */
     @Override
     public Object deserialize(byte[] source) {
-        try {
-            XMLReader reader = createSAXFactory();
-            try (ByteArrayInputStream bais = new ByteArrayInputStream(source)) {
-                SAXSource saxSource = new SAXSource(reader, new InputSource(bais));
-                DocumentBuilder documentBuilder = createDocumentBuilder();
-                Document doc = documentBuilder.parse(saxSource.getInputSource());
-                doc.normalizeDocument();
-                return doc;
-            }
-
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(source)) {
+            Document doc = XmlParsers.documentBuilder().parse(bais);
+            doc.normalizeDocument();
+            return doc;
         } catch (SAXException | IOException e) {
             // the parser's message may show a name or a text of the document: its class and place, not the cause
             throw new QueryException("Error parsing " + Masking.body(source, (String) null) + ": "
@@ -127,13 +86,15 @@ public class XmlTokenParser implements DocumentParserFeature {
         // each child element of the root is an entry: a document of its own, whose root is that element, so a query
         // such as /entry/id reads it as deserialize() would read the element alone (namespace-unaware, as there)
         try {
-            XMLStreamReader reader = createStAXFactory().createXMLStreamReader(new BufferedInputStream(source));
+            XMLInputFactory factory = XmlParsers.inputFactory();
+            factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
+            XMLStreamReader reader = factory.createXMLStreamReader(new BufferedInputStream(source));
             try {
                 if (!toNextElement(reader)) {
                     throw new IllegalStateException("Root element NOT found!");
                 }
                 Map<String, String> namespaceDeclarations = namespaceDeclarations(reader);
-                DocumentBuilder documentBuilder = createDocumentBuilder();
+                DocumentBuilder documentBuilder = XmlParsers.documentBuilder();
                 reader.next();
                 while (toNextElement(reader)) {
                     Document entry = documentBuilder.newDocument();
@@ -154,16 +115,6 @@ public class XmlTokenParser implements DocumentParserFeature {
         } catch (XMLStreamException e) {
             throw new QueryException("Error reading the XML tokens: " + ParseFailure.of(e));
         }
-    }
-
-    static XMLInputFactory createStAXFactory() {
-        // the JDK's own, as the server has no other: what another gives, it may not give
-        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
-        // no DTDs or external entities, as for the DOM and SAX parsers
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
-        return factory;
     }
 
     // the xmlns and xmlns:* attributes of the element the reader is at (namespace-unaware, they are attributes)
@@ -193,9 +144,6 @@ public class XmlTokenParser implements DocumentParserFeature {
                     return true;
                 case XMLStreamConstants.END_ELEMENT, XMLStreamConstants.END_DOCUMENT:
                     return false;
-                case XMLStreamConstants.DTD:
-                    // a DOCTYPE fails, as the DOM parser of xpath() refuses it
-                    throw new XMLStreamException("DOCTYPE is disallowed", reader.getLocation());
                 default:
                     reader.next();
             }

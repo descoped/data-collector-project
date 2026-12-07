@@ -7,6 +7,7 @@ import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.core.document.XPathParser;
+import io.descoped.dc.core.document.XmlParsers;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -165,7 +166,7 @@ public final class XPathLanguage implements QueryLanguage {
 
     // a node of a document as a document of its own
     private static Document part(Node node) {
-        Document part = XPathParser.createDocumentBuilder().newDocument();
+        Document part = XmlParsers.documentBuilder().newDocument();
         part.appendChild(part.importNode(node, true));
         return part;
     }

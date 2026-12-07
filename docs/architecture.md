@@ -883,10 +883,10 @@ no entry. An entry is its `loc` and its `lastmod`, a W3C date or date-time; a `l
 entry whose `loc` is not an absolute `http` or `https` URL of less than 2,048 characters is skipped and counted. More
 than 50,000 entries, or 50 MB uncompressed, fails the read, so only a read that returns has listed the whole sitemap.
 
-A DOCTYPE is refused (`jdk.xml.dtd.support=deny`), so no entity is declared and nothing outside the document is read.
-The JDK counts each `&amp;` towards its entity size limits, 100,000 characters by default, which a large sitemap
-passes: the reader raises both to the size limit of a sitemap. A failure names the parser's exception by its class, line
-and column, never its message or anything of the document.
+It reads XML as dc reads every XML, `xpath` and `xml-items` too (`XmlParsers`): the JDK's own parser, with a DOCTYPE
+refused, so no entity is declared and nothing outside the document is read, and with the JDK's entity size limits off,
+which count each `&amp;` and stop at 100,000 characters, as a large document passes. A failure names the parser's
+exception by its class, line and column, never its message or anything of the document.
 
 ## The server
 

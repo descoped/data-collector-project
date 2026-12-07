@@ -1,8 +1,8 @@
 package io.descoped.dc.core.crawl;
 
 import io.descoped.dc.core.document.ParseFailure;
+import io.descoped.dc.core.document.XmlParsers;
 
-import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -34,7 +34,8 @@ import java.util.zip.ZipException;
  * A document over one of them, or one that cannot be read, fails with a {@link SitemapException}. The entries before
  * the failure have been given by then, so only a read that returns has listed the whole sitemap.
  * <p>
- * A document with a DOCTYPE is refused, so no entity is declared and nothing outside the document is read.
+ * A document with a DOCTYPE is refused, so no entity is declared and nothing outside the document is read
+ * ({@link XmlParsers}).
  */
 public final class SitemapReader {
 
@@ -159,7 +160,7 @@ public final class SitemapReader {
 
     private void xml(InputStream document, Bounded content) throws IOException {
         try {
-            XMLStreamReader reader = factory().createXMLStreamReader(document);
+            XMLStreamReader reader = XmlParsers.inputFactory().createXMLStreamReader(document);
             try {
                 elements(reader);
             } finally {
@@ -260,19 +261,6 @@ public final class SitemapReader {
             return;
         }
         to.accept(new SitemapEntry(url, lastmod == null || lastmod.cut ? null : LastModified.parse(lastmod.text())));
-    }
-
-    private static XMLInputFactory factory() {
-        // the JDK's own parser, whatever else the class path holds: the properties below are its
-        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
-        factory.setProperty("jdk.xml.dtd.support", "deny");
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        // The JDK counts each &amp; of a document towards these limits, 100,000 by default, which a large sitemap
-        // passes. Without a DTD no entity grows, so the size of the document bounds them.
-        factory.setProperty("jdk.xml.maxGeneralEntitySizeLimit", String.valueOf(MAX_BYTES));
-        factory.setProperty("jdk.xml.totalEntitySizeLimit", String.valueOf(MAX_BYTES));
-        return factory;
     }
 
     private static boolean hasNext(XMLStreamReader reader) throws XMLStreamException {

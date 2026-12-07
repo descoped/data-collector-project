@@ -1119,6 +1119,10 @@ may change. Every such change is listed here.
 
 - The host limiter now sees an HTML page by its `Content-Type`: a header is found whatever the case of its name
   (the JDK's client gives an answer's in lower case), so a block page is no longer recognised by its first bytes only.
+- **A large XML answer with many `&amp;` is read.** `xpath` and `xml-items` failed once a document had more than
+  100,000 characters written as entity references, such as the `&amp;` of every URL with a query: the JDK counts each
+  towards two limits. dc turns both off. A document with a DOCTYPE is still refused, so no entity can grow. Every XML
+  dc reads goes through the JDK's own parser, whatever other parser the class path holds.
 - **`xml-items` keeps an entry's prefixes and namespace declarations.** The server stored an entry of a prefixed XML
   document without the prefix of a prefixed attribute (`a:type` became `type`, `xml:lang` became `lang`) and without
   the root's `xmlns:` declarations, and a declaration of the entry itself, `xmlns:b`, became an attribute `b`.

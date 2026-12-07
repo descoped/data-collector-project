@@ -1,5 +1,6 @@
 package io.descoped.dc.core.crawl;
 
+import io.descoped.dc.api.query.QueryException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -456,8 +457,9 @@ class SitemapReaderTest {
         // a JVM of its own, whose heap cannot hold the document
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "--enable-preview", "-Xmx32m", "-XX:+ExitOnOutOfMemoryError",
-                "-cp", classesOf(SitemapReader.class) + System.getProperty("path.separator")
-                + classesOf(SitemapHeapProbe.class),
+                "-cp", String.join(System.getProperty("path.separator"), classesOf(SitemapReader.class),
+                classesOf(SitemapHeapProbe.class),
+                Path.of(QueryException.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString()),
                 SitemapHeapProbe.class.getName(), sitemap.toString())
                 .redirectErrorStream(true)
                 .redirectOutput(folder.resolve("output").toFile())
