@@ -112,7 +112,7 @@ class UpdatesQueryPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, updates(100), FIRST_UPDATE, "._embedded | .oppdaterteEnheter[]", LAST_UPDATE);
             assertEquals(Status.FAILED, ending.status());
-            assertEquals("JsonQueryException: Cannot iterate over null (null)", ending.causes().getLast());
+            assertEquals("QueryException: JsonQueryException => Error with query: \"._embedded | .oppdaterteEnheter[]\" on data: OBJECT of 2 elements", ending.causes().getLast());
             assertEquals(List.of(GET + FIRST, GET + FROM_100, GET + FROM_105), engineCase.source().lines());
             assertEquals(List.of("100", "101", "105"), engineCase.positions(TOPIC));
         }

@@ -177,7 +177,8 @@ class RequestBodyPinsTest {
             if (read) {
                 assertEquals("{\"id\":\"1\",\"name\":\"æøå\"}", engineCase.messages(TOPIC).getFirst().text(ITEM));
             } else {
-                assertTrue(ending.causes().getFirst().contains("JsonParseException: Invalid UTF-8 middle byte 0xf8"), ending.causes()::toString);
+                assertTrue(ending.causes().getFirst().startsWith("QueryException: Error parsing 39 bytes, application/json"), ending.causes()::toString);
+                assertTrue(ending.causes().get(1).startsWith("JsonParseException: Invalid UTF-8 middle byte 0xf8"), ending.causes()::toString);
             }
         }
     }
@@ -202,8 +203,8 @@ class RequestBodyPinsTest {
     // array (X27, D20) is pinned in ErrorPinsTest
     static Stream<Arguments> bodiesJqCannotRead() {
         return Stream.of(
-                Arguments.of("", "ClassCastException: class com.fasterxml.jackson.databind.node.MissingNode cannot be cast to class com.fasterxml.jackson.databind.node.ObjectNode"),
-                Arguments.of("<a>1</a>", "RuntimeException: com.fasterxml.jackson.core.JsonParseException: Unexpected character ('<' (code 60))"));
+                Arguments.of("", "QueryException: A jq query reads a JSON object at the top of a document: 0 bytes, application/json is missing"),
+                Arguments.of("<a>1</a>", "QueryException: Error parsing 8 bytes, application/json"));
     }
 
     @ParameterizedTest

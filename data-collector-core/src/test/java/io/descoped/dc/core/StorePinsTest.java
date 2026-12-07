@@ -325,7 +325,7 @@ class StorePinsTest {
 
             assertEquals(Status.FAILED, ending.status());
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertEquals(List.of("RuntimeException", "JsonParseException"), ending.kinds(), ending.causes()::toString);
+            assertEquals(List.of("QueryException", "JsonParseException"), ending.kinds(), ending.causes()::toString);
             assertTrue(ending.causes().get(1).contains("(CTRL-CHAR, code 31)"), "the first byte of gzip: " + ending.causes());
         }
     }

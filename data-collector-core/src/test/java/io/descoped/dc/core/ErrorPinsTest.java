@@ -427,7 +427,7 @@ class ErrorPinsTest {
 
             assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("ClassCastException")), ending.causes()::toString);
+            assertEquals(List.of("QueryException: A jq query reads a JSON object at the top of a document: 26 bytes, application/json is array"), ending.causes());
         }
     }
 
