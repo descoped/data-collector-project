@@ -215,11 +215,13 @@ public abstract class FetcherContract {
     private static byte[] body(Fetched fetched) {
         assertTrue(fetched.bytes().isPresent() != fetched.file().isPresent(),
                 "the body is bytes or a file, never both and never neither");
-        try {
-            return fetched.bytes().isPresent() ? fetched.bytes().get() : Files.readAllBytes(fetched.file().get());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return fetched.bytes().orElseGet(() -> {
+            try {
+                return Files.readAllBytes(fetched.file().orElseThrow());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
     }
 
     /**
@@ -413,18 +415,22 @@ public abstract class FetcherContract {
             }
             Throwable failure = null;
             boolean interrupted = false;
+            boolean keptWithTheException = false;
             try {
                 fetch(fetcher, request);
             } catch (InterruptedException e) {
                 interrupted = true;
                 failure = e;
+                keptWithTheException = Thread.currentThread().isInterrupted();
+                // the thread ends here; its interrupt is set again, as the contract asks of a fetcher
+                Thread.currentThread().interrupt();
             } catch (IOException | RuntimeException e) {
                 failure = e;
             } catch (Error e) {
                 ending.completeExceptionally(e);
                 return;
             }
-            boolean kept = Thread.currentThread().isInterrupted();
+            boolean kept = interrupted ? keptWithTheException : Thread.currentThread().isInterrupted();
             ending.complete(new Ending(true, sent.get(), interrupted, kept, failure));
         });
         if (!after.isZero()) {

@@ -9,6 +9,7 @@ import io.descoped.dc.test.log.CapturedLog;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -91,6 +92,22 @@ public abstract class QueryLanguageContract {
      * @param document the bytes of the document
      */
     public record Failing(String query, byte[] document) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Failing that && query.equals(that.query) && Arrays.equals(document, that.document);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * query.hashCode() + Arrays.hashCode(document);
+        }
+
+        @Override
+        public String toString() {
+            // the document's size only: a contract's document may hold its secret
+            return "Failing[query=" + query + ", document=" + document.length + " bytes]";
+        }
     }
 
     /**

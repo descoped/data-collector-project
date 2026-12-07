@@ -3,6 +3,7 @@ package io.descoped.dc.test.contract;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -10,8 +11,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -61,6 +64,23 @@ public final class ContractSite implements AutoCloseable {
     public record Received(String origin, String path, Map<String, List<String>> headers) {
     }
 
+    // a folder only its owner can read, write or list, where the file system says who may
+    private static Path ownersOnly() throws IOException {
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempDirectory("dc-contract-site-",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        Path folder = Files.createTempDirectory("dc-contract-site-");
+        File file = folder.toFile();
+        boolean owner = file.setReadable(false, false) & file.setReadable(true, true)
+                & file.setWritable(false, false) & file.setWritable(true, true)
+                & file.setExecutable(false, false) & file.setExecutable(true, true);
+        if (!owner) {
+            throw new IOException("The contract's site cannot make its folder its owner's only");
+        }
+        return folder;
+    }
+
     private ContractSite() throws IOException {
         InetAddress loopback = InetAddress.getLoopbackAddress();
         origin = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
@@ -69,7 +89,7 @@ public final class ContractSite implements AutoCloseable {
         other.setExecutor(handlers);
         origin.createContext("/", exchange -> answer("origin", exchange));
         other.createContext("/", exchange -> answer("other", exchange));
-        folder = Files.createTempDirectory("dc-contract-site-");
+        folder = ownersOnly();
         Files.write(folder.resolve("page.json"), PAGE);
         origin.start();
         other.start();

@@ -43,6 +43,9 @@ final class Concurrently {
      * @param work    the work of each
      * @throws Exception the failure of the thread of the lowest number that failed, as it was thrown
      */
+    // not closed: close() waits for every thread, and a thread a contract finds stuck would hold the test for ever;
+    // the pool is stopped at once in the finally instead
+    @SuppressWarnings("java:S2095")
     static void run(int threads, Work work) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
