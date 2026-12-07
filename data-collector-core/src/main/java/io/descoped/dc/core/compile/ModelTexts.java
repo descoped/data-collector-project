@@ -150,12 +150,14 @@ final class ModelTexts {
         }
     }
 
-    // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes; and the query of the
-    // region of its links
+    // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes; the query of the region
+    // of its links; and the fetcher of its HTML pages, which has no login and goes where the source's signer would
+    // not sign it, as a request's
     private void crawl(Crawl crawl, StepAddress at) {
         if (crawl.login() != null) {
             logins.add(crawl.login());
         }
+        table.fetch(at, crawl.fetch(), crawl.login() != null, toSigningSource(crawl.url()), List.of());
         table.value(at, "url", crawl.url());
         for (int i = 0; i < crawl.within().size(); i++) {
             Within within = crawl.within().get(i);

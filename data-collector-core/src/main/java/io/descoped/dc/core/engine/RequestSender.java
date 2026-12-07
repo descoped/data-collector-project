@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Method;
@@ -348,8 +349,10 @@ final class RequestSender {
      *                  {@code data.collector.http.redirects.max}
      * @param sized     whether the limiter reads the size of its answer ({@code blocked when body under}): a
      *                  document's answer, not a {@code robots.txt}'s or a sitemap's
+     * @param head      whether it is sent as a {@code HEAD}, each hop too: the question a crawl that renders asks
+     *                  before it renders, whose answer has no body
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized) {
+    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
     }
 
     /**
@@ -940,11 +943,18 @@ final class RequestSender {
             return build(first(), session, signature);
         }
 
-        // the request of a hop with the headers of a session of its login, or without, and the signature last
+        // the request of a hop with the headers of a session of its login, or without, and the signature last; a get
+        // of a crawl that asks before it renders is a HEAD
         Request build(Hop hop, Logins.Session session, Map<String, String> signature) {
             Request.Builder builder = Request.newRequestBuilder();
             switch (hop.method()) {
-                case GET -> builder.GET();
+                case GET -> {
+                    if (crawling != null && crawling.head()) {
+                        builder.HEAD();
+                    } else {
+                        builder.GET();
+                    }
+                }
                 case POST -> builder.POST(body.publisher());
                 case PUT -> builder.PUT(body.publisher());
                 case DELETE -> builder.DELETE();
@@ -1709,11 +1719,16 @@ final class RequestSender {
                 task.abandon();
                 throw new ExecutionException(e);
             } catch (java.util.concurrent.ExecutionException e) {
+                if (e.getCause() instanceof BodyTooLargeException) {
+                    // the fetcher read more of the document than dc takes: as a body of http over the most
+                    throw refused(ResponseRefusedException.tooLarge(most(), bound()), hop);
+                }
                 throw unchecked(e.getCause());
             }
             if (fetched == null) {
                 throw new ExecutionException("The fetcher " + fetching.fetcher() + " gave nothing");
             }
+            ended(fetched.finalUrl(), hop);
             statusless = fetched.status().isEmpty();
             contentType = fetched.contentType().orElse(null);
             details = fetched.details();
@@ -1726,6 +1741,30 @@ final class RequestSender {
             }
             return new FetchedResponse(fetched.finalUrl().toString(), new Headers(fetched.headers()),
                     fetched.status(), body, bodyFile, contentType);
+        }
+
+        // a fetcher that ended at another URL than the one it was given (a page's script led it there; a fetcher
+        // follows no redirect) gives a document of that URL: it must be one dc may reach, and, for a crawl, one the
+        // crawl may fetch, or the request fails, and what it gave is not taken
+        private void ended(URI url, Hop hop) {
+            String at = url.toString();
+            if (at.equals(hop.url()) || URI.create(hop.url()).equals(url)) {
+                return;
+            }
+            String to = origin(at);
+            try {
+                guard.check(at, credentials.origins().named(at));
+            } catch (AddressGuard.AddressRefusedException e) {
+                noMoreAttempts = true;
+                throw new ExecutionException("The fetcher " + prepared.fetching.fetcher() + " ended at " + to
+                        + ", which dc does not reach", e);
+            }
+            String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(at);
+            if (refused != null) {
+                throw refusedRedirect(refused, "The fetcher " + prepared.fetching.fetcher() + " ended at " + to
+                        + (DISALLOWED.equals(refused) ? ", where robots.txt disallows the crawl"
+                        : ", which leaves what the crawl fetches"));
+            }
         }
 
         // the body of a fetch, in memory, or written to the file of an item stream (empty in memory then); a file

@@ -80,9 +80,9 @@ class ModelSecretsTest {
         Within within = new Within(TEMPLATE, List.of(TEMPLATE));
         SitemapUrl sitemap = new SitemapUrl(TEMPLATE);
         FollowLinks follow = new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of()));
-        records.addAll(List.of(new Crawl("site", TEMPLATE, "login", List.of(within), List.of(new RobotsSitemaps(),
-                sitemap), follow, List.of("html"), 10L, List.of(TEMPLATE)), within, sitemap, new RobotsSitemaps(),
-                follow));
+        records.addAll(List.of(new Crawl("site", TEMPLATE, "login", FETCH, List.of(within),
+                List.of(new RobotsSitemaps(), sitemap), follow, List.of("html"), 10L, List.of(TEMPLATE)), within,
+                sitemap, new RobotsSitemaps(), follow));
         return records;
     }
 

@@ -274,7 +274,7 @@ final class RandomModels {
         for (int i = random.nextInt(3); i > 0; i--) {
             robotsAllow.add(value());
         }
-        return new Crawl(id, value(), optional(this::loginName), within, sitemaps, follow,
+        return new Crawl(id, value(), optional(this::loginName), optional(this::fetch), within, sitemaps, follow,
                 distinctNames(random.nextInt(3)),
                 optional(() -> 1L + random.nextInt(10_000)), robotsAllow);
     }

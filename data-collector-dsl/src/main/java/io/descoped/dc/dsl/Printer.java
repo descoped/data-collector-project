@@ -629,6 +629,7 @@ final class Printer {
     private void crawlLine(CrawlLine line) {
         switch (line) {
             case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
+            case FetchWith fetch -> line(fetch.trivia(), new Line().fetcher(fetch));
             case Within within -> {
                 Line text = new Line().word("within").value(within.prefix());
                 values(text, "except", within.except());

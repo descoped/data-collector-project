@@ -61,7 +61,8 @@ class RandomModelsTest {
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",
-            "Crawl.pages", "Crawl.robotsAllow", "Within.except", "Crawl.sitemaps", "Crawl.follow", "FollowLinks.region");
+            "Crawl.pages", "Crawl.robotsAllow", "Within.except", "Crawl.sitemaps", "Crawl.fetch", "Crawl.follow",
+            "FollowLinks.region");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {

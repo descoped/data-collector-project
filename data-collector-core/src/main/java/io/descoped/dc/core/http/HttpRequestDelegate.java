@@ -115,6 +115,12 @@ public class HttpRequestDelegate implements Request {
         }
 
         @Override
+        public Request.Builder HEAD() {
+            this.method = Method.HEAD;
+            return this;
+        }
+
+        @Override
         public Request.Builder header(String name, String value) {
             headers.put(name, value);
             return this;
@@ -180,6 +186,10 @@ public class HttpRequestDelegate implements Request {
 
                 case OPTIONS:
                     httpRequestBuilder.method("OPTIONS", HttpRequest.BodyPublishers.noBody());
+                    break;
+
+                case HEAD:
+                    httpRequestBuilder.HEAD();
                     break;
 
                 default:

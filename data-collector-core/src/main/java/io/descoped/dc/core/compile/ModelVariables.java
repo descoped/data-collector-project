@@ -377,6 +377,7 @@ final class ModelVariables {
             logins.add(crawl.login());
         }
         String of = " of the crawl " + crawl.id();
+        fetch(crawl.fetch(), at, scope, "the fetcher" + of);
         template(crawl.url(), at, "url", scope, "the URL" + of);
         for (int i = 0; i < crawl.within().size(); i++) {
             Within within = crawl.within().get(i);

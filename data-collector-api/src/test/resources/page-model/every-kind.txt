@@ -497,6 +497,12 @@ Specification
       url
         Template "/"
       login "api"
+      fetch
+        Fetch
+          fetcher "browser"
+          options
+            "wait"
+              Template "networkidle"
       within
         Within
           prefix

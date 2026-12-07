@@ -45,6 +45,7 @@ Specification
       url
         Template "/"
       login null
+      fetch null
       within
         Within
           prefix

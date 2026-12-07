@@ -14,8 +14,8 @@
 `crawl` is the feature of crawling a web site: a function, `crawl`, that starts at a URL and the sitemaps it names,
 follows the links of its pages to a depth, keeps to a scope the text declares, obeys `robots.txt`, fetches each document of its scope once and stores the kinds
 of document it keeps, raw. It builds on [`api`](api.md): the source, its headers and its `limits` are `api`'s, so a
-text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes no word of `api`; [`auth`](auth.md) adds its
-line `auth name` to it.
+text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes one word of `api`, `fetch with`, the
+fetcher of its HTML pages ([Through a fetcher](#through-a-fetcher)); [`auth`](auth.md) adds its line `auth name` to it.
 
 dc runs a crawl from its URL, its sitemaps and the links of its pages ([A run](#a-run)). A dry run tries one entry of
 a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl)).
@@ -29,6 +29,7 @@ a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl))
 - [robots.txt, and the override](#robotstxt-and-the-override)
 - [Sitemaps](#sitemaps)
 - [Documents](#documents)
+- [Through a fetcher](#through-a-fetcher)
 - [Links](#links)
 - [A run](#a-run)
 - [A dry run of a crawl](#a-dry-run-of-a-crawl)
@@ -101,9 +102,12 @@ crawl-line = "within" value [ "except" value { "," value } ]
            | "follow" "links" [ "in" query ] "to" "depth" integer
            | "keep" name { "," name }
            | "pages" "at" "most" integer
-           | "robots" "allow" value ;
+           | "robots" "allow" value
+           | fetch ;
 sitemap    = "robots" | value ;
 ```
+
+`fetch` is [`api`'s](api.md#grammar) `fetch with` line, which a crawl takes ([Through a fetcher](#through-a-fetcher)).
 
 [`auth`](auth.md#grammar) adds `crawl-line = "auth" name ;`, the first line of a crawl. `value` is the core's: a
 string the parameters fill in, or a setting, a secret or a call, which a crawl refuses (`crawl.secret`). After
@@ -113,12 +117,12 @@ string the parameters fill in, or a setting, a secret or a call, which a crawl r
 
 ## The rules of a text
 
-The order of the grammar is a rule: `auth`, then the `within` lines, then `sitemaps`, then `follow`, then `keep`, then
-`pages`, then the `robots allow` lines (`syntax.out-of-order`, read all the same).
+The order of the grammar is a rule: `auth`, then `fetch with`, then the `within` lines, then `sitemaps`, then
+`follow`, then `keep`, then `pages`, then the `robots allow` lines (`syntax.out-of-order`, read all the same).
 
 **What a block must have, and what stands once.** A crawl has at least one `within` (`syntax.missing`) and a source of
 URLs besides its own, a `sitemaps` line or a `follow` line, or both (`syntax.missing`); `sitemaps`, `follow`, `keep`,
-`pages` and `auth` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
+`pages`, `auth` and `fetch with` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
 each word.
 
 **One rule for `/`.** Every value of a crawl that starts with `/` (its URL, a `within`, an `except`, a sitemap, a
@@ -140,12 +144,13 @@ A crawl is a `Crawl` of `io.descoped.dc.api.model`, a `Function` beside `Request
 
 | Record | Holds |
 |---|---|
-| `Crawl` | `id`; `url`, the first entry; `login`, or none; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
+| `Crawl` | `id`; `url`, the first entry; `login`, or none; `fetch`, the fetcher of its HTML pages (a `Fetch` of `api`), or none for `http`; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
 | `FollowLinks` | `depth`, 1 or more, the most links from an entry of the crawl's URL or its sitemaps; `region`, the query whose matches hold the links read, or none for the whole page |
 | `Within` | `prefix` and `except`, the prefixes it leaves out |
 | `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
 
-The source map gives each line its place: a crawl's `auth` line is its `.part("login")`; each `within` line
+The source map gives each line its place: a crawl's `auth` line is its `.part("login")`; its `fetch with` line
+`.part("fetch")`, each option under it as a request's; each `within` line
 `.part("within").index(i)` (`site:within[1]`), its prefix `.part("prefix")` and each except `.part("except").index(j)`
 under it; the `sitemaps` line `.part("sitemaps")` and each source on it `.part("sitemaps").index(k)`
 (`site:sitemaps[0]`); the `follow` line `.part("follow")`, its depth `.part("depth")` and its query `.part("region")`
@@ -238,7 +243,41 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
   fetched and not stored. A kind dc does not tell is refused (`crawl.unknown-kind`).
 - **The bound.** `pages at most n` is the most entries the crawl fetches; without it, the operator's most
   (`data.collector.crawl.max-pages`). One above the operator's most fails the run at its start.
-- dc stores what a site gives, raw, converts nothing, and never poses as a browser.
+- dc stores what a site gives, raw, converts nothing, and never poses as a browser: a page a browser renders is
+  stored as the browser gives it ([Through a fetcher](#through-a-fetcher)).
+
+## Through a fetcher
+
+A crawl fetches through `http`. With `fetch with`, its HTML pages are fetched through the fetcher it names, a
+fetcher of a plug-in such as [`browser`](../architecture.md#the-browser-fetcher), and every other document still through `http`:
+
+```
+uses api 1, crawl 1, browser 1
+crawl site "/" {
+  fetch with browser(wait = 'networkidle', selector = 'main a')
+  within "/"
+  follow links to depth 2
+}
+```
+
+- **A `HEAD` first.** dc sends each entry's `HEAD` through `http`, with the same rules as its `GET` (the host limiter,
+  redirects one hop at a time in the scope and where `robots.txt` allows, the guard): an answer of HTML (2xx, kind
+  `html` by its `Content-Type`), or a `405` or a `501` (a site that does not answer `HEAD`), fetches the entry
+  through the fetcher; any other answer fetches it through `http`, as it would be without the line. A `HEAD` that
+  fails fails the entry as its `GET` would. So a browser renders pages, and a PDF or a sitemap is never sent to it.
+- **What the fetcher gives** is the document: its record and manifest as for `http`, with `fetch-info` in place of
+  `http-info` ([Fetchers](api.md#fetchers)). Its links are read from it, so a page whose links its scripts make is
+  followed by those links. A redirect it gives is followed by dc, hop by hop, with the same fetcher and the same
+  rules; a final URL it gives that differs from the request's is checked as a hop is (the scope, `robots.txt`, the
+  guard), and fails the entry when it would fail a hop. What it gives is held to the most of a body
+  (`too-large`).
+- **No credentials.** A crawl with a login (`auth`) and a fetcher is refused before the run (`fetch.credentials`):
+  a fetcher may make requests of its own, which dc cannot sign. The source's headers go only through `http`, the
+  `HEAD` included.
+- **The limiter** counts the `HEAD` and the fetch, each an attempt at the host's gate. What a fetcher asks for on its
+  own (a browser's scripts, styles, images) is the fetcher's, not dc's: [`browser`](../architecture.md#the-browser-fetcher) says what it lets
+  through and counts.
+- The fetcher is part of the crawl's fingerprint: a crawl resumes only with the same `fetch with` line.
 
 ## Links
 
@@ -284,9 +323,9 @@ fetched as an entry of its own. The commit record lists it (`seen`), so a resume
 **The start.** Before it sends anything, a run fills in the crawl's values and checks them as the compile checks
 those written whole, and checks the operator's bounds (`pages at most`, the override's hosts). Then it reads the
 page topic (`<topic>-pages`): a crawl resumes from the commit records it finds there, one whose records are of
-another crawl, or of this crawl with other values (another URL, scope, sitemaps, `follow`, `keep`, bound or override:
-its fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and ends with
-nothing new. A topic with messages and no commit record fails the run too. Then it reads `robots.txt` of each origin
+another crawl, or of this crawl with other values (another URL, scope, sitemaps, `follow`, `keep`, bound, override or
+fetcher: its fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and
+ends with nothing new. A topic with messages and no commit record fails the run too. Then it reads `robots.txt` of each origin
 of the scope, and seeds its frontier.
 
 **The frontier, F**, is the list of the crawl's entries in the order found: the crawl's URL first, then the entries
@@ -393,7 +432,7 @@ a value a parameter fills is checked when the run starts.
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `crawl` | The login of a crawl, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
+| `crawl` | The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the fetcher, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
 <!-- end generated blocks -->
 
 ### Words
@@ -409,6 +448,14 @@ a value a parameter fills is checked when the run starts.
 | `pages` | `crawl`, the bound | `"pages" "at" "most" number` | once; without it: `the most the operator sets` | The most entries the crawl fetches; it ends when it has as many. Above the most the operator sets, the run fails at its start. |
 | `robots` | `crawl`, robots | `"robots" "allow" value` |  | Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services. |
 <!-- end generated words -->
+
+### Words of api it takes
+
+<!-- generated takes -->
+| Word | Of | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|---|
+| `fetch` | `api` | `crawl`, the fetcher | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the crawl's HTML pages are fetched through, with its options, in place of http, dc's own: each entry is asked first with a HEAD through http, and an answer of HTML, or a 405 or 501, is fetched again through the fetcher, while any other answer is fetched through http, as is robots.txt and every sitemap. The fetcher is given the entry's URL and the headers dc adds, never the source's, and follows no redirect: dc follows each one under the scope and robots.txt. A crawl through another fetcher has no login. |
+<!-- end generated takes -->
 
 ## Codes
 

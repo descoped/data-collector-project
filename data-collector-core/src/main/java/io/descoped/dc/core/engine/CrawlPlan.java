@@ -130,7 +130,8 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
                 var text, _, _) ? language + ":" + text : null;
         String fingerprint = Fingerprint.of(crawl.id(), url, scope,
                 sitemaps.stream().map(SitemapSeed.Source::text).toList(),
-                crawl.follow() == null ? 0 : crawl.follow().depth(), region, crawl.keep(), most, robotsAllow);
+                crawl.follow() == null ? 0 : crawl.follow().depth(), region, crawl.keep(), most, robotsAllow,
+                crawl.fetch() == null ? null : crawl.fetch().text());
         return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
                 settings);
     }

@@ -14,6 +14,9 @@ import java.util.Objects;
  * @param id          the function's id
  * @param url         the URL of the crawl's first entry
  * @param login       the id of the {@link Login} whose session its requests send, or {@code null} for none
+ * @param fetch       the fetcher its entries are fetched through when they are HTML, or {@code null} for {@code http}:
+ *                    then each entry is asked first with a {@code HEAD} through {@code http}, and only an HTML
+ *                    answer, or a {@code 405} or {@code 501}, is fetched through it
  * @param within      the prefixes of the scope, in the order written; at least one
  * @param sitemaps    where its sitemaps come from, in the order they are read; empty only when it follows links
  * @param follow      the links it follows, or {@code null} when it follows none
@@ -21,8 +24,9 @@ import java.util.Objects;
  * @param pages       the most entries it fetches, at least 1, or {@code null} for the most the operator sets
  * @param robotsAllow the prefixes whose URLs it fetches although robots.txt disallows them, in the order written
  */
-public record Crawl(String id, Value url, String login, List<Within> within, List<SitemapSource> sitemaps,
-                    FollowLinks follow, List<String> keep, Long pages, List<Value> robotsAllow) implements Function {
+public record Crawl(String id, Value url, String login, Fetch fetch, List<Within> within,
+                    List<SitemapSource> sitemaps, FollowLinks follow, List<String> keep, Long pages,
+                    List<Value> robotsAllow) implements Function {
 
     /**
      * Creates the crawl, with unmodifiable copies of its lists, in the order given.
@@ -30,6 +34,7 @@ public record Crawl(String id, Value url, String login, List<Within> within, Lis
      * @param id          the function's id
      * @param url         the URL of its first entry
      * @param login       the id of the login, or {@code null}
+     * @param fetch       the fetcher of its HTML entries, or {@code null}
      * @param within      the prefixes of the scope
      * @param sitemaps    where its sitemaps come from
      * @param follow      the links it follows, or {@code null}
@@ -81,14 +86,15 @@ public record Crawl(String id, Value url, String login, List<Within> within, Lis
     }
 
     /**
-     * The id, the login, how many prefixes of the scope and sources of sitemaps it has, the links it follows, the kinds
-     * it keeps and its most entries, without a URL or a prefix: each may read a parameter.
+     * The id, the login, the fetcher, how many prefixes of the scope and sources of sitemaps it has, the links it
+     * follows, the kinds it keeps and its most entries, without a URL or a prefix: each may read a parameter.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
-        return kind() + "[id=" + id + (login == null ? "" : ", login=" + login) + ", within=" + within.size()
+        return kind() + "[id=" + id + (login == null ? "" : ", login=" + login)
+                + (fetch == null ? "" : ", fetch=" + fetch.fetcher()) + ", within=" + within.size()
                 + ", sitemaps=" + sitemaps.size() + (follow == null ? "" : ", follow=" + follow) + ", keep=" + keep + (pages == null ? "" : ", pages=" + pages)
                 + ", robotsAllow=" + robotsAllow.size() + "]";
     }

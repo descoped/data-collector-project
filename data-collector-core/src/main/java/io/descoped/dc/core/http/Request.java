@@ -69,7 +69,11 @@ public interface Request {
         /**
          * OPTIONS.
          */
-        OPTIONS;
+        OPTIONS,
+        /**
+         * HEAD.
+         */
+        HEAD;
     }
 
     /**
@@ -129,6 +133,13 @@ public interface Request {
          * @return this builder
          */
         Builder DELETE();
+
+        /**
+         * Makes a HEAD request.
+         *
+         * @return this builder
+         */
+        Builder HEAD();
 
         /**
          * Adds a header value.

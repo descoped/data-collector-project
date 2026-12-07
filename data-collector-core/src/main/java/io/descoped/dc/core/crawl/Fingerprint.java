@@ -9,8 +9,9 @@ import java.util.List;
 /**
  * The fingerprint of a crawl: 16 hex digits of a SHA-256 over its id, the rule of its records, and its values as a run
  * fills them in, each canonical: its URL, every {@code within} and {@code except}, where its sitemaps come from, the
- * links it follows (its depth and the query of its region), the kinds it keeps, its most entries N, and every
- * {@code robots allow}. Any of them changes the frontier, so a run
+ * links it follows (its depth and the query of its region), the kinds it keeps, its most entries N, every
+ * {@code robots allow}, and the fetcher of its HTML pages as the text writes it, when it is not {@code http} (a page a
+ * browser renders has other links). Any of them changes the frontier, so a run
  * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
  */
 public final class Fingerprint {
@@ -32,10 +33,12 @@ public final class Fingerprint {
      * @param keep        the kinds it keeps, in order; empty for every kind
      * @param most        its most entries, N
      * @param robotsAllow its override's prefixes, canonical, in order
+     * @param fetch       the fetcher of its HTML pages and its options as the text writes them, or {@code null} for
+     *                    {@code http}
      * @return 16 lower-case hex digits
      */
     public static String of(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
-                            List<String> keep, long most, List<String> robotsAllow) {
+                            List<String> keep, long most, List<String> robotsAllow, String fetch) {
         StringBuilder text = new StringBuilder();
         line(text, "crawl", crawl);
         line(text, "rule", String.valueOf(CanonicalUrl.RULE));
@@ -54,6 +57,11 @@ public final class Fingerprint {
         keep.forEach(kind -> line(text, "keep", kind));
         line(text, "pages", String.valueOf(most));
         robotsAllow.forEach(prefix -> line(text, "robots-allow", prefix));
+        if (fetch != null) {
+            // an option's text may hold a tab or a line break: escaped, so that two fetches never write one line
+            line(text, "fetch", fetch.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
+                    .replace("\r", "\\r"));
+        }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest).substring(0, DIGITS);

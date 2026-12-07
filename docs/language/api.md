@@ -782,7 +782,7 @@ get page "https://site.example/items.json" {
   options by their names, with the rules of a call's arguments: a name, a text in quotes, a whole number, `true`,
   `false` or `setting '...'`, and a name alone passes the value of the same name (`root` for `root = root`). A feed's
   fetcher fetches each of its pages and the request of its `start`. A request of a login always fetches through
-  `http`.
+  `http`. A crawl takes the line too, for its HTML pages ([crawl](crawl.md#through-a-fetcher)).
 - **Before the run** the check refuses `fetch with http(...)`, since `http` is never named, and a name the `uses` line
   names that is no fetcher dc has (`fetch.unknown`); a fetcher the `uses` line does not name (`spec.not-in-uses`) or
   dc does not have (`spec.unknown-feature`); an option the fetcher requires and the text leaves out, one it does not
@@ -802,7 +802,8 @@ get page "https://site.example/items.json" {
   deployment's `data.collector.secret-headers` makes secret fails the request before it is sent. A fetcher sends the
   headers it is given only to the origin of the request's URL, never with a sub-resource to another, and follows no
   redirect: it gives the redirect as its answer, and dc follows it with the same fetcher, as for `http`
-  ([Redirects](#redirects)).
+  ([Redirects](#redirects)). A fetch that ends at a URL other than the request's is checked as a hop of a redirect
+  is, against the guard ([Redirects](#redirects)), before its answer is read.
 - **Around the fetch nothing changes.** The headers, where they go, the limits of the host (`limits`), the attempts and
   their waits, a busy source, `accept` and `retry while` are dc's and act on what any fetcher gives. A fetcher is
   given each attempt with the request's method, URL, own headers, body and the values of its options; an attempt
@@ -812,7 +813,9 @@ get page "https://site.example/items.json" {
   opened again. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's
   `401` act only on a fetch with one.
 - **The body.** A fetcher gives the body decoded: it negotiates and decodes content codings itself. What it gives is
-  held to the same [most](#the-body-of-an-answer) as `http`'s.
+  held to the same [most](#the-body-of-an-answer) as `http`'s: dc tells the fetcher the most, and a fetcher that
+  stops at it (a `BodyTooLargeException`) fails the request as `http`'s body over the most does
+  (`response.too-large`, no retry).
 - **What is stored.** The body a fetcher gives is stored as `http`'s is, with the content type the fetcher gives, or
   its `Content-Type` header, or `application/octet-stream`. The manifest of a document fetched through another fetcher
   has, in place of `http-info`, `fetch-info`: the fetcher's name (`fetcher`), the URL it ended at (`final-url`), its

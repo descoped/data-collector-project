@@ -9,9 +9,11 @@ import io.descoped.dc.core.util.ConfigurationMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * The fetchers of one run: each a provider gives is opened the first time a request of the run fetches through it,
@@ -27,6 +29,7 @@ final class RunFetchers implements AutoCloseable {
     private final FetcherProviders providers;
     private final ConfigurationMap configuration;
     private final Settings settings;
+    private final Predicate<URI> reachable;
     private final Map<String, Fetcher> open = new LinkedHashMap<>();
     // the fetchers whose provider failed to open them in this run, with what the failure says
     private final Map<String, String> failed = new LinkedHashMap<>();
@@ -37,12 +40,16 @@ final class RunFetchers implements AutoCloseable {
      *
      * @param providers     the providers of fetchers
      * @param configuration the configuration of the worker, which a fetcher reads its own keys from
-     * @param settings      the settings of the run: the timeout of an attempt and the {@code User-Agent}
+     * @param settings      the settings of the run: the timeout of an attempt, the {@code User-Agent} and the most
+     *                      of a body
+     * @param reachable     whether a request a fetcher makes of its own may go to a URL: dc's guard
      */
-    RunFetchers(FetcherProviders providers, ConfigurationMap configuration, Settings settings) {
+    RunFetchers(FetcherProviders providers, ConfigurationMap configuration, Settings settings,
+                Predicate<URI> reachable) {
         this.providers = providers;
         this.configuration = configuration;
         this.settings = settings;
+        this.reachable = reachable;
     }
 
     /**
@@ -79,7 +86,8 @@ final class RunFetchers implements AutoCloseable {
         return fetcher;
     }
 
-    // the timeout of an attempt, dc's User-Agent and the configuration, without the keys that have no value
+    // the timeout of an attempt, dc's User-Agent, the most of a body, the guard and the configuration, without the keys
+    // that have no value
     private FetcherContext context() {
         Map<String, String> values = new LinkedHashMap<>();
         configuration.asMap().forEach((key, value) -> {
@@ -87,7 +95,8 @@ final class RunFetchers implements AutoCloseable {
                 values.put(key, value);
             }
         });
-        return new FetcherContext(settings.requestTimeout(), settings.headers().userAgent(), values);
+        return new FetcherContext(settings.requestTimeout(), settings.headers().userAgent(), settings.maxBodyBytes(),
+                reachable, values);
     }
 
     /**

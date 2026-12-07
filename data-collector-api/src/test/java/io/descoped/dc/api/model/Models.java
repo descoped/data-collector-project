@@ -186,7 +186,8 @@ final class Models {
 
     // a crawl, of every line; a crawl is alone in a specification that runs, which the dump does not care about
     private static Crawl site() {
-        return new Crawl("site", new Template("/"), "api", List.of(
+        return new Crawl("site", new Template("/"), "api", new Fetch("browser",
+                ordered(entry("wait", new Template("networkidle")))), List.of(
                 new Within(new Template("/"), List.of(new Template("/login"), new Template("/search"))),
                 new Within(new Template("https://files.${host}/"), List.of())),
                 List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap.xml"))),

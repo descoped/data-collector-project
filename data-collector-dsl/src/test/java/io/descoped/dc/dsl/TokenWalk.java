@@ -395,6 +395,7 @@ final class TokenWalk {
     private void crawlLine(CrawlLine line) {
         switch (line) {
             case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
+            case FetchWith fetch -> fetchWith(fetch);
             case Within within -> {
                 Own own = new Own(within.trivia()).token("within");
                 value(own, within.prefix());

@@ -205,19 +205,21 @@ class LanguageTest {
                 notInUses.getFirst().message());
     }
 
-    // crawl builds on api and takes none of its words; auth builds on crawl too and adds its auth line to the crawl's
-    // block; a crawl, and its auth line, need their features on the uses line
+    // crawl builds on api and takes one of its words, fetch; auth builds on crawl too and adds its auth line to the
+    // crawl's block; a crawl, and its auth line, need their features on the uses line
     @Test
     void aCrawlIsAWordOfCrawlWhoseBlockTakesTheAuthLineOfAuth() {
         Language language = Language.BUILT_IN;
         assertEquals(List.of(CoreFeature.NAME, ApiFeature.NAME, CrawlFeature.NAME, AuthFeature.NAME),
                 language.features().stream().map(Feature::name).toList());
         assertEquals(List.of(ApiFeature.NAME), CrawlFeature.FEATURE.buildsOn());
-        assertEquals(List.of(), CrawlFeature.FEATURE.takes());
+        assertEquals(List.of(ApiFeature.FETCH), CrawlFeature.FEATURE.takes().stream()
+                .map(taken -> taken.word().word()).toList());
+        assertEquals(ApiFeature.NAME, language.owner(language.word(CrawlFeature.CRAWL, ApiFeature.FETCH)).name());
         assertEquals(CrawlFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "crawl")).name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(CrawlFeature.CRAWL, "auth")).name());
-        // in the order of the tables: crawl's words, then auth's line
-        assertEquals(List.of("within", "sitemaps", "follow", "keep", "pages", "robots", "auth"),
+        // in the order of the tables: crawl's words, auth's line, then the words taken
+        assertEquals(List.of("within", "sitemaps", "follow", "keep", "pages", "robots", "auth", "fetch"),
                 language.words(CrawlFeature.CRAWL).stream().map(Word::word).toList());
         assertFalse(language.reserved().contains("crawl"), "crawl is a word of crawl 1 now");
         assertFalse(language.reserved().contains("follow"), "follow is a word of crawl 1 now");

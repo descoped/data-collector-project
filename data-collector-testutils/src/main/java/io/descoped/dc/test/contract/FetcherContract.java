@@ -91,6 +91,7 @@ public abstract class FetcherContract {
     // how long a fetch may go on after it is interrupted
     private static final Duration ENDS_WITHIN = Duration.ofSeconds(5);
     private static final String SECRET_HEADER = "X-Contract-Secret";
+    private static final long MOST_OF_A_BODY = 1L << 20;
 
     private ContractSite site;
     private String secret;
@@ -165,6 +166,16 @@ public abstract class FetcherContract {
     }
 
     /**
+     * The configuration of a run, as dc gives a fetcher its {@code data.collector.*} keys: what the fetcher needs to
+     * reach what it fetches through (a browser's endpoint), never a secret.
+     *
+     * @return the keys and their values; none by default
+     */
+    protected Map<String, String> configuration() {
+        return Map.of();
+    }
+
+    /**
      * Starts the site of a test.
      */
     @BeforeEach
@@ -195,8 +206,16 @@ public abstract class FetcherContract {
         };
     }
 
+    // the context of a run: the most of a body is far above the site's documents, and a request a fetcher makes of its
+    // own may go to the site's origin alone, as dc's guard lets none go to a loopback address the text does not write
     private FetcherContext context() {
-        return new FetcherContext(TIMEOUT, "data-collector-contract", Map.of());
+        String origin = origin(site.url("/"));
+        return new FetcherContext(TIMEOUT, "data-collector-contract", MOST_OF_A_BODY,
+                url -> origin.equals(origin(url)), configuration());
+    }
+
+    private static String origin(URI url) {
+        return url.getScheme() + "://" + url.getRawAuthority();
     }
 
     private FetchRequest request(Ask ask, Map<String, Object> options) {
