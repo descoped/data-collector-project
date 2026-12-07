@@ -150,7 +150,8 @@ final class ModelTexts {
         }
     }
 
-    // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes
+    // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes; and the query of the
+    // region of its links
     private void crawl(Crawl crawl, StepAddress at) {
         if (crawl.login() != null) {
             logins.add(crawl.login());
@@ -171,6 +172,10 @@ final class ModelTexts {
         }
         for (int i = 0; i < crawl.robotsAllow().size(); i++) {
             table.value(at.part("robotsAllow").index(i), null, crawl.robotsAllow().get(i));
+        }
+        if (crawl.follow() != null && crawl.follow().region() != null) {
+            // the region of a page's links, evaluated without the run's names
+            query(crawl.follow().region(), at.part("follow").part("region"), true);
         }
     }
 

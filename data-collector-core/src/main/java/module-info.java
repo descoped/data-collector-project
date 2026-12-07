@@ -37,6 +37,9 @@ module io.descoped.dc.core {
 
     requires com.nimbusds.jose.jwt;
 
+    // a crawl reads the links of an HTML page with jsoup's stream parser
+    requires org.jsoup;
+
     requires io.prometheus.metrics.core;
 
     provides io.descoped.dc.api.observer.EngineObserver with io.descoped.dc.core.metrics.PrometheusEngineObserver;

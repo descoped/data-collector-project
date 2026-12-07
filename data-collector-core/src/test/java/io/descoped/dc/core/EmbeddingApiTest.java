@@ -53,6 +53,8 @@ class EmbeddingApiTest {
             "certificate.BusinessSSLResource",
             "certificate.SecretManagerSSLResource",
             "executor.DryRun",
+            "executor.DryRun$CrawledEntry",
+            "executor.DryRun$CrawledLink",
             "executor.DryRun$HostLimitsPreview",
             "executor.DryRun$Item",
             "executor.DryRun$ReportedCall",

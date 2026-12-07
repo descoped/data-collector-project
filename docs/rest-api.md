@@ -506,8 +506,8 @@ An empty body:
 
 ### POST /specifications/dry-run
 
-Try one request function of a specification, or one page of a feed, against a response saved from its source, with
-nothing sent and nothing stored, and see what a run would do with that response: the request the function sends, its
+Try one request function of a specification, one page of a feed, or one entry of a crawl, against a response saved
+from its source, with nothing sent and nothing stored, and see what a run would do with that response: the request the function sends, its
 items with their positions and what each would store, the calls its steps make, and for a feed its next paging value,
 whether the feed ends at the page, and the page mark the page would be kept under. The engine runs the function's own steps, so what a dry run says a page gives is what a run gives for it. How
 an author uses it, and what it cannot do, is in
@@ -516,7 +516,7 @@ an author uses it, and what it cannot do, is in
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | `function`: the id of the request function or the feed to try, once |
+| Query parameters | `function`: the id of the request function, the feed or the crawl to try, once |
 | Headers | none are read; `Content-Type: application/json` is customary |
 | Request body | one JSON object, read as UTF-8 whatever the request says: the text of the specification, the saved response, the values of the specification's parameters and the arguments of the function (below) |
 | Response | `Content-Type: application/json`: what the page would do, or its diagnostics, or a message |
@@ -532,7 +532,7 @@ parser and no temporary file. Its fields:
 | `response.headers` | an object of header names, each value a text or a list of texts; the names may have any case. The content type a store writes comes from `Content-Type` |
 | `response.body` | the body, a text sent as UTF-8; or `response.bodyBase64`, the bytes in base64, for a body that is not text, such as a gzip file. Neither: an empty body. It is the body as dc reads it, decoded: a dry run decodes no `Content-Encoding` ([The body of an answer](language/api.md#the-body-of-an-answer)) |
 | `parameters` | optional: an object of the values of the specification's parameters, each a text, a whole number or a boolean, read as `PUT /tasks` reads its query parameters: as text, of the type of the parameter's default, never evaluated |
-| `arguments` | optional: an object of the function's arguments, as a call gives them, each a text, a number, a boolean or `null`: every parameter the function takes, and nothing else; for a feed, also its paging value under its name, to try a later page |
+| `arguments` | optional: an object of the function's arguments, as a call gives them, each a text, a number, a boolean or `null`: every parameter the function takes, and nothing else; for a feed, also its paging value under its name, to try a later page; for a crawl, `url`, the entry's URL instead of the crawl's, and `depth`, a whole number from 0 ([A dry run of a crawl](language/crawl.md#a-dry-run-of-a-crawl)) |
 
 The server reads the body in steps, each only when the ones before it found no error: the JSON object; the text of
 the specification, read and checked as `PUT /tasks` reads and checks it (steps 1 to 3 of
@@ -555,7 +555,7 @@ The answer of a page:
 |---|---|
 | `function` | the id of the function tried |
 | `request` | the function's request, which the saved response answered: `method`, `url` (filled in, with each name that is secret, each setting and each call written as `****`), `headers` (those the text gives, secret values `****`), `auth`, the name of the login the request uses, or `null`, and `defaultHeaders`, the headers a run would [add](language/api.md#the-headers-dc-adds), each with its value; `null` when it was not made, as when a value it reads is `null`. A dry run runs no login: each header of the request's login is `****` |
-| `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
+| `items` | the items, in the page's order, each with its `position`, what it would store at it (`stored`), and the `calls` its steps made; of a crawl, its one entry. A stored content has its `key`, its `resourceType` (`entry`, the item itself with its `state`; `document`, a response stored under the item; `record`, a crawl's record, which dc writes, with no `contentType`), the `contentType` a store would write, its `size` in bytes, its `sha256`, and its `text` when it is UTF-8 and at most 4096 bytes, else `null` |
 | `calls` | the calls of steps outside the items. A call is told and not followed: its `function`, its own `arguments` as they were read, and the `request` the called function would send first (its own, or that of a feed's first page) |
 | `next` | the next paging value of a feed, with its type: a text is a string, a number a number, a boolean a boolean and `null` is `null`; any other value is its text; `****` when the paging value's name is secret. `null` for a request function. The `arguments` of a call are written the same way |
 | `endOfStream` | `true` when the page found no items, which ends the stream |
@@ -563,6 +563,7 @@ The answer of a page:
 | `keptPage` | the page mark the page's document would be kept under in `<topic>-pages` ([Page documents](language/api.md#page-documents)), its `page` and `next` `****` when the paging value's name is secret, or `null` |
 | `failure` | the failure that ended the steps, its message and those of its causes, one per line, as a run reports them; `null` when none. What the steps did before it is in the other fields |
 | `redirect` | the origin the saved response redirects to (a `301`, `302`, `303`, `307` or `308` with a `Location` that the request's `accept` does not take), which a run would follow ([Redirects](language/api.md#redirects)) and a dry run does not: the steps do not run, and `failure` says `redirect.dry-run`; `null` when the saved response is no such redirect |
+| `crawl` | what a crawl would do with its entry, or `null` for another function or when the dry run failed before the entry was fetched: its `url` and `depth`, its `outcome`, the `status` of the saved response, its `kind`, a `code` (a redirect not followed: `redirect.dry-run`), whether its page says `noindex` and `nofollow`, whether the override lifted a directive (`overridden`), `links`, how many links its page has (`null` when none were read), `listed`, the first 4096 with their `url` and `fate`, and `robots`, which says that a dry run reads no `robots.txt` |
 | `limits` | the limits that would hold for the host of the function's request if a run sent it now ([Limits](language/api.md#limits)), or `null` when the request was not made: `host` (`****` when the URL as shown masks it); `atOnce` and `spacingMillis`, the caps of the text's block for the host combined with those of the tasks running on it, the strictest of each (`atOnce` at most the threads of them together), `null` for none; `start`, where the limiter would start the host, or `null` when it holds the host already; `busyWhen` and `blockedWhen`, the statuses the text reads as busy (besides `429` and `503`) and as a block; `blockedUnderBytes`, the size under which a `2xx` answer is a block page, or `null`; `state`, the host as [`GET /limits/{host}`](#get-limitshost) shows it, or `null` when the limiter holds nothing for it or the host is masked |
 | `diagnostics` | the warnings of the check |
 
@@ -611,6 +612,7 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
   "keptPage" : "{\"feed\":\"enheter\",\"values\":\"eb5f171d84bbe62d\",\"page\":0,\"next\":1}",
   "failure" : null,
   "redirect" : null,
+  "crawl" : null,
   "limits" : {
     "host" : "data.brreg.no",
     "atOnce" : 6,

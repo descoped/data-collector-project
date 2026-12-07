@@ -2,6 +2,7 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
@@ -27,12 +28,13 @@ import java.util.stream.Collectors;
  * The checks of a crawl ({@link CrawlCodes}), beside the checks on the model: a crawl is the only function of its
  * specification, its values read no secret, setting or call, its {@code within} and {@code except} lines are prefixes
  * of URLs, its URL, its sitemaps and its {@code robots allow} lines are in its scope, no two of its sitemaps are one
- * canonical URL, and it keeps kinds dc tells. A value is checked against the scope when the text writes it whole, and against the scope only when every
+ * canonical URL, the region of the links it follows is a query of css, and it keeps kinds dc tells. A value is checked against the scope when the text writes it whole, and against the scope only when every
  * {@code within} and {@code except} is written whole: a value a parameter fills is checked when the run starts.
  */
 final class CrawlChecks {
 
     private static final String PREFIX = "prefix";
+    private static final String CSS = "css";
     private static final Set<String> KINDS = Arrays.stream(DocumentKind.values()).map(DocumentKind::label)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -107,6 +109,12 @@ final class CrawlChecks {
             }
         }
         sitemaps(crawl, at, of, scope);
+        if (crawl.follow() != null && crawl.follow().region() != null
+                && !(crawl.follow().region() instanceof LanguageQuery(var language, _, var input, var bindings)
+                && CSS.equals(language) && input == null && bindings.isEmpty())) {
+            error(CrawlCodes.REGION_NOT_CSS, at.part("follow"), "region", "The region of the links" + of + " is"
+                    + " not one query of css: a page's regions are read as HTML, by a css query alone");
+        }
         robots(crawl, at, of, scope);
         for (int k = 0; k < crawl.keep().size(); k++) {
             String kind = crawl.keep().get(k);

@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * One entry of a crawl's frontier: a canonical URL, how it was found, its depth, the {@code lastmod} its sitemap gave,
- * and whether the override let it past its origin's {@code robots.txt}.
+ * whether the override let it past its origin's {@code robots.txt}, and the position of the page that linked it.
  * <p>
  * Its position on the stream is the first 128 bits of the SHA-256 of its URL's UTF-8 bytes, as 32 lower-case hex
  * digits ({@link #position(String)}): a fixed length, far under any limit of a position, for a URL of up to 2 048
@@ -20,8 +20,10 @@ import java.util.Objects;
  * @param depth      its depth: 0 for the crawl's URL and a sitemap's entry
  * @param lastmod    the {@code lastmod} its sitemap wrote, or {@code null}
  * @param overridden whether its origin's {@code robots.txt} disallows it and the override let it through
+ * @param from       the position of the page whose link it is, or {@code null} when it is no link (or the entry of a
+ *                   dry run)
  */
-public record CrawlEntry(String url, Found found, int depth, String lastmod, boolean overridden) {
+public record CrawlEntry(String url, Found found, int depth, String lastmod, boolean overridden, String from) {
 
     private static final HexFormat HEX = HexFormat.of();
     private static final int POSITION_BYTES = 16;
@@ -72,6 +74,7 @@ public record CrawlEntry(String url, Found found, int depth, String lastmod, boo
      * @param depth      its depth
      * @param lastmod    the {@code lastmod}, or {@code null}
      * @param overridden whether the override let it through
+     * @param from       the position of the page that linked it, or {@code null}
      * @throws NullPointerException     if the URL or how it was found is {@code null}
      * @throws IllegalArgumentException if the depth is below 0
      */
@@ -81,6 +84,19 @@ public record CrawlEntry(String url, Found found, int depth, String lastmod, boo
         if (depth < 0) {
             throw new IllegalArgumentException("depth is below 0");
         }
+    }
+
+    /**
+     * An entry that is no link.
+     *
+     * @param url        the canonical URL
+     * @param found      how it was found
+     * @param depth      its depth
+     * @param lastmod    the {@code lastmod}, or {@code null}
+     * @param overridden whether the override let it through
+     */
+    public CrawlEntry(String url, Found found, int depth, String lastmod, boolean overridden) {
+        this(url, found, depth, lastmod, overridden, null);
     }
 
     /**
@@ -100,6 +116,21 @@ public record CrawlEntry(String url, Found found, int depth, String lastmod, boo
      */
     public static String position(String canonical) {
         return HEX.formatHex(digest(canonical), 0, POSITION_BYTES);
+    }
+
+    /**
+     * The 128 bits of a position, as two longs, for a set of positions.
+     *
+     * @param position 32 hex digits, as {@link #position(String)} gives them
+     * @return the high and the low 64 bits
+     * @throws IllegalArgumentException when it is not 32 hex digits
+     */
+    static long[] positionBits(String position) {
+        if (position.length() != 2 * POSITION_BYTES) {
+            throw new IllegalArgumentException("A position of a crawl is 32 hex digits");
+        }
+        return new long[]{HexFormat.fromHexDigitsToLong(position, 0, POSITION_BYTES),
+                HexFormat.fromHexDigitsToLong(position, POSITION_BYTES, 2 * POSITION_BYTES)};
     }
 
     /**

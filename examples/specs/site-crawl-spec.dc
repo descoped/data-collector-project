@@ -1,5 +1,5 @@
-specification SITE-CRAWL "Crawl a web site and its file server from their sitemaps" {
-  uses api 1, crawl 1
+specification SITE-CRAWL "Crawl a web site and its file server from their sitemaps and links" {
+  uses api 1, crawl 1, css 1
   topic "site"
 
   source "https://www.example.test" {
@@ -16,6 +16,7 @@ specification SITE-CRAWL "Crawl a web site and its file server from their sitema
     within "/" except "/search"
     within "https://files.example.test/"
     sitemaps from robots, "/extra-sitemap.txt"
+    follow links in css 'main' to depth 2
     keep html, pdf, xlsx
     pages at most 100
   }

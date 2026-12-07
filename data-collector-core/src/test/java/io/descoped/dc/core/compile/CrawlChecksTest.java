@@ -4,7 +4,6 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.DryRun;
-import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.dsl.language.SpecCodes;
@@ -15,17 +14,16 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The checks of a crawl, each code from a text: what the check of the specification reports, by code, address and
- * field. A crawl that passes them builds a worker, and a dry run refuses it.
+ * field. A crawl that passes them builds a worker, and a dry run tries it.
  */
 class CrawlChecksTest {
 
-    // the example of the language, without follow, which C7 adds
+    // the example of the language
     static final String SITE = """
             specification SITE "Example site" {
               uses api 1, crawl 1
@@ -46,6 +44,7 @@ class CrawlChecksTest {
                 within "/" except "/logg-inn", "/sok"
                 within "https://filer.example.no/"
                 sitemaps from robots, "/sitemap-extra.xml"
+                follow links to depth 2
                 keep html, pdf, docx, xlsx
                 pages at most 5000
                 robots allow "/data/"
@@ -158,6 +157,22 @@ class CrawlChecksTest {
     }
 
     @Test
+    void theRegionOfTheLinksIsOneQueryOfCss() {
+        assertEquals(List.of(), found(crawl("""
+                within "/"
+                follow links in css 'main, nav' to depth 2""").replace("crawl 1", "crawl 1, css 1")));
+        assertEquals(List.of(), found(crawl("""
+                within "/"
+                follow links to depth 2""")), "a crawl may follow links and read no sitemap");
+        assertEquals(List.of(CrawlCodes.REGION_NOT_CSS + " site:follow region"), found(crawl("""
+                within "/"
+                follow links in jq '.links' to depth 2""").replace("crawl 1", "crawl 1, jq 1")));
+        assertEquals(List.of(CrawlCodes.REGION_NOT_CSS + " site:follow region"), found(crawl("""
+                within "/"
+                follow links in css 'main' | css 'nav' to depth 2""").replace("crawl 1", "crawl 1, css 1")));
+    }
+
+    @Test
     void aKindDcDoesNotTellIsRefused() {
         assertEquals(List.of(CrawlCodes.UNKNOWN_KIND + " site:keep[1] null",
                         CrawlCodes.UNKNOWN_KIND + " site:keep[2] null"),
@@ -202,14 +217,18 @@ class CrawlChecksTest {
     }
 
     @Test
-    void aWorkerIsBuiltAndADryRunRefusesACrawl() {
+    void aWorkerIsBuiltAndADryRunTriesACrawl() {
         Specification model = TextModels.read(SITE);
         Worker.newBuilder().specification(model).configuration(Map.of()).build();
         DryRun.SavedResponse response = new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("text/html")),
-                "<html></html>".getBytes(StandardCharsets.UTF_8));
-        DryRunRefusedException crawl = assertThrows(DryRunRefusedException.class, () -> DryRun.run(model, "site",
-                response, Map.of(), Map.of(), Map.of()));
-        assertTrue(crawl.getMessage().contains("is a crawl"), crawl::getMessage);
-        assertFalse(crawl.getMessage().contains("example.no"), crawl::getMessage);
+                "<html><a href=\"/a\">a</a></html>".getBytes(StandardCharsets.UTF_8));
+        DryRun.Result tried = DryRun.run(model, "site", response, Map.of(), Map.of(),
+                Map.of("data.collector.crawl.robots-override-hosts", "*.example.no"));
+        assertNull(tried.failure(), tried::failure);
+        assertEquals("stored", tried.crawl().outcome());
+        assertEquals(List.of(new DryRun.CrawledLink("https://www.example.no/a", "followed")), tried.crawl().listed());
+        DryRun.Result refused = DryRun.run(model, "site", response, Map.of(), Map.of(), Map.of());
+        assertTrue(refused.failure().contains("data.collector.crawl.robots-override-hosts"), refused::failure);
+        assertNull(refused.crawl(), "an override the operator does not list fails it before the entry is fetched");
     }
 }

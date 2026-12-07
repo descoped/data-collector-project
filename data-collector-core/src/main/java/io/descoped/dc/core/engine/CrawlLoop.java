@@ -2,7 +2,9 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Accept;
+import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.StatusRange;
@@ -14,10 +16,14 @@ import io.descoped.dc.core.crawl.CrawlMark;
 import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.crawl.CrawlReplay;
 import io.descoped.dc.core.crawl.Frontier;
+import io.descoped.dc.core.crawl.HtmlLinks;
+import io.descoped.dc.core.crawl.LinkFilter;
+import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.crawl.RobotsRules;
 import io.descoped.dc.core.crawl.RobotsTxt;
 import io.descoped.dc.core.crawl.SitemapReport;
 import io.descoped.dc.core.crawl.SitemapSeed;
+import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.ResponseRefusedException;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.limits.HostBlockedException;
@@ -79,11 +85,32 @@ import java.util.function.Predicate;
  * batch it cut does not commit.
  * <p>
  * <b>Each entry</b> is a {@code GET} that {@link RequestSender} sends as an {@code api} request (the source's headers,
- * the crawl's login on its origins, the limiter, redirects, the guard, decoding, the most of a body), whose redirects
- * stay in the scope. A block of the host ({@link HostBlockedException}) fails the run, nothing of the entry written.
- * The run's events are a feed's, a batch for a page.
+ * the crawl's login on its origins, the limiter, redirects, the guard, decoding, the most of a body), whose every
+ * redirect stays in the scope and where robots.txt allows it (or the override). A block of the host
+ * ({@link HostBlockedException}) fails the run, nothing of the entry written. The run's events are a feed's, a batch for
+ * a page.
+ * <p>
+ * <b>Directives and links.</b> A page's {@code noindex}, in a robots meta element of an HTML page or an
+ * {@code X-Robots-Tag} of any answer, stores no document; its {@code nofollow} follows none of its links; on a URL a
+ * prefix of the override takes, neither holds, nor a link's {@code rel="nofollow"}. When the crawl follows links, the
+ * links of an HTML page ({@link HtmlLinks}; in the regions its {@code css} query matches, when it names one) are
+ * filtered as soon as it is read ({@link LinkFilter}), and the rest in F's order as its entry is released: a link not
+ * seen, at most the depth, and within the bound of F and of a page's {@value #MOST_NEW} new entries, is seen at once and
+ * appended at its batch's commit, and the final URL of a redirected entry is seen then too, without being appended, so
+ * that no link fetches it again. The commit record keeps both, and a resumed run replays them. The record of a page
+ * lists its links with their fates.
  */
 final class CrawlLoop {
+
+    /**
+     * The argument of a crawl's dry run that names the URL of its entry, instead of the crawl's URL.
+     */
+    static final String URL_ARGUMENT = "url";
+
+    /**
+     * The argument of a crawl's dry run that gives the depth of its entry, 0 when it is not given.
+     */
+    static final String DEPTH_ARGUMENT = "depth";
 
     private static final Logger LOG = LoggerFactory.getLogger(CrawlLoop.class);
     // every answer but a 429 or a 5xx is an answer of a crawl: those are tried again, then the entry fails
@@ -91,6 +118,8 @@ final class CrawlLoop {
             new StatusRange(430, 499)), null));
     // RFC 9309 2.3.1.2: a crawler follows five redirects of robots.txt at least
     private static final int ROBOTS_REDIRECTS = 5;
+    // the most new entries the links of one page append
+    private static final int MOST_NEW = 1024;
     private static final String RECORD = "crawl";
     private static final String DOCUMENT = "document";
     private static final String COMMIT = "commit";
@@ -112,6 +141,8 @@ final class CrawlLoop {
     private final Predicate<String> loginGoes;
     private final String id;
     private final RobotsRules robots;
+    private final LinkFilter links;
+    private final QueryRunner queries;
     private final RequestSender.Crawling entries;
     private final RequestSender.Crawling sitemaps;
     private Frontier frontier;
@@ -131,10 +162,11 @@ final class CrawlLoop {
      * @param threads   the run's places ({@code data.collector.worker.threads})
      * @param debug     whether the run logs each answer
      * @param loginGoes whether the crawl's login goes to a URL: to its origins
+     * @param queries   what reads the region of a page's links
      */
     CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, CommittedPositions committed,
               RunLimits limits, EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
-              Predicate<String> loginGoes) {
+              Predicate<String> loginGoes, QueryRunner queries) {
         this.plan = plan;
         this.sender = sender;
         this.writer = writer;
@@ -148,6 +180,8 @@ final class CrawlLoop {
         this.loginGoes = loginGoes;
         this.id = plan.crawl().id();
         this.robots = new RobotsRules(plan.robotsAllow());
+        this.links = new LinkFilter(plan.scope(), robots);
+        this.queries = queries;
         // a hop of an entry stays in the scope and where robots.txt allows it, or the override
         this.entries = new RequestSender.Crawling(target -> {
             String canonical = CanonicalUrl.of(target);
@@ -268,6 +302,47 @@ final class CrawlLoop {
         return Map.of(URL_VARIABLE, url);
     }
 
+    /**
+     * The dry run of one entry: the entry is fetched as a run fetches it, from a client that answers with the saved
+     * response, and its record is written to a store that keeps nothing, with its links and their fates against a
+     * frontier that holds the entry alone. robots.txt is not read: every URL of the scope is allowed, so no link is
+     * {@code disallowed} in a dry run, and the override is not checked against a file. Nothing else is sent: no
+     * sitemap, no link, and no redirect is followed.
+     *
+     * @param url       the URL of the entry, or {@code null} for the crawl's URL
+     * @param depth     its depth, from 0
+     * @param rehearsal what the dry run tells
+     * @throws ExecutionException when the URL is no URL of the scope, or the depth is below 0
+     */
+    void rehearse(String url, int depth, Rehearsal rehearsal) {
+        String canonical = url == null ? plan.url() : CanonicalUrl.of(url);
+        if (canonical == null || !plan.scope().contains(canonical)) {
+            throw new ExecutionException("crawl.out-of-scope: The URL of the dry run of the crawl " + id + " is "
+                    + (canonical == null ? "no http or https URL a crawl can fetch" : "not in its scope"));
+        }
+        if (depth < 0) {
+            throw new ExecutionException("The depth of the dry run of the crawl " + id + " is below 0");
+        }
+        for (String origin : plan.scope().origins()) {
+            robots.add(origin, RobotsTxt.allowingAll());
+        }
+        CrawlEntry.Found found = depth > 0 ? CrawlEntry.Found.LINK : canonical.equals(plan.url())
+                ? CrawlEntry.Found.START : CrawlEntry.Found.SITEMAP;
+        CrawlEntry entry = new CrawlEntry(canonical, found, depth, null, false, null);
+        frontier = new Frontier(plan.most());
+        frontier.offer(entry);
+        List<Slot> slots = writer.expect(List.of(entry.position()), null, null);
+        rehearsal.expected(List.of(entry.position()));
+        Fetch fetch = fetch(entry);
+        CrawlRecord record = decided(fetch, new ArrayList<>());
+        writer.record(slots.getFirst(), RECORD, record.json());
+        if (fetch.body() != null) {
+            writer.document(slots.getFirst(), DOCUMENT, fetch.body(), fetch.info());
+        }
+        writer.done(slots.getFirst());
+        rehearsal.crawled(new Rehearsal.Crawled(record, fetch.noindex(), fetch.nofollow()));
+    }
+
     // the robots.txt of each origin of the scope, before anything else is sent
     private void readRobots() {
         RequestSender.Crawling crawling = new RequestSender.Crawling(_ -> null, ROBOTS_REDIRECTS, false);
@@ -372,7 +447,7 @@ final class CrawlLoop {
 
         void flush(boolean seeded) {
             commit++;
-            CommitRecord record = new CommitRecord(commit, null, appended, seeded, reports,
+            CommitRecord record = new CommitRecord(commit, null, appended, List.of(), seeded, reports,
                     seeded && frontier.size() == 0);
             writer.pageRecord(mark(commit), COMMIT, record.json());
             appended.clear();
@@ -437,50 +512,148 @@ final class CrawlLoop {
         return null;
     }
 
-    // fetches an entry and buffers its record, and its document when it is stored; whether it failed
-    private boolean fetch(CrawlEntry entry, Slot slot) {
-        Fetched fetched = null;
-        CrawlRecord record;
+    /**
+     * What the fetch of an entry gave, read on the thread that fetched it: its record but for the fates of its links
+     * that the frontier decides, the document it stores, the final URL it was redirected to, and its links after the
+     * filters that do not need the frontier.
+     *
+     * @param record     its record, without links
+     * @param body       the document it stores, or {@code null}
+     * @param info       the fetch of that document, or {@code null}
+     * @param finalUrl   the canonical URL it was redirected to, or {@code null} when it was not
+     * @param candidates its links after the first filters, in its order, or {@code null} when they were not read
+     * @param noindex    whether its page says {@code noindex}, lifted or not
+     * @param nofollow   whether its page says {@code nofollow}, lifted or not
+     */
+    record Fetch(CrawlRecord record, byte[] body, FetchInfo info, String finalUrl,
+                 List<LinkFilter.Candidate> candidates, boolean noindex, boolean nofollow) {
+
+        // a fetch that read no page
+        Fetch(CrawlRecord record, String finalUrl) {
+            this(record, null, null, finalUrl, null, false, false);
+        }
+
+        // whether it failed: no answer, a 5xx or a 429 after the attempts
+        boolean failed() {
+            return record.outcome() == CrawlRecord.Outcome.FAILED;
+        }
+    }
+
+    // fetches an entry and reads what it gave; it writes nothing
+    private Fetch fetch(CrawlEntry entry) {
+        Fetch fetch;
         try {
-            fetched = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL, entries,
-                    false);
-            record = answered(entry, fetched);
+            Fetched fetched = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL,
+                    entries, false);
+            fetch = answered(entry, fetched);
         } catch (HostBlockedException e) {
             throw e;
         } catch (ResponseRefusedException e) {
             stillRunning(e);
-            record = new CrawlRecord(entry, ResponseRefusedException.TOO_LARGE.equals(e.code())
-                    ? CrawlRecord.Outcome.TOO_LARGE : CrawlRecord.Outcome.REFUSED, null, null, e.code());
+            fetch = new Fetch(new CrawlRecord(entry, ResponseRefusedException.TOO_LARGE.equals(e.code())
+                    ? CrawlRecord.Outcome.TOO_LARGE : CrawlRecord.Outcome.REFUSED, null, null, e.code()), null);
         } catch (RuntimeException e) {
             stillRunning(e);
             String code = refusal(e);
-            record = code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
-                    : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code);
+            fetch = new Fetch(code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
+                    : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
             if (code == null && LOG.isInfoEnabled()) {
                 LOG.info("An entry of the crawl {} failed: {}", id, Masking.url(entry.url()));
             }
         }
         if (debug && LOG.isInfoEnabled()) {
-            LOG.info("The crawl {}: {} {}", id, Masking.url(entry.url()), record.outcome().label());
+            LOG.info("The crawl {}: {} {}", id, Masking.url(entry.url()), fetch.record().outcome().label());
         }
-        writer.record(slot, RECORD, record.json());
-        if (record.outcome() == CrawlRecord.Outcome.STORED) {
-            writer.document(slot, DOCUMENT, fetched.body(), fetched.info());
-        }
-        return record.outcome() == CrawlRecord.Outcome.FAILED;
+        return fetch;
     }
 
-    // the record of an answer: a document stored or not kept, gone, or refused
-    private CrawlRecord answered(CrawlEntry entry, Fetched fetched) {
+    // what an answer gave: a document stored, not kept or under noindex, with its links; or gone, or refused
+    private Fetch answered(CrawlEntry entry, Fetched fetched) {
         int status = fetched.response().statusCode();
-        if (status >= 200 && status < 300) {
-            String kind = fetched.info().kind();
-            boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
-            return new CrawlRecord(entry, kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT, status,
-                    kind, null);
+        String finalUrl = fetched.info().redirects() > 0 && fetched.info().finalUrl() != null
+                ? CanonicalUrl.of(fetched.info().finalUrl()) : null;
+        if (status < 200 || status >= 300) {
+            return new Fetch(new CrawlRecord(entry, status == 404 || status == 410 ? CrawlRecord.Outcome.GONE
+                    : CrawlRecord.Outcome.REFUSED, status, null, null), finalUrl);
         }
-        return new CrawlRecord(entry, status == 404 || status == 410 ? CrawlRecord.Outcome.GONE
-                : CrawlRecord.Outcome.REFUSED, status, null, null);
+        String kind = fetched.info().kind();
+        // the page's URL, after its redirects: its links' base, and where the override may lift its directives
+        String page = finalUrl == null ? entry.url() : finalUrl;
+        boolean lifted = robots.overrides(page);
+        HtmlLinks.Directives directives = HtmlLinks.Directives.ofHeaders(fetched.response().headers()
+                .allValues("X-Robots-Tag"));
+        FollowLinks follow = plan.crawl().follow();
+        List<LinkFilter.Candidate> candidates = null;
+        boolean nofollowLinks = false;
+        if (DocumentKind.HTML.label().equals(kind)) {
+            boolean whole = follow != null && follow.region() == null;
+            HtmlLinks.Page read = HtmlLinks.read(fetched.body(), fetched.info().contentType(), whole);
+            directives = directives.and(read.directives());
+            if (follow != null) {
+                List<HtmlLinks.Link> found = whole ? read.links() : region(fetched);
+                nofollowLinks = found.stream().anyMatch(HtmlLinks.Link::nofollow);
+                candidates = links.filter(LinkFilter.base(page, read.base()), found,
+                        directives.nofollow() && !lifted, lifted);
+            }
+        }
+        boolean overridden = lifted && (directives.any() || nofollowLinks);
+        CrawlRecord.Outcome outcome;
+        if (directives.noindex() && !lifted) {
+            outcome = CrawlRecord.Outcome.NOINDEX;
+        } else {
+            boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
+            outcome = kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT;
+        }
+        boolean stored = outcome == CrawlRecord.Outcome.STORED;
+        return new Fetch(new CrawlRecord(entry, outcome, status, kind, null, overridden, null),
+                stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, candidates,
+                directives.noindex(), directives.nofollow());
+    }
+
+    // the links in the regions of a page that the query of its region matches, region by region, in order
+    private List<HtmlLinks.Link> region(Fetched fetched) {
+        List<HtmlLinks.Link> found = new ArrayList<>();
+        for (Doc region : queries.items(plan.crawl().follow().region(), fetched.document(), Map.of())) {
+            found.addAll(HtmlLinks.links(region.bytes()));
+        }
+        return found;
+    }
+
+    // the fates of an entry's links that the frontier decides, in the page's order, its links that pass taken by the
+    // frontier to be appended at the commit; the final URL of a redirect is seen first, and told when it is new
+    private CrawlRecord decided(Fetch fetch, List<String> seen) {
+        if (fetch.finalUrl() != null && frontier.see(fetch.finalUrl())) {
+            seen.add(CrawlEntry.position(fetch.finalUrl()));
+        }
+        if (fetch.candidates() == null) {
+            return fetch.record();
+        }
+        CrawlEntry entry = fetch.record().entry();
+        String from = entry.position();
+        int depth = entry.depth() + 1;
+        int appended = 0;
+        Links.Listing listing = new Links.Listing();
+        for (LinkFilter.Candidate candidate : fetch.candidates()) {
+            Links.Fate fate = candidate.fate();
+            if (fate == null) {
+                fate = frontier.hasSeen(candidate.url()) ? Links.Fate.SEEN
+                        : depth > plan.crawl().follow().depth() ? Links.Fate.TOO_DEEP
+                        : appended >= MOST_NEW ? Links.Fate.CUT
+                        : switch (frontier.link(new CrawlEntry(candidate.url(), CrawlEntry.Found.LINK, depth, null,
+                        candidate.overridden(), from))) {
+                    case APPENDED -> Links.Fate.FOLLOWED;
+                    case SEEN -> Links.Fate.SEEN;
+                    case FULL -> Links.Fate.CUT;
+                };
+                if (fate == Links.Fate.FOLLOWED) {
+                    appended++;
+                }
+            }
+            listing.add(candidate.url(), fate);
+        }
+        CrawlRecord record = fetch.record();
+        return new CrawlRecord(record.entry(), record.outcome(), record.status(), record.kind(), record.code(),
+                record.overridden(), listing.links());
     }
 
     // a batch of F, cut: its slots, behind its gate, and how many of them the writer released
@@ -518,7 +691,7 @@ final class CrawlLoop {
         private final ArrayDeque<Batch> cut = new ArrayDeque<>();
         // under the lock: the entries done and not yet released, by index, with whether each failed; the entries
         // running; the first failure of an entry
-        private final Map<Integer, Boolean> done = new HashMap<>();
+        private final Map<Integer, Fetch> done = new HashMap<>();
         private int running;
         private Throwable failure;
         // the crawl's thread alone: the next entry to start, the next to release, where the cut batches end, the
@@ -529,6 +702,8 @@ final class CrawlLoop {
         private boolean first = true;
         private int failedInARow;
         private boolean limited;
+        // the crawl's thread alone: the positions the batch being released saw and did not append
+        private final List<String> seen = new ArrayList<>();
 
         Batches(TaskGroup group, int start) {
             this.group = group;
@@ -544,9 +719,8 @@ final class CrawlLoop {
                     // every entry started is released: F is exhausted, or the limit ended the starts
                     return;
                 }
-                List<Boolean> failed = await();
-                for (Boolean entryFailed : failed) {
-                    release(entryFailed);
+                for (Fetch fetch : await()) {
+                    release(fetch);
                 }
             }
         }
@@ -602,7 +776,6 @@ final class CrawlLoop {
 
         private void start(int index) {
             CrawlEntry entry = frontier.get(index);
-            Slot slot = slot(index);
             lock.lock();
             try {
                 running++;
@@ -614,10 +787,9 @@ final class CrawlLoop {
             group.fork(() -> {
                 try {
                     control.check();
-                    boolean failed = fetch(entry, slot);
-                    ended(index, failed, null);
+                    ended(index, fetch(entry), null);
                 } catch (RuntimeException | Error e) {
-                    ended(index, false, e);
+                    ended(index, null, e);
                 }
             });
         }
@@ -632,7 +804,7 @@ final class CrawlLoop {
         }
 
         // an entry ended: done, or failed with an exception that fails the run
-        private void ended(int index, boolean failed, Throwable thrown) {
+        private void ended(int index, Fetch fetch, Throwable thrown) {
             lock.lock();
             try {
                 running--;
@@ -641,7 +813,7 @@ final class CrawlLoop {
                         failure = thrown;
                     }
                 } else {
-                    done.put(index, failed);
+                    done.put(index, fetch);
                 }
                 changed.signalAll();
             } finally {
@@ -651,10 +823,10 @@ final class CrawlLoop {
 
         // waits until the next entry to release is done, a place is free for an entry that may start, or an entry
         // failed the run; gives the entries done from the next to release on, in F's order
-        private List<Boolean> await() throws InterruptedException {
+        private List<Fetch> await() throws InterruptedException {
             boolean startable = !limited && next < released + 2 * threads
                     && (next < cutEnd || Frontier.cut(cutEnd, frontier.size(), cut.isEmpty()) >= 0);
-            List<Boolean> inOrder = new ArrayList<>();
+            List<Fetch> inOrder = new ArrayList<>();
             lock.lockInterruptibly();
             try {
                 while (failure == null && !done.containsKey(released) && !(startable && running < threads)) {
@@ -675,28 +847,37 @@ final class CrawlLoop {
             return inOrder;
         }
 
-        // releases the next entry, in F's order, and commits each batch whose entries are all released; the entry
-        // that is the last of too many failed ones in a row fails the run first
-        private void release(boolean failed) {
-            failedInARow = failed ? failedInARow + 1 : 0;
+        // releases the next entry, in F's order: the fates of its links that the frontier decides, then its record
+        // and its document; and commits each batch whose entries are all released. The entry that is the last of too
+        // many failed ones in a row fails the run first
+        private void release(Fetch fetch) {
+            failedInARow = fetch.failed() ? failedInARow + 1 : 0;
             if (failedInARow >= plan.settings().failuresInARow()) {
                 throw new ExecutionException("The crawl " + id + " met " + failedInARow + " entries in a row that"
                         + " failed (" + CrawlSettings.FAILURES_IN_A_ROW + "): the site does not answer, and the run"
                         + " ends at the last of them");
             }
-            writer.done(slot(released));
+            Slot slot = slot(released);
+            CrawlRecord record = decided(fetch, seen);
+            writer.record(slot, RECORD, record.json());
+            if (fetch.body() != null) {
+                writer.document(slot, DOCUMENT, fetch.body(), fetch.info());
+            }
+            writer.done(slot);
             released++;
             while (!cut.isEmpty() && cut.peekFirst().isReleased()) {
                 commitBatch(cut.pollFirst());
             }
         }
 
-        // the commit of a batch: its record, then the gate of the batch after it opens
+        // the commit of a batch: the links of its pages appended, its record, then the gate of the batch after it opens
         private void commitBatch(Batch batch) {
             commit++;
+            List<CrawlEntry> appended = frontier.appendLinks();
             boolean ended = batch.end == frontier.size();
-            CommitRecord record = new CommitRecord(commit, new int[]{batch.start, batch.end}, List.of(), null,
+            CommitRecord record = new CommitRecord(commit, new int[]{batch.start, batch.end}, appended, seen, null,
                     List.of(), ended);
+            seen.clear();
             writer.pageRecord(mark(commit), COMMIT, record.json());
             events.pageStepsDone(id);
             events.pageComplete(id);

@@ -9,7 +9,8 @@ import java.util.List;
 /**
  * The fingerprint of a crawl: 16 hex digits of a SHA-256 over its id, the rule of its records, and its values as a run
  * fills them in, each canonical: its URL, every {@code within} and {@code except}, where its sitemaps come from, the
- * kinds it keeps, its most entries N, and every {@code robots allow}. Any of them changes the frontier, so a run
+ * links it follows (its depth and the query of its region), the kinds it keeps, its most entries N, and every
+ * {@code robots allow}. Any of them changes the frontier, so a run
  * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
  */
 public final class Fingerprint {
@@ -26,13 +27,15 @@ public final class Fingerprint {
      * @param url         its URL, canonical
      * @param scope       its scope, canonical
      * @param sitemaps    where its sitemaps come from, in order: {@code robots}, or a sitemap's canonical URL
+     * @param follow      the depth it follows links to, or 0 when it follows none
+     * @param region      the language and the text of the query of the region of its links, or {@code null}
      * @param keep        the kinds it keeps, in order; empty for every kind
      * @param most        its most entries, N
      * @param robotsAllow its override's prefixes, canonical, in order
      * @return 16 lower-case hex digits
      */
-    public static String of(String crawl, String url, Scope scope, List<String> sitemaps, List<String> keep, long most,
-                            List<String> robotsAllow) {
+    public static String of(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
+                            List<String> keep, long most, List<String> robotsAllow) {
         StringBuilder text = new StringBuilder();
         line(text, "crawl", crawl);
         line(text, "rule", String.valueOf(CanonicalUrl.RULE));
@@ -42,6 +45,12 @@ public final class Fingerprint {
             within.except().forEach(except -> line(text, "except", except));
         }
         sitemaps.forEach(sitemap -> line(text, "sitemap", sitemap));
+        if (follow > 0) {
+            line(text, "follow", String.valueOf(follow));
+        }
+        if (region != null) {
+            line(text, "follow-in", region);
+        }
         keep.forEach(kind -> line(text, "keep", kind));
         line(text, "pages", String.valueOf(most));
         robotsAllow.forEach(prefix -> line(text, "robots-allow", prefix));

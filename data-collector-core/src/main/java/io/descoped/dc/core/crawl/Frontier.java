@@ -14,6 +14,11 @@ import java.util.List;
  * entries or batch k-1 has committed. F grows only at commits, and commits come in batch order, so the batches are the
  * same whatever the timing: F, its batches and the stream are a function of the text and the site alone.
  * <p>
+ * The links of a batch's pages are taken in F's order as its entries are released ({@link #link}): one not seen is
+ * seen at once and waits, and the batch's commit appends the links that wait ({@link #appendLinks}), so F grows only
+ * at commits. The final URL of an entry that was redirected is seen ({@link #see}) without being appended, so a link
+ * to it is not fetched again.
+ * <p>
  * Once an entry is fetched it is forgotten ({@link #forget}): F keeps the URLs of the entries not yet fetched, and the
  * positions of all. Not thread-safe: one thread of a run owns it.
  */
@@ -45,6 +50,7 @@ public final class Frontier {
 
     private final long most;
     private final List<CrawlEntry> entries = new ArrayList<>();
+    private final List<CrawlEntry> links = new ArrayList<>();
     private final Seen seen = new Seen();
     private int forgotten;
 
@@ -78,6 +84,68 @@ public final class Frontier {
         seen.add(bits);
         entries.add(entry);
         return Fate.APPENDED;
+    }
+
+    /**
+     * Takes a link of a page whose batch has not committed: one not seen is seen, and waits for the commit, when F and
+     * the links that wait are fewer than the most entries.
+     *
+     * @param entry the link, which passed the crawl's filters
+     * @return {@link Fate#APPENDED} when it waits to be appended, {@link Fate#SEEN} or {@link Fate#FULL}
+     */
+    public Fate link(CrawlEntry entry) {
+        long[] bits = CrawlEntry.bits(entry.url());
+        if (seen.contains(bits)) {
+            return Fate.SEEN;
+        }
+        if (entries.size() + links.size() >= most) {
+            return Fate.FULL;
+        }
+        seen.add(bits);
+        links.add(entry);
+        return Fate.APPENDED;
+    }
+
+    /**
+     * Appends the links that wait, in the order they were taken: the commit of their batch.
+     *
+     * @return the links appended
+     */
+    public List<CrawlEntry> appendLinks() {
+        List<CrawlEntry> appended = List.copyOf(links);
+        entries.addAll(links);
+        links.clear();
+        return appended;
+    }
+
+    /**
+     * Sees a URL without appending it: the final URL of an entry that was redirected.
+     *
+     * @param canonical the canonical URL
+     * @return {@code true} when it was not seen before
+     */
+    public boolean see(String canonical) {
+        return seen.add(CrawlEntry.bits(canonical));
+    }
+
+    /**
+     * Sees a position without appending it, as a commit record kept it.
+     *
+     * @param position the position, 32 hex digits
+     * @throws IllegalArgumentException when it is not 32 hex digits
+     */
+    public void seePosition(String position) {
+        seen.add(CrawlEntry.positionBits(position));
+    }
+
+    /**
+     * Whether a URL is seen: an entry of F has its position, a link that waits has it, or it was seen.
+     *
+     * @param canonical the canonical URL
+     * @return {@code true} when it is
+     */
+    public boolean hasSeen(String canonical) {
+        return seen.contains(CrawlEntry.bits(canonical));
     }
 
     /**

@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -22,6 +23,7 @@ import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comparison;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
@@ -1060,6 +1062,27 @@ class GrammarTest {
         assertEquals(List.of("html", "pdf", "docx"), names(kinds.kinds()));
     }
 
+    // follow links to a depth, in the regions a query of css matches or in the whole page; the query needs its
+    // language on the uses line
+    @Test
+    void follow() {
+        Crawl crawl = (Crawl) specification(crawlText("""
+                within "/"
+                follow links in css 'main, nav' to depth 3""")
+                .replace("auth 1", "auth 1, css 1")).functions().getFirst();
+        FollowLinks follow = assertInstanceOf(FollowLinks.class, crawl.lines().get(1));
+        assertEquals(3, follow.depth().value());
+        LanguageTerm region = assertInstanceOf(LanguageTerm.class, follow.region().terms().getFirst());
+        assertEquals("css", region.language().text());
+        FollowLinks whole = (FollowLinks) crawl("within \"/\"\nsitemaps from robots\nfollow links to depth 1")
+                .lines().get(2);
+        assertNull(whole.region());
+        assertEquals(1, whole.depth().value());
+        assertEquals(List.of("7:21 " + SpecCodes.NOT_IN_USES), mistakes(crawlText("""
+                within "/"
+                follow links in css 'main' to depth 2""")));
+    }
+
     @Test
     void sitemap() {
         Crawl crawl = (Crawl) specification(crawlText("""
@@ -1076,8 +1099,8 @@ class GrammarTest {
         assertEquals("robots.url('x')", written(assertInstanceOf(SitemapUrl.class, sources.get(3)).url()));
     }
 
-    // a crawl must have a within and a source of URLs, its lines stand in the order of its sections, and a word kept
-    // for a later version of crawl is refused where a line starts
+    // a crawl must have a within and a source of URLs (sitemaps, follow or both), and its lines stand in the order of
+    // its sections
     @Test
     void aCrawlHoldsItsScopeItsSitemapsAndTheOrderOfItsLines() {
         assertEquals(List.of("5:3 " + SyntaxCodes.MISSING), mistakes(crawlText("keep html")));
@@ -1089,10 +1112,20 @@ class GrammarTest {
                 within "/"
                 sitemaps from robots
                 sitemaps from "/sitemap.xml\"""")));
-        assertEquals(List.of("8:5 " + SyntaxCodes.NOT_YET_SUPPORTED), mistakes(crawlText("""
+        assertEquals(List.of(), mistakes(crawlText("""
                 within "/"
                 sitemaps from robots
                 follow links to depth 2""")));
+        assertEquals(List.of(), mistakes(crawlText("""
+                within "/"
+                follow links to depth 2""")));
+        assertEquals(List.of("8:5 " + SyntaxCodes.REPEATED), mistakes(crawlText("""
+                within "/"
+                follow links to depth 2
+                follow links to depth 3""")));
+        assertEquals(List.of("7:21 " + SyntaxCodes.EXPECTED), mistakes(crawlText("""
+                within "/"
+                follow links to dept 2""")));
         assertEquals(List.of("7:5 " + SyntaxCodes.EXPECTED), mistakes(crawlText("""
                 within "/" except
                 sitemaps from robots""")));

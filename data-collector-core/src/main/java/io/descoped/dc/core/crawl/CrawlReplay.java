@@ -5,7 +5,8 @@ import java.util.Map;
 
 /**
  * The commit records of a crawl's page topic, replayed one at a time in the order of the topic, into what a resumed
- * run starts from: the frontier F with every entry appended and the positions seen, the last commit and where the
+ * run starts from: the frontier F with every entry appended and every position seen (the final URLs of the entries
+ * that were redirected among them), the last commit and where the
  * next batch starts, whether the seeding has ended, the sitemaps it reported, and whether the crawl has ended.
  * <p>
  * The records must follow each other: commits numbered from 1 without a gap, the seeding's records before the
@@ -61,6 +62,13 @@ public final class CrawlReplay {
             }
             if (entry.position().equals(lastEntry)) {
                 lastEntryIndex = frontier.size() - 1;
+            }
+        }
+        for (String position : record.seen()) {
+            try {
+                frontier.seePosition(position);
+            } catch (IllegalArgumentException _) {
+                throw notReplayed("a position seen is not one of a crawl");
             }
         }
         record.sitemaps().forEach(report -> reported.merge(report.url(), 1, Integer::sum));

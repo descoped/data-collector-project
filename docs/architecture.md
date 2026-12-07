@@ -241,8 +241,8 @@ find; the warnings of an earlier step come first:
    read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
    options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
 
-A crawl's values that a parameter fills are checked when its run starts (`CrawlPlan`), with the same words; a dry run
-refuses a crawl.
+A crawl's values that a parameter fills are checked when its run starts (`CrawlPlan`), with the same words, in a run
+and in a dry run.
 
 | Code | When |
 |---|---|
@@ -779,6 +779,15 @@ position in no batch the records reach fails the run. The seeding writes its ent
 appends, and a seeding that did not end is read again, writing only what it had not. A crawl's records are dc's own:
 a document with no request (`ContentStore.bufferDocument` and `addPaginationDocument` with a `null` request) has the
 resource type `record` in the manifest, with no URL, kind or HTTP info.
+
+**Links** keep it so. F grows only at a commit: the links of an entry pass the filters that need no frontier (the
+scope and its excepts, `nofollow`, robots.txt; `LinkFilter`) when it is fetched, and get the fates that depend on F
+(seen, too deep, cut) when it is released, on the crawl's thread, in F's order (`CrawlLoop.decided`): the links that
+pass wait in the frontier (`Frontier.link`), are seen at once, and are appended at the commit of their page's batch
+(`appendLinks`), in the commit record's `appended`. The final URL of an entry's redirects is seen at its release too,
+and its position is in the commit record's `seen`, which a resumed run replays. So F, the cut of its batches, each
+record's fates, and the stream are a function of the text and the site, whatever the timing and the threads;
+`SiteCrawlGoldenRunTest` runs the example with 1, 4 and 16 threads and resumes it at five places.
 
 It also holds across a crash of the process. rawdata-client 3.2 guarantees in every provider that a publish that
 returned survives a crash of the process, and that once a producer of a topic exists, its last message holds

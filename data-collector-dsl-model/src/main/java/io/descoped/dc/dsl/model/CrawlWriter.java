@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapSource;
 import io.descoped.dc.api.model.SitemapUrl;
@@ -23,7 +24,8 @@ import java.util.List;
 
 /**
  * A crawl, the mirror of {@link CrawlReader}: its URL, then its lines in the order of its block's sections, the
- * <code>auth</code> line, each <code>within</code>, the <code>sitemaps</code>, the <code>keep</code> when it keeps
+ * <code>auth</code> line, each <code>within</code>, the <code>sitemaps</code> when it has some, the
+ * <code>follow</code> when it follows links, the <code>keep</code> when it keeps
  * some kinds, the <code>pages at most</code> when it has a most, and each <code>robots allow</code>. A crawl uses the
  * feature {@code crawl}, and {@code auth} when it names a login.
  */
@@ -48,7 +50,12 @@ final class CrawlWriter {
         for (int i = 0; i < crawl.within().size(); i++) {
             lines.add(within(printing, crawl.within().get(i), at.part("within").index(i), named));
         }
-        lines.add(sitemaps(printing, crawl.sitemaps(), at.part("sitemaps"), named));
+        if (!crawl.sitemaps().isEmpty()) {
+            lines.add(sitemaps(printing, crawl.sitemaps(), at.part("sitemaps"), named));
+        }
+        if (crawl.follow() != null) {
+            lines.add(follow(printing, crawl.follow(), at.part("follow")));
+        }
         if (!crawl.keep().isEmpty()) {
             lines.add(new Keep(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.names(crawl.keep(), at.part("keep"),
                     null, "the kind")));
@@ -75,6 +82,14 @@ final class CrawlWriter {
                     "an except of " + named));
         }
         return new io.descoped.dc.dsl.syntax.Within(Printing.NO_SPAN, Printing.NO_TRIVIA, prefix, except);
+    }
+
+    private static io.descoped.dc.dsl.syntax.FollowLinks follow(Printing printing, FollowLinks follow,
+                                                                StepAddress at) {
+        io.descoped.dc.dsl.syntax.Query region = follow.region() == null ? null
+                : QueryWriter.query(printing, follow.region(), at.part("region"));
+        return new io.descoped.dc.dsl.syntax.FollowLinks(Printing.NO_SPAN, Printing.NO_TRIVIA, region,
+                Printing.integer(follow.depth()));
     }
 
     private static Sitemaps sitemaps(Printing printing, List<SitemapSource> sources, StepAddress at, String named) {

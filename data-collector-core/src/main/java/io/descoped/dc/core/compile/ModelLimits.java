@@ -95,8 +95,13 @@ final class ModelLimits {
             switch (function) {
                 case Request request -> limits.request(request);
                 case Feed feed -> limits.feed(feed);
-                case Crawl _ -> {
-                    // a crawl has no query, no body and no retry; its checks are CrawlChecks'
+                case Crawl crawl -> {
+                    // a crawl has no body and no retry, and one query: the region of the links it follows, of a
+                    // language the uses line names; its other checks are CrawlChecks'
+                    if (crawl.follow() != null && crawl.follow().region() != null) {
+                        limits.query(crawl.follow().region(), StepAddress.of(crawl.id()).part("follow")
+                                .part("region"));
+                    }
                 }
             }
         }

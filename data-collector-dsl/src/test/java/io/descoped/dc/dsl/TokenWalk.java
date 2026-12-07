@@ -25,6 +25,7 @@ import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
@@ -415,6 +416,14 @@ final class TokenWalk {
                     }
                 }
                 own.end();
+            }
+            case FollowLinks follow -> {
+                Own own = new Own(follow.trivia()).token("follow").token("links");
+                if (follow.region() != null) {
+                    own.token("in");
+                    query(own, follow.region());
+                }
+                own.token("to").token("depth").token(follow.depth().written()).end();
             }
             case Keep keep -> {
                 Own own = new Own(keep.trivia()).token("keep");

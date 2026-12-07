@@ -189,7 +189,8 @@ final class Models {
         return new Crawl("site", new Template("/"), "api", List.of(
                 new Within(new Template("/"), List.of(new Template("/login"), new Template("/search"))),
                 new Within(new Template("https://files.${host}/"), List.of())),
-                List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap.xml"))), List.of("html", "pdf"),
+                List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap.xml"))),
+                new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of())), List.of("html", "pdf"),
                 5000L, List.of(new Template("/data/")));
     }
 

@@ -12,13 +12,13 @@
 <!-- end generated about -->
 
 `crawl` is the feature of crawling a web site: a function, `crawl`, that starts at a URL and the sitemaps it names,
-keeps to a scope the text declares, obeys `robots.txt`, fetches each document of its scope once and stores the kinds
+follows the links of its pages to a depth, keeps to a scope the text declares, obeys `robots.txt`, fetches each document of its scope once and stores the kinds
 of document it keeps, raw. It builds on [`api`](api.md): the source, its headers and its `limits` are `api`'s, so a
 text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes no word of `api`; [`auth`](auth.md) adds its
 line `auth name` to it.
 
-dc runs a crawl from its URL and its sitemaps ([A run](#a-run)); following the links of a page is not in `crawl 1`
-yet. A dry run tries one page of a request, and refuses a crawl.
+dc runs a crawl from its URL, its sitemaps and the links of its pages ([A run](#a-run)). A dry run tries one entry of
+a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl)).
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -29,16 +29,17 @@ yet. A dry run tries one page of a request, and refuses a crawl.
 - [robots.txt, and the override](#robotstxt-and-the-override)
 - [Sitemaps](#sitemaps)
 - [Documents](#documents)
+- [Links](#links)
 - [A run](#a-run)
+- [A dry run of a crawl](#a-dry-run-of-a-crawl)
 - [Checks on the model](#checks-on-the-model)
 - [Blocks and words](#blocks-and-words)
-- [Reserved words](#reserved-words)
 - [Codes](#codes)
 
 ## An example
 
-A site and its file server: the site's sitemaps, those its `robots.txt` lists and one more, the kinds of document to
-keep, a bound, and an override of `robots.txt` for a folder of one's own.
+A site and its file server: the site's sitemaps, those its `robots.txt` lists and one more, the links of its pages to
+depth 2, the kinds of document to keep, a bound, and an override of `robots.txt` for a folder of one's own.
 
 ```
 specification SITE "Example site" {
@@ -60,6 +61,7 @@ specification SITE "Example site" {
     within "/" except "/logg-inn", "/sok"
     within "https://filer.example.no/"
     sitemaps from robots, "/sitemap-extra.xml"
+    follow links to depth 2
     keep html, pdf, docx, xlsx
     pages at most 5000
     robots allow "/data/"
@@ -76,6 +78,16 @@ A site without a `robots.txt`, or whose `robots.txt` lists no sitemap, names its
   }
 ```
 
+A site without sitemaps is crawled from its URL and the links of its pages; `in css 'main'` reads only the links in
+the `main` element of each page, so its menus are not followed (the text names `css 1` on its `uses` line):
+
+```
+  crawl site "/" {
+    within "/"
+    follow links in css 'main' to depth 3
+  }
+```
+
 ## Grammar
 
 In the notation of [the core's grammar](core.md#grammar). `crawl` adds a crawl to the `function` of
@@ -86,6 +98,7 @@ function   = crawl ;
 crawl      = "crawl" name value "{" { crawl-line } "}" ;
 crawl-line = "within" value [ "except" value { "," value } ]
            | "sitemaps" "from" sitemap { "," sitemap }
+           | "follow" "links" [ "in" query ] "to" "depth" integer
            | "keep" name { "," name }
            | "pages" "at" "most" integer
            | "robots" "allow" value ;
@@ -95,16 +108,17 @@ sitemap    = "robots" | value ;
 [`auth`](auth.md#grammar) adds `crawl-line = "auth" name ;`, the first line of a crawl. `value` is the core's: a
 string the parameters fill in, or a setting, a secret or a call, which a crawl refuses (`crawl.secret`). After
 `sitemaps from`, `robots` is the keyword unless a `.` follows it: `robots.url('x')` is a call of a provider named
-`robots`.
+`robots`. `query` is [`api`'s](api.md#grammar): a query of a language the `uses` line names; dc takes one query of
+`css` only (`crawl.region-not-css`).
 
 ## The rules of a text
 
-The order of the grammar is a rule: `auth`, then the `within` lines, then `sitemaps`, then `keep`, then `pages`, then
-the `robots allow` lines (`syntax.out-of-order`, read all the same).
+The order of the grammar is a rule: `auth`, then the `within` lines, then `sitemaps`, then `follow`, then `keep`, then
+`pages`, then the `robots allow` lines (`syntax.out-of-order`, read all the same).
 
-**What a block must have, and what stands once.** A crawl has at least one `within` (`syntax.missing`) and one
-`sitemaps` line (`syntax.missing`: it must have a source of URLs besides its own); `sitemaps`, `keep`, `pages` and
-`auth` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
+**What a block must have, and what stands once.** A crawl has at least one `within` (`syntax.missing`) and a source of
+URLs besides its own, a `sitemaps` line or a `follow` line, or both (`syntax.missing`); `sitemaps`, `follow`, `keep`,
+`pages` and `auth` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
 each word.
 
 **One rule for `/`.** Every value of a crawl that starts with `/` (its URL, a `within`, an `except`, a sitemap, a
@@ -118,8 +132,7 @@ parameters; the specification's parameters fill its values.
 
 **Conformance.** A word of `crawl` needs `crawl` on the `uses` line (`spec.not-in-uses`, at the first such word), and
 a crawl needs `api` too. A specification with a crawl whose `uses` does not name `crawl` is refused when dc checks it.
-`follow` is reserved: it is the word of following links, which a later version of `crawl 1` adds
-(`syntax.not-yet-supported`).
+The query of `follow links in` names its language on the `uses` line (`spec.not-in-uses`).
 
 ## The model
 
@@ -127,14 +140,16 @@ A crawl is a `Crawl` of `io.descoped.dc.api.model`, a `Function` beside `Request
 
 | Record | Holds |
 |---|---|
-| `Crawl` | `id`; `url`, the first entry; `login`, or none; `within`, at least one; `sitemaps`, at least one; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
+| `Crawl` | `id`; `url`, the first entry; `login`, or none; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
+| `FollowLinks` | `depth`, 1 or more, the most links from an entry of the crawl's URL or its sitemaps; `region`, the query whose matches hold the links read, or none for the whole page |
 | `Within` | `prefix` and `except`, the prefixes it leaves out |
 | `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
 
 The source map gives each line its place: a crawl's `auth` line is its `.part("login")`; each `within` line
 `.part("within").index(i)` (`site:within[1]`), its prefix `.part("prefix")` and each except `.part("except").index(j)`
 under it; the `sitemaps` line `.part("sitemaps")` and each source on it `.part("sitemaps").index(k)`
-(`site:sitemaps[0]`); the `keep` line `.part("keep")` and each kind `.part("keep").index(k)`; the number of `pages at
+(`site:sitemaps[0]`); the `follow` line `.part("follow")`, its depth `.part("depth")` and its query `.part("region")`
+under it; the `keep` line `.part("keep")` and each kind `.part("keep").index(k)`; the number of `pages at
 most` `.part("pages")`; each `robots allow` `.part("robotsAllow").index(i)`.
 
 ## URLs: the canonical form
@@ -225,30 +240,72 @@ fetched. The crawl's own URL is in its scope (`crawl.out-of-scope`).
   (`data.collector.crawl.max-pages`). One above the operator's most fails the run at its start.
 - dc stores what a site gives, raw, converts nothing, and never poses as a browser.
 
+## Links
+
+**What a page says.** Every crawl reads the directives of its pages, whether it follows links or not: an
+`X-Robots-Tag` header of any document, for every agent or for `data-collector` (`X-Robots-Tag: data-collector:
+noindex`; an agent's name applies to the directives after it), and in an HTML page a `<meta name="robots">` or
+`<meta name="data-collector">`. `noindex` (or `none`) stores no document: the entry's outcome is `noindex`, and its
+links are still read. `nofollow` (or `none`) follows none of the page's links. The override (`robots allow`, on a host
+the operator lists) lifts both, and a link's `rel="nofollow"` too; the record says `"robots":"overridden"` when it
+lifted something.
+
+**Which links.** With `follow links to depth n`, the links of each HTML page dc fetched (status 2xx, kind `html`) are
+its `<a href>` and `<area href>` elements, in the page's order, read as the HTML standard reads them (with the page's
+charset: its byte order mark, then its `Content-Type`, then a `<meta charset>` in its first 1024 bytes, else UTF-8).
+`in css '...'` reads only the links inside the elements the query matches, in their order. Each `href` is resolved
+against the page's URL after its redirects, or the first `<base href>` of the page, and put in the canonical form. A
+link to a PDF, an image or any other kind is followed as a page is; only HTML is read for links.
+
+**Fates.** Every link read gets one fate, decided in the frontier's order, so the same text and site give the same
+fates whatever the timing:
+
+| Fate | The link |
+|---|---|
+| `followed` | is appended to F at its batch's commit, one deeper than its page (`found: link`, with `from`, its page's position) |
+| `seen` | is in F, or waits for a commit, or is the final URL of a redirect dc fetched |
+| `out-of-scope` | is outside every `within`; a link to a loopback, private or metadata address is out of the scope as the text writes none |
+| `excepted` | is under an `except` of the `within` it is in |
+| `disallowed` | is where its origin's `robots.txt` disallows the crawl, and no override applies |
+| `too-deep` | would be deeper than the depth of `follow` |
+| `nofollow` | is on a page that says `nofollow`, or has `rel="nofollow"` |
+| `cut` | would pass the bound: 1024 new entries from one page, or F and the links that wait for a commit at `pages at most` |
+| `not-a-url` | is no `http` or `https` URL a crawl can fetch (`mailto:`, `javascript:`, a broken URL) |
+
+The record of an entry whose links were read has `links`: `total`, how many, and `listed`, the first 4096 with their
+URLs (none for `not-a-url`) and fates.
+
+**Redirects.** A link is fetched as an entry: each hop of its redirects stays in the scope and goes where `robots.txt`
+allows it. The final URL of a redirect is seen at once: a link to it later has the fate `seen`, and it is never
+fetched as an entry of its own. The commit record lists it (`seen`), so a resumed run sees it too.
+
 ## A run
 
 **The start.** Before it sends anything, a run fills in the crawl's values and checks them as the compile checks
 those written whole, and checks the operator's bounds (`pages at most`, the override's hosts). Then it reads the
 page topic (`<topic>-pages`): a crawl resumes from the commit records it finds there, one whose records are of
-another crawl, or of this crawl with other values (another URL, scope, sitemaps, `keep`, bound or override: its
-fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and ends with
+another crawl, or of this crawl with other values (another URL, scope, sitemaps, `follow`, `keep`, bound or override:
+its fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and ends with
 nothing new. A topic with messages and no commit record fails the run too. Then it reads `robots.txt` of each origin
 of the scope, and seeds its frontier.
 
 **The frontier, F**, is the list of the crawl's entries in the order found: the crawl's URL first, then the entries
-of its sitemaps, in the order the sitemaps are read and the order each lists them. An entry is appended when it is in
-the scope, robots allows it (or the override), it is not in F already, and F holds fewer than `pages at most`; when F
-is full, the seeding ends. Each entry is one message of the topic, in F's order: its position is the first 128 bits
+of its sitemaps, in the order the sitemaps are read and the order each lists them, then the links followed, at the
+commit of the batch of their page, in the order of their pages in F and of each page's links. An entry is appended
+when it is in the scope, robots allows it (or the override), it is not in F already, and F holds fewer than `pages at
+most`; when F is full, the seeding ends. Each entry is one message of the topic, in F's order: its position is the first 128 bits
 of the SHA-256 of its canonical URL, as 32 lower-case hex digits.
 
 **A message** holds the entry's record (content key `crawl`), JSON that dc writes, with its URL, how it was found
-(`start` or `sitemap`), its depth, the sitemap's `lastmod` when it gave one, `"robots":"overridden"` when the override
-let it through, and what came of it:
+(`start`, `sitemap` or `link`), its depth, the sitemap's `lastmod` when it gave one, `from`, the position of the
+page whose link it is, `"robots":"overridden"` when the override let it through or lifted a directive of its page, its
+`links` ([Links](#links)), and what came of it:
 
 | `outcome` | What came of the entry |
 |---|---|
 | `stored` | A document of a kind the crawl keeps: the message holds it too, raw (content key `document`), with its manifest entry (URL, kind, size, SHA-256, the answer's headers, the final URL after redirects). |
 | `not-kept` | A document of another kind: fetched and not stored. |
+| `noindex` | A document whose page or `X-Robots-Tag` says `noindex`: fetched and not stored; its links are read. |
 | `gone` | 404 or 410. |
 | `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or an answer dc cannot decode (with its `code`). |
 | `failed` | A 5xx, a 429 or no answer, after the attempts the host's retry budget allows. |
@@ -261,7 +318,8 @@ A record's manifest entry has the resource type `record` and no URL, kind or HTT
 the run's places (`data.collector.worker.threads`), and written in F's order; the stream is never more than one batch
 past the last commit. When every entry of a batch is written, its commit record is written to the page topic (content
 key `commit`, under a position that names the crawl, its fingerprint and the commit's number): the batch's place in
-F, and whether F is exhausted (`ended`). The seeding's records come first: the entries it appended, at most 16 384 a
+F, the links it appended (`appended`, each with `from`), the final URLs of redirects it saw (`seen`, their positions),
+and whether F is exhausted (`ended`): F is exhausted when the batch is its last and appended no link. The seeding's records come first: the entries it appended, at most 16 384 a
 record, the sitemaps it read with what came of each (`read`, `incomplete`, `cut`, `gone`, `refused`, `redirect`,
 `too-large`, `out-of-scope`, `disallowed`, `too-deep`, `too-many`), and on the last, `seeded`. Every record names the
 rule of the canonical form it was written by.
@@ -291,6 +349,17 @@ fetches that batch again. `read-ahead` is not a crawl's.
 | `data.collector.limits.crawl-default.at-once` | 2 | At most at once at a host of the scope without `limits`. |
 | `data.collector.limits.crawl-default.spacing` | `PT0.5S` | The least time between two starts at such a host. |
 
+## A dry run of a crawl
+
+`POST /specifications/dry-run?function=site` ([REST API](../rest-api.md#post-specificationsdry-run)) tries one entry of
+a crawl against a saved response, with nothing sent and nothing stored: the crawl's URL, or the argument `url` (a URL
+of the scope), at the depth of the argument `depth` (0 when it is not given; a crawl takes no other argument). It
+fetches the entry as a run does, from the saved response, and gives what the run would write: the record and the
+document, and in `crawl` its outcome, kind, the directives of its page (`noindex`, `nofollow`, `overridden`) and its
+links with their fates, against a frontier that holds the entry alone. `robots.txt` is not read, so no URL is
+`disallowed`, and `crawl.robots` says so; no sitemap is read, no link is followed and no redirect is followed (its
+outcome is `redirect`, with the code `redirect.dry-run`).
+
 ## Checks on the model
 
 dc checks a crawl before it runs, with the checks of [`api`](api.md#checks-on-the-model) (`check.unknown-auth`,
@@ -305,10 +374,11 @@ a value a parameter fills is checked when the run starts.
 - **`crawl.out-of-scope`**: the crawl's URL outside the scope, a sitemap of an origin that is none of the scope's, or
   a `robots allow` that reaches nothing of the scope; checked when every `within` and `except` is written whole.
 - **`crawl.unknown-kind`**: a kind in `keep` that is not one dc tells.
+- **`crawl.region-not-css`**: the query of `follow links in` is not one query of `css`, without `|` or `input`.
 - **`crawl.secret`**: a value of a crawl that reads a secret, a setting or a call, directly, through a parameter, or,
   when it starts with `/`, through the source's URL. A crawl writes its URLs to the stream, so they read none.
-- **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most` below
-  1, when the text is read.
+- **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most` or a
+  depth of `follow` below 1, when the text is read.
 - **`model.duplicate-sitemap`**: a source written twice in `sitemaps from`: `robots`, or the same URL. Reading the
   text finds one written the same way; the compile finds two URLs written whole whose canonical forms are the same
   (`"/sitemap.xml"` and `"https://www.example.no/sitemap.xml"` under that source).
@@ -320,7 +390,7 @@ a value a parameter fills is checked when the run starts.
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `crawl` | The login of a crawl, its scope, where its URLs come from besides its own, the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
+| `crawl` | The login of a crawl, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
 <!-- end generated blocks -->
 
 ### Words
@@ -328,19 +398,14 @@ a value a parameter fills is checked when the run starts.
 <!-- generated words -->
 | Word | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|
-| `crawl` | `specification`, the functions | `"crawl" name value "{" crawl-block "}"` |  | A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification. |
+| `crawl` | `specification`, the functions | `"crawl" name value "{" crawl-block "}"` |  | A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names and of the links it follows, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification. |
 | `within` | `crawl`, the scope | `"within" value [ "except" value { "," value } ]` | required | A prefix of the scope: a URL is in the scope when its canonical form starts with the canonical form of a within and with none of its excepts; a plain prefix, so "/docs/" is a folder and "/docs" takes /docs-old too. dc fetches nothing outside the scope. |
 | `sitemaps` | `crawl`, where URLs come from | `"sitemaps" "from" ( "robots" \| value ) { "," ( "robots" \| value ) }` | once | The sitemaps whose entries the crawl takes, read in the order written: robots, the Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL. dc guesses no sitemap. A sitemap of an origin outside the scope is not read. |
+| `follow` | `crawl`, where URLs come from | `"follow" "links" [ "in" query ] "to" "depth" number` | once | Follows the links of the HTML pages the crawl fetches: the a and area elements with an href, as the HTML standard has them, each resolved against the page's base and in canonical form; a link of a page at depth d is at depth d + 1, and is fetched when it is in the scope, robots.txt allows it, it is not seen and its depth is at most the one written. A link whose rel holds nofollow is not followed, nor any link of a page whose robots meta or X-Robots-Tag says nofollow; a page that says noindex is not stored. With in, only the links inside what the css query matches are read. |
 | `keep` | `crawl`, what is kept | `"keep" name { "," name }` | once; without it: `every kind` | The kinds of document the crawl stores, each told by its Content-Type, then by its first bytes, never by its URL; a document of another kind is fetched and not stored. |
 | `pages` | `crawl`, the bound | `"pages" "at" "most" number` | once; without it: `the most the operator sets` | The most entries the crawl fetches; it ends when it has as many. Above the most the operator sets, the run fails at its start. |
 | `robots` | `crawl`, robots | `"robots" "allow" value` |  | Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services. |
 <!-- end generated words -->
-
-## Reserved words
-
-<!-- generated reserved -->
-`follow`
-<!-- end generated reserved -->
 
 ## Codes
 
@@ -350,11 +415,12 @@ a value a parameter fills is checked when the run starts.
 | `model.duplicate-function` | Two functions with the same id. |
 | `model.duplicate-kind` | A kind written twice in keep. |
 | `model.duplicate-sitemap` | A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it. |
-| `model.out-of-range` | A pages at most below 1. |
+| `model.out-of-range` | A pages at most, or a depth of follow links, below 1. |
 | `check.no-source` | A URL or a prefix written with / first in a specification without a source. |
 | `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification. |
 | `crawl.not-a-prefix` | A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within. |
 | `crawl.out-of-scope` | The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope. |
+| `crawl.region-not-css` | A follow links in whose query is not one query of css: the regions of a page are read as HTML. |
 | `crawl.unknown-kind` | A kind in keep that is not a kind of document dc tells. |
 | `crawl.secret` | A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream. |
 <!-- end generated codes -->

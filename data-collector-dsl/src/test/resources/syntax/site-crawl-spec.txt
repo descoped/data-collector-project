@@ -1,74 +1,85 @@
-SpecificationFile 0-513 1:1
-  specification Specification 0-512 1:1
+SpecificationFile 0-572 1:1
+  specification Specification 0-571 1:1
     id Name 14-24 1:15 text="SITE-CRAWL" written="SITE-CRAWL"
-    name StringLiteral 25-83 1:26 written="\"Crawl a web site and its file server from their sitemaps\""
+    name StringLiteral 25-93 1:26 written="\"Crawl a web site and its file server from their sitemaps and links\""
       parts
-        TextPart 26-82 1:27 written="Crawl a web site and its file server from their sitemaps" text="Crawl a web site and its file server from their sitemaps"
-    uses Uses 88-107 2:3
+        TextPart 26-92 1:27 written="Crawl a web site and its file server from their sitemaps and links" text="Crawl a web site and its file server from their sitemaps and links"
+    uses Uses 98-124 2:3
       features
-        FeatureUse 93-98 2:8
-          feature Name 93-96 2:8 text="api" written="api"
-          version VersionLiteral 97-98 2:12 written="1" major=1 minor=0
-        FeatureUse 100-107 2:15
-          feature Name 100-105 2:15 text="crawl" written="crawl"
-          version VersionLiteral 106-107 2:21 written="1" major=1 minor=0
+        FeatureUse 103-108 2:8
+          feature Name 103-106 2:8 text="api" written="api"
+          version VersionLiteral 107-108 2:12 written="1" major=1 minor=0
+        FeatureUse 110-117 2:15
+          feature Name 110-115 2:15 text="crawl" written="crawl"
+          version VersionLiteral 116-117 2:21 written="1" major=1 minor=0
+        FeatureUse 119-124 2:24
+          feature Name 119-122 2:24 text="css" written="css"
+          version VersionLiteral 123-124 2:28 written="1" major=1 minor=0
     headers
-      Topic 110-122 3:3
-        topic StringLiteral 116-122 3:9 written="\"site\""
+      Topic 127-139 3:3
+        topic StringLiteral 133-139 3:9 written="\"site\""
           parts
-            TextPart 117-121 3:10 written="site" text="site"
-      Source 126-319 5:3
+            TextPart 134-138 3:10 written="site" text="site"
+      Source 143-336 5:3
         trivia blankLines=1
-        url StringLiteral 133-159 5:10 written="\"https://www.example.test\""
+        url StringLiteral 150-176 5:10 written="\"https://www.example.test\""
           parts
-            TextPart 134-158 5:11 written="https://www.example.test" text="https://www.example.test"
+            TextPart 151-175 5:11 written="https://www.example.test" text="https://www.example.test"
         lines
-          Limits 166-239 6:5 forOrigin=false
+          Limits 183-256 6:5 forOrigin=false
             origin null
             lines
-              AtMost 181-198 7:7 kind=AT_ONCE
-                count IntegerLiteral 189-190 7:15 written="2" value=2
-              BlockedBody 205-233 8:7
-                kilobytes IntegerLiteral 229-230 8:31 written="1" value=1
-          Limits 244-315 10:5 forOrigin=true
-            origin StringLiteral 255-283 10:16 written="\"https://files.example.test\""
+              AtMost 198-215 7:7 kind=AT_ONCE
+                count IntegerLiteral 206-207 7:15 written="2" value=2
+              BlockedBody 222-250 8:7
+                kilobytes IntegerLiteral 246-247 8:31 written="1" value=1
+          Limits 261-332 10:5 forOrigin=true
+            origin StringLiteral 272-300 10:16 written="\"https://files.example.test\""
               parts
-                TextPart 256-282 10:17 written="https://files.example.test" text="https://files.example.test"
+                TextPart 273-299 10:17 written="https://files.example.test" text="https://files.example.test"
             lines
-              AtMost 292-309 11:7 kind=AT_ONCE
-                count IntegerLiteral 300-301 11:15 written="1" value=1
+              AtMost 309-326 11:7 kind=AT_ONCE
+                count IntegerLiteral 317-318 11:15 written="1" value=1
     functions
-      Crawl 323-510 15:3
+      Crawl 340-569 15:3
         trivia blankLines=1
-        name Name 329-333 15:9 text="site" written="site"
-        url StringLiteral 334-337 15:14 written="\"/\""
+        name Name 346-350 15:9 text="site" written="site"
+        url StringLiteral 351-354 15:14 written="\"/\""
           parts
-            TextPart 335-336 15:15 written="/" text="/"
+            TextPart 352-353 15:15 written="/" text="/"
         lines
-          Within 344-371 16:5
-            prefix StringLiteral 351-354 16:12 written="\"/\""
+          Within 361-388 16:5
+            prefix StringLiteral 368-371 16:12 written="\"/\""
               parts
-                TextPart 352-353 16:13 written="/" text="/"
+                TextPart 369-370 16:13 written="/" text="/"
             except
-              StringLiteral 362-371 16:23 written="\"/search\""
+              StringLiteral 379-388 16:23 written="\"/search\""
                 parts
-                  TextPart 363-370 16:24 written="/search" text="/search"
-          Within 376-412 17:5
-            prefix StringLiteral 383-412 17:12 written="\"https://files.example.test/\""
+                  TextPart 380-387 16:24 written="/search" text="/search"
+          Within 393-429 17:5
+            prefix StringLiteral 400-429 17:12 written="\"https://files.example.test/\""
               parts
-                TextPart 384-411 17:13 written="https://files.example.test/" text="https://files.example.test/"
+                TextPart 401-428 17:13 written="https://files.example.test/" text="https://files.example.test/"
             except []
-          Sitemaps 417-459 18:5
+          Sitemaps 434-476 18:5
             sources
-              RobotsSitemaps 431-437 18:19
-              SitemapUrl 439-459 18:27
-                url StringLiteral 439-459 18:27 written="\"/extra-sitemap.txt\""
+              RobotsSitemaps 448-454 18:19
+              SitemapUrl 456-476 18:27
+                url StringLiteral 456-476 18:27 written="\"/extra-sitemap.txt\""
                   parts
-                    TextPart 440-458 18:28 written="/extra-sitemap.txt" text="/extra-sitemap.txt"
-          Keep 464-484 19:5
+                    TextPart 457-475 18:28 written="/extra-sitemap.txt" text="/extra-sitemap.txt"
+          FollowLinks 481-518 19:5
+            region Query 497-507 19:21
+              terms
+                LanguageTerm 497-507 19:21
+                  language Name 497-500 19:21 text="css" written="css"
+                  text RawLiteral 501-507 19:25 written="'main'" text="main"
+                  bindings []
+            depth IntegerLiteral 517-518 19:41 written="2" value=2
+          Keep 523-543 20:5
             kinds
-              Name 469-473 19:10 text="html" written="html"
-              Name 475-478 19:16 text="pdf" written="pdf"
-              Name 480-484 19:21 text="xlsx" written="xlsx"
-          Pages 489-506 20:5
-            most IntegerLiteral 503-506 20:19 written="100" value=100
+              Name 528-532 20:10 text="html" written="html"
+              Name 534-537 20:16 text="pdf" written="pdf"
+              Name 539-543 20:21 text="xlsx" written="xlsx"
+          Pages 548-565 21:5
+            most IntegerLiteral 562-565 21:19 written="100" value=100

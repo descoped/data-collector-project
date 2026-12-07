@@ -2,6 +2,7 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.SitemapSource;
 import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Value;
@@ -125,8 +126,11 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             throw new ExecutionException("The pages at most " + most + of + " is above the most the operator sets, "
                     + settings.maxPages() + " (" + CrawlSettings.MAX_PAGES + ")");
         }
+        String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,
+                var text, _, _) ? language + ":" + text : null;
         String fingerprint = Fingerprint.of(crawl.id(), url, scope,
-                sitemaps.stream().map(SitemapSeed.Source::text).toList(), crawl.keep(), most, robotsAllow);
+                sitemaps.stream().map(SitemapSeed.Source::text).toList(),
+                crawl.follow() == null ? 0 : crawl.follow().depth(), region, crawl.keep(), most, robotsAllow);
         return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
                 settings);
     }

@@ -77,6 +77,17 @@ public final class RobotsRules {
     }
 
     /**
+     * Whether a prefix of the override takes a URL: on it, a page's {@code noindex} and {@code nofollow} do not hold,
+     * nor a link's {@code rel="nofollow"}.
+     *
+     * @param canonical the canonical URL
+     * @return {@code true} when one does
+     */
+    public boolean overrides(String canonical) {
+        return overrides.stream().anyMatch(canonical::startsWith);
+    }
+
+    /**
      * What the rules say of a URL. A URL of an origin without a file is disallowed.
      *
      * @param canonical the canonical URL

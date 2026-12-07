@@ -91,6 +91,16 @@ public final class RobotsTxt {
     }
 
     /**
+     * What a site says when it has no file, as a 404 says it: every path is allowed. A crawl's dry run, which reads no
+     * file, takes it for every origin.
+     *
+     * @return a file that allows every path
+     */
+    public static RobotsTxt allowingAll() {
+        return ALL_ALLOWED;
+    }
+
+    /**
      * What a site says when its file cannot be reached, as when no answer comes: no path is allowed for now.
      *
      * @return a file that allows nothing and {@link #isUnreachable() is unreachable}

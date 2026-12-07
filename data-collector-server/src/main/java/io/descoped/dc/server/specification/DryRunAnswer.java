@@ -68,9 +68,36 @@ final class DryRunAnswer {
         answer.put("keptPage", result.keptPage());
         answer.put("failure", result.failure());
         answer.put("redirect", result.redirect());
+        crawl(answer, result.crawl());
         limits(answer, result.limits());
         answer.set("diagnostics", DiagnosticsAnswer.array(diagnostics));
         return answer;
+    }
+
+    // what a crawl would do with its entry; null for a request or a feed
+    private static void crawl(ObjectNode parent, DryRun.CrawledEntry crawl) {
+        if (crawl == null) {
+            parent.putNull("crawl");
+            return;
+        }
+        ObjectNode node = parent.putObject("crawl");
+        node.put("url", crawl.url());
+        node.put("depth", crawl.depth());
+        node.put("outcome", crawl.outcome());
+        value(node, "status", crawl.status());
+        node.put("kind", crawl.kind());
+        node.put("code", crawl.code());
+        node.put("noindex", crawl.noindex());
+        node.put("nofollow", crawl.nofollow());
+        node.put("overridden", crawl.overridden());
+        value(node, "links", crawl.links());
+        ArrayNode listed = node.putArray("listed");
+        for (DryRun.CrawledLink link : crawl.listed()) {
+            ObjectNode one = listed.addObject();
+            one.put("url", link.url());
+            one.put("fate", link.fate());
+        }
+        node.put("robots", crawl.robots());
     }
 
     // the limits that would hold for the host of the request: the caps, the start, the text's signals and the state
@@ -116,7 +143,8 @@ final class DryRunAnswer {
 
     private static void stored(ObjectNode node, DryRun.Stored stored) {
         node.put("key", stored.key());
-        node.put("resourceType", stored.entry() ? "entry" : "document");
+        // a record dc writes itself, a crawl's, has no content type
+        node.put("resourceType", stored.entry() ? "entry" : stored.contentType() == null ? "record" : "document");
         node.put("contentType", stored.contentType());
         node.put("size", stored.size());
         node.put("sha256", stored.sha256());

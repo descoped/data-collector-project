@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapSource;
 import io.descoped.dc.api.model.SitemapUrl;
@@ -9,6 +10,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.Within;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Pages;
@@ -27,11 +29,13 @@ import java.util.Map;
  * Its places, under the crawl's {@code StepAddress.of(id)}: {@code .part("url")}; the <code>auth</code> line's name
  * {@code .part("login")}; each <code>within</code> line {@code .part("within").index(i)}, its prefix
  * {@code .part("prefix")} and each except {@code .part("except").index(j)} under it; the <code>sitemaps</code> line
- * {@code .part("sitemaps")} and each of its sources {@code .part("sitemaps").index(k)}; the <code>keep</code> line
+ * {@code .part("sitemaps")} and each of its sources {@code .part("sitemaps").index(k)}; the <code>follow</code> line
+ * {@code .part("follow")}, its depth {@code .part("depth")} and its query {@code .part("region")} under it; the
+ * <code>keep</code> line
  * {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of <code>pages at most</code>
  * {@code .part("pages")}; and the prefix of each <code>robots allow</code> {@code .part("robotsAllow").index(i)}. A
  * kind written twice is reported ({@link ModelCodes#DUPLICATE_KIND}), as is robots or a sitemap's URL written whole
- * twice in <code>sitemaps from</code> ({@link ModelCodes#DUPLICATE_SITEMAP}), and so is a most below 1
+ * twice in <code>sitemaps from</code> ({@link ModelCodes#DUPLICATE_SITEMAP}), and so is a most or a depth below 1
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
 final class CrawlReader {
@@ -52,6 +56,8 @@ final class CrawlReader {
         String login = null;
         List<Within> within = new ArrayList<>();
         List<SitemapSource> sitemaps = new ArrayList<>();
+        FollowLinks follow = null;
+        boolean follows = false;
         List<String> keep = new ArrayList<>();
         Long pages = null;
         List<Value> robotsAllow = new ArrayList<>();
@@ -71,6 +77,12 @@ final class CrawlReader {
                         sitemaps(reading, written, at.part(SITEMAPS), sitemaps);
                     }
                 }
+                case io.descoped.dc.dsl.syntax.FollowLinks written -> {
+                    if (reading.once(seen, "follow", written.span())) {
+                        follows = true;
+                        follow = follow(reading, written, at.part("follow"));
+                    }
+                }
                 case Keep written -> {
                     if (reading.once(seen, KEEP, written.span())) {
                         keep(reading, written, at.part(KEEP), keep);
@@ -87,8 +99,10 @@ final class CrawlReader {
                 }
             }
         }
-        // the parser refuses a crawl without a within or a source of URLs
-        return new Crawl(crawl.name().text(), url, login, within, sitemaps, keep, pages, robotsAllow);
+        // the parser refuses a crawl without a within or a source of URLs; a follow whose depth is reported is read
+        // as a depth of 1, so that the crawl still has a source of URLs
+        return new Crawl(crawl.name().text(), url, login, within, sitemaps, follow == null && follows
+                ? new FollowLinks(1, null) : follow, keep, pages, robotsAllow);
     }
 
     private static Within within(Reading reading, io.descoped.dc.dsl.syntax.Within within, StepAddress at) {
@@ -128,6 +142,21 @@ final class CrawlReader {
             reading.put(at.index(sitemaps.size()), source.span());
             sitemaps.add(read);
         }
+    }
+
+    // the links a crawl follows: a depth below 1 is reported, and the line is read as none
+    private static FollowLinks follow(Reading reading, io.descoped.dc.dsl.syntax.FollowLinks written, StepAddress at) {
+        reading.put(at, written.span());
+        IntegerLiteral depth = written.depth();
+        reading.put(at.part("depth"), depth.span());
+        io.descoped.dc.api.model.Query region = written.region() == null ? null
+                : QueryReader.query(reading, written.region(), at.part("region"));
+        if (depth.value() < 1 || depth.value() > Integer.MAX_VALUE) {
+            reading.report(ModelCodes.OUT_OF_RANGE, depth.span(), "the depth of the links a crawl follows, "
+                    + Reading.shown(depth.written()) + ", is " + (depth.value() < 1 ? "below 1" : "too large"));
+            return null;
+        }
+        return new FollowLinks((int) depth.value(), region);
     }
 
     // each kind once: a second one is reported and left out

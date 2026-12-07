@@ -3,13 +3,13 @@
   "version": "1",
   "kind": "domain",
   "title": "Crawling a web site",
-  "meaning": "Crawling a web site: a function that starts at a URL and the sitemaps it names, keeps to a declared scope, obeys robots.txt, and stores the documents of the kinds it keeps.",
+  "meaning": "Crawling a web site: a function that starts at a URL, the sitemaps it names and the links it follows, keeps to a declared scope, obeys robots.txt, and stores the documents of the kinds it keeps.",
   "buildsOn": ["api"],
   "blocks": [
     {
       "name": "crawl",
       "noun": "the crawl",
-      "meaning": "The login of a crawl, its scope, where its URLs come from besides its own, the kinds it keeps, its bound, and where it overrides robots.txt.",
+      "meaning": "The login of a crawl, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt.",
       "sections": ["the login", "the scope", "where URLs come from", "what is kept", "the bound", "robots"],
       "atLeastOne": "source of URLs",
       "entry": []
@@ -31,7 +31,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification.",
+      "meaning": "A function that crawls a web site: it starts at its URL, takes the URLs of the sitemaps it names and of the links it follows, fetches each document of its scope once, and stores the kinds it keeps. It is the only function of its specification.",
       "codes": ["model.duplicate-function", "check.no-source", "crawl.not-alone", "crawl.out-of-scope", "crawl.secret"]
     },
     {
@@ -91,6 +91,30 @@
       "codes": ["check.no-source", "model.duplicate-sitemap", "crawl.out-of-scope", "crawl.secret"]
     },
     {
+      "word": "follow",
+      "in": "crawl",
+      "group": "source of URLs",
+      "order": 2,
+      "follows": [
+        {"keyword": "links"},
+        {
+          "option": [
+            {"keyword": "in"},
+            {"slot": "query", "role": "a css query whose matches are the regions of a page where its links are read"}
+          ]
+        },
+        {"keyword": "to"},
+        {"keyword": "depth"},
+        {"slot": "number", "role": "the most links from the crawl's URL or a sitemap's entry to a page, a whole number from 1"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "Follows the links of the HTML pages the crawl fetches: the a and area elements with an href, as the HTML standard has them, each resolved against the page's base and in canonical form; a link of a page at depth d is at depth d + 1, and is fetched when it is in the scope, robots.txt allows it, it is not seen and its depth is at most the one written. A link whose rel holds nofollow is not followed, nor any link of a page whose robots meta or X-Robots-Tag says nofollow; a page that says noindex is not stored. With in, only the links inside what the css query matches are read.",
+      "codes": ["model.out-of-range", "crawl.region-not-css"]
+    },
+    {
       "word": "keep",
       "in": "crawl",
       "group": "kept",
@@ -144,16 +168,17 @@
       "codes": ["check.no-source", "crawl.out-of-scope", "crawl.not-a-prefix", "crawl.secret"]
     }
   ],
-  "reserved": ["follow"],
+  "reserved": [],
   "codes": [
     {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
     {"code": "model.duplicate-kind", "meaning": "A kind written twice in keep."},
     {"code": "model.duplicate-sitemap", "meaning": "A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it."},
-    {"code": "model.out-of-range", "meaning": "A pages at most below 1."},
+    {"code": "model.out-of-range", "meaning": "A pages at most, or a depth of follow links, below 1."},
     {"code": "check.no-source", "meaning": "A URL or a prefix written with / first in a specification without a source."},
     {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification."},
     {"code": "crawl.not-a-prefix", "meaning": "A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within."},
     {"code": "crawl.out-of-scope", "meaning": "The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope."},
+    {"code": "crawl.region-not-css", "meaning": "A follow links in whose query is not one query of css: the regions of a page are read as HTML."},
     {"code": "crawl.unknown-kind", "meaning": "A kind in keep that is not a kind of document dc tells."},
     {"code": "crawl.secret", "meaning": "A value of a crawl that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a crawl's URLs are written to the stream."}
   ]

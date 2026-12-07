@@ -40,6 +40,12 @@ public final class CrawlCodes {
     public static final String SECRET = "crawl.secret";
 
     /**
+     * A {@code follow links in} whose query is not one query of {@code css}, without an input: the regions of a page
+     * are read as HTML.
+     */
+    public static final String REGION_NOT_CSS = "crawl.region-not-css";
+
+    /**
      * Two sitemaps' URLs written whole whose canonical forms are the same: the code the reading of a text gives two
      * written the same way (data-collector-dsl-model's {@code ModelCodes}), which only the compile can tell for two
      * written differently.
@@ -50,7 +56,7 @@ public final class CrawlCodes {
      * Every code of the checks of a crawl, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_ALONE, NOT_A_PREFIX, OUT_OF_SCOPE, UNKNOWN_KIND, SECRET,
-            DUPLICATE_SITEMAP);
+            REGION_NOT_CSS, DUPLICATE_SITEMAP);
 
     private CrawlCodes() {
     }
