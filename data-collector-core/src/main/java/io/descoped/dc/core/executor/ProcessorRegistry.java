@@ -12,7 +12,7 @@ import java.util.function.Function;
 
 /**
  * The processors a run executes, by the name a {@code process} step gives. A name is the name of a
- * {@link ProcessorProvider}, found with {@link java.util.ServiceLoader} ({@link ProcessorProvider#find(String)}), or
+ * {@link ProcessorProvider}, dc's own or an installed plug-in's ({@link ProcessorProvider#find(String)}), or
  * the qualified name of a class registered on the worker ({@link Worker.WorkerBuilder#processor(Class)}). The names
  * are resolved once, when the worker is built; a name is never turned into a class by loading it.
  * <p>

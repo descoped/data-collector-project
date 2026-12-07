@@ -1,6 +1,7 @@
 package io.descoped.dc.core.signing;
 
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.signing.ProvidedSigner;
@@ -20,8 +21,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The signers of requests deployments give specifications: the providers of {@link SignerProvider}, loaded once with
- * the {@link ServiceLoader}, each signer found by its provider's name and its own. A {@code signed by} is looked up
+ * The signers of requests deployments give specifications: the providers of {@link SignerProvider}, dc's own and those
+ * of the installed plug-ins, loaded once, each signer found by its provider's name and its own. A {@code signed by} is looked up
  * among them only, so a specification never names a class and nothing is called by reflection. Each provider is a
  * feature of the language, with its version. Two providers of one name, a name of a provider, a signer or an argument
  * that the text cannot write as a name, a provider's name that is a word of the language or the name of one of its
@@ -52,9 +53,7 @@ public final class SignerProviders {
             SignerProviders providers = null;
             IllegalStateException failure = null;
             try {
-                List<SignerProvider> found = new ArrayList<>();
-                ServiceLoader.load(SignerProvider.class, SignerProviders.class.getClassLoader()).forEach(found::add);
-                providers = of(found);
+                providers = of(Providers.of(SignerProvider.class).stream().map(ServiceLoader.Provider::get).toList());
             } catch (IllegalStateException e) {
                 failure = e;
             } catch (ServiceConfigurationError e) {
@@ -72,7 +71,7 @@ public final class SignerProviders {
     }
 
     /**
-     * The signers of the providers found with the {@link ServiceLoader}.
+     * The signers of the providers dc has.
      *
      * @return the signers
      * @throws IllegalStateException if the providers are refused (see the class)

@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The plug-in API module exports the stable packages and {@code plan}, requires no module transitively, and has no
+ * The plug-in API module exports the stable packages and {@code plan} to every module, and its internal package to
+ * dc's own core and server alone, which a plug-in cannot read; it requires no module transitively, and has no
  * type of another library in a signature of a stable package, nor an annotation of one on what a plug-in sees: a
  * plug-in needs this module and its own libraries only.
  */
@@ -53,11 +54,19 @@ class PluginApiTest {
 
     static final Module MODULE = Processor.class.getModule();
 
+    // what finds the providers for dc: exported to dc's own modules, so no part of the plug-in API
+    static final String INTERNAL = "io.descoped.dc.api.internal";
+
     @Test
     void thatTheModuleExportsTheStablePackagesAndPlanOnly() {
         ModuleDescriptor descriptor = MODULE.getDescriptor();
+        assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server]"), descriptor.exports()
+                .stream()
+                .filter(ModuleDescriptor.Exports::isQualified)
+                .map(export -> export.source() + " to " + new TreeSet<>(export.targets()))
+                .toList());
         Set<String> exported = descriptor.exports().stream()
-                .peek(export -> assertTrue(export.targets().isEmpty(), export + " is exported to some modules only"))
+                .filter(export -> !export.isQualified())
                 .map(ModuleDescriptor.Exports::source)
                 .collect(Collectors.toCollection(TreeSet::new));
         Set<String> expected = new TreeSet<>(STABLE);

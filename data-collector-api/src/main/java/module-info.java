@@ -6,16 +6,26 @@
  * tools and are not stable. No type of another library is in an exported signature, so a plug-in needs this module
  * and its own libraries only (see {@code docs/sdk.md}).
  */
+// module: the qualified export names dc's modules that are built after this one
+@SuppressWarnings("module")
 module io.descoped.dc.api {
     // used inside this module only: no exported signature has a type of them
     requires org.slf4j;
     requires com.fasterxml.jackson.databind;
 
+    // every service of the plug-in API, which dc loads in one place (io.descoped.dc.api.internal.Providers): a provider
+    // module on the module path resolves without being required
     uses io.descoped.dc.api.ProcessorProvider;
-    // the providers of a content store (content.stream.connector) and of a store of host state
-    // (data.collector.limits.store) resolve on the module path without being required
     uses io.descoped.dc.api.content.ContentStoreInitializer;
+    uses io.descoped.dc.api.fetch.FetcherProvider;
+    uses io.descoped.dc.api.function.FunctionProvider;
     uses io.descoped.dc.api.limits.HostStateStoreInitializer;
+    uses io.descoped.dc.api.observer.EngineObserver;
+    uses io.descoped.dc.api.query.QueryLanguage;
+    uses io.descoped.dc.api.signing.SignerProvider;
+
+    // not part of the plug-in API: dc's own modules only
+    exports io.descoped.dc.api.internal to io.descoped.dc.core, io.descoped.dc.server;
 
     // stable: the plug-in API
     exports io.descoped.dc.api;

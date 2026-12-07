@@ -3,6 +3,7 @@ package io.descoped.dc.core.fetch;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.language.LanguageWords;
@@ -19,8 +20,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The fetchers deployments give specifications: the providers of {@link FetcherProvider}, loaded once with the
- * {@link ServiceLoader}, each found by its name. A {@code fetch with} is looked up among them only, so a specification
+ * The fetchers deployments give specifications: the providers of {@link FetcherProvider}, dc's own and those of the
+ * installed plug-ins, loaded once, each found by its name. A {@code fetch with} is looked up among them only, so a specification
  * never names a class and nothing is called by reflection. Each provider is a feature of the language, with its
  * version. Two providers of one name, a name of a provider or an option that the text cannot write as a name, the name
  * {@code http} (dc's own fetcher, part of {@code api 1}), a name that is a word of the language or the name of one of
@@ -56,9 +57,7 @@ public final class FetcherProviders {
             FetcherProviders providers = null;
             IllegalStateException failure = null;
             try {
-                List<FetcherProvider> found = new ArrayList<>();
-                ServiceLoader.load(FetcherProvider.class, FetcherProviders.class.getClassLoader()).forEach(found::add);
-                providers = of(found);
+                providers = of(Providers.of(FetcherProvider.class).stream().map(ServiceLoader.Provider::get).toList());
             } catch (IllegalStateException e) {
                 failure = e;
             } catch (ServiceConfigurationError e) {
@@ -76,7 +75,7 @@ public final class FetcherProviders {
     }
 
     /**
-     * The fetchers of the providers found with the {@link ServiceLoader}.
+     * The fetchers of the providers dc has.
      *
      * @return the fetchers
      * @throws IllegalStateException if the providers are refused (see the class)

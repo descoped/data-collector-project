@@ -1,5 +1,7 @@
 package io.descoped.dc.api;
 
+import io.descoped.dc.api.internal.Providers;
+
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,7 +14,7 @@ import java.util.ServiceLoader;
  *
  * <p>A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
  * {@code META-INF/services}, and it has a public constructor without parameters. A new processor is created each time a
- * {@code process} step runs.
+ * {@code process} step runs, by dc: the processor's class is public, and its package exported or open to dc.
  */
 public interface ProcessorProvider {
 
@@ -40,7 +42,7 @@ public interface ProcessorProvider {
      */
     static Optional<Class<? extends Processor>> find(String name) {
         Objects.requireNonNull(name, "name");
-        List<Class<? extends Processor>> named = ServiceLoader.load(ProcessorProvider.class, ProcessorProvider.class.getClassLoader()).stream()
+        List<Class<? extends Processor>> named = Providers.of(ProcessorProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(provider -> name.equals(provider.name()))
                 .<Class<? extends Processor>>map(ProcessorProvider::processorClass)
@@ -59,7 +61,7 @@ public interface ProcessorProvider {
      */
     static Optional<String> nameOf(Class<? extends Processor> processorClass) {
         Objects.requireNonNull(processorClass, "processorClass");
-        return ServiceLoader.load(ProcessorProvider.class, ProcessorProvider.class.getClassLoader()).stream()
+        return Providers.of(ProcessorProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(provider -> processorClass.equals(provider.processorClass()))
                 .map(ProcessorProvider::name)

@@ -1,6 +1,9 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.QueryLanguages;
@@ -11,6 +14,7 @@ import io.descoped.dc.dsl.language.FeatureSigner;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.dsl.language.FeatureFunction;
 import io.descoped.dc.dsl.language.FeatureOption;
 import io.descoped.dc.dsl.language.Language;
@@ -47,6 +51,23 @@ public final class LanguageFeatures {
     public static LanguageFeatures installed() {
         return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed(),
                 FetcherProviders.installed());
+    }
+
+    /**
+     * Checks that the providers can be the features of the language together, by the rules {@link #installed()} reads
+     * them with, and that each feature's document can be written. Nothing is installed: the server checks the
+     * providers of a plug-in with dc's own before it installs them.
+     *
+     * @param languages the query languages
+     * @param functions the providers of functions
+     * @param signers   the providers of signers
+     * @param fetchers  the providers of fetchers
+     * @throws IllegalStateException if a provider is refused, or two providers give one name
+     */
+    public static void check(List<QueryLanguage> languages, List<FunctionProvider> functions,
+                             List<SignerProvider> signers, List<FetcherProvider> fetchers) {
+        of(QueryLanguages.of(languages), FunctionProviders.of(functions), SignerProviders.of(signers),
+                FetcherProviders.of(fetchers)).features().forEach(FeatureDocument::json);
     }
 
     /**
@@ -112,7 +133,7 @@ public final class LanguageFeatures {
      * {@code Language.BUILT_IN}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
      * them, then the providers of functions sorted by name, as {@link FunctionProviders#providers()} gives them, then
      * the providers of signers sorted by name, then the fetchers sorted by name. The order does not hang on the order
-     * the {@code ServiceLoader} finds the providers in.
+     * the providers are found in.
      *
      * @return the features
      */
