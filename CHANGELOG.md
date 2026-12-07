@@ -28,7 +28,8 @@ may change. Every such change is listed here.
   Each batch, and the seeding, has a commit record in `<topic>-pages`, and a stopped or failed crawl resumes at the
   batch after its last commit, each entry still once; a crawl of other values on the topic is refused. A redirect stays
   in the scope (`crawl.left-scope`) and where `robots.txt` allows it (`crawl.disallowed`); a block of a host, ten
-  failed entries in a row and a sitemap that cannot be read fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
+  failed entries in a row (counted on across a resume: a batch's commit record keeps those it ends with, `failing`)
+  and a sitemap that cannot be read fail the run. New keys: `data.collector.crawl.max-pages`, `.robots-override-hosts`, `.max-crawl-delay`,
   `.failures-in-a-row`, and `data.collector.limits.crawl-default.at-once` and `.spacing`, the limits of a host of the
   scope the text says nothing of. `lower.crawl-not-built` is gone.
 - **A crawl follows links to a depth, obeys a page's directives, and has a dry run.** `follow links [in css '...'] to

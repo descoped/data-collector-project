@@ -7,7 +7,8 @@ import java.util.Map;
  * The commit records of a crawl's page topic, replayed one at a time in the order of the topic, into what a resumed
  * run starts from: the frontier F with every entry appended and every position seen (the final URLs of the entries
  * that were redirected among them), the last commit and where the
- * next batch starts, whether the seeding has ended, the sitemaps it reported, and whether the crawl has ended.
+ * next batch starts, how many entries in a row that failed the last batch ends with, whether the seeding has ended, the
+ * sitemaps it reported, and whether the crawl has ended.
  * <p>
  * The records must follow each other: commits numbered from 1 without a gap, the seeding's records before the
  * batches', each batch starting where the one before ended, and every entry appended anew. A page topic whose records
@@ -21,6 +22,7 @@ public final class CrawlReplay {
     private final Map<String, Integer> reported = new HashMap<>();
     private long commit;
     private int batchEnd;
+    private int failing;
     private boolean seeded;
     private boolean ended;
     private int lastEntryIndex = -1;
@@ -81,6 +83,7 @@ public final class CrawlReplay {
             }
             batchEnd = batch[1];
         }
+        failing = record.failing();
         ended = record.ended();
         commit = record.commit();
     }
@@ -111,6 +114,16 @@ public final class CrawlReplay {
      */
     public int batchEnd() {
         return batchEnd;
+    }
+
+    /**
+     * How many entries in a row that failed, in F's order, the last batch committed ends with: where a resumed run
+     * goes on counting them.
+     *
+     * @return the entries, 0 when no batch committed or the last ends with one that did not fail
+     */
+    public int failing() {
+        return failing;
     }
 
     /**

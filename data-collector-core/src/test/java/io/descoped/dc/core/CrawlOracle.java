@@ -38,7 +38,8 @@ import java.util.function.IntFunction;
  * A run that a fault ends ({@link Stop}) gives what it wrote before the entry the fault hit. A resume
  * ({@link #resume}) is the same crawl from the start, where the entries the first run wrote keep the records it wrote,
  * while the links of an entry whose batch did not commit are those of its fetch in the resume, as the engine fetches
- * such an entry again (and does not write it) to decide its links.
+ * such an entry again (and does not write it) to decide its links. The entries in a row that failed count on in F's
+ * order across the resume: from the committed batches as they were written, then by the resume's fetches.
  */
 final class CrawlOracle {
 
@@ -297,6 +298,9 @@ final class CrawlOracle {
                 if (!finals.isEmpty()) {
                     ArrayNode positions = commit.putArray("seen");
                     finals.forEach(positions::add);
+                }
+                if (failed > 0) {
+                    commit.put("failing", failed);
                 }
                 commit.put("ended", end == frontier.size());
                 commits.add(commit);

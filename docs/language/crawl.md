@@ -319,7 +319,8 @@ the run's places (`data.collector.worker.threads`), and written in F's order; th
 past the last commit. When every entry of a batch is written, its commit record is written to the page topic (content
 key `commit`, under a position that names the crawl, its fingerprint and the commit's number): the batch's place in
 F, the links it appended (`appended`, each with `from`), the final URLs of redirects it saw (`seen`, their positions),
-and whether F is exhausted (`ended`): F is exhausted when the batch is its last and appended no link. The seeding's records come first: the entries it appended, at most 16 384 a
+how many entries in a row that failed it ends with, those of the batches before it counted on (`failing`, when there
+are any), and whether F is exhausted (`ended`): F is exhausted when the batch is its last and appended no link. The seeding's records come first: the entries it appended, at most 16 384 a
 record, the sitemaps it read with what came of each (`read`, `incomplete`, `cut`, `gone`, `refused`, `redirect`,
 `too-large`, `out-of-scope`, `disallowed`, `too-deep`, `too-many`), and on the last, `seeded`. Every record names the
 rule of the canonical form it was written by.
@@ -332,7 +333,9 @@ it reads its page topic back, which the `discarding` store cannot give.
 
 **The run fails**, writing nothing of the entry, when its host blocks it (the signals of its `limits`), at the tenth
 entry in a row that failed (`data.collector.crawl.failures-in-a-row`), and when a sitemap cannot be read (5xx, 429,
-no answer). A failure names a host or a key, never a path or a query.
+no answer). The entries in a row that failed are counted in F's order across runs: a resume goes on from the number
+the last commit record ends with, so a site that is still down fails the resume where the run before it would have
+gone on failing, whatever batch that run stopped in. A failure names a host or a key, never a path or a query.
 
 **Limits.** A host of the scope that the text gives no `limits` has the crawl's defaults: at most 2 at once
 (`data.collector.limits.crawl-default.at-once`), a start every half second (`.spacing`), starting with one. A

@@ -413,6 +413,51 @@ class CrawlRunTest {
         }
     }
 
+    // the entries that failed at the end of a committed batch count on in a resume: a site still down fails the
+    // resume at its first entry, writing nothing, whatever batch the run before it stopped in; once the site answers,
+    // the resume goes on (made-up crawl 2243 of seed 7, smaller)
+    @Test
+    void theFailedEntriesInARowCountOnAcrossAResume() throws InterruptedException {
+        List<String> paths = IntStream.range(0, 20).mapToObj(i -> "/e" + i).toList();
+        site().serve(SITE + "/robots.txt", Page.status(404))
+                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .serve(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().serve(SITE + path, Page.html("<html>" + path + "</html>")));
+        // the first batch is / and /e0 to /e14: it ends with two entries that fail, and the next starts with a third
+        site().serve(SITE + "/e13", Page.status(500)).serve(SITE + "/e14", Page.status(500))
+                .serve(SITE + "/e15", Page.status(500));
+        String text = text("""
+                within "/"
+                sitemaps from "/sitemap.xml\"""");
+        try (EngineCase crawl = crawlCase()) {
+            crawl.configure("data.collector.crawl.failures-in-a-row", "3");
+            EngineCase.Ending failed = crawl.run(text);
+            assertEquals(EngineCase.Status.FAILED, failed.status());
+            assertTrue(failed.causes().getFirst().contains("3 entries in a row that failed"), failed.causes()
+                    ::toString);
+            assertEquals(16, crawl.messages("site").size(), "the first batch, the third failed entry not released");
+            List<JsonNode> records = commits(crawl);
+            assertEquals(2, records.size());
+            assertEquals(2, records.get(1).get("failing").asInt(), "the batch ends with two entries that failed");
+
+            site().forgetRequests();
+            EngineCase.Ending stillDown = crawl.run(text);
+            assertEquals(EngineCase.Status.FAILED, stillDown.status(), "the count goes on from the commit");
+            assertTrue(stillDown.causes().getFirst().contains("3 entries in a row that failed"), stillDown.causes()
+                    ::toString);
+            assertEquals(16, crawl.messages("site").size(), "nothing more written");
+            assertEquals(2, commits(crawl).size());
+
+            site().serve(SITE + "/e15", Page.html("<html>/e15</html>"));
+            EngineCase.Ending answered = crawl.run(text);
+            assertEquals(EngineCase.Status.COMPLETED, answered.status(), answered.causes()::toString);
+            List<String> stream = stream(crawl);
+            assertEquals(List.of("/e13 failed", "/e14 failed", "/e15 stored +document", "/e16 stored +document"),
+                    stream.subList(14, 18));
+            assertEquals(21, stream.size());
+        }
+    }
+
     @Test
     void theTaskLimitCountsTheEntriesStarted() throws InterruptedException {
         List<String> paths = IntStream.range(0, 40).mapToObj(i -> "/p" + i).toList();
