@@ -64,9 +64,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
@@ -150,10 +152,12 @@ public final class OAuthProvider implements SimulatedSource {
     private final List<String> refusals = new CopyOnWriteArrayList<>();
     private final AtomicLong issuedCount = new AtomicLong();
     private final ECKey signingKey;
-    private volatile Function<Received, Answer> script = _ -> null;
-    private volatile UnaryOperator<Map<String, Object>> metadataChange = UnaryOperator.identity();
-    private volatile UnaryOperator<Map<String, Object>> jwksChange = UnaryOperator.identity();
-    private volatile Set<String> algorithms = ALGORITHMS;
+    private final AtomicReference<Function<Received, Answer>> script = new AtomicReference<>(_ -> null);
+    private final AtomicReference<UnaryOperator<Map<String, Object>>> metadataChange =
+            new AtomicReference<>(UnaryOperator.identity());
+    private final AtomicReference<UnaryOperator<Map<String, Object>>> jwksChange =
+            new AtomicReference<>(UnaryOperator.identity());
+    private final AtomicReference<Set<String>> algorithms = new AtomicReference<>(ALGORITHMS);
     private volatile String requiredType;
     private volatile Duration maxLifetime = MAX_LIFETIME;
     // the TLS endpoint, started when a test asks for it
@@ -371,7 +375,7 @@ public final class OAuthProvider implements SimulatedSource {
      * @param change the change
      */
     public void metadata(UnaryOperator<Map<String, Object>> change) {
-        metadataChange = Objects.requireNonNull(change, "change");
+        metadataChange.set(Objects.requireNonNull(change, "change"));
     }
 
     /**
@@ -380,7 +384,7 @@ public final class OAuthProvider implements SimulatedSource {
      * @param change the change
      */
     public void jwks(UnaryOperator<Map<String, Object>> change) {
-        jwksChange = Objects.requireNonNull(change, "change");
+        jwksChange.set(Objects.requireNonNull(change, "change"));
     }
 
     /**
@@ -389,7 +393,7 @@ public final class OAuthProvider implements SimulatedSource {
      * @param taken the algorithms, such as {@code PS256}
      */
     public void algorithms(Set<String> taken) {
-        algorithms = Set.copyOf(taken);
+        algorithms.set(Set.copyOf(taken));
     }
 
     /**
@@ -417,7 +421,7 @@ public final class OAuthProvider implements SimulatedSource {
      * @param answer the script
      */
     public void script(Function<Received, Answer> answer) {
-        script = Objects.requireNonNull(answer, "answer");
+        script.set(Objects.requireNonNull(answer, "answer"));
     }
 
     /**
@@ -471,10 +475,10 @@ public final class OAuthProvider implements SimulatedSource {
         usedIds.clear();
         requests.clear();
         refusals.clear();
-        script = _ -> null;
-        metadataChange = UnaryOperator.identity();
-        jwksChange = UnaryOperator.identity();
-        algorithms = ALGORITHMS;
+        script.set(_ -> null);
+        metadataChange.set(UnaryOperator.identity());
+        jwksChange.set(UnaryOperator.identity());
+        algorithms.set(ALGORITHMS);
         requiredType = null;
         maxLifetime = MAX_LIFETIME;
     }
@@ -513,7 +517,8 @@ public final class OAuthProvider implements SimulatedSource {
             tlsCertificate = selfSigned(pair);
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
             keyStore.load(null, null);
-            char[] password = "tls".toCharArray();
+            // the key store lives in memory for this endpoint alone: its password is made here and never kept
+            char[] password = UUID.randomUUID().toString().toCharArray();
             keyStore.setKeyEntry("tls", pair.getPrivate(), password, new Certificate[]{tlsCertificate});
             KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             keys.init(keyStore, password);
@@ -593,7 +598,7 @@ public final class OAuthProvider implements SimulatedSource {
         Received request = new Received(exchange.getRequestMethod().toString(), path, headers(exchange), body,
                 form(body), tls, peer == null ? null : peer.getSubjectX500Principal().getName());
         requests.add(request);
-        Answer scripted = script.apply(request);
+        Answer scripted = script.get().apply(request);
         if (scripted != null) {
             send(exchange, scripted);
             return;
@@ -606,10 +611,10 @@ public final class OAuthProvider implements SimulatedSource {
         String path = request.path();
         if (get && !request.tls() && (path.equals("/.well-known/oauth-authorization-server")
                 || path.equals("/.well-known/openid-configuration"))) {
-            return json(200, metadataChange.apply(metadataServed()));
+            return json(200, metadataChange.get().apply(metadataServed()));
         }
         if (get && !request.tls() && path.equals("/jwks")) {
-            return json(200, jwksChange.apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
+            return json(200, jwksChange.get().apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
                     .toJSONObject())))));
         }
         if (path.equals(TOKEN) && "POST".equals(request.method())) {
@@ -770,7 +775,7 @@ public final class OAuthProvider implements SimulatedSource {
         }
         JWSHeader header = signed.getHeader();
         String alg = header.getAlgorithm().getName();
-        if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm()) || !algorithms.contains(alg)) {
+        if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm()) || !algorithms.get().contains(alg)) {
             throw new Refusal(error, "alg " + alg + " is not taken");
         }
         String type = requiredType;
