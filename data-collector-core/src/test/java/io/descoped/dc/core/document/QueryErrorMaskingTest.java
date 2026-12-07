@@ -3,6 +3,8 @@ package io.descoped.dc.core.document;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +45,20 @@ class QueryErrorMaskingTest {
                 .tokenDeserializer(new ByteArrayInputStream(mismatched), _ -> { }));
         assertFalse(String.valueOf(e.getMessage()).contains("secretname"), e.getMessage());
         assertNull(e.getCause(), "the parser's failure, whose message may show a name of the document, is not the cause");
+    }
+
+    @Test
+    void thatABrokenXmlDocumentPrintsNoNameOfItToStderr() {
+        byte[] mismatched = "<root><secretname>1</other></root>".getBytes(StandardCharsets.UTF_8);
+        PrintStream stderr = System.err;
+        ByteArrayOutputStream printed = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
+        try {
+            assertThrows(RuntimeException.class, () -> new XPathParser().deserialize(mismatched));
+        } finally {
+            System.setErr(stderr);
+        }
+        assertFalse(printed.toString(StandardCharsets.UTF_8).contains("secretname"), "stderr names the element");
     }
 
     private static void thatAFailedParseGivesTheDocumentBySizeOnly(DocumentParserFeature parser) {

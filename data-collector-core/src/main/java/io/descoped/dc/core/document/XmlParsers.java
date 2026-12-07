@@ -6,6 +6,8 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.stream.XMLInputFactory;
+import org.xml.sax.helpers.DefaultHandler;
+
 import java.util.List;
 
 /**
@@ -42,7 +44,11 @@ public final class XmlParsers {
             factory.setExpandEntityReferences(false);
             factory.setNamespaceAware(false);
             ENTITY_SIZE_LIMITS.forEach(limit -> factory.setAttribute(limit, NO_LIMIT));
-            return factory.newDocumentBuilder();
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            // without a handler the parser prints a broken document's names to stderr, so into the server's log; this
+            // one prints nothing and still throws on a fatal error
+            builder.setErrorHandler(new DefaultHandler());
+            return builder;
         } catch (ParserConfigurationException e) {
             throw new QueryException(e);
         }
