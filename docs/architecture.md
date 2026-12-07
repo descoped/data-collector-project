@@ -709,6 +709,9 @@ The engine does these on purpose for now, each held by a test, where a later dec
 - An item stream waits for its items at each thousand, and a split by a query at each
   `data.collector.parallel.queueBuffer.threshold` when it is set (`ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`,
   `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold`).
+- A crawl's resume counts an entry it fetches again but does not write by the new fetch, so a topic can hold more failed
+  records in a row than `failures-in-a-row` when entries that failed before the stop answer on the resume
+  (`GeneratedCasesTest`, the made-up crawls).
 
 ### The content stream
 

@@ -334,8 +334,8 @@ it reads its page topic back, which the `discarding` store cannot give.
 **The run fails**, writing nothing of the entry, when its host blocks it (the signals of its `limits`), at the tenth
 entry in a row that failed (`data.collector.crawl.failures-in-a-row`), and when a sitemap cannot be read (5xx, 429,
 no answer). The entries in a row that failed are counted in F's order across runs: a resume goes on from the number
-the last commit record ends with, so a site that is still down fails the resume where the run before it would have
-gone on failing, whatever batch that run stopped in. A failure names a host or a key, never a path or a query.
+the last commit record ends with, so a site that is still down fails the resume about where the run before it would
+have gone on failing (an entry fetched again counts by its new answer), whatever batch that run stopped in. A failure names a host or a key, never a path or a query.
 
 **Limits.** A host of the scope that the text gives no `limits` has the crawl's defaults: at most 2 at once
 (`data.collector.limits.crawl-default.at-once`), a start every half second (`.spacing`), starting with one. A

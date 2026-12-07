@@ -79,7 +79,8 @@ class GeneratedCasesTest {
             GeneratedCrawl generated = CaseGenerator.crawl(CaseGenerator.seed(), number);
             coverage.count(generated);
             CrawlRunner.CrawlOutcome outcome = runner.run(generated);
-            List<String> guarantees = StreamGuarantees.broken(generated, outcome);            if (!guarantees.isEmpty()) {
+            List<String> guarantees = StreamGuarantees.broken(generated, outcome);
+            if (!guarantees.isEmpty()) {
                 broken.add(number);
                 if (first == null) {
                     first = generated;

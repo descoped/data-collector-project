@@ -90,7 +90,8 @@ public final class SimulatedSite implements SimulatedSource {
 
     /**
      * Tells a listener of each request the site gets, after it is kept and before it is answered: a test can stop a
-     * run at a request of its choice. {@link #reset()} forgets it.
+     * run at a request of its choice. It runs on the thread that serves the request, and what it throws ends that
+     * request's handling with an error. {@link #reset()} forgets it.
      *
      * @param listener the listener, or {@code null} for none
      * @return this site

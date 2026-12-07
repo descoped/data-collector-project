@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentStreamBuffer;
@@ -185,7 +186,7 @@ final class CrawlRunner {
                 byte[] record = buffer.get("crawl");
                 messages.add(new CrawlOracle.Message(buffer.position(),
                         record == null ? JSON.createObjectNode().put("missing", "crawl")
-                                : (com.fasterxml.jackson.databind.node.ObjectNode) read(record),
+                                : (ObjectNode) read(record),
                         buffer.get("document")));
             }
         }
