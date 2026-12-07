@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * A secret never reaches what a caller of a run sees, written as text (EngineCase): the failure of a run and its causes
  * (the health output shows them), a refusal of the worker and its diagnostics, the health of a run and the manifests
- * of the stream: a page that does not parse is given by its size, a refusal names no URL, header value or body, and
+ * of the stream: a page that does not parse is given by its size, or by the place where an item stream stopped, a
+ * refusal names no URL, header value or body, and
  * the request headers of the run's health and manifests are masked.
  */
 @ExtendWith(TestServerExtension.class)
@@ -57,8 +58,8 @@ class MaskingPinsTest {
     TestServer testServer;
 
     // the page is XML that is not closed and holds a token: the run fails, and neither the failure, nor its causes,
-    // nor their stack trace hold the token; a cause gives the document by its size
-    void assertGivenBySizeOnly(String items) throws Exception {
+    // nor their stack trace hold the token; a cause says of the document what is given, a number
+    void assertNotShown(String items, String given) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> new Answer(200, "application/xml", BROKEN, Duration.ZERO));
 
@@ -68,7 +69,7 @@ class MaskingPinsTest {
             List<String> causes = ending.causes();
             assertFalse(causes.stream().anyMatch(cause -> cause.contains(TOKEN)), causes::toString);
             assertFalse(CommonUtils.captureStackTrace(ending.failure()).contains(TOKEN));
-            assertTrue(causes.stream().anyMatch(cause -> cause.contains(String.valueOf(BROKEN.length))), causes::toString);
+            assertTrue(causes.stream().anyMatch(cause -> cause.contains(given)), causes::toString);
             assertEquals(List.of(), engineCase.positions("masking"));
         }
     }
@@ -76,13 +77,13 @@ class MaskingPinsTest {
     @Test
     @Timeout(120)
     void thatAPageThatXPathCannotParseIsGivenBySizeOnly() throws Exception {
-        assertGivenBySizeOnly("xpath '/root/entry'");
+        assertNotShown("xpath '/root/entry'", BROKEN.length + " bytes");
     }
 
     @Test
     @Timeout(120)
-    void thatAPageThatXmlItemsCannotParseIsGivenBySizeOnly() throws Exception {
-        assertGivenBySizeOnly("xml-items");
+    void thatAPageThatXmlItemsCannotParseIsGivenByItsPlaceOnly() throws Exception {
+        assertNotShown("xml-items", "Error reading the XML tokens: XMLStreamException at line 1, column ");
     }
 
     // a text whose URL, headers and body hold secrets, and that calls a function it does not have: the worker refuses

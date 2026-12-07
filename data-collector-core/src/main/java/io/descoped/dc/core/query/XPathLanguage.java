@@ -7,6 +7,7 @@ import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.core.document.XPathParser;
+import io.descoped.dc.core.document.XmlParsers;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -94,7 +95,7 @@ public final class XPathLanguage implements QueryLanguage {
     // its prefixes, and its bindings give its variables
     @Override
     public CompiledQuery compile(String text) {
-        XPath xpath = XPathFactory.newInstance().newXPath();
+        XPath xpath = XPathFactory.newDefaultInstance().newXPath();
         xpath.setNamespaceContext(AnyPrefix.INSTANCE);
         xpath.setXPathVariableResolver(name -> "");
         try {
@@ -165,7 +166,7 @@ public final class XPathLanguage implements QueryLanguage {
 
     // a node of a document as a document of its own
     private static Document part(Node node) {
-        Document part = XPathParser.createDocumentBuilder().newDocument();
+        Document part = XmlParsers.documentBuilder().newDocument();
         part.appendChild(part.importNode(node, true));
         return part;
     }
@@ -175,7 +176,7 @@ public final class XPathLanguage implements QueryLanguage {
     private static <R, T> T evaluate(Query query, Document document, List<QueryBinding> bindings, QName type,
                                      Function<R, T> converter) {
         try {
-            XPath xpath = XPathFactory.newInstance().newXPath();
+            XPath xpath = XPathFactory.newDefaultInstance().newXPath();
             xpath.setNamespaceContext(new DocumentNamespaces(document));
             xpath.setXPathVariableResolver(resolver(bindings));
             @SuppressWarnings("unchecked") // the result is of the type asked for
