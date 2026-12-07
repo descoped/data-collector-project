@@ -35,7 +35,10 @@ import java.util.concurrent.TimeUnit;
  *     source gave it, its body unrendered. The browser follows nothing of the document.</li>
  *     <li><b>A navigation of the page</b>, by a script or a {@code meta refresh}, is stopped: the page is taken as it
  *     stands, before the navigation, and it says so ({@code navigation: blocked}); its URL is always the request's. A
- *     document of another frame or window (an {@code iframe}, {@code window.open}) is never loaded.</li>
+ *     document of another frame or window (an {@code iframe}, {@code window.open}) is never loaded. Every refusal
+ *     waits for the browser's answer, so what the fetch reports the browser has done when it returns; a navigation
+ *     the page starts after it was taken is never made, as nothing is let through without the fetch and the caller
+ *     closes the connection.</li>
  *     <li><b>A request of the page</b> (a script, a {@code fetch}, each hop of its redirects) goes only where dc's
  *     guard lets it ({@link FetcherContext#mayReach}), or to the page's own origin, which dc reached already; it has
  *     dc's {@code User-Agent} and none of the request's headers; past {@code data.collector.browser.page-requests} of
@@ -326,7 +329,12 @@ final class PageFetch {
         } catch (Cdp.Refused _) {
             // a browser that does not tell it
         }
-        return Fetched.bytes(request.url(), OptionalInt.of(status), withoutTransfer(headers), RENDERED_TYPE, page,
+        // the headers of the source's answer, but for what describes the body: the body is the browser's, UTF-8 HTML;
+        // the validators (ETag, Last-Modified) are kept, as they describe the source's document, which a later crawl
+        // asks about
+        Map<String, List<String>> given = withoutTransfer(headers);
+        given.put(CONTENT_TYPE, List.of(RENDERED_TYPE));
+        return Fetched.bytes(request.url(), OptionalInt.of(status), given, RENDERED_TYPE, page,
                 details);
     }
 
@@ -374,10 +382,16 @@ final class PageFetch {
         cdp.call("Fetch.continueRequest", params, session, deadline);
     }
 
-    // a paused request, or answer, not let through; the page sees a request the client blocked
-    private void refuse(String id) {
-        cdp.send("Fetch.failRequest", Cdp.params().put(REQUEST_ID, id).put("errorReason", "BlockedByClient"),
-                session);
+    // a paused request, or answer, not let through; the page sees a request the client blocked. The browser's answer
+    // is waited for, so what the fetch reports is what the browser did before the fetch returns; one the browser no
+    // longer holds (the page went on without it) has nothing left to fail
+    private void refuse(String id) throws IOException, InterruptedException {
+        try {
+            cdp.call("Fetch.failRequest", Cdp.params().put(REQUEST_ID, id).put("errorReason", "BlockedByClient"),
+                    session, deadline);
+        } catch (Cdp.Refused _) {
+            // the request is gone: it was not sent
+        }
     }
 
     // the browser's headers of a request, each one the given set replaced, whatever the case of its name, and the

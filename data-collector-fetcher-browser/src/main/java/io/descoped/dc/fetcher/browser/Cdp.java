@@ -41,6 +41,9 @@ final class Cdp implements AutoCloseable {
     private final long mostChars;
     private volatile WebSocket socket;
     private volatile IOException failure;
+    private final Object sending = new Object();
+    // the last message sent, which the next waits for
+    private CompletableFuture<?> sent = CompletableFuture.completedFuture(null);
 
     private Cdp(long mostChars) {
         this.mostChars = mostChars;
@@ -106,18 +109,27 @@ final class Cdp implements AutoCloseable {
             message.put("sessionId", session);
         }
         CompletableFuture<JsonNode> answer = new CompletableFuture<>();
+        // waiting first, the failure read after: a failure set before the read is seen here, and one set after it
+        // finds the answer waiting and fails it
+        waiting.put(id, answer);
         IOException failed = failure;
         if (failed != null) {
+            waiting.remove(id);
             answer.completeExceptionally(failed);
             return answer;
         }
-        waiting.put(id, answer);
-        socket.sendText(message.toString(), true).whenComplete((_, thrown) -> {
-            if (thrown != null) {
-                waiting.remove(id);
-                answer.completeExceptionally(new IOException("A command could not be sent to the browser"));
-            }
-        });
+        String text = message.toString();
+        synchronized (sending) {
+            // the WebSocket takes one message at a time: each is sent when the one before it is, or failed
+            sent = sent.handle((_, _) -> null).thenCompose(_ -> socket.sendText(text, true))
+                    .whenComplete((_, thrown) -> {
+                        if (thrown != null) {
+                            waiting.remove(id);
+                            answer.completeExceptionally(new IOException("A command could not be sent to the"
+                                    + " browser"));
+                        }
+                    });
+        }
         return answer;
     }
 
@@ -191,10 +203,14 @@ final class Cdp implements AutoCloseable {
 
     // the connection fails: every command waiting fails with the same failure, and the thread wakes
     private void fail(IOException failed) {
-        if (failure == null) {
-            failure = failed;
+        synchronized (waiting) {
+            if (failure == null) {
+                failure = failed;
+            }
         }
-        waiting.values().forEach(answer -> answer.completeExceptionally(failure));
+        IOException first = failure;
+        // an answer put before the failure was set is here; one put after it sees the failure in send
+        waiting.values().forEach(answer -> answer.completeExceptionally(first));
         waiting.clear();
         events.offer(ENDED);
     }

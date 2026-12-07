@@ -58,6 +58,9 @@ public final class BrowserFetcherProvider implements FetcherProvider {
     private static final Logger LOG = LoggerFactory.getLogger(BrowserFetcherProvider.class);
     private static final int MOST_SELECTOR = 1024;
 
+    // a pool for each set of endpoints and slots the runs of the process name, kept for the process's life and never
+    // dropped: they are as many as the configurations of the browser that the process is given, a handful, and a pool
+    // holds no connection between pages, only its counts
     private final Map<String, SlotPool> pools = new ConcurrentHashMap<>();
 
     /**

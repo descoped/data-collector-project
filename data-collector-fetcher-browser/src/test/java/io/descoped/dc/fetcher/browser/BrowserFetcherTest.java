@@ -92,16 +92,21 @@ class BrowserFetcherTest {
 
     @Test
     void thatAPageIsRenderedAndItsDocumentAloneGetsTheRequestsHeaders() throws Exception {
-        site.answer("/", Site.Answer.html("<html><body><main>"
+        site.answer("/", new Site.Answer(200, Map.of("Content-Type", "text/html; charset=iso-8859-1",
+                        "ETag", "\"v1\"", "Last-Modified", "Mon, 07 Dec 2026 10:00:00 GMT"), ("<html><body><main>"
                         + "<link rel=\"scripted-request\" href=\"/app.js\">"
                         + "<template data-scripted-render><a href=\"/rendered\">rendered</a></template>"
-                        + "</main></body></html>"))
+                        + "</main></body></html>").getBytes(StandardCharsets.ISO_8859_1)))
                 .answer("/app.js", Site.Answer.of("text/javascript", "1".getBytes(StandardCharsets.UTF_8)));
         Fetched fetched = fetcher().fetch(request("/", Map.of()));
 
         assertEquals(OptionalInt.of(200), fetched.status());
         assertEquals(site.url("/"), fetched.finalUrl());
         assertEquals("text/html; charset=utf-8", fetched.contentType().orElseThrow());
+        assertEquals(List.of("text/html; charset=utf-8"), fetched.headers().get("content-type"),
+                "the headers describe the rendered body, not the source's");
+        assertEquals(List.of("\"v1\""), fetched.headers().get("etag"), "the validators of the source's document");
+        assertEquals(List.of("Mon, 07 Dec 2026 10:00:00 GMT"), fetched.headers().get("last-modified"));
         assertTrue(text(fetched).contains("<a href=\"/rendered\">rendered</a>"), "the page as its script made it");
         assertEquals("true", fetched.details().get("rendered"));
         assertEquals("networkidle", fetched.details().get("wait"));
