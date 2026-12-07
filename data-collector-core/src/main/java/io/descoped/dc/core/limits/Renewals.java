@@ -173,8 +173,14 @@ public final class Renewals {
                 throw new IllegalStateException("The renewal of the refresh token '" + name + "' waited "
                         + WAIT.toMinutes() + " minutes for another instance of dc that renews it");
             }
-            Thread.sleep(PAUSE_MILLIS + ThreadLocalRandom.current().nextLong(PAUSE_MILLIS));
+            pause();
         }
+    }
+
+    // waits before a waiting instance looks again
+    @SuppressWarnings("java:S2245") // the random part only spreads the pauses of instances that wait; it guards nothing
+    private static void pause() throws InterruptedException {
+        Thread.sleep(PAUSE_MILLIS + ThreadLocalRandom.current().nextLong(PAUSE_MILLIS));
     }
 
     // the lock taken when no other instance holds one that still counts; the leases past their time are dropped
