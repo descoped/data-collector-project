@@ -1119,6 +1119,9 @@ may change. Every such change is listed here.
 
 - The host limiter now sees an HTML page by its `Content-Type`: a header is found whatever the case of its name
   (the JDK's client gives an answer's in lower case), so a block page is no longer recognised by its first bytes only.
+- **`xml-items` keeps an entry's prefixes and namespace declarations.** The server stored an entry of a prefixed XML
+  document without the prefix of a prefixed attribute (`a:type` became `type`, `xml:lang` became `lang`) and without
+  the root's `xmlns:` declarations, and a declaration of the entry itself, `xmlns:b`, became an attribute `b`.
 - **A resumed feed writes no entry twice after a stop at a page boundary.** A page's mark is now kept before any
   entry of the page after it is published. Before, a feed that read ahead could publish the entries of the next page
   while the mark of the page before was not yet kept; a stop or a crash then left the stream two pages past its last

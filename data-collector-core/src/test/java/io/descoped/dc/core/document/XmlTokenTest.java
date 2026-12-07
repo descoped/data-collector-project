@@ -69,6 +69,19 @@ class XmlTokenTest {
                 new String(parser.serialize(entries.get(0)), StandardCharsets.UTF_8));
     }
 
+    @Test
+    void thatAnEntrysOwnDeclarationsAndAttributePrefixesAreKept() {
+        String element = "<hendelse xmlns:b=\"urn:b\" b:type=\"x\" xml:lang=\"nb\"><b:id>1</b:id></hendelse>";
+        DocumentParserFeature parser = new XmlTokenParser();
+        List<Object> entries = new ArrayList<>();
+        parser.tokenDeserializer(new ByteArrayInputStream(("<feed>" + element + "</feed>")
+                .getBytes(StandardCharsets.UTF_8)), entries::add);
+        assertEquals(1, entries.size());
+        Object alone = parser.deserialize(element.getBytes(StandardCharsets.UTF_8));
+        assertEquals(new String(parser.serialize(alone), StandardCharsets.UTF_8),
+                new String(parser.serialize(entries.get(0)), StandardCharsets.UTF_8));
+    }
+
     // a DOCTYPE fails, as deserialize() refuses it
     @Test
     void thatADoctypeFails() {

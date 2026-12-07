@@ -157,7 +157,8 @@ public class XmlTokenParser implements DocumentParserFeature {
     }
 
     static XMLInputFactory createStAXFactory() {
-        XMLInputFactory factory = XMLInputFactory.newFactory();
+        // the JDK's own, as the server has no other: what another gives, it may not give
+        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
         // no DTDs or external entities, as for the DOM and SAX parsers
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
@@ -169,12 +170,19 @@ public class XmlTokenParser implements DocumentParserFeature {
     private static Map<String, String> namespaceDeclarations(XMLStreamReader reader) {
         Map<String, String> declarations = new LinkedHashMap<>();
         for (int i = 0; i < reader.getAttributeCount(); i++) {
-            String name = reader.getAttributeLocalName(i);
+            String name = attributeName(reader, i);
             if ("xmlns".equals(name) || name.startsWith("xmlns:")) {
                 declarations.put(name, reader.getAttributeValue(i));
             }
         }
         return declarations;
+    }
+
+    // without namespaces the JDK's parser gives an element's name whole, and an attribute's in two parts all the same
+    private static String attributeName(XMLStreamReader reader, int index) {
+        String prefix = reader.getAttributePrefix(index);
+        String name = reader.getAttributeLocalName(index);
+        return prefix == null || prefix.isEmpty() ? name : prefix + ":" + name;
     }
 
     // moves to the next start element at this level; false at the end of the enclosing element or the document
@@ -198,7 +206,7 @@ public class XmlTokenParser implements DocumentParserFeature {
     private static Element readElement(XMLStreamReader reader, Document document) throws XMLStreamException {
         Element element = document.createElement(reader.getLocalName());
         for (int i = 0; i < reader.getAttributeCount(); i++) {
-            element.setAttribute(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+            element.setAttribute(attributeName(reader, i), reader.getAttributeValue(i));
         }
         while (reader.hasNext()) {
             switch (reader.next()) {
