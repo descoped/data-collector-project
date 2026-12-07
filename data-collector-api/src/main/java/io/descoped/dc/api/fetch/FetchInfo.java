@@ -30,11 +30,13 @@ import java.util.UUID;
  * @param contentType         the content type of the body
  * @param durationNanoSeconds how long the fetch took, in nanoseconds
  * @param details             what the fetcher reports, by name; empty for {@code http}
+ * @param kind                the kind of the document of the answer ({@code html}, {@code json}, {@code pdf} and so on,
+ *                            as dc decides it), or {@code null} when it is not known
  */
 public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, String finalUrl, int redirects,
                         OptionalInt status, Map<String, List<String>> requestHeaders,
                         Map<String, List<String>> responseHeaders, String contentType,
-                        long durationNanoSeconds, Map<String, String> details) {
+                        long durationNanoSeconds, Map<String, String> details, String kind) {
 
     /**
      * The name of dc's own fetcher, part of {@code api 1}: the fetcher of every request that names no other.
@@ -57,6 +59,7 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
      * @param contentType         the content type
      * @param durationNanoSeconds the duration, in nanoseconds
      * @param details             what the fetcher reports
+     * @param kind                the kind of the document, or {@code null}
      * @throws NullPointerException     if a part that is not optional is {@code null}
      * @throws IllegalArgumentException if the redirects are fewer than 0
      */
@@ -91,7 +94,7 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
         List<String> contentType = responseHeaders.getOrDefault("content-type", List.of());
         return new FetchInfo(HTTP, correlationIds, url, url, 0, OptionalInt.of(status), requestHeaders,
                 responseHeaders, contentType.isEmpty() ? OCTET_STREAM : contentType.getFirst(), durationNanoSeconds,
-                Map.of());
+                Map.of(), null);
     }
 
     /**
@@ -103,7 +106,18 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
      */
     public FetchInfo redirected(String finalUrl, int redirects) {
         return new FetchInfo(fetcher, correlationIds, url, finalUrl, redirects, status, requestHeaders,
-                responseHeaders, contentType, durationNanoSeconds, details);
+                responseHeaders, contentType, durationNanoSeconds, details, kind);
+    }
+
+    /**
+     * The record with the kind of the document of the answer.
+     *
+     * @param kind the kind, or {@code null}
+     * @return the record
+     */
+    public FetchInfo ofKind(String kind) {
+        return new FetchInfo(fetcher, correlationIds, url, finalUrl, redirects, status, requestHeaders,
+                responseHeaders, contentType, durationNanoSeconds, details, kind);
     }
 
     // an unmodifiable copy, in the order given

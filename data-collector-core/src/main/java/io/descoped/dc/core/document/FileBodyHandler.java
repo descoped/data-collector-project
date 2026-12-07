@@ -1,10 +1,8 @@
 package io.descoped.dc.core.document;
 
-import io.descoped.dc.core.http.BodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -27,35 +25,47 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Flow;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * A body handler that appends the response body to a file and, when the download completes, decompresses the file in
- * place if it is gzip compressed. A handler receives the body of one request.
+ * A {@link DecodingBodyHandler} that appends the decoded response body to a file and, when the download completes,
+ * decompresses the file in place if it is a gzip file (content, as of an {@code application/gzip} download, and not a
+ * content coding), within the same most. A handler receives the body of one request.
  */
-public class FileBodyHandler implements BodyHandler<Path> {
+public class FileBodyHandler extends DecodingBodyHandler<Path> {
 
     private static final Logger LOG = LoggerFactory.getLogger(FileBodyHandler.class);
 
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
+    private static final String NO_BOUND = "no bound";
 
-    private final Object lock = new Object();
     /**
      * The file the body is written to.
      */
     protected final Path file;
-    private final AtomicReference<Flow.Subscription> subscription = new AtomicReference<>();
     private final AtomicBoolean claimed = new AtomicBoolean();
-    private final AtomicBoolean stopped = new AtomicBoolean();
 
     /**
-     * Creates a handler that writes to a file.
+     * Creates a handler that writes to a file, without a most.
      *
      * @param file the file, which must exist and be writable
      * @throws NullPointerException  if the file is {@code null}
      * @throws IllegalStateException if the file is not writable
      */
     public FileBodyHandler(Path file) {
+        this(file, Long.MAX_VALUE, NO_BOUND);
+    }
+
+    /**
+     * Creates a handler that writes at most a number of bytes to a file.
+     *
+     * @param file     the file, which must exist and be writable
+     * @param maxBytes the most decoded bytes it reads, and the most the file holds once decompressed
+     * @param bound    what sets the most, as the refusal of a larger body names it
+     * @throws NullPointerException  if the file is {@code null}
+     * @throws IllegalStateException if the file is not writable
+     */
+    public FileBodyHandler(Path file, long maxBytes, String bound) {
+        super(maxBytes, bound);
         Objects.requireNonNull(file);
         this.file = file;
         if (!Files.isWritable(file)) {
@@ -65,78 +75,25 @@ public class FileBodyHandler implements BodyHandler<Path> {
 
     @Override
     public void onSubscribe(Flow.Subscription subscription) {
-        if (stopped.get() || !this.subscription.compareAndSet(null, subscription)) {
-            subscription.cancel();
-            return;
-        }
-        // We can handle whatever you've got
-        subscription.request(Long.MAX_VALUE);
         LOG.info("Start download: {}", file);
+        super.onSubscribe(subscription);
     }
 
-    /**
-     * Whether any of the buffers has bytes remaining.
-     *
-     * @param byteBuffers the buffers
-     * @return true when at least one buffer has bytes remaining
-     */
-    public boolean hasRemaining(List<ByteBuffer> byteBuffers) {
-        synchronized (lock) {
-            for (ByteBuffer buf : byteBuffers) {
-                if (buf.hasRemaining())
-                    return true;
-            }
-        }
-        return false;
-    }
-
-    private void appendToFile(List<ByteBuffer> byteBuffers) {
-        synchronized (lock) {
-            if (stopped.get()) {
-                return;
-            }
-            try {
-                for (ByteBuffer buf : byteBuffers) {
-                    byte[] bytes = new byte[buf.remaining()];
-                    buf.get(bytes);
-                    Files.write(file, bytes, StandardOpenOption.APPEND);
-                }
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
+    @Override
+    void write(ByteBuffer buffer) {
+        try {
+            byte[] bytes = new byte[buffer.remaining()];
+            buffer.get(bytes);
+            Files.write(file, bytes, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
     @Override
-    public void onNext(List<ByteBuffer> byteBuffers) {
-        // incoming buffers are allocated by http client internally,
-        // and won't be used anywhere except this place.
-        // So it's free simply to store them for further processing.
-        assert hasRemaining(byteBuffers);
-        appendToFile(byteBuffers);
-    }
-
-    @Override
-    public void onError(Throwable throwable) {
-        if (stopped.get()) {
-            return;
-        }
-        if (throwable instanceof RuntimeException runtimeException) {
-            throw runtimeException;
-        }
-        throw new RuntimeException(throwable);
-    }
-
-    @Override
-    public void onComplete() {
-        // try decompress received payload
-        synchronized (lock) {
-            if (stopped.get()) {
-                return;
-            }
-            LOG.info("Download completed: {}", file);
-            tryDecompress();
-        }
+    void finished() {
+        LOG.info("Download completed: {}", file);
+        tryDecompress();
     }
 
     private void tryDecompress() {
@@ -144,20 +101,37 @@ public class FileBodyHandler implements BodyHandler<Path> {
             return;
         }
 
+        Path tempFile = null;
         try {
             LOG.info("Decompress file: {}", file);
-            Path tempFile = createOwnerOnlyTempFile();
+            tempFile = createOwnerOnlyTempFile();
             if (!Files.isWritable(tempFile)) {
                 throw new IllegalStateException("Decompression temp file is not writable: " + tempFile.toString());
             }
 
-            CompressUtils.gunzip(file, new FileOutputStream(tempFile.toFile()));
+            if (!CompressUtils.gunzip(file, tempFile, maxBytes())) {
+                throw ResponseRefusedException.tooLarge(maxBytes(), bound());
+            }
 
             LOG.info("Move file from: {} to {}", tempFile, file);
             Files.move(tempFile, file, StandardCopyOption.ATOMIC_MOVE);
 
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            throw new UncheckedIOException(e);
+        } finally {
+            delete(tempFile);
+        }
+    }
+
+    // the temporary file of a decompression that did not take the place of the file
+    private static void delete(Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException _) {
+            LOG.warn("A temporary file could not be deleted: {}", tempFile.getFileName());
         }
     }
 
@@ -188,19 +162,8 @@ public class FileBodyHandler implements BodyHandler<Path> {
         return newHandler(file);
     }
 
-    /**
-     * Stops this handler: its subscription is cancelled, and it writes no more to the file.
-     */
-    public void stop() {
-        stopped.set(true);
-        Flow.Subscription current = subscription.get();
-        if (current != null) {
-            current.cancel();
-        }
-    }
-
     FileBodyHandler newHandler(Path file) {
-        return new FileBodyHandler(file);
+        return new FileBodyHandler(file, maxBytes(), bound());
     }
 
     static FileBodyHandler ofFile(Path file) {

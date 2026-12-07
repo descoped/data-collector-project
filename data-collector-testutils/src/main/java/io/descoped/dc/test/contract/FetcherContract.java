@@ -75,6 +75,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     ended at, its headers, a content type dc can read, and its details, from which dc makes the {@link FetchInfo}
  *     of the manifest.</li>
  * </ul>
+ * A fetcher also gives each body decoded: dc decodes a content coding only for its own {@code http}, and sends a
+ * fetcher no {@code Accept-Encoding}, so a fetcher that speaks HTTP asks for the codings it can decode and decodes them
+ * itself, as bytes or into the file it gives. The contract's site answers without a coding, so no test here holds it.
+ * <p>
  * A fetcher that cannot answer as a test asks (one that never gives a file, or cannot be slow) says so by giving no
  * options for that {@link Ask}; the test then holds what follows from it. A fetcher that sends no request to the
  * origin of its URL says so with {@link #sendsRequests()}.
@@ -581,7 +585,7 @@ public abstract class FetcherContract {
                 fetched.details().forEach((name, value) -> assertFalse(name.isBlank(), "a detail has a name"));
                 FetchInfo info = new FetchInfo(provider.name(), List.of(), request.url().toString(),
                         finalUrl.toString(), 0, status, Map.of(), fetched.headers(),
-                        contentType == null ? "application/octet-stream" : contentType, took, fetched.details());
+                        contentType == null ? "application/octet-stream" : contentType, took, fetched.details(), null);
                 assertFalse(info.toString().contains(secret), "the record of a fetch shows no secret");
             }
         } finally {

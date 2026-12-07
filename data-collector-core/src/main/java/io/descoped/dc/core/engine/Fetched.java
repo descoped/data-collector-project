@@ -16,8 +16,9 @@ import java.nio.file.Files;
  * @param response the response
  * @param info     the request's URL, status, masked headers and duration
  * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
+ * @param document the body as queries read it, with its kind; empty when the body went to a file
  */
-record Fetched(Response response, FetchInfo info, FileBodyHandler file) {
+record Fetched(Response response, FetchInfo info, FileBodyHandler file, Doc document) {
 
     private static final Logger LOG = LoggerFactory.getLogger(Fetched.class);
 

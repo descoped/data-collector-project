@@ -529,7 +529,7 @@ parser and no temporary file. Its fields:
 | `specification` | the text of the specification, as for `PUT /tasks` |
 | `response.status` | the status code, 100 to 599; 200 when it is left out |
 | `response.headers` | an object of header names, each value a text or a list of texts; the names may have any case. The content type a store writes comes from `Content-Type` |
-| `response.body` | the body, a text sent as UTF-8; or `response.bodyBase64`, the bytes in base64, for a body that is not text, such as a gzip file. Neither: an empty body |
+| `response.body` | the body, a text sent as UTF-8; or `response.bodyBase64`, the bytes in base64, for a body that is not text, such as a gzip file. Neither: an empty body. It is the body as dc reads it, decoded: a dry run decodes no `Content-Encoding` ([The body of an answer](language/api.md#the-body-of-an-answer)) |
 | `parameters` | optional: an object of the values of the specification's parameters, each a text, a whole number or a boolean, read as `PUT /tasks` reads its query parameters: as text, of the type of the parameter's default, never evaluated |
 | `arguments` | optional: an object of the function's arguments, as a call gives them, each a text, a number, a boolean or `null`: every parameter the function takes, and nothing else; for a feed, also its paging value under its name, to try a later page |
 
@@ -586,7 +586,8 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
     },
     "auth" : null,
     "defaultHeaders" : {
-      "User-Agent" : "data-collector/4.0.0"
+      "User-Agent" : "data-collector/4.0.0",
+      "Accept-Encoding" : "gzip, deflate"
     }
   },
   "items" : [ {

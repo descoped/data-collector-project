@@ -33,6 +33,10 @@ import java.time.format.DateTimeParseException;
  *                       ({@code data.collector.parallel.queueBuffer.threshold}, 0 for no wait, the default)
  * @param redirects      the most redirects a request follows ({@code data.collector.http.redirects.max}, 10); 0
  *                       follows none, and a redirect is the answer
+ * @param maxBodyBytes   the most decoded bytes of a body dc holds or stores whole
+ *                       ({@code data.collector.http.max-body-bytes}, 256 MiB)
+ * @param maxStreamBytes the most decoded bytes of a body an item stream is read from, in its file
+ *                       ({@code data.collector.http.max-stream-bytes}, 8 GiB)
  * @param masking        what is masked in a manifest, a log and a message ({@code ModelEngine.masking})
  * @param names          the headers secret by their names alone: those dc knows and the configuration's
  *                       ({@code data.collector.secret-headers}), without those the specification makes secret by what
@@ -44,8 +48,19 @@ import java.time.format.DateTimeParseException;
  *                       {@code retryAfterMax}
  */
 record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
-                Duration backoffMax, HeaderDefaults headers, int places, int batch, int redirects, Masking masking,
-                Masking names, LimitSettings limits) {
+                Duration backoffMax, HeaderDefaults headers, int places, int batch, int redirects, long maxBodyBytes,
+                long maxStreamBytes, Masking masking, Masking names, LimitSettings limits) {
+
+    /**
+     * The setting of the most bytes of a body dc holds or stores whole.
+     */
+    static final String MAX_BODY_BYTES = "data.collector.http.max-body-bytes";
+    /**
+     * The setting of the most bytes of a body an item stream is read from.
+     */
+    static final String MAX_STREAM_BYTES = "data.collector.http.max-stream-bytes";
+    // the most an array holds, which a body in memory is
+    private static final long MOST_IN_MEMORY = Integer.MAX_VALUE - 8L;
 
     private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
@@ -72,8 +87,9 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
      *                                  {@code data.collector.limits.wait-for-block} is not {@code true} or
      *                                  {@code false}, or {@code data.collector.limits.blocks-per-run} is under 1, or
      *                                  {@code data.collector.limits.forget} is not above zero, or
-     *                                  {@code data.collector.http.redirects.max} is under 0, or a header's key is
-     *                                  not of its form ({@link HeaderDefaults#of}); the
+     *                                  {@code data.collector.http.redirects.max} is under 0, or a most of a body is
+     *                                  not a number of bytes of 1 or more (and under 2 GiB for one held in memory),
+     *                                  or a header's key is not of its form ({@link HeaderDefaults#of}); the
      *                                  message names the key, never the value
      */
     static Settings of(ConfigurationMap configuration, Masking masking) {
@@ -101,6 +117,8 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
                 places(number(configuration, THREADS, -1)),
                 Math.max(0, number(configuration, BATCH, 0)),
                 redirects(number(configuration, REDIRECTS_MAX, 10)),
+                bytes(configuration, MAX_BODY_BYTES, 256L << 20, MOST_IN_MEMORY),
+                bytes(configuration, MAX_STREAM_BYTES, 8L << 30, Long.MAX_VALUE),
                 masking,
                 Masking.of(configuration),
                 limits);
@@ -120,6 +138,23 @@ record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration 
             throw new IllegalArgumentException(REDIRECTS_MAX + " is under 0");
         }
         return redirects;
+    }
+
+    // a number of bytes from 1 to the most
+    private static long bytes(ConfigurationMap configuration, String key, long otherwise, long most) {
+        if (!configuration.contains(key) || configuration.get(key).isBlank()) {
+            return otherwise;
+        }
+        long bytes;
+        try {
+            bytes = Long.parseLong(configuration.get(key).strip());
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException(key + " is not a number of bytes");
+        }
+        if (bytes < 1 || bytes > most) {
+            throw new IllegalArgumentException(key + " is not a number of bytes from 1 to " + most);
+        }
+        return bytes;
     }
 
     // -1, or no setting: the processors plus two

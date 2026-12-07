@@ -18,6 +18,10 @@ import java.util.OptionalInt;
  * A fetch without a status is a success: {@code accept} and {@code retry while} of the text, and dc's rules for a busy
  * source and for a {@code 401}, act only on a fetch with one. A fetch that fails throws.
  * <p>
+ * The body is the document itself: a fetcher decodes the content coding of what it read, which dc does only for its own
+ * {@code http}. dc holds it to the most of a body ({@code data.collector.http.max-body-bytes}, or
+ * {@code max-stream-bytes} for an item stream).
+ * <p>
  * A body in a file is handed to dc with the answer: dc reads it, moves what it needs, and deletes the file when it is
  * done with it. The file is one only its owner can read.
  */

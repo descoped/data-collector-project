@@ -14,6 +14,8 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,14 +85,14 @@ class TempFileBodyHandlerTest {
     }
 
     @Test
-    void thatErrorIsRethrownUnchecked() {
+    void thatAnErrorFailsTheCompletion() {
         TempFileBodyHandler bodyHandler = TempFileBodyHandler.ofFile();
         try {
-            IllegalStateException runtimeException = new IllegalStateException("failed");
-            assertSame(runtimeException, assertThrows(IllegalStateException.class, () -> bodyHandler.onError(runtimeException)));
+            IOException failure = new IOException("failed");
+            bodyHandler.onError(failure);
 
-            IOException checkedException = new IOException("failed");
-            assertSame(checkedException, assertThrows(RuntimeException.class, () -> bodyHandler.onError(checkedException)).getCause());
+            CompletableFuture<Void> completion = bodyHandler.completion().toCompletableFuture();
+            assertSame(failure, assertThrows(CompletionException.class, completion::join).getCause());
         } finally {
             bodyHandler.dispose();
         }

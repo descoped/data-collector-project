@@ -54,7 +54,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @return the frame, under the same item as this one
      */
     Frame function(Map<String, Object> variables, Fetched response, Retry retry) {
-        return new Frame(new LinkedHashMap<>(variables), parameters, Doc.of(response.body()), response, slot, false,
+        return new Frame(new LinkedHashMap<>(variables), parameters, response.document(), response, slot, false,
                 retry);
     }
 
@@ -81,7 +81,16 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
     }
 
     /**
-     * The body of the response, which {@code body} reads.
+     * The body of the response as a document, which {@code body} reads.
+     *
+     * @return the document, or {@code null} before any request
+     */
+    Doc responseDocument() {
+        return response == null ? null : response.document();
+    }
+
+    /**
+     * The bytes of the body of the response.
      *
      * @return the body, or {@code null} before any request
      */

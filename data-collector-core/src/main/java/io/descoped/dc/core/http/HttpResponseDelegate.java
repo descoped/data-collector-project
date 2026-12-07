@@ -126,12 +126,18 @@ public class HttpResponseDelegate implements Response {
                 );
             }
             byte[] body = httpResponse.body() == null ? new byte[0] : Arrays.copyOf(httpResponse.body(), httpResponse.body().length);
+            BodyHandler<?> handler = bodyHandler;
+            if (handler != null && handler.inMemory().isPresent()) {
+                // a handler that held the body in memory: it is the body of the response
+                body = handler.inMemory().get();
+                handler = null;
+            }
             return new HttpResponseDelegate(
                     httpResponse.uri().toString(),
                     new Headers(httpResponse.headers().map()),
                     httpResponse.statusCode(),
                     body,
-                    bodyHandler,
+                    handler,
                     previousResponse(),
                     httpResponse.sslSession().map(SSLSession::getProtocol).orElse(null)
             );

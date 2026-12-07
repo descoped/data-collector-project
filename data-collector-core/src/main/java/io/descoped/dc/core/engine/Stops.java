@@ -32,14 +32,14 @@ final class Stops {
      * @param feed      the feed, whose stop is asked
      * @param queries   the queries of the run
      * @param document  the page's document
-     * @param body      the page's response body
+     * @param response  the page's response body
      * @param variables the page's variables
      * @return whether it holds
      * @throws ExecutionException when the stop orders a value that is not a number
      */
-    static boolean holds(Feed feed, QueryRunner queries, Doc document, byte[] body, Map<String, Object> variables) {
-        Object left = queries.value(feed.stop().left(), document, body, variables);
-        Object right = queries.value(feed.stop().right(), document, body, variables);
+    static boolean holds(Feed feed, QueryRunner queries, Doc document, Doc response, Map<String, Object> variables) {
+        Object left = queries.value(feed.stop().left(), document, response, variables);
+        Object right = queries.value(feed.stop().right(), document, response, variables);
         return compare(feed.id(), left, feed.stop().comparison(), right);
     }
 

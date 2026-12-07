@@ -142,18 +142,16 @@ class RequestBodyPinsTest {
         }
     }
 
-    // a deflate body is not inflated, by the client or by json-items: the split fails on its bytes
+    // a deflate body is inflated as it is read, as its Content-Encoding says
     @Test
     @Timeout(60)
-    void thatADeflateBodyIsNotInflated() throws Exception {
+    void thatADeflateBodyIsInflated() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "deflate"));
             Ending ending = run(engineCase, JSON, deflate(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
-            assertEquals(Status.FAILED, ending.status());
-            assertEquals(List.of("QueryException: Error reading the JSON tokens: JsonParseException at line 1, column 3"),
-                    ending.causes());
-            assertEquals(List.of(), engineCase.positions(TOPIC));
+            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals("{\"id\":\"1\"}", engineCase.messages(TOPIC).getFirst().text(ITEM));
         }
     }
 

@@ -8,6 +8,8 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -41,6 +43,11 @@ class HttpClientDelegateTest {
         @Override
         public Void body() {
             return null;
+        }
+
+        @Override
+        public CompletionStage<Void> completion() {
+            return new CompletableFuture<>();
         }
 
         @Override

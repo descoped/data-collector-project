@@ -235,7 +235,8 @@ source "https://www.example.no" {
 - **`busy when status n`** names a status the source answers to say "slow down", besides `429` and `503`, which dc
   reads as busy already (`limits.built-in-busy`): such an answer is a busy source, as below. A line for each status.
 - **`blocked when status n`** names a status that means the source has blocked dc, and **`blocked when body under n
-  KB`** says that a `2xx` answer smaller than `n` kilobytes (of 1024 bytes) is a block page, not content: either is a
+  KB`** says that a `2xx` answer whose body, [decoded](#the-body-of-an-answer), is smaller than `n` kilobytes (of 1024
+  bytes) is a block page, not content: either is a
   block, as below. A line for each status; the size once. The statuses hold for every request of the run to the host,
   a login's too. The size holds for every other request of the run to the host, never for a login's, which carries
   its own lines alone (its answer, a token, is short content), and never for a `204` or a `205`, which have no body.
@@ -324,6 +325,7 @@ that fails ends the function there, and the steps after it do not run.
   busy source, and each time it is sent again it waits for a pause of the host too. Every request under a `get` with `retry while`, to any depth, follows the rule too,
   whatever its method. Like `accept`, it acts only on an answer with a status: a fetch without one is never sent again
   by it, nor is it a busy source.
+- Every answer's body is decoded, held to a most and given a kind ([The body of an answer](#the-body-of-an-answer)).
 - When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
   are read from. The file is deleted when the steps of its function have ended, however they end, and when the
   request fails.
@@ -339,6 +341,7 @@ sets any of them for one site.
 |---|---|
 | `User-Agent` | `data-collector/<version>`; `data-collector/<version> (+<contact>)` when `data.collector.http.contact` is set; `data.collector.http.user-agent` in place of the whole value when that is set |
 | `Accept` | from what reads the answer (below) |
+| `Accept-Encoding` | `gzip, deflate`, which dc [decodes](#the-body-of-an-answer); only to `http`, not to a fetcher of a provider |
 | `Accept-Language` | `data.collector.http.accept-language`; none when it is not set |
 
 dc sends neither `Cache-Control` nor `Pragma`.
@@ -364,8 +367,46 @@ have such a page counted as a block.
 
 Every attempt and every hop of a redirect sends them. A hop that leaves out the source's headers or the login's gets
 dc's value in place of a header those set. A signer reads them with the other headers. A request through a fetcher of a
-provider is given them too. A dry run shows the headers the text gives, and beside them (`defaultHeaders`) those a run
+provider is given them too, except `Accept-Encoding`: a fetcher negotiates and decodes its own coding. A dry run shows the headers the text gives, and beside them (`defaultHeaders`) those a run
 would add.
+
+### The body of an answer
+
+**Content coding.** dc decodes an answer's `Content-Encoding`, `gzip` (or `x-gzip`) or `deflate`, as it reads the
+body, so queries, `store`, the manifest's size and `blocked when body under` all see the decoded body. An answer with
+another coding, or with more than one, fails the request at once (`response.coding`); a `header Accept-Encoding` line
+that asks for another does not make dc decode it. A file that is itself compressed (`Content-Type: application/gzip`
+and no `Content-Encoding`) is content: `store` keeps it as it is, and only `json-items` and `xml-items` unzip it to
+read it.
+
+**The most of a body.** dc counts the decoded bytes as they arrive, and a body over the most fails the request at
+once (`response.too-large`), is not tried again, and stores nothing:
+
+| Answer | Most |
+|---|---|
+| a body dc holds or stores whole | `data.collector.http.max-body-bytes`, 256 MiB |
+| the file `json-items` or `xml-items` reads, a gzip file unzipped | `data.collector.http.max-stream-bytes`, 8 GiB |
+| the answer to a request of a login, an `oauth` login's too | 1 MiB |
+
+Each hop of a redirect is held to the same most, and so is what a fetcher of a provider gives.
+
+**The kind of a document** is decided from the answer's `Content-Type`. Only when it has none, or
+`application/octet-stream` (or `binary/octet-stream`), dc reads the first bytes: PDF, PNG, JPEG, GIF, WebP, gzip, ZIP
+(a Word, Excel or PowerPoint document told apart by its entries), then HTML, XML (`<?xml`), JSON (`{` or `[`), any
+other text, or else unknown binary. The URL never decides.
+
+| Kind | Which |
+|---|---|
+| `html`, `xml`, `json`, `text` | HTML and XHTML; XML and `+xml`; JSON, `+json` and lines of JSON; any other `text/*` |
+| `other` | any other media type, which a query reads as it is |
+| `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip` | those formats, binary |
+| `binary` | other images, audio, video, fonts, the older Office and OpenDocument formats, and unknown binary content: binary |
+
+**A query does not read a binary document**: a split, a value, `body`, `accept ... when`, `json-items` and
+`xml-items` of one fail before they run (`query.binary-document`), with a message that names the kind and never the
+content. `store` keeps it as it is. The manifest of a stored response document (not of an item, which is written anew)
+has its `kind`, `size` and `sha-256`, and the answer's `Last-Modified`, `ETag` and `Content-Encoding` when it gave
+them.
 
 ### Feeds
 
@@ -768,6 +809,8 @@ get page "https://site.example/items.json" {
   fails the request at once, with no more attempts, and every later request of the run through it, without being
   opened again. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's
   `401` act only on a fetch with one.
+- **The body.** A fetcher gives the body decoded: it negotiates and decodes content codings itself. What it gives is
+  held to the same [most](#the-body-of-an-answer) as `http`'s.
 - **What is stored.** The body a fetcher gives is stored as `http`'s is, with the content type the fetcher gives, or
   its `Content-Type` header, or `application/octet-stream`. The manifest of a document fetched through another fetcher
   has, in place of `http-info`, `fetch-info`: the fetcher's name (`fetcher`), the URL it ended at (`final-url`), its
@@ -940,6 +983,8 @@ What a dry run cannot do:
 - **A redirect is not followed.** A saved response that is a redirect a run would follow ([Redirects](#redirects)) is
   told by the origin its `Location` leads to (`redirect`), and the steps do not run: the failure says
   `redirect.dry-run`. Save the answer at the end of the redirects, and try the function with that.
+- **The saved body is the body decoded**: a dry run decodes no content coding, whatever the saved headers say. It is
+  held to the most of a body, and its kind decides whether a query reads it, as in a run.
 - **The task's entry limit** is not applied, and **the store's limits** are not checked: a dry run stores nothing.
 - **The function runs alone**, not under the function that calls it in a run: a `retry while` of a `get` above it,
   which its requests follow in a run, does not apply.
@@ -1048,6 +1093,8 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none; it replaces dc's whole value. |
 | `data.collector.http.contact` | not set | An `http(s)` URL or a `mailto:` address that dc's `User-Agent` names: `data-collector/<version> (+<contact>)`. |
 | `data.collector.http.accept-language` | not set | The `Accept-Language` of a request whose text sets none, such as `nb-NO, nb;q=0.9, en;q=0.8`. |
+| `data.collector.http.max-body-bytes` | `268435456` (256 MiB) | The most decoded bytes of a body dc holds or stores whole ([The body of an answer](#the-body-of-an-answer)). |
+| `data.collector.http.max-stream-bytes` | `8589934592` (8 GiB) | The most decoded bytes of the file `json-items` or `xml-items` reads. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.redirects.max` | `10` | The most redirects a request follows; `0` follows none, and a redirect is the answer ([Redirects](#redirects)). |
 | `data.collector.http.allowed-addresses` | not set | Addresses (CIDRs, single addresses, host names) that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them ([Redirects](#redirects)). |

@@ -106,7 +106,8 @@ class DryRunEndpointTest {
         assertTrue(answer.get("request").get("auth").isNull(), "the page uses no login");
         JsonNode added = answer.get("request").get("defaultHeaders");
         assertTrue(added.get("User-Agent").textValue().startsWith("data-collector"), added::toString);
-        assertEquals(1, added.size(), "the source writes its own Accept, and no language is configured: " + added);
+        assertEquals("gzip, deflate", added.get("Accept-Encoding").textValue(), added::toString);
+        assertEquals(2, added.size(), "the source writes its own Accept, and no language is configured: " + added);
         assertTrue(answer.get("failure").isNull(), answer.get("failure")::toString);
         assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), positions(answer));
         JsonNode first = answer.get("items").get(0);

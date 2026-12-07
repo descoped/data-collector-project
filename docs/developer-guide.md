@@ -1067,7 +1067,8 @@ public final class FilesFetcher implements FetcherProvider {
   dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
   configuration may be a secret: never log one.
 - **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
-  the headers [dc adds](language/api.md#the-headers-dc-adds) (`User-Agent`, `Accept`, `Accept-Language`) (never the source's or the worker's headers, and none that is secret), the body's bytes, the
+  the headers [dc adds](language/api.md#the-headers-dc-adds) (`User-Agent`, `Accept`, `Accept-Language`; not
+  `Accept-Encoding`, which is the fetcher's own) (never the source's or the worker's headers, and none that is secret), the body's bytes, the
   values of the options by their names (a setting that is not set is `null`) and which attempt it is, from 1. A
   fetcher sends the headers only to the origin of the request's URL, never with a sub-resource to another origin,
   and follows no redirect: it gives the redirect (its status and `Location`) as its answer, and dc follows it, a new
@@ -1078,7 +1079,9 @@ public final class FilesFetcher implements FetcherProvider {
 - **What it gives** (`Fetched`): the URL it ended at, the status when the source gave one (`OptionalInt.empty()` for
   none, which is a success: `accept` and `retry while` act only on a status), the headers, the content type when it
   knows it, the body as bytes (`Fetched.bytes`) or in a file it hands to dc (`Fetched.file`; dc reads it and deletes
-  it), and what it reports, by name, which the manifest records under `fetch-info.details`. dc measures the duration
+  it), and what it reports, by name, which the manifest records under `fetch-info.details`. The body is the document
+  itself, decoded: a fetcher negotiates content codings and decodes them, since dc decodes only what its own `http`
+  reads. A body over [the most](language/api.md#the-body-of-an-answer) fails the request. dc measures the duration
   itself, and records the fetcher's name and the final URL beside it.
 - **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
   attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
