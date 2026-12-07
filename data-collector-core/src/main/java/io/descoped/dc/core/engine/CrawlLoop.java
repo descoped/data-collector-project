@@ -157,6 +157,8 @@ final class CrawlLoop {
     private final RequestSender.Crawling heads;
     private final RequestSender.Crawling sitemaps;
     private Frontier frontier;
+    // set before the one entry of a dry run is fetched
+    private boolean rehearsing;
     private long commit;
 
     /**
@@ -320,10 +322,11 @@ final class CrawlLoop {
     }
 
     // the fetcher of an entry: none (http) for a crawl that names none; else its HEAD through http decides: an answer
-    // of HTML, or a 405 or a 501 (no HEAD), is fetched through the crawl's fetcher, any other through http
+    // of HTML, or a 405 or a 501 (no HEAD), is fetched through the crawl's fetcher, any other through http. A dry run
+    // calls no fetcher and has one saved response, which answers the entry itself: it asks no HEAD
     private io.descoped.dc.api.model.Fetch fetcher(CrawlEntry entry) {
         io.descoped.dc.api.model.Fetch fetch = plan.crawl().fetch();
-        if (fetch == null) {
+        if (fetch == null || rehearsing) {
             return null;
         }
         Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL, heads, false);
@@ -371,6 +374,7 @@ final class CrawlLoop {
         frontier.offer(entry);
         List<Slot> slots = writer.expect(List.of(entry.position()), null, null);
         rehearsal.expected(List.of(entry.position()));
+        rehearsing = true;
         Fetch fetch = fetch(entry);
         CrawlRecord record = decided(fetch, new ArrayList<>());
         writer.record(slots.getFirst(), RECORD, record.json());

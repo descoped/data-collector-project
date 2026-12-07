@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
@@ -28,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * A crawl that names a fetcher ({@code fetch with}) sends each entry's {@code HEAD} through {@code http} first: an
@@ -35,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * any other document through {@code http}, as a browser renders pages and nothing else. The test fetcher
  * {@code scripted 1} stands for the browser: it gives every page it is asked for the same HTML, whose links the crawl
  * follows, so the links read are the fetcher's document's, not the site's. A crawl with a login and a fetcher is
- * refused before the run.
+ * refused before the run. A dry run of such a crawl asks no {@code HEAD} and calls no fetcher: the saved response
+ * answers the entry.
  */
 @ExtendWith(TestServerExtension.class)
 class CrawlFetcherTest {
@@ -195,6 +198,20 @@ class CrawlFetcherTest {
         assertEquals(List.of("too-large response.too-large"), crawled.records().stream()
                 .map(CrawlFetcherTest::outcome).toList());
         assertEquals(List.of(SITE + "/"), crawled.calls(), "one attempt");
+    }
+
+    // a dry run calls no fetcher and has one saved response: it answers the entry itself, so no HEAD is asked first
+    @Test
+    void thatADryRunOfSuchACrawlAnswersTheEntryWithTheSavedResponse() {
+        DryRun.Result result = DryRun.run(ExampleSpecifications.read("crawl.dc", SPECIFICATION), "site",
+                new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("text/html")),
+                        RENDERED.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
+        assertNull(result.failure(), result::failure);
+        assertEquals("stored", result.crawl().outcome());
+        assertEquals(3, result.crawl().links());
+        assertEquals("GET", result.request().method());
+        assertEquals(List.of("crawl", "document"), result.items().getFirst().stored().stream()
+                .map(DryRun.Stored::key).toList());
     }
 
     @Test

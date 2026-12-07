@@ -57,7 +57,8 @@ may change. Every such change is listed here.
   The server image does not ship it. A crawl takes `api`'s `fetch with` line (`crawl 1`): each entry's `HEAD` goes
   through `http` first, and an answer of HTML, a `405` or a `501` is fetched through the fetcher, any other through
   `http`; a crawl with a login and a fetcher is refused (`fetch.credentials`), and the fetcher is part of the crawl's
-  fingerprint. `FetcherContext` gives a fetcher the most of a body (`maxBodyBytes()`) and dc's guard
+  fingerprint. A dry run of such a crawl asks no `HEAD` and calls no fetcher: the saved response answers the entry.
+  `FetcherContext` gives a fetcher the most of a body (`maxBodyBytes()`) and dc's guard
   (`mayReach(url)`), a fetcher that stops at the most throws `BodyTooLargeException` (`response.too-large`), and a
   fetch that ends at another URL than the request's is checked as a redirect's hop. The test harness has a scripted
   CDP server (`ScriptedBrowser`), `FetcherContract.configuration()` gives a fetcher its keys, and `scripted 1` takes

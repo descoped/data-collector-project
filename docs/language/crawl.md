@@ -407,7 +407,9 @@ fetches the entry as a run does, from the saved response, and gives what the run
 document, and in `crawl` its outcome, kind, the directives of its page (`noindex`, `nofollow`, `overridden`) and its
 links with their fates, against a frontier that holds the entry alone. `robots.txt` is not read, so no URL is
 `disallowed`, and `crawl.robots` says so; no sitemap is read, no link is followed and no redirect is followed (its
-outcome is `redirect`, with the code `redirect.dry-run`).
+outcome is `redirect`, with the code `redirect.dry-run`). A crawl with `fetch with` is tried the same way: no `HEAD`
+is asked and no fetcher is called, and the saved response stands for what would fetch the entry, so a saved rendered
+page shows the links a run reads from it.
 
 ## Checks on the model
 
