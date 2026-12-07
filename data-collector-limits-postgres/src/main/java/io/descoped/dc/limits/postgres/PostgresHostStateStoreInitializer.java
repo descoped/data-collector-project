@@ -32,6 +32,7 @@ public class PostgresHostStateStoreInitializer implements HostStateStoreInitiali
     }
 
     @Override
+    @SuppressWarnings("java:S2095") // the client is closed on each failure here; past them, the store owns it
     public HostStateStore initialize(Map<String, String> configuration) {
         PostgresSettings settings = PostgresSettings.of(configuration);
         if (settings.password() == null) {
@@ -52,11 +53,14 @@ public class PostgresHostStateStoreInitializer implements HostStateStoreInitiali
             throw new IllegalStateException("The password of the store of host state postgres is missing ("
                     + e.getClass().getSimpleName() + ")");
         }
-        if (password.length() == 0) {
-            password.close();
+        if (password == null || password.length() == 0) {
+            if (password != null) {
+                password.close();
+            }
             secrets.close();
             throw new IllegalStateException("The password of the store of host state postgres is empty");
         }
+        // the store owns the client and the password from here: it closes both, also when it cannot be opened
         return new PostgresHostStateStore(settings, password, secrets);
     }
 }
