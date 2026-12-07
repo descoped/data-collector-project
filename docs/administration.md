@@ -194,7 +194,7 @@ Read by the engine (`data-collector-core`) when a task is built. Every task gets
 | `data.collector.worker.threads` | available processors + 2 | The most entries each task works on at once. Its pages and entries run on virtual threads; a page takes no place. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2` (any case). |
 | `data.collector.http.redirects.max` | `10` | The most redirects a request follows, a whole number from 0; `0` follows none, and a redirect is the request's answer. The client never follows one: dc follows each hop itself ([Redirects and the address guard](#redirects-and-the-address-guard)). |
-| `data.collector.http.allowed-addresses` | not set | The addresses a redirect may reach although the address guard refuses them: CIDRs (`10.20.0.0/16`, `fd00::/8`), single addresses and host names, separated by commas or spaces. A wrong entry refuses each task, naming the key and the entry's number. See [Redirects and the address guard](#redirects-and-the-address-guard). |
+| `data.collector.http.allowed-addresses` | not set | The addresses that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them: CIDRs (`10.20.0.0/16`, `fd00::/8`), single addresses and host names, separated by commas or spaces. A wrong entry refuses each task, naming the key and the entry's number. See [Redirects and the address guard](#redirects-and-the-address-guard). |
 | `data.collector.http.hostMapping` | not set | Sends every request for an origin (`scheme://host[:port]`) to another base URL instead: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. A mapped request keeps all its headers, credentials included, so each task logs a warning with the number of mapped origins (not the values). Meant for tests and staging against a recorded or simulated source; dc follows a redirect against the URL it asked for, so a redirect to a mapped origin is mapped too, and the address guard does not check a mapped origin (where it goes is the operator's choice). An origin may appear once. |
 | `data.collector.http.client.timeout.seconds` | `20` | Connect timeout of the HTTP client. |
 | `data.collector.http.request.timeout.seconds` | `15` | How long to wait for each response. |
@@ -221,9 +221,10 @@ host, carries only the credentials that may go to its origin (what is left out i
 never a value), and is refused from `https` to `http`, in a loop and past the most. [Redirects](language/api.md#redirects)
 says what is followed and how.
 
-**The address guard.** Before a hop is sent, dc resolves its host and checks the addresses. A redirect to a host the
-text does not name is refused (`address.refused`, the run's failure names the origin and the kind of address, never
-the address) when an address is:
+**The address guard.** Before each hop of every request is sent, the first included, dc resolves its host and checks
+the addresses. A host the text does not write, one a value, a setting or a call fills in (a link from the source's
+answer) or one a redirect leads to, is refused (`address.refused`, the run's failure names the origin and the kind of
+address, never the address) when an address is:
 
 | Kind | Addresses |
 |---|---|
@@ -236,15 +237,18 @@ the address) when an address is:
 | a cloud's metadata service | `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name |
 
 An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, or behind the NAT64 prefix `64:ff9b::/96`) is read as the IPv4
-address. A name that cannot be resolved is refused for a redirect too (`address.unresolved`, an attempt that failed),
-since its address cannot be checked. A host the text names (the source's, a `limits for` block's, an origin a login
-lists, an `oauth` login's issuer, the host of the request's own URL) is the author's choice and passes, except a
-metadata service, which is refused on every request, by its name, its address literal and what its name resolves to
-(for a request a plug-in's fetcher fetches, by its name and literal only, since dc does not connect for it). An
+address. Such a name that cannot be resolved is refused too (`address.unresolved`, an attempt that failed), since
+its address cannot be checked. A host the text writes is the author's choice and passes: the source's, a
+`limits for` block's, an origin a login lists, an `oauth` login's issuer, and the host of a request's URL whose
+scheme and host come before its first `${` (`https://api.example.no/v1/${id}` writes `api.example.no`; `${link}` and
+`https://${host}/v1` write none), so a deployment's own private service that the text writes needs no entry. A
+metadata service is refused there too, on every request, by its name, its address literal and what its name resolves
+to (for a request a plug-in's fetcher fetches, by its name and literal only, since dc does not connect for it). An
 origin the host mapping sends elsewhere is not checked. Later, the crawl checks every link it finds the same way.
 
 **The allow list.** `data.collector.http.allowed-addresses` lets a deployment reach its own private services through a
-redirect: an address in a listed block, or a host listed by its name, passes, a metadata service too. Empty by default.
+host the text does not write, or a redirect: an address in a listed block, or a host listed by its name, passes, a
+metadata service too. Empty by default.
 
 **What the guard does not remove: a name whose address changes.** The check is made on the addresses dc resolves just
 before the hop is sent, and the JDK's HTTP client resolves the name again when it connects; `java.net.http` cannot be

@@ -807,7 +807,7 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `data.collector.worker.threads` | available processors + 2 | The most items a run works on at once. A page takes no place, and nothing else of a run counts. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.redirects.max` | 10 | The most redirects a request follows; 0 follows none, and a redirect is the answer. The client follows none: dc follows each hop ([Redirects](language/api.md#redirects)). |
-| `data.collector.http.allowed-addresses` | not set | The addresses a redirect may reach although the address guard refuses them: CIDRs, single addresses and host names ([Administration](administration.md#redirects-and-the-address-guard)). |
+| `data.collector.http.allowed-addresses` | not set | The addresses that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them: CIDRs, single addresses and host names ([Administration](administration.md#redirects-and-the-address-guard)). |
 | `data.collector.http.hostMapping` | not set | Sends requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`, such as `https://data.brreg.no=http://localhost:9999/recorded/brreg`. The manifest keeps the original URL. A mapped request keeps all its headers; the worker logs a warning with the number of mapped origins. Meant for tests against recorded sources. |
 | `data.collector.http.client.timeout.seconds` | 20 | Connect timeout. |
 | `data.collector.http.request.timeout.seconds` | 15 | Time to wait for a response. |

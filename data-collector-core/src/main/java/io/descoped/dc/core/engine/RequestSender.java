@@ -52,7 +52,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -115,8 +114,9 @@ import java.util.function.Supplier;
  * {@code http} and a {@code Location} that is no http URL fail the request, with a {@code redirect.*} message that
  * names origins only. Each hop is an exchange of its own: it takes a place at the gate of its own host, with the
  * run's limits for that host, its answer is told to that host's limiter, and its address is checked by the
- * {@link AddressGuard} (the request's own URL is the text's: only a metadata address is refused there; a hop to a
- * host the text does not name is refused on any address dc must not reach). A failure on any hop fails the attempt,
+ * {@link AddressGuard}, the first hop too: a host the text writes ({@link Origins#named}) is the author's, and only a
+ * metadata address is refused there; a host a value fills in, or a redirect leads to, is refused on any address dc
+ * must not reach. A failure on any hop fails the attempt,
  * and the next attempt starts again at the request's own URL, within the retry budget of the host that failed. A hop
  * carries what the hop before it carried that may go to its origin: the source's (or the worker's) headers and the
  * signer, which signs it anew, only to the request's own origin; the login's session to the login's origins; a header
@@ -1296,7 +1296,7 @@ final class RequestSender {
         private Response exchange(Hop hop, boolean first) {
             if (shown == null) {
                 // before a place is taken: a host dc must not reach joins no gate
-                guarded(hop, first);
+                guarded(hop);
             }
             RunLimits.Pass pass;
             try {
@@ -1355,14 +1355,13 @@ final class RequestSender {
             }
         }
 
-        // the address of a hop checked before it is sent: the request's own URL is the text's, and only a metadata
-        // address is refused there, as on a redirect to its host or to another host the text names (by its name and
-        // literal alone when a fetcher of a plug-in fetches it); a redirect to a host the text does not name is
-        // refused on any address dc must not reach. A refused address fails the request; a name that cannot be
-        // resolved fails the attempt
-        private void guarded(Hop hop, boolean first) {
-            boolean named = first || Objects.equals(RunLimits.host(hop.url()), RunLimits.host(prepared.url))
-                    || credentials.origins().named(hop.url());
+        // the address of each hop checked before it is sent, the first included: a host the text names is the
+        // author's, and only a metadata address is refused there (by its name and literal alone when a fetcher of a
+        // plug-in fetches it); a host a value, a setting or a call fills in, or a redirect leads to, is refused on any
+        // address dc must not reach. A refused address fails the request; a name that cannot be resolved fails the
+        // attempt
+        private void guarded(Hop hop) {
+            boolean named = credentials.origins().named(hop.url());
             try {
                 if (named && prepared.fetching != null) {
                     // a fetcher of a plug-in connects on its own: a name the text gives is not resolved for it

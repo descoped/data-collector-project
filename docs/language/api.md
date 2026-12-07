@@ -610,14 +610,18 @@ host limiter, the origins of the credentials and the address guard.
   left out fails the request before it is sent (`redirect.secret`): a body that a `307` or `308` keeps, a URL that
   repeats the request's path and query, or the options of a fetcher, reading a secret the hop's origin is not bound
   to. A login by requests keeps the cookies each hop of its own requests is given.
-- **The address guard.** Before a hop is sent, the addresses of its host are checked. A hop to a host the text does
-  not name is refused on a loopback, link-local, private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-  `fc00::/7`), shared (`100.64.0.0/10`), unspecified, multicast or broadcast address, or a cloud's metadata service
-  (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name). A host the text
-  names (the source's, a `limits for` block's, an origin a login lists, an `oauth` login's issuer, and the host of the
-  request's own URL) is the author's choice, and only a metadata service is refused there, as it is on every request
-  the text makes. The operator lets a deployment reach its own private services through a redirect with
-  `data.collector.http.allowed-addresses` ([Administration](../administration.md#redirects-and-the-address-guard)).
+- **The address guard.** Before each hop of every request is sent, the first included, the addresses of its host
+  are checked. A host the text writes is the author's choice: the source's, a `limits for` block's, an origin a login
+  lists, an `oauth` login's issuer, and the host of a request's URL whose scheme and host come before its first `${`
+  (`https://api.example.no/v1/${id}` writes `api.example.no`; `${link}` and `https://${host}/v1` write none). Only a
+  metadata service is refused there. Any other host, one a value, a setting or a call fills in (a link from the
+  source's answer) or one a redirect leads to, is the source's data, and is refused on a loopback, link-local,
+  private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), shared (`100.64.0.0/10`), unspecified,
+  multicast or broadcast address, or a cloud's metadata service (`169.254.169.254`, `fd00:ec2::254`,
+  `100.100.100.200`, and `metadata.google.internal` by its name). The operator lets a deployment reach its own
+  private services that way with `data.collector.http.allowed-addresses`
+  ([Administration](../administration.md#redirects-and-the-address-guard)); a private host the text writes needs no
+  entry.
 - **On the stream.** The manifest keeps the URL the request asked for (`url`), and when a redirect was followed it
   gains `final-url`, the URL of the last hop, and `redirects`, how many there were. The status, the headers given and
   the body are the last hop's; the request headers are those of the request's own URL. A page's `next` and the queries
@@ -1003,7 +1007,7 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.redirects.max` | `10` | The most redirects a request follows; `0` follows none, and a redirect is the answer ([Redirects](#redirects)). |
-| `data.collector.http.allowed-addresses` | not set | Addresses (CIDRs, single addresses, host names) a redirect may reach although the address guard refuses them ([Redirects](#redirects)). |
+| `data.collector.http.allowed-addresses` | not set | Addresses (CIDRs, single addresses, host names) that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them ([Redirects](#redirects)). |
 | `data.collector.parallel.queueBuffer.threshold` | not set | How many items of a response split by a query start before they are waited for. |
 | `data.collector.worker.threads` | number of processors + 2 | The most items a run works on at once. |
 | `data.collector.task.limit` | not set | The entry limit of a task that gives none ([Task settings](#task-settings)). |

@@ -23,11 +23,12 @@ import java.util.Set;
  * {@code metadata.google.internal} by its name), is refused before anything is sent to it. An IPv4 address inside an
  * IPv6 one (mapped, or the NAT64 prefix {@code 64:ff9b::/96}) is read as the IPv4 address.
  * <p>
- * It holds for every URL dc did not take from the text ({@link #check(String, boolean)} with {@code named} false):
- * a redirect to a host the text does not name. A host the text names is the author's choice and passes, except a
- * metadata address, which is always refused. A host every address of which the operator allows
- * ({@value #ALLOWED_KEY}: CIDRs, single addresses and host names, separated by commas or spaces, empty by default)
- * passes: so a deployment reaches its own private services through a redirect.
+ * It holds for every URL whose host dc did not take from the text ({@link #check(String, boolean)} with
+ * {@code named} false): a host a value, a setting or a call fills in, on every hop, and a redirect to a host the text
+ * does not write. A host the text writes is the author's choice and passes, except a metadata address, which is always
+ * refused. A host every address of which the operator allows ({@value #ALLOWED_KEY}: CIDRs, single addresses and host
+ * names, separated by commas or spaces, empty by default) passes: so a deployment reaches its own private services
+ * through a link or a redirect.
  * <p>
  * An origin the host mapping ({@code data.collector.http.hostMapping}) sends elsewhere passes: dc never connects to
  * the addresses of its name, and where it goes is the operator's choice.

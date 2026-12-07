@@ -1131,16 +1131,19 @@ may change. Every such change is listed here.
 
 ### Security
 
-- **The address guard** (`io.descoped.dc.core.http.AddressGuard`). Before a redirect is followed to a host the text
-  does not name, its name is resolved and the hop is refused (`address.refused`, naming the origin and the kind of
-  address, never the address) on a loopback, link-local, private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+- **The address guard** (`io.descoped.dc.core.http.AddressGuard`). Before each hop of a request to a host the text
+  does not write is sent, the first hop included (a host a value, a setting or a call fills in, such as a link from
+  the source's answer, or one a redirect leads to), its name is resolved and the hop is refused (`address.refused`,
+  naming the origin and the kind of address, never the address) on a loopback, link-local, private (`10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16`,
   `fc00::/7`), shared (`100.64.0.0/10`), unspecified, multicast or broadcast address, or a cloud's metadata service
   (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, `metadata.google.internal` by name); an IPv4 address inside
   an IPv6 one is read as the IPv4 address, and a name that cannot be resolved is refused too (`address.unresolved`).
-  A host the text names (the source's, a `limits for` block's, a login's origins and an `oauth` issuer's, the
-  request's own) passes, but a metadata service is refused on every request. The operator lets a deployment reach
-  its own private services through a redirect with `data.collector.http.allowed-addresses` (new: CIDRs, addresses and
-  host names). An origin the host mapping sends elsewhere is not checked. The JDK's client resolves a name again when
+  A host the text writes (the source's, a `limits for` block's, a login's origins and an `oauth` issuer's, and the
+  host of a request's URL whose scheme and host come before its first `${`) passes, so a private service the text
+  writes needs nothing; a metadata service is refused on every request. The operator lets a deployment reach its own
+  private services through a host the text does not write, or a redirect, with
+  `data.collector.http.allowed-addresses` (new: CIDRs, addresses and host names). An origin the host mapping sends elsewhere is not checked. The JDK's client resolves a name again when
   it connects and cannot be given the checked address, so a DNS answer that changes in between (rebinding) is a risk
   the guard does not remove; [Administration](docs/administration.md#redirects-and-the-address-guard) says so, and
   how to close it with the network. Tests give the guard a resolver of their own (`WorkerBuilder.addressResolver`),

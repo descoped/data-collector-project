@@ -1,13 +1,23 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
+import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.Request;
+import io.descoped.dc.api.model.RequestLogin;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.Values;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,9 +32,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * filled in from the specification's parameters when a request first needs them; one that is not an origin fails that
  * request, and every request that needs it, with a message that names the login and never the value.
  * <p>
- * The hosts the text names ({@link #named}) are the author's choice, which the address guard lets a redirect reach:
- * the host of the source's URL, those of its {@code limits for} blocks, those a login lists, and an {@code oauth}
- * login's issuer's.
+ * The hosts the text names ({@link #named}) are the author's choice, which the address guard lets a request reach on
+ * any address but a metadata service's: the host of the source's URL, those of its {@code limits for} blocks, those a
+ * login lists, an {@code oauth} login's issuer's, and the host of each URL of a request the text writes before its
+ * first placeholder ({@link #written}). A host a value, a setting or a call fills in is the source's data, not the
+ * text's: the guard checks it fully, on every hop.
  */
 final class Origins {
 
@@ -33,8 +45,9 @@ final class Origins {
     private final Values values;
     private final Map<String, Object> parameters;
     private final Map<String, Set<Origin>> filled = new ConcurrentHashMap<>();
-    // the hosts of the source's limits for blocks, filled in
+    // the hosts of the source's limits for blocks, filled in, and those the URLs of the requests write in full
     private final Set<String> limited;
+    private final Set<String> written;
     // the host of each oauth login's issuer, filled in once; empty when it cannot be
     private final Map<String, String> issuers = new ConcurrentHashMap<>();
 
@@ -48,13 +61,81 @@ final class Origins {
      * @param values     what fills the origins of a login
      * @param parameters the values of the specification's parameters, which they read
      * @param limited    the hosts of the source's {@code limits for} blocks, filled in, in lower case
+     * @param written    the hosts the URLs of the requests write in full ({@link #written}), in lower case
      */
-    Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited) {
+    Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited,
+            Set<String> written) {
         this.source = Origin.of(source);
         logins.forEach(login -> this.logins.put(login.id(), login));
         this.values = values;
         this.parameters = parameters;
         this.limited = Set.copyOf(limited);
+        this.written = Set.copyOf(written);
+    }
+
+    /**
+     * The hosts the URLs of a specification's requests write in full, in lower case: of each request function, each
+     * feed and its start, and each request of a login, the host of a URL whose scheme and host come before its first
+     * placeholder. A URL that starts with {@code /} goes to the source, whose host is named apart; a URL whose host a
+     * value, a setting or a call gives names none.
+     *
+     * @param model the specification
+     * @return the hosts
+     */
+    static Set<String> written(Specification model) {
+        List<Value> urls = new ArrayList<>();
+        for (Function function : model.functions().values()) {
+            switch (function) {
+                case Request request -> urls.add(request.url());
+                case Feed feed -> {
+                    urls.add(feed.url());
+                    if (feed.start().isRequest()) {
+                        urls.add(feed.start().url());
+                    }
+                }
+            }
+        }
+        for (Login login : model.logins()) {
+            if (login instanceof RequestLogin requests) {
+                requests.requests().stream().map(LoginRequest::url).forEach(urls::add);
+            }
+        }
+        Set<String> hosts = new HashSet<>();
+        for (Value url : urls) {
+            String host = writtenHost(url);
+            if (host != null) {
+                hosts.add(host);
+            }
+        }
+        return hosts;
+    }
+
+    // the host a URL writes before its first placeholder, in lower case, or null
+    private static String writtenHost(Value url) {
+        String text = switch (url) {
+            case Template template -> template.text();
+            case Literal(String literal) -> literal;
+            default -> null;
+        };
+        if (text == null) {
+            return null;
+        }
+        int placeholder = text.indexOf("${");
+        if (placeholder < 0) {
+            return host(text);
+        }
+        String known = text.substring(0, placeholder);
+        int authority = known.indexOf("://");
+        if (authority < 0) {
+            return null;
+        }
+        for (int i = authority + "://".length(); i < known.length(); i++) {
+            char c = known.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                return host(known.substring(0, i));
+            }
+        }
+        return null;
     }
 
     /**
@@ -70,9 +151,9 @@ final class Origins {
     }
 
     /**
-     * Whether the text names the host of a URL: the host of the source's URL, of a {@code limits for} block, of an
-     * origin a login lists, or of an {@code oauth} login's issuer. A login's origin or issuer that cannot be filled in
-     * names nothing here.
+     * Whether the text names the host of a URL: the host of the source's URL, of a {@code limits for} block, of a
+     * request's URL written in full up to its host ({@link #written}), of an origin a login lists, or of an
+     * {@code oauth} login's issuer. A login's origin or issuer that cannot be filled in names nothing here.
      *
      * @param url the URL, filled in
      * @return {@code true} when it does
@@ -82,7 +163,7 @@ final class Origins {
         if (host == null) {
             return false;
         }
-        if (source != null && source.host().equals(host) || limited.contains(host)) {
+        if (source != null && source.host().equals(host) || limited.contains(host) || written.contains(host)) {
             return true;
         }
         for (Login login : logins.values()) {
