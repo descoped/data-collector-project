@@ -48,7 +48,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language provider `css`: CSS selectors for HTML, with jsoup. It exports nothing; the server image ships it. See [css 1](language/css.md). |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
-| `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, and the check of the language's documents against their JSON Schema (`JsonSchemaCheck`). |
+| `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, the check of the language's documents against their JSON Schema (`JsonSchemaCheck`), and the contracts of the plug-ins (`io.descoped.dc.test.contract`: `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract`; see [The SDK](sdk.md#the-contracts-of-the-plug-ins)). |
 | `data-collector-samples` | none | Example specifications run as tests. Not published. |
 
 ### Module dependencies
@@ -119,6 +119,12 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.server` | `io.descoped.dynamic.config` (transitive), `io.descoped.rawdata.api`, `io.descoped.secrets.api` | rawdata `filesystem`, `gcs`, `s3`, `postgres`; secrets `safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager` |
 
 The providers are never `requires`d. They are found with `ServiceLoader`, through the `uses` their API modules declare.
+
+`SdkBoundaryTest` (`data-collector-samples/enhetsregisteret-worker`, built last, with every module of the reactor on
+its class path) holds the boundary between the SDK and the plug-ins from the built modules' descriptors, classes and
+resources: a plug-in requires no module of dc but `io.descoped.dc.api`; the plug-in API, the language and core
+require no plug-in, name no plug-in's module or package, and hold no name of a closed source of the samples. See
+[The SDK](sdk.md#what-is-the-sdks-and-what-is-a-plug-in).
 
 ### Using the BOM
 
@@ -617,8 +623,14 @@ The engine (`QueryRunner`) evaluates a query by its language: a language that re
 query before it; any other reads the document at hand, the item as it is when it is one of its own, and else the
 document's bytes. So `|` passes the text of one language to the next, and an item split by one language reaches the
 queries of another as the bytes the first wrote for it. An item keeps its bytes from the language that split it, and
-they are what `store` stores for it; the manifest's content type stays the response's, as before. A provider's
-failure never shows the document: a message names the query, its text or the size of the document only. The check
+they are what `store` stores for it; the manifest's content type stays the response's, as before. A query that fails
+on a document, and bytes that are not a document of the language, fail with a `QueryException` (an attribute query of
+`css` asked to split, with an `UnsupportedOperationException`, as the API says). A provider's
+failure never shows the document: a message names the query, its text or the size of the document only, and a parser's
+failure by its class and its line and column (`Error parsing 39 bytes, application/json: JsonParseException at line 1,
+column 35`); the parser's own message, which may show a token of the document, is never in it, and the parser's
+exception is never its cause (`ParseFailure`). Every
+language passes `QueryLanguageContract` ([The SDK](sdk.md#the-contracts-of-the-plug-ins)). The check
 asks the language whether a query may have an input or bindings (`lower.input-not-taken`, `lower.input-missing`,
 `lower.bindings-not-taken`), refuses a `${` in the text of a language that reads the document (`query.template`),
 checks the names of bindings, and compiles the text, which reports a wrong one as `query.syntax`; a provider whose

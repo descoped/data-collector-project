@@ -137,9 +137,10 @@ public final class CssLanguage implements QueryLanguage {
             document.outputSettings().prettyPrint(false).charset(StandardCharsets.UTF_8);
             return document;
         } catch (IOException | RuntimeException e) {
-            // the size and the type of the page, never its content
+            // the size and the type of the page and the class of jsoup's failure, never its content, and jsoup's
+            // failure, whose message may show a part of the page, not as the cause
             throw new QueryException("Error parsing " + (bytes == null ? "no body" : bytes.length + " bytes") + ", "
-                    + HTML, e);
+                    + HTML + ": " + e.getClass().getSimpleName());
         }
     }
 
@@ -166,7 +167,7 @@ public final class CssLanguage implements QueryLanguage {
         @Override
         public List<?> split(Object document, List<QueryBinding> bindings) {
             if (attribute != null) {
-                throw new IllegalArgumentException("A CSS query that gives an attribute splits nothing: split by the"
+                throw new UnsupportedOperationException("A CSS query that gives an attribute splits nothing: split by the"
                         + " selector alone");
             }
             return ((Element) document).select(selector).stream().map(Element::clone).toList();

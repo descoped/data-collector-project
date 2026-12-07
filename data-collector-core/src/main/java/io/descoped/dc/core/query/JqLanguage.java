@@ -14,9 +14,12 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
+import io.descoped.dc.api.query.QueryException;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.core.document.JqPathParser;
+import io.descoped.dc.core.document.ParseFailure;
+import io.descoped.dc.core.security.Masking;
 import net.thisptr.jackson.jq.BuiltinFunctionLoader;
 import net.thisptr.jackson.jq.JsonQuery;
 import net.thisptr.jackson.jq.Scope;
@@ -26,10 +29,12 @@ import net.thisptr.jackson.jq.exception.JsonQueryException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -124,10 +129,24 @@ public final class JqLanguage implements QueryLanguage {
         return document instanceof JsonNode;
     }
 
-    // a document read from its bytes is an object at the top: an array at the top fails
+    // a document read from its bytes is an object at the top: an array at the top, or no JSON, fails with its size and
+    // its kind, and Jackson's failure by its class and where it is, never its message, which shows a token of the
+    // document, and never as the cause
     @Override
     public Object parse(byte[] bytes) {
-        return (ObjectNode) new JqPathParser().deserialize(bytes);
+        JsonNode document;
+        try {
+            document = (JsonNode) new JqPathParser().deserialize(bytes);
+        } catch (RuntimeException e) {
+            throw new QueryException("Error parsing " + Masking.body(bytes, contentType()) + ": "
+                    + ParseFailure.of(e.getCause() instanceof IOException read ? read : e));
+        }
+        if (!(document instanceof ObjectNode object)) {
+            throw new QueryException("A jq query reads a JSON object at the top of a document: "
+                    + Masking.body(bytes, contentType()) + " is " + (document == null ? "nothing"
+                    : document.getNodeType().name().toLowerCase(Locale.ROOT)));
+        }
+        return object;
     }
 
     @Override
@@ -146,7 +165,8 @@ public final class JqLanguage implements QueryLanguage {
         @Override
         public List<?> split(Object document, List<QueryBinding> bindings) {
             if (!(document instanceof ObjectNode json)) {
-                throw new IllegalArgumentException("Param value not supported [" + document.getClass().getSimpleName() + "]");
+                throw new QueryException("A jq query splits a JSON object, not "
+                        + (document == null ? "nothing" : document.getClass().getSimpleName()));
             }
             if (json.isEmpty()) {
                 return List.of();
@@ -156,26 +176,31 @@ public final class JqLanguage implements QueryLanguage {
                 query.apply(scope(bindings), json, result::add);
                 return result;
             } catch (JsonQueryException e) {
-                throw new RuntimeException(e);
+                throw failure(e, json);
             }
         }
 
         @Override
         public Object value(Object document, List<QueryBinding> bindings) {
-            JsonNode json = (JsonNode) document;
+            if (!(document instanceof JsonNode json)) {
+                throw new QueryException("A jq query reads JSON, not "
+                        + (document == null ? "nothing" : document.getClass().getSimpleName()));
+            }
             try {
                 List<JsonNode> result = new ArrayList<>();
                 query.apply(scope(bindings), json, result::add);
                 return result.isEmpty() ? null : literal(result.getFirst());
             } catch (JsonQueryException e) {
-                // the document may hold a token, and jq's message may show a value from it: the message gives the kind
-                // and size of the document, and jq's own message goes to DEBUG
-                if (LOG.isDebugEnabled()) {
-                    LOG.debug("jq error with query \"{}\": {}", text, e.getMessage());
-                }
-                throw new IllegalStateException(e.getClass().getSimpleName() + " => Error with query: \"" + text
-                        + "\" on data: " + json.getNodeType() + " of " + json.size() + " elements");
+                throw failure(e, json);
             }
+        }
+
+        // the document may hold a token, and jq's message may show a value from it: the failure gives jq's exception
+        // by its class, and the kind and size of the document, never jq's message and never jq's exception as the
+        // cause; a dry run shows an author the values a query reads
+        private QueryException failure(JsonQueryException e, JsonNode json) {
+            return new QueryException(e.getClass().getSimpleName() + " => Error with query: \"" + text
+                    + "\" on data: " + json.getNodeType() + " of " + json.size() + " elements");
         }
 
         // a number, a text and a boolean give their value, a null gives null, and any other kind gives null, logged

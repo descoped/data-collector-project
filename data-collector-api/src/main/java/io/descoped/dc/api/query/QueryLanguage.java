@@ -121,7 +121,8 @@ public interface QueryLanguage {
      *
      * @param bytes the bytes
      * @return the document as the queries of the language read it
-     * @throws RuntimeException if the bytes are not a document of the language; the message never shows them
+     * @throws QueryException if the bytes are not a document of the language; neither its message nor a cause
+     *                        shows them: the parser's failure is given by its class and place, never as the cause
      */
     Object parse(byte[] bytes);
 

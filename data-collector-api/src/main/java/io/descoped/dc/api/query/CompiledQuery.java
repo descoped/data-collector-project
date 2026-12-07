@@ -19,6 +19,8 @@ public interface CompiledQuery {
      * @param bindings the query's bindings, with their values
      * @return the items; empty when there are none
      * @throws UnsupportedOperationException if the query splits nothing
+     * @throws QueryException                if the query fails on the document; neither its message nor a
+     *                                       cause shows the document
      */
     default List<?> split(Object document, List<QueryBinding> bindings) {
         throw new UnsupportedOperationException("A query of this language splits nothing");
@@ -43,6 +45,8 @@ public interface CompiledQuery {
      * @param document the document, or for a language that reads its input the text of the input
      * @param bindings the query's bindings, with their values
      * @return the value, or {@code null}
+     * @throws QueryException if the query fails on the document; neither its message nor a cause shows the
+     *                        document
      */
     Object value(Object document, List<QueryBinding> bindings);
 }

@@ -10,7 +10,7 @@ domain needs. A plug-in is a module of its own that implements a service interfa
 |---|---|---|
 | `data-collector-bom` | one version for all of them | - |
 | `data-collector-api`, the plug-in API | every plug-in | the stable packages below: semver from the first SDK release |
-| `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes (`ContentStoreContract`), the test server and the simulated sources | semver for the contracts; the rest may change |
+| `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)), the test server and the simulated sources | semver for the contracts; the rest may change |
 | `data-collector-dsl`, `data-collector-dsl-model` | tools that read or print the text of a specification (editors, linters, generators) | what they accept follows the language's features and their versions ([language](language/README.md)); their Java API semver |
 | `data-collector-core` | embedding dc in an application: `SpecificationReader` (dsl-model) reads a text, `SpecificationCheck` checks it, `Worker.newBuilder()` runs it with a content store, `DryRun` tries one page | not stable yet: its exported surface for embedding is cut to a small one in a later step |
 | `data-collector-server-base`, `data-collector-server` | the server | not stable in 4.x |
@@ -69,6 +69,19 @@ The plug-ins of this repository hold to it: `data-collector-query-css` (the quer
 content stores `data-collector-connector-content-stream-discarding` and `-rawdata`, and the store of host state
 `data-collector-limits-postgres` each require `io.descoped.dc.api` and their own libraries, nothing of core.
 
+The build holds the boundary: `SdkBoundaryTest` (in `data-collector-samples/enhetsregisteret-worker`, which is built
+last and has every module of the reactor on its class path) reads the module descriptor, the classes and the resources
+of each built module, and fails when
+
+- a plug-in (every module of dc but `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application` and
+  `.server`, so a new module is a plug-in unless it is named there) requires a module of dc other than
+  `io.descoped.dc.api`;
+- the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
+  class or resource of theirs names a plug-in's module or package;
+- a class or resource of the plug-in API, the language or core holds the name of a closed source of the samples (an
+  agency or a vendor, a short list in the test); their tests may;
+- a module of the repository with a `module-info.java` is not on its class path, so none is left unread.
+
 ## Building a plug-in
 
 A plug-in is a named module that requires the plug-in API and provides its service:
@@ -92,9 +105,42 @@ Then:
 - A query language, a provider of functions or signers, and a fetcher are features of the language: each gives its
   name, its version and the meaning of what it adds, which the server serves as the feature's JSON document
   (`GET /language/<name>/<version>`), and a specification names it on its `uses` line.
-- A content store extends `BufferingContentStore`, and its tests extend `ContentStoreContract`
-  (`io.descoped.dc.test.content`) and pass: every store behaves the same from the caller's view.
+- A content store extends `BufferingContentStore`.
+- Its tests extend the contract of its kind and pass ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)):
+  every plug-in of a kind behaves the same from the caller's view.
 - A plug-in is put on the module path of the worker or the server; the server image ships `rawdata` and `css`.
 
 See [Writing a content store connector](developer-guide.md#writing-a-content-store-connector) for a worked example,
 and [Fetchers](developer-guide.md#fetchers) for the fetcher interface.
+
+## The contracts of the plug-ins
+
+Each kind of plug-in has a contract in `data-collector-testutils` (package `io.descoped.dc.test.contract`): an abstract
+JUnit class whose tests hold what dc relies on of every plug-in of that kind, from the caller's side, and nothing a
+plug-in may decide for itself. A plug-in's test class extends its kind's contract, gives the plug-in and what the
+contract asks of it (a sample document, a call, the options of a request), and passes. A plug-in that cannot do what a
+test asks (a fetcher that never gives a file, a language that cannot fail at run time) says so through the contract's
+own hook, and the test then holds what follows from it; no test is skipped. Every contract that reads for a secret
+reads a failure's message and its causes', and the plug-in's log at every level (`CapturedLog.open(loggers...)`): the
+loggers of the contract's hook `loggers()`, the plug-in's package by default, to which a plug-in adds those of the
+libraries it works with (the test of `http` adds the client's, `io.descoped.dc.core.http`, and its body handlers',
+`io.descoped.dc.core.document`).
+
+| Kind | Contract | The plug-in's test gives | What the contract holds |
+|---|---|---|---|
+| fetcher (`FetcherProvider`) | `FetcherContract` | the provider; the options that make its fetcher answer as each test asks (`Ask`: a page, a body in a file, an answer slower than the timeout, a failure, a redirect), or none when it cannot; whether it sends requests to the URL's origin | `open` and `close` once a run, and closing one run's fetcher leaves another run's at work; a body as bytes or a file, the file its owner's alone and still there after `close` until dc deletes it; an attempt slower than the timeout ends soon after dc interrupts it; an interrupt answered (an `InterruptedException`, or the thread's interrupt kept); the request's headers only to its origin, never to a redirect elsewhere; a secret header never in a log line, a failure's message, the details or the text of what is fetched; what is fetched, with a status or without, has what dc and the manifest's `FetchInfo` read. The contract fetches from a site of its own (`ContractSite`: two origins on this machine and a folder) |
+| query language (`QueryLanguage`) | `QueryLanguageContract` | the language; a document that holds a secret; a value query, a split query (or none), a text that is not a query with the place of its problem, and, where the language has them, a query that fails at run time, bytes that are not a document and a query with a binding | its name, version, meaning and what it gives, the same each time, and what it says of itself holds for its queries; compiled once and run many; no state between runs (two documents, two values of a binding); the same compiled query safe on many threads; a syntax error a `QuerySyntaxException` with its range; a failure at run time, and bytes that are not a document (the test's own, a document cut inside a string, and a bare word, each holding a secret), a `QueryException` that shows nothing of the document in its message, its causes' or a line the language logs at any level (a parser's message may show a token of the document, so a parser's exception is never the cause), and a query that splits nothing, asked to split, an `UnsupportedOperationException` |
+| functions (`FunctionProvider`) | `FunctionProviderContract` | the provider; a call of each function, with a secret in its text arguments, and whether the call fails; whether a function gives the same for the same values | names and arity known before a run, the same each time, no `key` argument; the arguments as given, each of its type, in a list it cannot change; a value it is given, and what it gives, never in a log line or a failure's message; safe on many threads |
+| signers (`SignerProvider`) | `SignerProviderContract` | the provider; the arguments of each signer, with a secret in its text arguments and the contract's key for each `key` argument | names, arguments and headers known before a run, each header a token of HTTP once; a signature adds only the headers the signer names, each with a value, and leaves the request and the arguments as they were; a `SigningKey` is used to sign and its text and private key (PKCS#8 in Base64, and the scalar `d` as JOSE writes it, 32 bytes, in hex and Base64url) are never in a header, a log line or a message; the arguments and the headers never in a log line or a message; safe on many threads |
+| engine observer (`EngineObserver`) | `EngineObserverContract` | the observer, made for a worker | no exception for every event of a run in the engine's order, of a run that completed, failed, was cancelled or never started; events it did not expect (a worker it never heard start, another worker, what the engine leaves empty); events from many threads at once; an observation, never `null`, for each request and write; it does not block. The engine's side, that an observer that throws changes nothing of a run, is core's `ThrowingObserverTest` |
+| content store (`ContentStoreInitializer`) | `ContentStoreContract` | how a store is made with given limits; whether it keeps the content, whether its last positions outlive it, whether it encrypts | what every content store does from the caller's view ([Content store connectors](architecture.md#content-store-connectors)) |
+| store of host state (`HostStateStoreInitializer`) | `HostStateStoreContract` | how a store is made; how a form is put in it as it is; whether it keeps what it holds after it is closed; a second store on the same storage, where there is one | what every store of host state does, its leases included ([Host limits](architecture.md#the-engine)) |
+
+The plug-ins of this repository pass their contracts: the fetchers `http` (core's own, which is no provider: its test
+calls the worker's `Client` as the engine does), `FilesFetcher` and `ScriptedFetcher`; the query languages `jq`,
+`xpath`, `regex` and `css`; the sample providers of functions and signers of the enhetsregisteret sample; the engine
+observers of core (`PrometheusEngineObserver`, `HealthWorkerMonitor`, and `EngineObservers`, all of them as one); and
+every content store and store of host state.
+
+A processor (`ProcessorProvider`) has no contract yet: no provider of processors exists outside the tests, and the
+`process` step calls a processor through its one method on plain values, `process(Processor.Input)`.

@@ -418,8 +418,9 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   failed jq, XPath or regular expression query, and a retry. The body of a failed HTTP
   status is logged at `DEBUG` by `io.descoped.dc.core.engine.Acceptance`, for an operator who turns
   that logger on. A token endpoint's error body can echo the credentials it was sent: turn that logger on only where
-  such a log may hold them. jq's own message for a failed query, which can quote a value, goes to `DEBUG` of
-  `io.descoped.dc.core.engine.QueryRunner`.
+  such a log may hold them. The message of a query language's engine or parser (jq, Jackson, the JDK's XML parsers,
+  jsoup), which can quote a value of the document, is never shown or logged: a failure gives the parser's exception by
+  its class and its line and column only, and not as its cause.
 - **A value that fails** (a name that holds nothing, a setting that is not set, a call that gives nothing or
   throws) is told by its field and its name, setting or function only, never a value, and a function's own message
   is not kept; a parameter whose default reads a setting, and a header that reads a setting or such a parameter, is

@@ -158,8 +158,8 @@ class QueryPinsTest {
                 Arguments.of("xpath '/entry/e'", "", null),
                 Arguments.of("xpath '/entry/v'", "A", null),
                 Arguments.of("xpath '/entry/v[@k=$want]' with { want }", "B", null),
-                Arguments.of("xpath '/entry/nope'", null, "IllegalArgumentException: XPath expression /entry/nope returned null"),
-                Arguments.of("xpath 'count(/entry/id)'", null, "IllegalArgumentException: XPath expression count(/entry/id) could not be evaluated"),
+                Arguments.of("xpath '/entry/nope'", null, "QueryException: XPath expression /entry/nope returned null"),
+                Arguments.of("xpath 'count(/entry/id)'", null, "QueryException: XPath expression count(/entry/id) could not be evaluated"),
                 Arguments.of("xpath '/entry/v[@k=$none]' with { none }", null,
                         "QueryException: The binding $none of the XPath query is the variable none, which is null: XPath has no null"));
     }

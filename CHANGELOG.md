@@ -12,6 +12,32 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The contracts of the plug-ins, and a test of the boundary between the SDK and the plug-ins.** Each kind of
+  plug-in has a contract in data-collector-testutils (`io.descoped.dc.test.contract`), an abstract JUnit class that a
+  plug-in's test extends and passes: `FetcherContract` (open and close once a run; a body as bytes or a file that dc
+  deletes; a timeout and an interrupt answered; the request's headers only to its origin; a secret never in a log
+  line, a failure or the details of a fetch; what is fetched readable with a status or without; it fetches from a
+  site of its own, `ContractSite`), `QueryLanguageContract` (compiled once and run many, no state between runs, safe
+  on many threads, a syntax error a `QuerySyntaxException` with its range, a failure at run time or to read a
+  document a `QueryException` that shows nothing of the document in its message, its causes' or a line the language
+  logs at any level, tried with a document cut inside a string and with a bare word that hold a secret),
+  `FunctionProviderContract` and `SignerProviderContract` (names and arity known
+  before a run, the arguments as given, a secret never in a message or the plug-in's log, a `SigningKey` used to sign
+  and never shown, a signature only the headers the signer names, safe on many threads) and
+  `EngineObserverContract` (no exception reaches the engine, whatever the events and their threads). A plug-in that
+  cannot do what a test asks says so through the contract's hook, and the test holds what follows; no test is
+  skipped. The contracts that read a log read the loggers of their hook `loggers()`, the plug-in's package by default;
+  a plug-in adds those of the libraries it works with (`http` adds the client's and its body handlers'). Every
+  plug-in of the reactor passes its contract: the fetchers `http`, `FilesFetcher` and
+  `ScriptedFetcher`, the query languages `jq`, `xpath`, `regex` and `css`, the sample providers of functions and
+  signers, and core's engine observers. `ThrowingObserverTest` (core) holds the engine's side: an observer that
+  throws on every event changes nothing of a run. `CapturedLog.open(loggers...)` also captures every line of the
+  named loggers at every level, which the contracts read for a secret (a logger the configuration names is set to
+  every level while the capture is open, and back to its own when it is closed). `SdkBoundaryTest`
+  (`enhetsregisteret-worker`) reads the built modules and fails when a plug-in requires a module of dc other than
+  the plug-in API, when the plug-in API, the language or core requires or names a plug-in, or when one of their
+  classes or resources names a closed source of the samples. See
+  [The contracts of the plug-ins](docs/sdk.md#the-contracts-of-the-plug-ins).
 - **A soak run of the host limiter against a real host.** `HostLimiterSoakTest` (`enhetsregisteret-worker`, tagged
   `live`) runs a feed of Enhetsregisteret for 20 minutes (`-Dsoak.duration`, at most `PT30M`) at low declared caps,
   and writes every decision of the limiter to `target/limits-soak/<host>.jsonl`; `live.yml` keeps the record for 30
@@ -518,6 +544,30 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **A query that fails at run time fails with a `QueryException`, in every language**, as the contract of a query
+  language holds. `jq` failed with an `IllegalStateException` (a value), a `RuntimeException` wrapping jq's own
+  exception (a split, whose message could show a value of the document; jq's message is not shown,
+  see below), a `ClassCastException` for a document that is not a JSON object at the top, and a `RuntimeException`
+  wrapping Jackson's for bytes that are not JSON; it now fails with `QueryException: A jq query reads a JSON object at
+  the top of a document: 26 bytes, application/json is array` and `QueryException: Error parsing 8 bytes,
+  application/json: …`, as `xpath` and `css` did. `xpath` failed with an
+  `IllegalArgumentException` for a path that finds nothing or an expression that is not a node set; the message is
+  the same, the class `QueryException`. A `css` query that gives an attribute, asked to split, fails with an
+  `UnsupportedOperationException`, as `CompiledQuery.split` says, where it failed with an `IllegalArgumentException`.
+  The check refuses such a split before a run, so no run meets it. The pins that show a run's failure moved with it
+  (`ErrorPinsTest`, `QueryPinsTest`, `RequestBodyPinsTest`, `StorePinsTest`, `UpdatesQueryPinsTest`).
+  `CompiledQuery.value`, `CompiledQuery.split` and `QueryLanguage.parse` say so.
+- **A failure to read a document, or of a query on it, never carries the parser's message or its exception**, in
+  any language: the message of Jackson, of the JDK's XML parsers, of jsoup and of jq may show a token, a name or a
+  text of the document (`Unrecognized token 'abc…'`). The `QueryException` gives the document by its size and type,
+  and the parser's failure by its class and, where the parser gives it, its line and column
+  (`Error parsing 39 bytes, application/json: JsonParseException at line 1, column 35`), and has no cause; the same
+  holds for the item streams of `jq` and `xpath` (`Error reading the JSON tokens: …`), for an XPath expression that
+  cannot be evaluated, and for an XML item that cannot be written. jq's message at run time no longer goes to
+  `DEBUG`: the failure names jq's exception by its class, and a dry run shows an author the values a query reads. The
+  pins of a run's causes moved with it (`ErrorPinsTest`, `RequestBodyPinsTest`, `StorePinsTest`).
+- **`ContentStoreContract` and `HostStateStoreContract` moved to `io.descoped.dc.test.contract`**, beside the other
+  contracts of the plug-ins (from `io.descoped.dc.test.content` and `io.descoped.dc.test.limits`).
 - **The API module is the plug-in API** ([The SDK](docs/sdk.md)). `data-collector-api` holds what a plug-in needs, in
   packages whose Javadoc says whether they are stable: stable are `io.descoped.dc.api` (`Processor`,
   `ProcessorProvider`), `function`, `signing`, `fetch`, `query`, `content`, `limits`, `observer`, `health`, `ids`,

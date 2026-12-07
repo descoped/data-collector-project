@@ -3,6 +3,8 @@ package io.descoped.dc.core.document;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.api.query.QueryException;
+import io.descoped.dc.core.security.Masking;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -47,7 +49,9 @@ public class JsonTokenParser implements DocumentParserFeature {
         try {
             return JSON.readTree(source);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            // Jackson's message shows a token of the document: its class and place, not the cause
+            throw new QueryException("Error parsing " + Masking.body(source, "application/json") + ": "
+                    + ParseFailure.of(e));
         }
     }
 
@@ -70,7 +74,8 @@ public class JsonTokenParser implements DocumentParserFeature {
                 }
             }
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            // Jackson's message shows a token of the document: its class and place, not the cause
+            throw new QueryException("Error reading the JSON tokens: " + ParseFailure.of(e));
         }
     }
 }

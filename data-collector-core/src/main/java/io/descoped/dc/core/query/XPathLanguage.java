@@ -147,7 +147,8 @@ public final class XPathLanguage implements QueryLanguage {
                     (Node node) -> switch (node.getNodeType()) {
                         case Node.ELEMENT_NODE -> node.getTextContent();
                         case Node.ATTRIBUTE_NODE, Node.TEXT_NODE -> node.getNodeValue();
-                        default -> throw new IllegalArgumentException("Node-type not supported!");
+                        default -> throw new QueryException("XPath expression " + text()
+                                + " found a node that has no value");
                     });
         }
 
@@ -176,11 +177,13 @@ public final class XPathLanguage implements QueryLanguage {
             R result = (R) xpath.compile(query.text()).evaluate(document, type);
             if (result == null) {
                 // the document is content: it never goes into a message, which reaches logs and the health output
-                throw new IllegalArgumentException(String.format("XPath expression %s returned null", query.text()));
+                throw new QueryException(String.format("XPath expression %s returned null", query.text()));
             }
             return converter.apply(result);
         } catch (XPathExpressionException e) {
-            throw new IllegalArgumentException(String.format("XPath expression %s could not be evaluated", query.text()), e);
+            // the engine's message may show a value of the document: its class alone, and not as the cause
+            throw new QueryException(String.format("XPath expression %s could not be evaluated: %s", query.text(),
+                    e.getClass().getSimpleName()));
         }
     }
 

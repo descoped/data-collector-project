@@ -120,7 +120,7 @@ class CssLanguageTest {
     void thatAQueryThatGivesAnAttributeSplitsNothing() {
         CompiledQuery attribute = css.compile("a::attr(href)");
         Object page = page();
-        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+        UnsupportedOperationException failure = assertThrows(UnsupportedOperationException.class,
                 () -> attribute.split(page, NONE));
         assertEquals("A CSS query that gives an attribute splits nothing: split by the selector alone",
                 failure.getMessage());
