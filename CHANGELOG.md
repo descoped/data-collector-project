@@ -12,6 +12,16 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The headers dc sends by default.** A request whose source, login and own `header` lines set none of them gets an
+  `Accept` from what reads its answer (`application/json` for jq, `application/xml, text/xml;q=0.9` for XPath,
+  `text/html, application/xhtml+xml;q=0.9` for css, `*/*` for an answer that is only stored, read by more than one
+  kind or as `body`, one a processor may read, or the file `json-items` or `xml-items` reads), and an
+  `Accept-Language` when
+  `data.collector.http.accept-language` names one. `data.collector.http.contact`, an `http(s)` URL or a `mailto:`
+  address, is named in dc's `User-Agent`: `data-collector/<version> (+<contact>)`. A wrong value of either key fails
+  the server's start, naming the key. The requests dc makes for an `oauth` login send `Accept: application/json`. A
+  dry run gives each request a `defaultHeaders` object, what a run would add. A query language says its `Accept`
+  (`QueryLanguage.accept()`, its `contentType()` unless it says more). dc sends no `Cache-Control` or `Pragma`.
 - **Plug-ins are added to the server and its image without building them.** Each folder of `data.collector.plugins.dir`
   (the image sets `/opt/dc/plugins`, empty and owned by root) is a plug-in: its jar and its libraries, loaded into a
   module layer of its own above dc's, so two plug-ins can bring two versions of a library, and a module dc has is
@@ -519,8 +529,8 @@ may change. Every such change is listed here.
 - **Every request names dc.** A request sends `User-Agent: data-collector/<version>`, or the configuration's
   `data.collector.http.user-agent`, unless the source's headers, its login's or its own set one; before, the JDK's
   client sent `Java-http-client/<version>`. The manifests of the golden streams show it, with the version masked
-  (`data-collector/*`); their contents and positions are unchanged. A dry run shows the headers of the text, without
-  it.
+  (`data-collector/*`); their contents and positions are unchanged. A dry run shows the headers of the text, and what
+  dc adds beside them.
 - **A request signer is a plug-in and a feature.** A deployment gives signers as a provider of
   `io.descoped.dc.api.signing.SignerProvider` (data-collector-api, new package `io.descoped.dc.api.signing`): a name,
   a version, a meaning and its signers, each with its arguments, the headers it adds and a `RequestSigner` that gets
@@ -559,6 +569,8 @@ may change. Every such change is listed here.
 
 ### Changed
 
+- **A request that sets no `Accept` now sends one**, and the manifest of what it stores records it. A source that
+  negotiates strictly may answer `406` where it answered before: give the type it wants with a `header Accept` line.
 - **Redirects are followed by dc, one hop at a time; the HTTP client follows none.** A `301`, `302`, `303`, `307` or
   `308` with a `Location` that neither `accept` nor `retry while` takes is followed to its `Location`, resolved
   against the URL of the hop it answered (RFC 9110 15.4): a `303`, and a `301` or `302` after a `post`, becomes a
@@ -667,7 +679,7 @@ may change. Every such change is listed here.
   that origin and to those the login lists with `for`; before, both went with every request, a next link to another
   host too. A request that names a login and goes to another origin fails before it is sent, "The login moveit is not
   for the host of this request"; where the text says the URL's origin, the check refuses it before the run
-  (`check.not-for-host`). A request without a login to another origin carries its own headers and the `User-Agent`
+  (`check.not-for-host`). A request without a login to another origin carries its own headers and those dc adds
   only. A login's own requests go where they say and carry their own lines alone: before, they carried the source's
   headers. Without a source, the worker's headers still go with every request of a function, never with a login's
   own requests. A specification without a source whose requests use `auth` must list with `for` each origin those

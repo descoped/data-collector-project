@@ -42,6 +42,7 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
@@ -137,6 +138,8 @@ final class Logins {
 
     private final Map<String, Login> logins = new LinkedHashMap<>();
     private final Map<String, Holder> holders = new LinkedHashMap<>();
+    // the Accept dc sends with each request of a login by requests when the text sets none
+    private final Map<LoginRequest, String> accepts = new HashMap<>();
     private final QueryRunner queries;
     private final Values values;
     private final GrantSigner signer;
@@ -167,9 +170,11 @@ final class Logins {
     Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer, CredentialStore credentials,
            Function<String, Client> tlsClients, Renewals renewals, BiPredicate<String, String> origins,
            boolean dry) {
+        AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         logins.forEach(login -> {
             this.logins.put(login.id(), login);
             holders.put(login.id(), new Holder());
+            requests(login).forEach(request -> accepts.put(request, defaults.of(request)));
         });
         this.queries = queries;
         this.values = values;
@@ -336,7 +341,7 @@ final class Logins {
             Request function = new Request(login.id(), List.of(), request.method(), request.url(), request.login(),
                     request.signer(), null, request.headers(), request.body(), request.retry(), request.accept(),
                     List.of());
-            Fetched fetched = sender.sendForLogin(function, variables,
+            Fetched fetched = sender.sendForLogin(function, accepts.get(request), variables,
                     request.method() == Method.GET ? request.retry() : null, cookies);
             // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
             cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());

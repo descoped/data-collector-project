@@ -822,6 +822,8 @@ page.items().forEach(item -> System.out.println(item.position() + " " + item.sto
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it. |
 | `data.collector.limits.idle` | `PT10M` | How long the host limiter keeps a host no run uses. |
 | `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
+| `data.collector.http.contact` | not set | A URL or a `mailto:` address dc's `User-Agent` names. |
+| `data.collector.http.accept-language` | not set | The `Accept-Language` of a request whose text sets none. |
 | `data.collector.parallel.queueBuffer.threshold` | not set | `items` split by a query waits for the items it started after this many items. |
 
 The whole map is also passed to the content store provider; a specification reads its `spec.` keys as settings,
@@ -940,7 +942,7 @@ for every request of a function to the origin of the source's URL, or on one req
 `ProvidedSigner`: what it means, its arguments (each a name, an `ArgumentType` and what it is, as a function's), the
 names of the headers it adds, and the `RequestSigner`, whose one method, `sign(SignedRequest request, Map<String,
 Object> arguments)`, gives those headers for the request as it will be sent: its method, its URL, its headers (every
-other header, the `User-Agent` too) and its body's bytes.
+other header, those dc adds too) and its body's bytes.
 
 ```java
 public final class HmacSigners implements SignerProvider {
@@ -1060,7 +1062,7 @@ public final class FilesFetcher implements FetcherProvider {
   dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
   configuration may be a secret: never log one.
 - **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
-  dc's `User-Agent` (never the source's or the worker's headers, and none that is secret), the body's bytes, the
+  the headers [dc adds](language/api.md#the-headers-dc-adds) (`User-Agent`, `Accept`, `Accept-Language`) (never the source's or the worker's headers, and none that is secret), the body's bytes, the
   values of the options by their names (a setting that is not set is `null`) and which attempt it is, from 1. A
   fetcher sends the headers only to the origin of the request's URL, never with a sub-resource to another origin,
   and follows no redirect: it gives the redirect (its status and `Location`) as its answer, and dc follows it, a new
@@ -1125,6 +1127,7 @@ public final class LinesLanguage implements QueryLanguage {
     public Object parse(byte[] bytes) { return new String(bytes, StandardCharsets.UTF_8); }
     public byte[] serialize(Object item) { return ((String) item).getBytes(StandardCharsets.UTF_8); }
     public String contentType() { return "text/plain"; }
+    // accept() is contentType() unless the language reads more than it writes
 }
 ```
 

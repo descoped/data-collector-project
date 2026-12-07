@@ -167,7 +167,8 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
   secret is bound to ([the core](core.md#values)), as a secret a header of the login reads goes only with the
   requests to such an origin: it carries its own lines alone (its headers, its
   body, its own `signed by`) and the session of the login it names, never the source's headers, the worker's or the
-  source's signer.
+  source's signer. Where it sets none, dc adds its `User-Agent`, an `Accept` from what its `next`, `expires` and
+  `accept ... when` read, and the deployment's `Accept-Language` ([The headers dc adds](api.md#the-headers-dc-adds)).
 - **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
   headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
   Without `expires`, or with a time too long to count in milliseconds, the headers hold for the run, or until a `401`.
@@ -420,6 +421,9 @@ connection); it waits as every request to a busy host does, its `Retry-After` or
 grant](#the-refresh-token-grant)). Each attempt at the token endpoint signs a grant or a client assertion of its own, with a new `jti`
 and `iat`, so a token endpoint never gets the same one twice. When the attempts are spent the login has failed, for
 the rest of the run.
+
+Besides what the grant needs, these requests send `Accept: application/json`, dc's `User-Agent` and, when the
+deployment names languages, `Accept-Language` ([The headers dc adds](api.md#the-headers-dc-adds)).
 
 ### The token
 

@@ -40,8 +40,8 @@ public final class FetcherContext {
     }
 
     /**
-     * The {@code User-Agent} of dc's requests ({@code data.collector.http.user-agent}), which a fetcher that sends
-     * requests of its own sends too.
+     * The {@code User-Agent} of dc's requests ({@code data.collector.http.user-agent}, or dc's own with the
+     * operator's contact), which a fetcher that sends requests of its own sends too.
      *
      * @return the text
      */

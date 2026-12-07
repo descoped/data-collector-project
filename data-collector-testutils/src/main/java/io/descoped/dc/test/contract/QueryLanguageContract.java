@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * and documents of it, and passes. dc relies on it in this way:
  * <ul>
  *     <li><b>It says what it is.</b> Its name is a name the text can write, its version, meaning, what it gives, its
- *     title and the content type of its items are given, the same each time they are asked, and what it says of
+ *     title, the content type of its items and the {@code Accept} of a request whose answer it reads (a list of media
+ *     ranges, which dc sends as a header) are given, the same each time they are asked, and what it says of
  *     itself ({@link QueryLanguage#splits()}, {@link QueryLanguage#takesBindings()}) is what its queries do. dc reads
  *     them once, to check a specification and to write the language's document for tools.</li>
  *     <li><b>A query is compiled once and run many times.</b> dc compiles each text of a specification once, when the
@@ -57,6 +58,9 @@ public abstract class QueryLanguageContract {
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
     private static final Pattern MEDIA_TYPE = Pattern.compile("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+.*");
+    // media ranges with their parameters, as an Accept header lists them (RFC 9110 12.5.1), on one line
+    private static final Pattern MEDIA_RANGES = Pattern.compile("RANGE(?: *, *RANGE)*+".replace("RANGE",
+            "[A-Za-z0-9!#$&^_.+*-]++/[A-Za-z0-9!#$&^_.+*-]++(?: *; *[A-Za-z0-9_.+-]++=[A-Za-z0-9_.+-]++)*+"));
     private static final Set<String> TERMS = Set.of("body", "json-items", "xml-items");
     private static final int THREADS = 8;
     private static final int RUNS = 50;
@@ -245,6 +249,9 @@ public abstract class QueryLanguageContract {
         assertFalse(blank(language.title()), "a title");
         assertTrue(language.contentType() != null && MEDIA_TYPE.matcher(language.contentType()).matches(),
                 () -> "the content type of its items is a media type: " + language.contentType());
+        assertTrue(language.accept() != null && MEDIA_RANGES.matcher(language.accept()).matches(),
+                () -> "its Accept is a list of media ranges: " + language.accept());
+        assertEquals(language.accept(), language.accept(), "the Accept is the same each time");
         assertEquals(split().isPresent(), language.splits(), "a language that splits gives a query that splits");
         assertEquals(bound().isPresent(), language.takesBindings(),
                 "a language that takes bindings gives a query that reads one");

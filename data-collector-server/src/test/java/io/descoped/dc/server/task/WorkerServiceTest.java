@@ -14,10 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(TestServerExtension.class)
@@ -152,5 +154,25 @@ class WorkerServiceTest {
 
         assertEquals("The configuration key data.collector.task.read-ahead takes a whole number from 0",
                 refused.getMessage());
+    }
+
+    // the contact and the languages of dc's requests are checked when the service is made, when the server starts: a
+    // wrong one fails then, with a message that names the key, never the value
+    @Test
+    void thatAWrongContactOrListOfLanguagesFailsTheServiceWhenItIsMade() {
+        HealthResourceFactory health = HealthResourceFactory.create();
+        for (String key : List.of("data.collector.http.contact", "data.collector.http.accept-language")) {
+            DynamicConfiguration configuration = DynamicConfiguration.builder()
+                    .values(testServer.getConfiguration().asMap())
+                    .value(key, "wrong_4711")
+                    .build();
+            ContentStoreComponent contentStore = ContentStoreComponent.create(configuration);
+
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> new WorkerService(configuration, health, null, contentStore));
+
+            assertTrue(refused.getMessage().startsWith(key + " is not "), refused.getMessage());
+            assertFalse(refused.getMessage().contains("4711"), refused.getMessage());
+        }
     }
 }

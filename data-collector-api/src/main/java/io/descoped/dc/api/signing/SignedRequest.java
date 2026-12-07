@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * A request as it will be sent, for a {@link RequestSigner}: its method, its URL, every header it sends (the source's,
- * its login's, its own and dc's {@code User-Agent}), and the bytes of its body.
+ * its login's, its own and those dc adds), and the bytes of its body.
  */
 public final class SignedRequest {
 

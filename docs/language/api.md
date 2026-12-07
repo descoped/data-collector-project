@@ -273,7 +273,8 @@ its answers of the last 2 minutes, plus 3 or the threads of the runs on the host
 (`data.collector.worker.threads` of each) when they are more, are retries. A retry the budget refuses fails the
 request at once, with `No response received` and a message that says so. An answer that is not the source's content
 but a block page (a `cf-mitigated` header; an HTML page, by its `Content-Type` or its first bytes, to a request whose
-`Accept` takes only JSON or XML; a `blocked when` status; a `2xx` answer under the `blocked when body under` size), or
+`Accept`, as the text writes it, takes only JSON or XML (an `Accept` [dc adds](#the-headers-dc-adds) never counts); a
+`blocked when` status; a `2xx` answer under the `blocked when body under` size), or
 the third `401` or `403` in a short while from a host that answered before, is a block: the request fails, and every
 request to that host fails at once until the block's cool-down ends (`data.collector.limits.block-cool-down`,
 15 minutes), with a `HostBlockedException` that names the host and why; the run ends `FAILED`. Requests to other hosts
@@ -312,9 +313,8 @@ that fails ends the function there, and the steps after it do not run.
 - **A busy source, retries and blocks.** Every attempt passes the limiter of its host; a busy answer waits before the
   next attempt, a retry needs the host's retry budget, and a block page fails the request and stops the host
   ([Limits](#limits)).
-- **`User-Agent`.** Every request names dc: `User-Agent: data-collector/<version>`, or the configuration's
-  `data.collector.http.user-agent`, unless the source's headers, the headers of its login or its own set one. A dry
-  run shows the headers the text gives, without it.
+- **Headers.** A request sends the headers the text gives it, and those [dc adds](#the-headers-dc-adds) where the
+  text gives none.
 - **`signed by`** gives the request a signer of its own in place of the source's ([Signers](#signers)); such a request
   goes to the origin of the source's URL.
 - **`fetch with`** names the fetcher the request fetches through, with its options, in place of `http`, dc's own
@@ -327,6 +327,45 @@ that fails ends the function there, and the steps after it do not run.
 - When a `get` splits its items with `json-items` or `xml-items`, its body goes to a temporary file, which the items
   are read from. The file is deleted when the steps of its function have ended, however they end, and when the
   request fails.
+
+### The headers dc adds
+
+dc names itself honestly and sends the headers a well-behaved client sends; it never poses as a browser. It adds a
+header only when no `header` line of the source (or of the worker, where the worker's headers go), of the request's
+login or of the request's own names it, whatever the case of the name, and no signer gives it. So one line of the text
+sets any of them for one site.
+
+| Header | What dc sends |
+|---|---|
+| `User-Agent` | `data-collector/<version>`; `data-collector/<version> (+<contact>)` when `data.collector.http.contact` is set; `data.collector.http.user-agent` in place of the whole value when that is set |
+| `Accept` | from what reads the answer (below) |
+| `Accept-Language` | `data.collector.http.accept-language`; none when it is not set |
+
+dc sends neither `Cache-Control` nor `Pragma`.
+
+**`Accept`** is decided from the function's text, before anything is sent, by what reads the response: the splits of
+`items` and `each`, the arguments of a `call` outside them, `next`, `stop when`, the `start` of a feed (for the request
+that finds it), `accept ... when`, and a login request's `next` and `expires`. A query that reads an item or an element
+reads no answer, but `body` reads the answer wherever it stands, and `regex` reads what the query before it reads.
+
+| What reads the answer | `Accept` |
+|---|---|
+| `jq` | `application/json` |
+| `xpath` | `application/xml, text/xml;q=0.9` |
+| `css` | `text/html, application/xhtml+xml;q=0.9` |
+| a query language of a provider | what the language says, its content type unless it says more ([the plug-in API](../sdk.md#the-media-type-of-a-query-language)) |
+| nothing (the answer is only stored), more than one of the above, `body`, a `process` step, or `json-items` or `xml-items` | `*/*` |
+
+A source that answers `406` to the value dc chose, such as one that gives its JSON only under a media type of its own,
+is given that type with a `header Accept = "..."` line. An item stream reads a file, which a source often serves under
+a type of its own (`application/gzip` for a compressed download), so dc asks for no type there. The host limiter takes
+an HTML page for a block by an `Accept` the text writes ([Limits](#limits)), never by one dc added: write the line to
+have such a page counted as a block.
+
+Every attempt and every hop of a redirect sends them. A hop that leaves out the source's headers or the login's gets
+dc's value in place of a header those set. A signer reads them with the other headers. A request through a fetcher of a
+provider is given them too. A dry run shows the headers the text gives, and beside them (`defaultHeaders`) those a run
+would add.
 
 ### Feeds
 
@@ -544,9 +583,9 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 | a secret (`secret 'name'`), directly, through a name or through a call, in a URL, a header or a body, a login's too | requests to the origins `data.collector.credentials.<name>.origins` binds it to ([the core](core.md#values)); a secret bound to no origin refuses the run before it starts |
 | a login's own requests | where their URLs say, with their own lines alone and the session of the login they name, if any |
 | an `oauth` login's grant | the `https` token endpoint its issuer's own metadata names (RFC 8414), which may be at another origin; the grant's `aud` binds it to the issuer, and the login's session goes there only when the login lists it with `for`. The metadata is read from the issuer's host, with nothing |
-| the `User-Agent` | every request |
+| the headers dc adds: `User-Agent`, `Accept`, `Accept-Language` ([above](#the-headers-dc-adds)) | every request |
 
-So a next link to another host is sent with its own headers and the `User-Agent` only. A request that names a login
+So a next link to another host is sent with its own headers and those dc adds only. A request that names a login
 and goes to an origin the login is not for **fails before it is sent**, with "The login moveit is not for the host of
 this request", never the URL or a header; so does a request with a signer of its own that does not go to the origin
 of the source's URL, and a request that reads a secret its origin is not bound to, with "The secret name may not go to
@@ -713,7 +752,7 @@ get page "https://site.example/items.json" {
   and so is one whose URL starts with `/` when the source has a signer; one that the source's signer would sign as
   the run fills its URL in fails at the request, before it is sent.
 - **Only the request's own headers go to it.** The fetcher is given the request's own `header` lines, its body's
-  `Content-Type` and dc's `User-Agent`: never the source's headers or the worker's, which go only with requests
+  `Content-Type` and the headers [dc adds](#the-headers-dc-adds): never the source's headers or the worker's, which go only with requests
   through `http` ([Where credentials go](#where-credentials-go)). A header of the request's own that is secret, by its
   name (`Authorization`, `Cookie`, a name with `key`, `token`, `secret`, `signature` or `password` in it) or by what it
   holds (a setting, a call, a secret name), is refused before the run (`fetch.credentials`), and a header a
@@ -917,7 +956,8 @@ What a dry run cannot do:
   holds as in a run: a request with a login to an origin the login is not for fails the page.
 - **Nothing of politeness applies**: a dry run sends nothing, so it waits for no limit of the host, and a `429` or a
   `503` in the saved response is refused at once as any answer `accept` does not take, whatever its `Retry-After`.
-  The request it tells has the headers the text gives, without dc's `User-Agent`. It shows the **limits** that would
+  The request it tells has the headers the text gives, and beside them (`defaultHeaders`) those a run would
+  [add](#the-headers-dc-adds). It shows the **limits** that would
   hold for the host of the function's request if a run sent it now (`limits`): the caps of the text's block for that
   host combined with those of the tasks running on it, the strictest of each; where the limiter would start the host
   when it has no state for it yet; the statuses and the size the text reads as busy or blocked; and what the limiter
@@ -1005,7 +1045,9 @@ These keys are read from the worker's configuration (the server's configuration)
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host that end a run's work on it: each of its later requests to the host fails at once. |
 | `data.collector.limits.idle` | `PT10M` | How long the limiter keeps a host that no run uses in memory; what it learned is kept in the store of host state. |
 | `data.collector.limits.forget` | `P7D` | How long after a host's last block the ceiling the block left holds; above zero. |
-| `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none. |
+| `data.collector.http.user-agent` | `data-collector/<version>` | The `User-Agent` of a request whose source, login and own headers set none; it replaces dc's whole value. |
+| `data.collector.http.contact` | not set | An `http(s)` URL or a `mailto:` address that dc's `User-Agent` names: `data-collector/<version> (+<contact>)`. |
+| `data.collector.http.accept-language` | not set | The `Accept-Language` of a request whose text sets none, such as `nb-NO, nb;q=0.9, en;q=0.8`. |
 | `data.collector.http.version` | `HTTP_2` | `HTTP_1_1` or `HTTP_2`. |
 | `data.collector.http.redirects.max` | `10` | The most redirects a request follows; `0` follows none, and a redirect is the answer ([Redirects](#redirects)). |
 | `data.collector.http.allowed-addresses` | not set | Addresses (CIDRs, single addresses, host names) that a request to a host the text does not write, or a redirect, may reach although the address guard refuses them ([Redirects](#redirects)). |

@@ -129,8 +129,13 @@ import java.util.function.Supplier;
  * each hop of a login's request is given are the login's. Requests dc makes itself for an {@code oauth} login follow
  * none. The manifest keeps the URL the request asked for, with the URL of the answer and the count of hops.
  * <p>
- * Every request sends a {@code User-Agent}: the configuration's ({@code data.collector.http.user-agent}, by default
- * {@code data-collector/<version>}), unless the source's headers, the login's or the request's own set one.
+ * <b>The headers dc adds</b> to a hop when the source's header lines (or the worker's), the login's, the request's own
+ * and the signer give none of that name: {@code User-Agent} and, when the configuration names languages,
+ * {@code Accept-Language} ({@link io.descoped.dc.core.http.HeaderDefaults}), and {@code Accept}, from what reads the
+ * answer ({@link AcceptDefaults}; {@code application/json} for a request dc makes for an {@code oauth} login). A hop
+ * that leaves out the source's headers or the login gets the default in place of a header they set. A signer reads
+ * them with every other header. A dry run shows the headers the text gives, and is told what dc would add. The
+ * limiter never reads a block page by an {@code Accept} dc added, only by one the text or a signer gives.
  * <p>
  * A request with a login that is answered {@code 401}, which neither its {@code accept} nor its {@code retry while}
  * takes, renews the login and is sent again once with the new headers, which is not an attempt of its own; a second
@@ -188,6 +193,7 @@ final class RequestSender {
      */
     static final int OAUTH_ATTEMPTS = 3;
     private static final String USER_AGENT = "User-Agent";
+    private static final String ACCEPT_LANGUAGE = "Accept-Language";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String ACCEPT = "Accept";
     private static final String COOKIE = "Cookie";
@@ -266,14 +272,15 @@ final class RequestSender {
      * Sends a request of a function.
      *
      * @param function  the function
+     * @param accept    the {@code Accept} dc sends when the text sets none ({@link AcceptDefaults})
      * @param variables its variables
      * @param retry     the {@code retry while} rule it follows, or {@code null}
      * @param toFile    whether the body goes to a temporary file, for an item stream
      * @return the answer, accepted
      */
-    Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
+    Fetched send(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
-        return send(function, variables, retry, toFile, null);
+        return send(function, accept, variables, retry, toFile, null);
     }
 
     /**
@@ -281,14 +288,15 @@ final class RequestSender {
      * the login's requests before it were given, when it goes to one of the login's origins.
      *
      * @param function  the request, as a function
+     * @param accept    the {@code Accept} dc sends when the text sets none ({@link AcceptDefaults})
      * @param variables its variables
      * @param retry     the {@code retry while} rule it follows, or {@code null}
      * @param cookies   the cookies of the login, so far
      * @return the answer, accepted
      */
-    Fetched sendForLogin(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
-                         LoginCookies cookies) {
-        return send(function, variables, retry, false, cookies);
+    Fetched sendForLogin(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+                         Retry retry, LoginCookies cookies) {
+        return send(function, accept, variables, retry, false, cookies);
     }
 
     /**
@@ -306,7 +314,7 @@ final class RequestSender {
      */
     Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables,
                          Client via, Refreshing refreshing) {
-        Prepared prepared = prepare(function, variables.get(), true);
+        Prepared prepared = prepare(function, AcceptDefaults.JSON, variables.get(), true);
         prepared.via = via;
         return fetch(prepared, first(prepared, null), null, null, null, variables, refreshing);
     }
@@ -356,11 +364,11 @@ final class RequestSender {
     }
 
     // ofALogin: the cookies of the login a request of a login is of, or null for a request of a function
-    private Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
-                         boolean toFile, LoginCookies ofALogin) {
+    private Fetched send(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+                         Retry retry, boolean toFile, LoginCookies ofALogin) {
         Prepared prepared = null;
         try {
-            prepared = prepare(function, variables, ofALogin != null);
+            prepared = prepare(function, accept, variables, ofALogin != null);
             if (shown == null) {
                 // the login's cookies go with each hop of the request where their rules and the login allow
                 prepared.cookies = ofALogin;
@@ -393,11 +401,12 @@ final class RequestSender {
      * it, unsent, with the headers of its login and of its signer masked.
      *
      * @param function  the function
+     * @param accept    the {@code Accept} dc sends when the text sets none ({@link AcceptDefaults})
      * @param variables its variables
      * @return the request
      */
-    Request request(io.descoped.dc.api.model.Request function, Map<String, Object> variables) {
-        Prepared prepared = prepare(function, variables, false);
+    Request request(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables) {
+        Prepared prepared = prepare(function, accept, variables, false);
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }
 
@@ -414,14 +423,15 @@ final class RequestSender {
                 : credentials.signing().masked(prepared.signer));
         String url = Values.masked(prepared.function.url(), prepared.variables,
                 shown.secrets().in(prepared.function.id())::isSecret, "url");
-        shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url);
+        shown.rehearsal().shown(request, url.startsWith("/") ? shown.source() + url : url,
+                prepared.defaults(request));
         return request;
     }
 
     // the body, the headers and the URL filled in, in that order, and where the credentials may go: a request with a
     // login to an origin the login is not for, with a signer of its own to another origin than the source's, or that
     // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
-    private Prepared prepare(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
+    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin) {
         Read read = new Read();
         RequestBodies.Body body = switch (function.method()) {
@@ -441,7 +451,8 @@ final class RequestSender {
         }
         if (ofALogin) {
             requireBound(secrets, url);
-            return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true, read);
+            return new Prepared(function, accept, variables, body, List.of(), own, url, function.signer(), null, true,
+                    read);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request; neither
@@ -465,7 +476,7 @@ final class RequestSender {
         Fetching fetching = fetchWith(function, signer, own, variables, read.options::add);
         secrets.addAll(read.options);
         requireBound(secrets, url);
-        return new Prepared(function, variables, body, shared, own, url, signer, fetching, false, read);
+        return new Prepared(function, accept, variables, body, shared, own, url, signer, fetching, false, read);
     }
 
     /**
@@ -663,8 +674,8 @@ final class RequestSender {
                 attempts.file);
     }
 
-    private static boolean setsUserAgent(List<Map.Entry<String, String>> headers) {
-        return headers.stream().anyMatch(header -> USER_AGENT.equalsIgnoreCase(header.getKey()));
+    private static boolean sets(Collection<String> names, String name) {
+        return names.stream().anyMatch(name::equalsIgnoreCase);
     }
 
     private void fill(List<Map.Entry<String, String>> filled, Map<String, Object> variables,
@@ -708,6 +719,8 @@ final class RequestSender {
      */
     private final class Prepared {
         private final io.descoped.dc.api.model.Request function;
+        // the Accept dc sends when the text sets none
+        private final String accept;
         private final Map<String, Object> variables;
         private final RequestBodies.Body body;
         private final List<Map.Entry<String, String>> shared;
@@ -727,10 +740,11 @@ final class RequestSender {
         // of a request of a login by requests, in a run: the login's cookies so far; else null
         private LoginCookies cookies;
 
-        Prepared(io.descoped.dc.api.model.Request function, Map<String, Object> variables, RequestBodies.Body body,
-                 List<Map.Entry<String, String>> shared, List<Line> own, String url, Signer signer,
-                 Fetching fetching, boolean ofALogin, Read read) {
+        Prepared(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+                 RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
+                 Signer signer, Fetching fetching, boolean ofALogin, Read read) {
             this.function = function;
+            this.accept = accept;
             this.variables = variables;
             this.body = body;
             this.shared = shared;
@@ -761,37 +775,69 @@ final class RequestSender {
         }
 
         // the headers in the order a hop sends them, without a signature: the body's Content-Type, the source's, the
-        // login's, the request's own, the cookies of the login a request of a login is of, then dc's User-Agent when
-        // none of them sets one (not in a dry run, which shows the headers the text gives)
+        // login's, the request's own, the cookies of the login a request of a login is of, then dc's defaults (not in
+        // a dry run, which shows the headers the text gives)
         List<Map.Entry<String, String>> headers(Hop hop, Logins.Session session) {
+            return headers(hop, session, Set.of());
+        }
+
+        // the same, without a default of a name the signature gives
+        private List<Map.Entry<String, String>> headers(Hop hop, Logins.Session session, Set<String> signed) {
             List<Map.Entry<String, String>> headers = new ArrayList<>();
             if (hop.carriesBody() && body != null && body.contentType() != null) {
                 headers.add(header(CONTENT_TYPE, body.contentType()));
             }
-            List<Map.Entry<String, String>> sharedHere = hop.shared() ? shared : List.of();
-            List<Map.Entry<String, String>> ownHere = hop.own().stream().map(Line::entry).toList();
-            headers.addAll(sharedHere);
-            boolean userAgent = setsUserAgent(sharedHere) || setsUserAgent(ownHere);
+            if (hop.shared()) {
+                headers.addAll(shared);
+            }
             if (session != null && hop.session()) {
                 session.headers().forEach((name, written) -> written.forEach(value -> headers.add(header(name,
                         value))));
-                userAgent |= session.headers().keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
                 String cookie = session.cookie(hop.url());
                 if (cookie != null) {
                     headers.add(header(COOKIE, cookie));
                 }
             }
-            headers.addAll(ownHere);
+            hop.own().forEach(line -> headers.add(line.entry()));
             if (cookies != null) {
                 String cookie = cookies.header(hop.url(), Instant.now());
                 if (cookie != null) {
                     headers.add(header(COOKIE, cookie));
                 }
             }
-            if (!userAgent && shown == null) {
-                headers.add(header(USER_AGENT, settings.userAgent()));
+            if (shown == null) {
+                List<String> given = new ArrayList<>(signed);
+                headers.forEach(header -> given.add(header.getKey()));
+                defaults(given).forEach((name, value) -> headers.add(header(name, value)));
             }
             return headers;
+        }
+
+        // the headers dc adds to a request that has headers of these names, by name
+        private Map<String, String> defaults(Collection<String> given) {
+            Map<String, String> added = new LinkedHashMap<>();
+            if (!sets(given, USER_AGENT)) {
+                added.put(USER_AGENT, settings.headers().userAgent());
+            }
+            if (!sets(given, ACCEPT)) {
+                added.put(ACCEPT, accept);
+            }
+            if (settings.headers().acceptLanguage() != null && !sets(given, ACCEPT_LANGUAGE)) {
+                added.put(ACCEPT_LANGUAGE, settings.headers().acceptLanguage());
+            }
+            return added;
+        }
+
+        // what dc would add to a request a dry run tells, which has the text's headers alone
+        Map<String, String> defaults(Request request) {
+            return defaults(request.headers().asMap().keySet());
+        }
+
+        // whether the text gives a hop an Accept: a line of the source, of its login or of the request's own
+        boolean writesAccept(Hop hop, Logins.Session session) {
+            return hop.shared() && shared.stream().anyMatch(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
+                    || session != null && sets(session.headers().keySet(), ACCEPT)
+                    || hop.own().stream().anyMatch(line -> ACCEPT.equalsIgnoreCase(line.name()));
         }
 
         // the request to its own URL with the headers of a session of its login, or without, and the signature last
@@ -808,7 +854,8 @@ final class RequestSender {
                 case PUT -> builder.PUT(body.publisher());
                 case DELETE -> builder.DELETE();
             }
-            headers(hop, session).forEach(header -> builder.header(header.getKey(), header.getValue()));
+            headers(hop, session, signature.keySet())
+                    .forEach(header -> builder.header(header.getKey(), header.getValue()));
             signature.forEach(builder::header);
             builder.url(hop.url());
             return builder.build();
@@ -843,6 +890,8 @@ final class RequestSender {
         // the request as last sent, and the session of its login it was sent with
         private Request request;
         private Logins.Session session;
+        // the names of the headers the signature of the exchange sent last gave
+        private Set<String> signedNames = Set.of();
         private boolean renewed;
         // whether a resource's DPoP nonce was asked for and given: once a request
         private boolean nonceGiven;
@@ -892,7 +941,7 @@ final class RequestSender {
                     if (fresh != null && attempt > 1) {
                         // a request dc makes for an oauth login is made anew: a grant is never sent twice
                         Client via = prepared.via;
-                        prepared = prepare(function, fresh.get(), true);
+                        prepared = prepare(function, prepared.accept, fresh.get(), true);
                         prepared.via = via;
                         variables = prepared.variables;
                         request = prepared.build(null, Map.of());
@@ -1325,6 +1374,7 @@ final class RequestSender {
                 }
                 boolean withSession = session != null && hop.session();
                 Request sending = first ? request : prepared.build(hop, withSession ? session : null, Map.of());
+                signedNames = Set.of();
                 if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
                     sending = signed(hop, sending, withSession);
                     if (first) {
@@ -1354,7 +1404,7 @@ final class RequestSender {
                         }
                     });
                 }
-                Answer answer = outcome(response, sending, hop.url());
+                Answer answer = outcome(response, sending, hop);
                 pass.answered(answer);
                 if (answer.outcome() == Outcome.BLOCKED) {
                     // a block page is not the source's content: the request fails, and is not tried again
@@ -1388,17 +1438,22 @@ final class RequestSender {
         }
 
         // the answer as the limiter reads it: its status, headers, content type and first bytes, and what the request
-        // accepts, with the signals of the host it came from
-        private Answer outcome(Response response, Request sent, String url) {
+        // accepts, with the signals of the host it came from. The Accept dc added is not read: it is no word of the
+        // text about what the source must answer
+        private Answer outcome(Response response, Request sent, Hop hop) {
             OptionalInt status = statusless ? OptionalInt.empty() : OptionalInt.of(response.statusCode());
             String type = contentType != null ? contentType
                     : response.headers().firstValue(CONTENT_TYPE).orElse(null);
             List<String> accepts = sent.headers().asMap().entrySet().stream()
                     .filter(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     .flatMap(header -> header.getValue().stream()).toList();
+            // dc adds its Accept only when neither a line of the text nor the signature gives one
+            if (!prepared.writesAccept(hop, sessionSent ? session : null) && !sets(signedNames, ACCEPT)) {
+                accepts = List.of();
+            }
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
-            Signals signals = limits.signals(url);
+            Signals signals = limits.signals(hop.url());
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
                     accepts, renews, prepared.ofALogin ? signals.ofALogin() : signals, Instant.now());
         }
@@ -1457,6 +1512,7 @@ final class RequestSender {
                 if (sent != null && sent.dpop() != null) {
                     added.put(Dpop.HEADER, sent.proof(hop.method().name(), hop.url()));
                 }
+                signedNames = added.keySet();
                 return prepared.build(hop, sent, added);
             } catch (RuntimeException e) {
                 noMoreAttempts = true;

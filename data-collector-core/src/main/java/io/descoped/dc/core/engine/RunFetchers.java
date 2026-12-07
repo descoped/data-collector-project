@@ -87,7 +87,7 @@ final class RunFetchers implements AutoCloseable {
                 values.put(key, value);
             }
         });
-        return new FetcherContext(settings.requestTimeout(), settings.userAgent(), values);
+        return new FetcherContext(settings.requestTimeout(), settings.headers().userAgent(), values);
     }
 
     /**

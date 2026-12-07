@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.query.QueryException;
 import io.undertow.server.HttpServerExchange;
+import io.undertow.util.Headers;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 abstract class AbstractResource {
 
@@ -96,10 +98,14 @@ abstract class AbstractResource {
 
     abstract void handle(HttpServerExchange exchange);
 
+    // the media type a request asks for: the first of its Accept, else of its Content-Type, without parameters; none
+    // when it asks for any (*/*), so the resource answers with its own
     Optional<String> getContentTypeHeader(HttpServerExchange exchange) {
-        return exchange.getRequestHeaders().getHeaderNames().stream()
-                .filter(queryParam -> "Accept".equalsIgnoreCase(queryParam.toString()) || "Content-Type".equalsIgnoreCase(queryParam.toString()))
-                .map(headerName -> exchange.getRequestHeaders().getFirst(headerName.toString()))
+        return Stream.of(Headers.ACCEPT, Headers.CONTENT_TYPE)
+                .map(exchange.getRequestHeaders()::getFirst)
+                .filter(Objects::nonNull)
+                .map(value -> value.split(",", 2)[0].split(";", 2)[0].strip())
+                .filter(type -> !"*/*".equals(type))
                 .findFirst();
     }
 

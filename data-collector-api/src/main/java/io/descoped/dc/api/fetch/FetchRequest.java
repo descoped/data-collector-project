@@ -9,7 +9,7 @@ import java.util.Objects;
 
 /**
  * One attempt of a request, as dc gives it to a {@link Fetcher}: its method, its URL, every header dc sends with it
- * (the source's, its own and dc's {@code User-Agent}, as far as they go to the origin of its URL), the bytes of its
+ * (the source's, its own and those dc adds, as far as they go to the origin of its URL), the bytes of its
  * body, the values of the options the text gives the fetcher, and which attempt of the request it is.
  * <p>
  * The values of the options are those the text gives, by their names: a text is a {@code String}, a whole number a
@@ -75,8 +75,9 @@ public final class FetchRequest {
 
     /**
      * The headers by name, in the order dc sends them: the request's own {@code header} lines, its body's
-     * {@code Content-Type} and dc's {@code User-Agent}, never the source's or the worker's headers, a login's or a
-     * signature, and none that is secret. A fetcher sends them only to the origin of the request's URL, never to a
+     * {@code Content-Type} and those dc adds where the text sets none ({@code User-Agent}, {@code Accept} and
+     * {@code Accept-Language}), never the source's or the worker's headers, a login's or a signature, and none that is
+     * secret. A fetcher sends them only to the origin of the request's URL, never to a
      * sub-resource on another origin, and follows no redirect.
      *
      * @return an unmodifiable map

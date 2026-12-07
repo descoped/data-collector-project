@@ -105,9 +105,10 @@ public final class QueryLanguages {
                         + " one of its features, which no feature may take: " + name + " ("
                         + provider.getClass().getName() + ")");
             }
-            if (provider.version() == null || provider.meaning() == null || provider.gives() == null) {
-                throw new IllegalStateException("The query language " + name + " gives no version, meaning or"
-                        + " result (" + provider.getClass().getName() + ")");
+            if (provider.version() == null || provider.meaning() == null || provider.gives() == null
+                    || provider.accept() == null) {
+                throw new IllegalStateException("The query language " + name + " gives no version, meaning,"
+                        + " result or Accept (" + provider.getClass().getName() + ")");
             }
             QueryLanguage other = byName.putIfAbsent(name, provider);
             if (other != null) {

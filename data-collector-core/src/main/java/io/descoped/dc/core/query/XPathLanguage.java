@@ -127,6 +127,11 @@ public final class XPathLanguage implements QueryLanguage {
         return "application/xml";
     }
 
+    @Override
+    public String accept() {
+        return "application/xml, text/xml;q=0.9";
+    }
+
     // a checked XPath query, compiled again for each evaluation
     private record Query(String text) implements CompiledQuery {
 

@@ -141,4 +141,17 @@ public interface QueryLanguage {
      * @return the content type
      */
     String contentType();
+
+    /**
+     * The {@code Accept} of a request whose answer queries of the language read, which dc sends when the text of the
+     * specification sets none: the media types the language reads, as RFC 9110 12.5.1 writes them, such as
+     * {@code text/html, application/xhtml+xml;q=0.9}. By default the {@link #contentType()}; a language that reads
+     * more than the form it writes its items in says so here. A request whose answer queries of other kinds read as
+     * well accepts anything, and a language that {@linkplain #readsInput() reads its input} is never asked.
+     *
+     * @return the value of the header, the same each time
+     */
+    default String accept() {
+        return contentType();
+    }
 }

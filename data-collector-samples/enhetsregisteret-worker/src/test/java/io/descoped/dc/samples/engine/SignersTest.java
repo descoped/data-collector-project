@@ -90,6 +90,8 @@ class SignersTest {
     static final class SignedSource implements AutoCloseable {
         private final HttpServer server;
         private final List<Got> got = new CopyOnWriteArrayList<>();
+        // the values of Accept of each request, in the order they came
+        private final List<List<String>> accepts = new CopyOnWriteArrayList<>();
         private final AtomicBoolean busy = new AtomicBoolean(true);
         // the Location of each path and query the source redirects
         private final Map<String, String> redirects;
@@ -125,9 +127,14 @@ class SignersTest {
                     exchange.getRequestHeaders().getFirst(TestSigners.KEY_ID),
                     exchange.getRequestHeaders().getFirst(TestSigners.NONCE),
                     exchange.getRequestHeaders().getFirst(TestSigners.SIGNATURE), body));
+            accepts.add(List.copyOf(exchange.getRequestHeaders().getOrDefault("Accept", List.of())));
             int status = 200;
+            String type = "application/json";
             String answer = "{\"id\": \"document\"}";
-            if (redirects.containsKey(target)) {
+            if (target.startsWith("/challenge")) {
+                type = "text/html";
+                answer = "<!doctype html><html><body>Checking your browser</body></html>";
+            } else if (redirects.containsKey(target)) {
                 status = 302;
                 exchange.getResponseHeaders().add("Location", redirects.get(target));
                 answer = "";
@@ -143,7 +150,7 @@ class SignersTest {
                 }
             }
             byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.getResponseHeaders().add("Content-Type", type);
             exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(bytes);
@@ -232,6 +239,59 @@ class SignersTest {
             assertNull(there.keyId());
             assertNull(there.nonce());
         }
+    }
+
+    // a signer that gives an Accept: the source gets that one value, with none of dc's beside it
+    @Test
+    @Timeout(60)
+    void thatASignersAcceptTakesThePlaceOfDcs() {
+        try (SignedSource source = new SignedSource()) {
+            worker(source, typed(ORIGIN, "/landing/typed", "application/vnd.signed+json")).run();
+
+            assertEquals(List.of(List.of("application/vnd.signed+json")), source.accepts);
+        }
+    }
+
+    // an Accept a signer gives is read for a block page, also when its value is the one dc would have sent: dc ignores
+    // only the Accept it added itself. The host is this test's own, as the block stays on it
+    @Test
+    @Timeout(60)
+    void thatHtmlToARequestASignerAsksJsonForIsABlock() {
+        String host = "https://challenged.example.test";
+        try (SignedSource source = new SignedSource()) {
+            Worker worker = Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("signed.dc",
+                            typed(host, "/challenge", "application/json")))
+                    .configuration(Map.of("data.collector.http.hostMapping", host + "=" + source.url()))
+                    .build();
+
+            RuntimeException failure = assertThrows(RuntimeException.class, worker::run);
+
+            StringBuilder causes = new StringBuilder();
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                causes.append(cause.getMessage()).append('\n');
+            }
+            assertTrue(causes.toString().contains("HTML to a request that accepts only JSON or XML"),
+                    causes::toString);
+        }
+    }
+
+    private static String typed(String origin, String path, String accept) {
+        return """
+                specification TYPED "a signed Accept" {
+                  uses api 1, jq 1, typed 1
+                  topic "typed"
+                  source "%s" {
+                    signed by typed.media(type = '%s')
+                  }
+
+                  get page "%s" {
+                    items jq '.items[]' key jq '.id' {
+                      store item
+                    }
+                  }
+                }
+                """.formatted(origin, accept, path);
     }
 
     // a dry run calls no signer: the headers the signer adds are shown masked, and the secret is nowhere
