@@ -1132,7 +1132,8 @@ class alone. `CompiledQuery.value(document, bindings)` gives one value with its 
 (`String`, `Long`, `BigDecimal`, `Boolean` or `null`). A query that fails on a document, and bytes that are not a
 document of the language, fail with a `QueryException`. One provider serves every run, so it and the queries it
 compiles are safe for threads; a document is input from outside, so a provider runs and fetches nothing it names, and
-its failure messages never show it. A provider's test extends `QueryLanguageContract` (data-collector-testutils), as
+its failure messages never show it: a parser's exception, whose message may show a token of the document, is given by
+its class and place, and never as the cause. A provider's test extends `QueryLanguageContract` (data-collector-testutils), as
 the tests of `jq`, `xpath`, `regex` and `css` do ([The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins)). A name two providers give, a name the text cannot write as a name, a word of the
 core or of `api` (such as `body`, `json-items`, `xml-items` or `items`), a word kept for later, `core` or `api`, or
 the name of a provider of functions, refuses every specification. `LinesLanguage` and `QueryLanguageProviderTest` in the

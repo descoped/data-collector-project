@@ -626,7 +626,10 @@ queries of another as the bytes the first wrote for it. An item keeps its bytes 
 they are what `store` stores for it; the manifest's content type stays the response's, as before. A query that fails
 on a document, and bytes that are not a document of the language, fail with a `QueryException` (an attribute query of
 `css` asked to split, with an `UnsupportedOperationException`, as the API says). A provider's
-failure never shows the document: a message names the query, its text or the size of the document only. Every
+failure never shows the document: a message names the query, its text or the size of the document only, and a parser's
+failure by its class and its line and column (`Error parsing 39 bytes, application/json: JsonParseException at line 1,
+column 35`); the parser's own message, which may show a token of the document, is never in it, and the parser's
+exception is never its cause (`ParseFailure`). Every
 language passes `QueryLanguageContract` ([The SDK](sdk.md#the-contracts-of-the-plug-ins)). The check
 asks the language whether a query may have an input or bindings (`lower.input-not-taken`, `lower.input-missing`,
 `lower.bindings-not-taken`), refuses a `${` in the text of a language that reads the document (`query.template`),
