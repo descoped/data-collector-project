@@ -155,6 +155,8 @@ final class RequestSender {
     private static final String USER_AGENT = "User-Agent";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String ACCEPT = "Accept";
+    private static final String COOKIE = "Cookie";
+    private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
     // the bytes of an answer the limiter reads to tell an HTML page
     private static final int FIRST_BYTES = 512;
 
@@ -233,19 +235,22 @@ final class RequestSender {
      */
     Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
-        return send(function, variables, retry, toFile, false);
+        return send(function, variables, retry, toFile, null);
     }
 
     /**
-     * Sends a request of a login, with its own lines alone, and the headers of the login it names, if any.
+     * Sends a request of a login, with its own lines alone, the headers of the login it names, if any, and the cookies
+     * the login's requests before it were given, when it goes to one of the login's origins.
      *
      * @param function  the request, as a function
      * @param variables its variables
      * @param retry     the {@code retry while} rule it follows, or {@code null}
+     * @param cookies   the cookies of the login, so far
      * @return the answer, accepted
      */
-    Fetched sendForLogin(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry) {
-        return send(function, variables, retry, false, true);
+    Fetched sendForLogin(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
+                         LoginCookies cookies) {
+        return send(function, variables, retry, false, cookies);
     }
 
     /**
@@ -298,11 +303,18 @@ final class RequestSender {
         return status == TOO_MANY_REQUESTS || status >= 500 && status <= 599 && status != NOT_IMPLEMENTED;
     }
 
+    // ofALogin: the cookies of the login a request of a login is of, or null for a request of a function
     private Fetched send(io.descoped.dc.api.model.Request function, Map<String, Object> variables, Retry retry,
-                         boolean toFile, boolean ofALogin) {
+                         boolean toFile, LoginCookies ofALogin) {
         Prepared prepared = null;
         try {
-            prepared = prepare(function, variables, ofALogin);
+            prepared = prepare(function, variables, ofALogin != null);
+            if (ofALogin != null && shown == null) {
+                String cookie = ofALogin.header(prepared.url, Instant.now());
+                if (cookie != null) {
+                    prepared.own.add(header(COOKIE, cookie));
+                }
+            }
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, retry,
@@ -610,6 +622,10 @@ final class RequestSender {
                 session.headers().forEach((name, written) -> written.forEach(value -> headers.add(header(name,
                         value))));
                 userAgent |= session.headers().keySet().stream().anyMatch(USER_AGENT::equalsIgnoreCase);
+                String cookie = session.cookie(url);
+                if (cookie != null) {
+                    headers.add(header(COOKIE, cookie));
+                }
             }
             headers.addAll(own);
             if (!userAgent && shown == null) {
@@ -659,6 +675,8 @@ final class RequestSender {
         private Request request;
         private Logins.Session session;
         private boolean renewed;
+        // whether a resource's DPoP nonce was asked for and given: once a request
+        private boolean nonceGiven;
         // a second 401, or a login that failed: no attempt is tried again
         private boolean noMoreAttempts;
         private FileBodyHandler file;
@@ -827,9 +845,18 @@ final class RequestSender {
             return response;
         }
 
-        // an answer, sent again once with the login renewed when it is a 401 the request does not take; checked
+        // an answer, sent again once with the login renewed when it is a 401 the request does not take; sent again
+        // once with a new proof when a resource asks for its DPoP nonce; checked
         private Response attempt(boolean check) {
             Response response = answer();
+            if (asksForNonce(response)) {
+                nonceGiven = true;
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("The source asks the login '{}' for its DPoP nonce: sent again once with it: {}",
+                            function.login(), Masking.url(request.url()));
+                }
+                return attempt(check);
+            }
             if (isUnauthorized(response)) {
                 if (renewed) {
                     noMoreAttempts = true;
@@ -856,6 +883,25 @@ final class RequestSender {
             return response;
         }
 
+        // a 401 of a resource that asks for a DPoP nonce (RFC 9449 9: WWW-Authenticate with use_dpop_nonce, and the
+        // nonce), the first time; its nonce is kept, and the next proof carries it
+        private boolean asksForNonce(Response response) {
+            if (statusless || nonceGiven || shown != null || session == null || session.dpop() == null
+                    || response.statusCode() != UNAUTHORIZED) {
+                return false;
+            }
+            String nonce = null;
+            boolean asks = false;
+            for (Map.Entry<String, List<String>> header : response.headers().asMap().entrySet()) {
+                if (Dpop.NONCE_HEADER.equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
+                    nonce = header.getValue().getFirst();
+                } else if (WWW_AUTHENTICATE.equalsIgnoreCase(header.getKey())) {
+                    asks |= header.getValue().stream().anyMatch(value -> value.contains("use_dpop_nonce"));
+                }
+            }
+            return asks && session.dpop().nonce(request.url(), nonce);
+        }
+
         // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
         private boolean isUnauthorized(Response response) {
             return !statusless && response.statusCode() == UNAUTHORIZED && session != null && logins.renews()
@@ -879,7 +925,7 @@ final class RequestSender {
                 throw e;
             }
             try (pass) {
-                if (prepared.signer != null && shown == null) {
+                if (shown == null && (prepared.signer != null || session != null && session.dpop() != null)) {
                     signed();
                 }
                 Response response;
@@ -894,6 +940,14 @@ final class RequestSender {
                 if (shown != null) {
                     // a dry run's saved response is no host's word on dc
                     return response;
+                }
+                if (!statusless && session != null && session.dpop() != null) {
+                    // a resource server may give a new DPoP nonce with any answer (RFC 9449 9)
+                    response.headers().asMap().forEach((name, given) -> {
+                        if (Dpop.NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
+                            session.dpop().nonce(request.url(), given.getFirst());
+                        }
+                    });
                 }
                 Answer answer = outcome(response);
                 pass.answered(answer);
@@ -954,10 +1008,18 @@ final class RequestSender {
             }
         }
 
-        // the request signed for this attempt; a signer that fails is the request's failure, with no more attempts
+        // the request signed for this attempt, by its signer and with a new DPoP proof of its login's key; a signer
+        // or a proof that fails is the request's failure, with no more attempts
         private void signed() {
             try {
-                request = prepared.build(session, prepared.sign(session, request));
+                Map<String, String> added = new LinkedHashMap<>();
+                if (prepared.signer != null) {
+                    added.putAll(prepared.sign(session, request));
+                }
+                if (session != null && session.dpop() != null) {
+                    added.put(Dpop.HEADER, session.proof(function.method().name(), request.url()));
+                }
+                request = prepared.build(session, added);
             } catch (RuntimeException e) {
                 noMoreAttempts = true;
                 throw e;

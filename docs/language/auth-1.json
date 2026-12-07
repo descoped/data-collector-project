@@ -25,8 +25,8 @@
     {
       "name": "oauth",
       "noun": "the oauth login",
-      "meaning": "A standard OAuth 2.0 login: the issuer and the client, the grant, what the grant asks for, then the origins beside the source's that its session may go to.",
-      "sections": ["the issuer and the client", "the grant", "what the grant asks for", "the origins"],
+      "meaning": "A standard OAuth 2.0 login: the issuer and the client, the grant, what the grant asks for, how its token is bound and the profile it meets, then the origins beside the source's that its session may go to.",
+      "sections": ["the issuer and the client", "the grant", "what the grant asks for", "the binding and the profile", "the origins"],
       "atLeastOne": null,
       "entry": []
     }
@@ -56,7 +56,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer. Its session goes only to the origin of the source's URL and to those the login lists.",
+      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request. Its session goes only to the origin of the source's URL and to those the login lists.",
       "codes": ["model.duplicate-auth"]
     },
     {
@@ -204,6 +204,11 @@
             [
               {"keyword": "client"},
               {"keyword": "credentials"}
+            ],
+            [
+              {"keyword": "refresh"},
+              {"keyword": "token"},
+              {"slot": "string", "role": "the name of the secret that holds the refresh token in the worker's secrets provider, which must be able to write; plain text"}
             ]
           ]
         }
@@ -212,8 +217,8 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls.",
-      "codes": ["auth.client-proof"]
+      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used.",
+      "codes": ["auth.client-proof", "auth.fapi-grant"]
     },
     {
       "word": "scope",
@@ -263,10 +268,50 @@
       "codes": ["auth.duplicate-claim", "auth.reserved-claim", "auth.claim-not-here"]
     },
     {
+      "word": "bind",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 3,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "dpop"}
+            ],
+            [
+              {"keyword": "tls"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "Binds the token to dc, so that it is of no use to whoever takes it: dpop, DPoP (RFC 9449), a key dc makes in memory for the run that signs a new proof for every request and every attempt, the token sent as Authorization: DPoP; tls, certificate-bound tokens (RFC 8705), bound to the certificate of client tls, which the source's certificate offers at the resource server too.",
+      "codes": ["auth.tls-bundle", "auth.fapi-unbound"]
+    },
+    {
+      "word": "profile",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 3,
+      "follows": [
+        {"keyword": "fapi"},
+        {"slot": "number", "role": "the version of FAPI: 2"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login must meet the FAPI 2.0 Security Profile: the grant client credentials or refresh token, the client proving itself with a key, a certificate or mutual TLS, a bound token, and only PS256, ES256 or EdDSA; dc checks the text before the run, the issuer's metadata and the key at its start, and every answer.",
+      "codes": ["auth.fapi-grant", "auth.fapi-client-proof", "auth.fapi-unbound"]
+    },
+    {
       "word": "for",
       "in": "oauth",
       "group": "login origin",
-      "order": 3,
+      "order": 4,
       "follows": [
         {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
       ],
@@ -555,6 +600,10 @@
     {"code": "auth.reserved-claim", "meaning": "A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have lines of their own."},
     {"code": "auth.claim-not-here", "meaning": "A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant has claims of the text's."},
     {"code": "auth.not-an-issuer", "meaning": "An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment."},
+    {"code": "auth.tls-bundle", "meaning": "bind tls without client tls, or with a source whose certificate is not the bundle of client tls: the resource server would not see the certificate the token is bound to."},
+    {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials or refresh token."},
+    {"code": "auth.fapi-client-proof", "meaning": "A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."},
+    {"code": "auth.fapi-unbound", "meaning": "A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls."},
     {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."}
   ]
 }

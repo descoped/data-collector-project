@@ -78,6 +78,7 @@ Specification
           kind CERTIFICATE
           name "signer-certs"
       grant JWT_BEARER
+      refreshToken null
       scope
         Template "read write"
       resources
@@ -86,6 +87,8 @@ Specification
       claims
         "tenant"
           Template "${tenantId}"
+      binding null
+      profile null
       origins
         Template "https://files.example"
     RequestLogin

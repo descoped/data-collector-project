@@ -34,10 +34,13 @@ Specification
           kind CERTIFICATE
           name "ssb-test-certs"
       grant JWT_BEARER
+      refreshToken null
       scope
         Template "toll:declaration/clearance/feed.read"
       resources []
       claims {}
+      binding null
+      profile null
       origins []
   functions
     Feed

@@ -1,14 +1,17 @@
 package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.http.Origin;
+import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TokenBinding;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -32,8 +35,10 @@ import java.util.stream.Collectors;
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
  *       functions call each other in a cycle; a request, a feed or a request of a login names a login the
  *       specification does not have; logins use each other in a ring ({@code auth.cycle}); an {@code oauth} login
- *       whose issuer, written in full, is not an issuer identifier, or with a claim dc sets itself or that has a
- *       line of its own (codes {@code auth.*}); a function has more than one items step
+ *       whose issuer, written in full, is not an issuer identifier, with a claim dc sets itself or that has a
+ *       line of its own, that binds its token to a certificate without the source's certificate being the bundle of
+ *       its {@code client tls}, or under {@code profile fapi 2} with a grant, a client proof or no binding FAPI 2.0
+ *       does not allow (codes {@code auth.*}); a function has more than one items step
  *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
  *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
  *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
@@ -111,7 +116,7 @@ public final class ModelChecks {
         for (Login login : model.logins()) {
             switch (login) {
                 case RequestLogin requests -> shape.check(requests);
-                case OAuthLogin oauth -> oauth(oauth, findings);
+                case OAuthLogin oauth -> oauth(oauth, model.certificate(), findings);
             }
         }
         loginCycles(model.logins(), findings);
@@ -141,9 +146,22 @@ public final class ModelChecks {
     }
 
     // an oauth login: its issuer, when written in full, is an issuer identifier; a JWT bearer grant is signed, so its
-    // client proof signs; only a JWT bearer grant has claims, and no claim is one dc sets or one with a line of its own
-    private static void oauth(OAuthLogin login, CheckFindings findings) {
+    // client proof signs; only a JWT bearer grant has claims, and no claim is one dc sets or one with a line of its own;
+    // bind tls has client tls and a source whose certificate is that bundle; and under fapi 2 its grant, its proof and
+    // its binding are those FAPI 2.0 allows
+    private static void oauth(OAuthLogin login, String certificate, CheckFindings findings) {
         StepAddress at = StepAddress.login(login.id());
+        if (login.binding() == TokenBinding.TLS && (login.client().kind() != ClientProof.Kind.TLS
+                || !login.client().name().equals(certificate))) {
+            findings.error(AuthCodes.TLS_BUNDLE, at, "binding", "The login " + login.id() + " binds its"
+                    + " token to a certificate (bind tls): " + (login.client().kind() != ClientProof.Kind.TLS
+                    ? "its client proves itself with " + login.client().kind().written() + ", and bind tls needs"
+                    + " client tls" : "the source's certificate must be the bundle of its client tls, so that the"
+                    + " resource server sees the certificate the token is bound to"));
+        }
+        if (login.profile() == OAuthProfile.FAPI_2) {
+            fapi(login, at, findings);
+        }
         if (login.grant() == OAuthGrant.JWT_BEARER && !login.client().signs()) {
             findings.error(AuthCodes.CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " has the"
                     + " JWT bearer grant, which is signed, and its client proves itself with "
@@ -166,6 +184,25 @@ public final class ModelChecks {
                         + (claim.equals("scope") || claim.equals("resource") ? "has a line of its own, " + claim
                         : "dc sets itself in the grant it signs"));
             }
+        }
+    }
+
+    // the checks of fapi 2 a text decides: the grant, the client's proof and the binding (an issuer written whole is
+    // https for every login)
+    private static void fapi(OAuthLogin login, StepAddress at, CheckFindings findings) {
+        if (login.grant() != OAuthGrant.CLIENT_CREDENTIALS && login.grant() != OAuthGrant.REFRESH_TOKEN) {
+            findings.error(AuthCodes.FAPI_GRANT, at, "grant", "The login " + login.id() + " is under profile fapi 2,"
+                    + " which does not allow the grant " + login.grant().written() + ": client credentials or refresh"
+                    + " token");
+        }
+        if (login.client().kind() == ClientProof.Kind.SECRET) {
+            findings.error(AuthCodes.FAPI_CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " is"
+                    + " under profile fapi 2, and its client proves itself with a shared secret: FAPI 2.0 takes"
+                    + " client key, client certificate or client tls");
+        }
+        if (login.binding() == null) {
+            findings.error(AuthCodes.FAPI_UNBOUND, at, "profile", "The login " + login.id() + " is under profile"
+                    + " fapi 2, and its token is not bound: FAPI 2.0 needs bind dpop or bind tls");
         }
     }
 

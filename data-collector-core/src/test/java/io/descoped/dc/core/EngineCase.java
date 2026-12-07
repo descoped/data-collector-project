@@ -618,6 +618,18 @@ final class EngineCase implements AutoCloseable {
         }
 
         /**
+         * Adds pairs of the host mapping setting as they are given, such as the scripted OAuth provider's issuer over
+         * TLS ({@code OAuthProvider.issuerOverTls()}).
+         *
+         * @param pairs the pairs, joined with {@code ;}
+         * @return these settings
+         */
+        Settings mapping(String pairs) {
+            routes.add(pairs);
+            return this;
+        }
+
+        /**
          * Binds a credential to the issuers it may go to, as an operator does
          * ({@code data.collector.credentials.<name>.issuers}).
          *

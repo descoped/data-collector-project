@@ -8,9 +8,11 @@ import io.descoped.dc.core.value.SecretSource;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretManagerException;
+import io.descoped.secrets.api.SecretMemory;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -32,9 +34,12 @@ import java.util.function.Function;
  *     <li>A secret is read into guarded memory and used inside the client's callback: its text is appended to the text
  *     being filled in, or its bytes are given to the code that signs with them, and the guarded copy is closed when
  *     the callback returns. Nothing here keeps a value.</li>
+ *     <li>The one secret written is the refresh token an issuer rotated ({@link #write}), as a new version, copied
+ *     into guarded memory before the provider is given it; a login whose refresh token may rotate needs a provider
+ *     that can write, which {@link #requireWritable} checks at the start of the run.</li>
  *     <li>{@code data.collector.credentials.<name>.issuers} lists the issuers, separated by commas or spaces, that the
- *     credential of the name (a key, a client secret, or a certificate bundle a {@code client certificate} or
- *     {@code client tls} names) may go to. An {@code oauth} login whose issuer is not among those of its credential is
+ *     credential of the name (a key, a client secret, a refresh token, or a certificate bundle a
+ *     {@code client certificate} or {@code client tls} names) may go to. An {@code oauth} login whose issuer is not among those of its credential is
  *     refused at the start of the run, before any credential is sent; a credential with no binding goes to no
  *     issuer.</li>
  *     <li>{@code data.collector.credentials.<name>.origins} lists the origins (scheme, host and port, as
@@ -258,6 +263,46 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
         StringBuilder text = new StringBuilder();
         withSecret(name, secret -> secret.withChars(text::append));
         return text.toString();
+    }
+
+    /**
+     * Writes a new version of a login's credential, a refresh token the issuer rotated: the text is copied into guarded
+     * memory, and the array of it wiped, before the secrets provider is given it.
+     *
+     * @param name  the name of the credential
+     * @param value the new value
+     * @throws EvaluationException when it cannot be written: the provider cannot write, or failed; the message names
+     *                             the credential, never a value
+     */
+    public void write(String name, String value) {
+        char[] chars = value.toCharArray();
+        try (SecretMemory memory = SecretMemory.create(secretsConfiguration);
+             Secret secret = memory.fromChars(chars)) {
+            client().addVersion(name, secret);
+        } catch (UnsupportedOperationException _) {
+            throw new EvaluationException("The worker's secrets provider cannot write the secret '" + name + "'");
+        } catch (SecretManagerException | IllegalArgumentException | IllegalStateException e) {
+            throw new EvaluationException("The secret '" + name + "' cannot be written to the worker's secrets"
+                    + " provider: " + e.getClass().getSimpleName());
+        } finally {
+            Arrays.fill(chars, '\0');
+        }
+    }
+
+    /**
+     * Checks that the secrets provider can write a login's credential, a refresh token it will rotate: the version it
+     * holds is written back as a new version, from guarded memory, so the value never reaches the heap. A provider that
+     * cannot write, or fails, refuses the run before anything is sent.
+     *
+     * @param name the name of the credential
+     * @throws EvaluationException when it cannot be read or written; the message names it, never its value
+     */
+    public void requireWritable(String name) {
+        try {
+            withSecret(name, secret -> client().addVersion(name, secret));
+        } catch (UnsupportedOperationException _) {
+            throw new EvaluationException("The worker's secrets provider cannot write the secret '" + name + "'");
+        }
     }
 
     /**

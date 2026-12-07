@@ -537,7 +537,7 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 |---|---|
 | the source's `header` lines, or the worker's headers in their place | requests of functions to the origin of the source's URL; without a source, the worker's go with every request |
 | the source's `signed by` | requests of functions to the origin of the source's URL that have no signer of their own |
-| a login's `header` lines, or the `Authorization: Bearer` of an `oauth` login | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name |
+| a login's `header` lines, or the `Authorization` of an `oauth` login and its DPoP proof, or the cookies of a login by requests | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name; a cookie only where its own `Domain`, `Path` and `Secure` allow too |
 | a request's own `signed by` | that request, which goes to the origin of the source's URL |
 | the key a signer's argument of the type `key` names | signs only requests to the origins `data.collector.credentials.<name>.origins` binds it to; a key bound to no origin, or to issuers only, refuses the run before it starts |
 | a request's own `header` lines | that request, wherever it goes; but a secret it reads only to an origin the secret is bound to |

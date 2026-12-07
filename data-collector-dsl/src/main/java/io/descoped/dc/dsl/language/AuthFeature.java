@@ -13,7 +13,8 @@ import static io.descoped.dc.dsl.language.WordBuilder.word;
 /**
  * The feature {@code auth 1}: the logins, which give a request the credentials a source asks for, and the line of a
  * request that uses one. A login is one of two kinds: a login by requests, whose requests and headers the text writes,
- * and {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes. It builds on {@code api}: a request
+ * and {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
+ * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}). It builds on {@code api}: a request
  * and a feed take its {@code auth} line, and the blocks of a login by requests take {@code api}'s request words, which
  * stay {@code api}'s, so a text with such a login names {@code api} too.
  */
@@ -67,8 +68,8 @@ public final class AuthFeature {
     public static final String CLIENT = "client";
 
     /**
-     * The word of the grant of an {@code oauth} login: <code>grant jwt bearer</code> or <code>grant client
-     * credentials</code>.
+     * The word of the grant of an {@code oauth} login: <code>grant jwt bearer</code>, <code>grant client
+     * credentials</code> or <code>grant refresh token "name"</code>.
      */
     public static final String GRANT = "grant";
 
@@ -88,6 +89,36 @@ public final class AuthFeature {
     public static final String CLAIM = "claim";
 
     /**
+     * The word of how the token of an {@code oauth} login is bound: <code>bind dpop</code> or <code>bind tls</code>.
+     */
+    public static final String BIND = "bind";
+
+    /**
+     * The word after {@code bind} of DPoP (RFC 9449).
+     */
+    public static final String DPOP = "dpop";
+
+    /**
+     * The word after {@code bind} of certificate-bound tokens (RFC 8705).
+     */
+    public static final String TLS = "tls";
+
+    /**
+     * The word of the profile an {@code oauth} login meets: <code>profile fapi 2</code>.
+     */
+    public static final String PROFILE = "profile";
+
+    /**
+     * The name of the profile FAPI, after {@code profile}.
+     */
+    public static final String FAPI = "fapi";
+
+    /**
+     * The version of FAPI dc has, after {@code fapi}.
+     */
+    public static final long FAPI_VERSION = 2;
+
+    /**
      * The word of how long the session of a login by requests holds.
      */
     public static final String EXPIRES = "expires";
@@ -99,6 +130,10 @@ public final class AuthFeature {
     private static final String RESERVED_CLAIM = "auth.reserved-claim";
     private static final String CLAIM_NOT_HERE = "auth.claim-not-here";
     private static final String NOT_AN_ISSUER = "auth.not-an-issuer";
+    private static final String TLS_BUNDLE = "auth.tls-bundle";
+    private static final String FAPI_GRANT = "auth.fapi-grant";
+    private static final String FAPI_CLIENT_PROOF = "auth.fapi-client-proof";
+    private static final String FAPI_UNBOUND = "auth.fapi-unbound";
     private static final String CYCLE = "auth.cycle";
     private static final String VALUE = "value";
     private static final String NAME_SLOT = "name";
@@ -127,9 +162,10 @@ public final class AuthFeature {
                 .follows(slot(NAME_SLOT, "the name of the login"), choice(List.of(opens(LOGIN)),
                         List.of(keyword(OAUTH), opens(OAUTH))))
                 .means("A login: by requests, a block of the requests that get a token and the headers the token"
-                        + " gives; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as"
-                        + " Authorization: Bearer. Its session goes only to the origin of the source's URL and to"
-                        + " those the login lists.")
+                        + " gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose"
+                        + " token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each"
+                        + " request. Its session goes only to the origin of the source's URL and to those the login"
+                        + " lists.")
                 .codes("model.duplicate-auth").build());
         for (String in : List.of(ApiFeature.REQUEST, ApiFeature.FEED)) {
             words.add(word(AUTH, in, REQUEST_LINE, 0).once()
@@ -177,15 +213,21 @@ public final class AuthFeature {
                         + " endpoints. The operator binds each credential to the issuers it may go to.")
                 .codes(MISSING_LINE, CLIENT_PROOF).build());
         words.add(word(GRANT, OAUTH, OAUTH_LINE, 1).required().once()
-                .follows(choice(List.of(keyword("jwt"), keyword("bearer")),
-                        List.of(keyword("client"), keyword("credentials"))))
+                .follows(choice(List.of(List.of(keyword("jwt"), keyword("bearer")),
+                        List.of(keyword("client"), keyword("credentials")),
+                        List.of(keyword("refresh"), keyword("token"), slot("string", "the name of the secret that"
+                                + " holds the refresh token in the worker's secrets provider, which must be able to"
+                                + " write; plain text")))))
                 .means("How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs"
                         + " with the client's key or certificate and posts as the grant, with only iss (the client"
                         + " id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim"
                         + " lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with"
                         + " its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic"
-                        + " for secret, mutual TLS for tls.")
-                .codes(CLIENT_PROOF).build());
+                        + " for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh"
+                        + " token the worker's secrets provider holds under the name, the client proving itself as for"
+                        + " client credentials, and a refresh token the issuer rotates written back before the new"
+                        + " access token is used.")
+                .codes(CLIENT_PROOF, FAPI_GRANT).build());
         words.add(word(SCOPE, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the scope, its values separated by spaces"))
                 .means("The scope the login asks for: in a JWT bearer grant its scope claim, in a client"
@@ -199,7 +241,22 @@ public final class AuthFeature {
                 .means("A further claim of a JWT bearer grant, such as consumer_org; never one dc sets, nor scope or"
                         + " resource.")
                 .codes(DUPLICATE_CLAIM, RESERVED_CLAIM, CLAIM_NOT_HERE).build());
-        words.add(word(FOR, OAUTH, LOGIN_ORIGIN, 3)
+        words.add(word(BIND, OAUTH, OAUTH_LINE, 3).once()
+                .follows(choice(List.of(keyword(DPOP)), List.of(keyword(TLS))))
+                .means("Binds the token to dc, so that it is of no use to whoever takes it: dpop, DPoP (RFC 9449),"
+                        + " a key dc makes in memory for the run that signs a new proof for every request and every"
+                        + " attempt, the token sent as Authorization: DPoP; tls, certificate-bound tokens (RFC 8705),"
+                        + " bound to the certificate of client tls, which the source's certificate offers at the"
+                        + " resource server too.")
+                .codes(TLS_BUNDLE, FAPI_UNBOUND).build());
+        words.add(word(PROFILE, OAUTH, OAUTH_LINE, 3).once()
+                .follows(keyword(FAPI), slot("number", "the version of FAPI: 2"))
+                .means("The login must meet the FAPI 2.0 Security Profile: the grant client credentials or refresh"
+                        + " token, the client proving itself with a key, a certificate or mutual TLS, a bound token,"
+                        + " and only PS256, ES256 or EdDSA; dc checks the text before the run, the issuer's metadata"
+                        + " and the key at its start, and every answer.")
+                .codes(FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND).build());
+        words.add(word(FOR, OAUTH, LOGIN_ORIGIN, 4)
                 .follows(slot(VALUE, AN_ORIGIN))
                 .means(ORIGIN_MEANING)
                 .codes("check.not-an-origin").build());
@@ -244,8 +301,9 @@ public final class AuthFeature {
                         + " it uses among them, then the values it reads and when its headers expire.",
                         List.of("the request lines", "the next and expires lines"), null, List.of()),
                 new Block(OAUTH, "the oauth login", "A standard OAuth 2.0 login: the issuer and the client, the"
-                        + " grant, what the grant asks for, then the origins beside the source's that its session"
-                        + " may go to.", List.of("the issuer and the client", "the grant", "what the grant asks for",
+                        + " grant, what the grant asks for, how its token is bound and the profile it meets, then the"
+                        + " origins beside the source's that its session may go to.", List.of("the issuer and the"
+                        + " client", "the grant", "what the grant asks for", "the binding and the profile",
                         "the origins"), null, List.of()));
     }
 
@@ -270,6 +328,15 @@ public final class AuthFeature {
                         + " JWT bearer grant has claims of the text's."),
                 new DiagnosticCode(NOT_AN_ISSUER, "An issuer, written in full, that is not https://, a"
                         + " host, an optional port and path, with no query and no fragment."),
+                new DiagnosticCode(TLS_BUNDLE, "bind tls without client tls, or with a source whose certificate"
+                        + " is not the bundle of client tls: the resource server would not see the certificate the"
+                        + " token is bound to."),
+                new DiagnosticCode(FAPI_GRANT, "A login under profile fapi 2 whose grant FAPI 2.0 does not allow:"
+                        + " client credentials or refresh token."),
+                new DiagnosticCode(FAPI_CLIENT_PROOF, "A login under profile fapi 2 whose client proves itself"
+                        + " with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."),
+                new DiagnosticCode(FAPI_UNBOUND, "A login under profile fapi 2 whose token is not bound: FAPI 2.0"
+                        + " needs bind dpop or bind tls."),
                 new DiagnosticCode(CYCLE, "Logins that use each other in a ring."));
     }
 }

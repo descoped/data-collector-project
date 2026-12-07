@@ -46,6 +46,7 @@ SpecificationFile 0-1080 1:1
               parts
                 TextPart 400-413 11:25 written="ske-p12-certs" text="ske-p12-certs"
           Grant 419-435 12:5 kind=JWT_BEARER
+            refreshToken null
           Scope 440-526 13:5
             value StringLiteral 446-526 13:11 written="\"folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel\""
               parts

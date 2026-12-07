@@ -18,6 +18,7 @@ import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.ClientId;
+import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
@@ -52,6 +53,7 @@ import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Retry;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SecretValue;
@@ -322,8 +324,14 @@ final class TokenWalk {
                 for (String word : grant.kind().words().split(" ")) {
                     own.token(word);
                 }
+                if (grant.refreshToken() != null) {
+                    own.token(grant.refreshToken().written());
+                }
                 own.end();
             }
+            case Bind bind -> new Own(bind.trivia()).token("bind").token(bind.kind()).end();
+            case Profile profile -> new Own(profile.trivia()).token("profile").token(profile.name())
+                    .token(Long.toString(profile.version())).end();
             case Scope scope -> valueLine(scope.trivia(), "scope", scope.value());
             case Resource resource -> valueLine(resource.trivia(), "resource", resource.value());
             case Claim claim -> {

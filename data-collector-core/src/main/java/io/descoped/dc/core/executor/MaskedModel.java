@@ -99,7 +99,8 @@ final class MaskedModel {
                         headers, requests.origins());
             }
             case OAuthLogin oauth -> new OAuthLogin(oauth.id(), oauth.issuer(), oauth.clientId(),
-                    oauth.client(), oauth.grant(), oauth.scope(), oauth.resources(), values(oauth.claims()),
+                    oauth.client(), oauth.grant(), oauth.refreshToken(), oauth.scope(), oauth.resources(),
+                    values(oauth.claims()), oauth.binding(), oauth.profile(),
                     oauth.origins());
         };
     }

@@ -119,6 +119,7 @@ SpecificationFile 0-4757 1:1
               parts
                 TextPart 1283-1289 32:25 written="bundle" text="bundle"
           Grant 1295-1311 33:5 kind=JWT_BEARER
+            refreshToken null
           Scope 1316-1328 34:5
             value StringLiteral 1322-1328 34:11 written="\"read\""
               parts

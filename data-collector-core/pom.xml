@@ -55,6 +55,13 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
+            <!-- a provider that cannot write: a login whose refresh token rotates is refused on it -->
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-mounted</artifactId>
+            <version>${secrets-provider.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.github.mizosoft.methanol</groupId>
             <artifactId>methanol</artifactId>
             <version>${methanol.version}</version>

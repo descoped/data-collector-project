@@ -8,8 +8,11 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.factories.DefaultJWSVerifierFactory;
 import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.AsymmetricJWK;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.util.Base64;
+import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
@@ -68,6 +71,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -89,10 +93,26 @@ import java.util.function.UnaryOperator;
  *     on a TLS endpoint of its own ({@link #startTls}), which trusts the certificates of its registered clients
  *     only, and which the metadata names as its
  *     {@code mtls_endpoint_aliases} at {@link #MTLS};</li>
- *     <li>errors a test scripts ({@link #script}), and a record of every request it got ({@link #requests}).</li>
+ *     <li>the refresh token grant (RFC 6749 6), the client authenticating as for client credentials, never none, with
+ *     rotation and reuse detection (RFC 9700 4.14): a refresh token is good once, the answer gives a new one, and a
+ *     refresh token used again revokes the grant, its refresh tokens and its access tokens ({@link #refreshToken},
+ *     {@link #revoked});</li>
+ *     <li>DPoP (RFC 9449) at the token endpoint: a proof it checks ({@code typ}, the algorithm, the public key and the
+ *     signature, {@code htm}, {@code htu}, {@code iat}, a {@code jti} never seen before), required when a test asks
+ *     ({@link #requireDpop}), with its nonce on demand ({@link #requireNonce}: {@code 400 use_dpop_nonce} and a new
+ *     {@code DPoP-Nonce}); a token bound to the proof's key is of type {@code DPoP}, unless a test says otherwise
+ *     ({@link #tokenType}); a resource checks a proof with {@link #proofRefusal} ({@code ath} and the key the token
+ *     is bound to too);</li>
+ *     <li>certificate-bound tokens (RFC 8705, {@link #bindTls}): a token issued at the TLS endpoint is bound to the
+ *     client's certificate ({@code x5t#S256}), and a resource on the TLS endpoint ({@link #RESOURCE}, {@code GET
+ *     /resource...}) answers only a request that carries it over TLS with that certificate;</li>
+ *     <li>a preset of HelseID's shape ({@link #helseId}): {@code private_key_jwt} alone, of {@code typ}
+ *     {@code client-authentication+jwt}, PS256, ES256 or EdDSA, and DPoP with the server's nonce;</li>
+ *     <li>errors a test scripts ({@link #script}), headers of every answer ({@link #answerHeaders}), and a record of
+ *     every request it got ({@link #requests}).</li>
  * </ul>
- * The grants and the client authentication are each a method of their own, so that refresh tokens, DPoP and PAR (row
- * A2b) are added beside them. A clock skew of 10 seconds is allowed, as Maskinporten's.
+ * The grants and the client authentication are each a method of their own, so that PAR (row A4) is added beside them.
+ * A clock skew of 10 seconds is allowed, as Maskinporten's.
  */
 public final class OAuthProvider implements SimulatedSource {
 
@@ -110,6 +130,21 @@ public final class OAuthProvider implements SimulatedSource {
      * The origin of the endpoints of mutual TLS, the {@code mtls_endpoint_aliases} of the metadata.
      */
     public static final String MTLS = "https://mtls.issuer.test";
+
+    /**
+     * The origin of a resource on the TLS endpoint, for certificate-bound tokens.
+     */
+    public static final String RESOURCE = "https://api.issuer.test";
+
+    /**
+     * The grant type of the refresh token grant.
+     */
+    public static final String REFRESH_TOKEN = "refresh_token";
+
+    /**
+     * The algorithms of HelseID's shape: those FAPI 2.0 allows.
+     */
+    public static final Set<String> FAPI_ALGORITHMS = Set.of("PS256", "ES256", "EdDSA");
 
     /**
      * The grant type of the client credentials grant.
@@ -144,6 +179,12 @@ public final class OAuthProvider implements SimulatedSource {
     private static final String INVALID_GRANT = "invalid_grant";
     private static final String BASIC = "Basic ";
     private static final String BEARER = "Bearer ";
+    private static final String DPOP = "DPoP ";
+    private static final String USE_DPOP_NONCE = "use_dpop_nonce";
+    private static final String INVALID_DPOP_PROOF = "invalid_dpop_proof";
+    private static final long PROOF_WINDOW_SECONDS = 60;
+    // the order the metadata lists the algorithms in
+    private static final List<String> ALGORITHM_ORDER = List.of("RS256", "RS384", "RS512", "PS256", "ES256", "EdDSA");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
@@ -159,6 +200,22 @@ public final class OAuthProvider implements SimulatedSource {
     private final AtomicReference<UnaryOperator<Map<String, Object>>> jwksChange =
             new AtomicReference<>(UnaryOperator.identity());
     private final AtomicReference<Set<String>> algorithms = new AtomicReference<>(ALGORITHMS);
+    // the refresh tokens by value, the families of grants revoked, the jti of DPoP proofs seen
+    private final Map<String, RefreshGrant> refreshTokens = new ConcurrentHashMap<>();
+    private final Set<String> revokedFamilies = ConcurrentHashMap.newKeySet();
+    private final Set<String> proofIds = ConcurrentHashMap.newKeySet();
+    private final AtomicLong familyCount = new AtomicLong();
+    private final AtomicBoolean rotate = new AtomicBoolean(true);
+    private final AtomicReference<String> nextRefresh = new AtomicReference<>();
+    private final AtomicBoolean dpopRequired = new AtomicBoolean();
+    private final AtomicBoolean nonceRequired = new AtomicBoolean();
+    private final AtomicReference<String> nonce = new AtomicReference<>();
+    private final AtomicLong nonceCount = new AtomicLong();
+    private final AtomicReference<String> forcedType = new AtomicReference<>();
+    private final AtomicBoolean tlsBound = new AtomicBoolean();
+    private final AtomicBoolean helse = new AtomicBoolean();
+    private final AtomicBoolean issuerOverTls = new AtomicBoolean();
+    private final AtomicReference<Map<String, String>> extraHeaders = new AtomicReference<>(Map.of());
     private volatile String requiredType;
     private volatile Duration maxLifetime = MAX_LIFETIME;
     // the TLS endpoint, started when a test asks for it
@@ -343,8 +400,35 @@ public final class OAuthProvider implements SimulatedSource {
      * @param token    the access token
      * @param clientId the client it was issued to
      * @param scope    the scope asked for, or {@code null}
+     * @param jkt      the thumbprint of the DPoP key it is bound to, or {@code null}
+     * @param x5t      the thumbprint of the certificate it is bound to ({@code x5t#S256}), or {@code null}
+     * @param family   the grant of refresh tokens it was issued by, or {@code null}
      */
-    public record Issued(String token, String clientId, String scope) {
+    public record Issued(String token, String clientId, String scope, String jkt, String x5t, String family) {
+    }
+
+    // a refresh token: its client, the grant it is of, and whether it was used
+    private record RefreshGrant(String clientId, String family, boolean used) {
+    }
+
+    // what a grant gives: the client, and the refresh token it rotated to and the grant, for the refresh token grant
+    private record Granted(Client client, String refreshToken, String family) {
+    }
+
+    /**
+     * Serves the issuer itself on the TLS endpoint, as FAPI 2.0 requires: its metadata, its JWKS and its token endpoint
+     * at {@link #ISSUER} over TLS, besides the mTLS alias and the resource; start the endpoint first. A client must
+     * offer the certificate of a registered client in the handshake.
+     *
+     * @return the host mapping of the issuer, its mTLS alias and its resource to the TLS endpoint
+     * @throws IllegalStateException when the TLS endpoint has not started
+     */
+    public synchronized String issuerOverTls() {
+        if (tlsBase == null) {
+            throw new IllegalStateException("The TLS endpoint has not started");
+        }
+        issuerOverTls.set(true);
+        return ISSUER + "=" + tlsBase + ";" + MTLS + "=" + tlsBase + ";" + RESOURCE + "=" + tlsBase;
     }
 
     /**
@@ -357,7 +441,7 @@ public final class OAuthProvider implements SimulatedSource {
     public static String hostMapping(TestUriResolver testServer) {
         String issuer = ISSUER + "=" + Simulator.baseURL(testServer, NAME);
         String tls = Simulator.oauth().tlsBase;
-        return tls == null ? issuer : issuer + ";" + MTLS + "=" + tls;
+        return tls == null ? issuer : issuer + ";" + MTLS + "=" + tls + ";" + RESOURCE + "=" + tls;
     }
 
     /**
@@ -450,10 +534,17 @@ public final class OAuthProvider implements SimulatedSource {
      * @return the token, or empty
      */
     public Optional<Issued> tokenOf(String authorization) {
-        if (authorization == null || !authorization.startsWith(BEARER)) {
+        String token;
+        if (authorization != null && authorization.startsWith(BEARER)) {
+            token = authorization.substring(BEARER.length()).trim();
+        } else if (authorization != null && authorization.startsWith(DPOP)) {
+            token = authorization.substring(DPOP.length()).trim();
+        } else {
             return Optional.empty();
         }
-        return Optional.ofNullable(tokens.get(authorization.substring(BEARER.length()).trim()));
+        Issued issued = tokens.get(token);
+        return issued == null || issued.family() != null && revokedFamilies.contains(issued.family())
+                ? Optional.empty() : Optional.of(issued);
     }
 
     /**
@@ -464,6 +555,133 @@ public final class OAuthProvider implements SimulatedSource {
      */
     public boolean issued(String authorization) {
         return tokenOf(authorization).isPresent();
+    }
+
+    /**
+     * Gives a client a refresh token, of a grant of its own, as a person's approval earlier would have.
+     *
+     * @param clientId the client
+     * @param token    the refresh token
+     */
+    public void refreshToken(String clientId, String token) {
+        refreshTokens.put(token, new RefreshGrant(clientId, "grant-" + familyCount.incrementAndGet(), false));
+    }
+
+    /**
+     * Whether the grant of a refresh token is revoked: a refresh token of it was used twice.
+     *
+     * @param token the refresh token
+     * @return {@code true} when it is
+     */
+    public boolean revoked(String token) {
+        RefreshGrant grant = refreshTokens.get(token);
+        return grant != null && revokedFamilies.contains(grant.family());
+    }
+
+    /**
+     * Whether the refresh token grant rotates the refresh token; by default it does.
+     *
+     * @param rotates whether it does
+     */
+    public void rotate(boolean rotates) {
+        rotate.set(rotates);
+    }
+
+    /**
+     * The value of the refresh token the next rotation gives, once, in place of one the provider makes.
+     *
+     * @param value the value
+     */
+    public void nextRefreshToken(String value) {
+        nextRefresh.set(value);
+    }
+
+    /**
+     * Requires a DPoP proof with every token request.
+     *
+     * @param required whether it does
+     */
+    public void requireDpop(boolean required) {
+        dpopRequired.set(required);
+    }
+
+    /**
+     * Requires the provider's nonce in every DPoP proof to the token endpoint: a proof without the current one is
+     * answered {@code 400 use_dpop_nonce} with a new nonce in {@code DPoP-Nonce}.
+     *
+     * @param required whether it does
+     */
+    public void requireNonce(boolean required) {
+        nonceRequired.set(required);
+    }
+
+    /**
+     * The {@code token_type} of every token answer, in place of the provider's ({@code DPoP} for a token bound to a
+     * proof's key, else {@code Bearer}).
+     *
+     * @param type the type, or {@code null} for the provider's
+     */
+    public void tokenType(String type) {
+        forcedType.set(type);
+    }
+
+    /**
+     * Binds the tokens issued at the TLS endpoint to the client's certificate, and says so in the metadata
+     * ({@code tls_client_certificate_bound_access_tokens}).
+     *
+     * @param bound whether it does
+     */
+    public void bindTls(boolean bound) {
+        tlsBound.set(bound);
+    }
+
+    /**
+     * Headers of every answer the provider gives, a {@code Date} among them.
+     *
+     * @param headers the headers
+     */
+    public void answerHeaders(Map<String, String> headers) {
+        extraHeaders.set(Map.copyOf(headers));
+    }
+
+    /**
+     * Makes the provider of HelseID's shape: client authentication by {@code private_key_jwt} alone, of {@code typ}
+     * {@code client-authentication+jwt}, signed with PS256, ES256 or EdDSA; a DPoP proof with every token request,
+     * with the provider's nonce.
+     */
+    public void helseId() {
+        helse.set(true);
+        algorithms(FAPI_ALGORITHMS);
+        requireType("client-authentication+jwt");
+        requireDpop(true);
+        requireNonce(true);
+    }
+
+    /**
+     * Why a DPoP proof to a resource is refused, or empty when it is good: the checks of a proof to the token endpoint,
+     * and {@code ath} the hash of the access token, which must be bound to the proof's key. Its {@code jti} is taken.
+     *
+     * @param proof         the {@code DPoP} header, or {@code null}
+     * @param method        the method of the request
+     * @param url           the URL of the request as the client names it
+     * @param authorization the {@code Authorization} header of the request, or {@code null}
+     * @return the refusal, or empty
+     */
+    public Optional<String> proofRefusal(String proof, String method, String url, String authorization) {
+        if (authorization == null || !authorization.startsWith(DPOP)) {
+            return Optional.of("the token is not sent as DPoP");
+        }
+        Issued issued = tokenOf(authorization).orElse(null);
+        if (issued == null) {
+            return Optional.of("the token is not one the provider issued");
+        }
+        try {
+            String jkt = proof(proof, method, url, issued.token(), null);
+            return jkt.equals(issued.jkt()) ? Optional.empty()
+                    : Optional.of("the token is not bound to the proof's key");
+        } catch (Refusal refusal) {
+            return Optional.of(refusal.getMessage());
+        }
     }
 
     /**
@@ -482,6 +700,20 @@ public final class OAuthProvider implements SimulatedSource {
         algorithms.set(ALGORITHMS);
         requiredType = null;
         maxLifetime = MAX_LIFETIME;
+        refreshTokens.clear();
+        revokedFamilies.clear();
+        proofIds.clear();
+        rotate.set(true);
+        nextRefresh.set(null);
+        dpopRequired.set(false);
+        nonceRequired.set(false);
+        nonce.set(null);
+        nonceCount.set(0);
+        forcedType.set(null);
+        tlsBound.set(false);
+        helse.set(false);
+        issuerOverTls.set(false);
+        extraHeaders.set(Map.of());
     }
 
     /**
@@ -604,6 +836,8 @@ public final class OAuthProvider implements SimulatedSource {
                 form(body), tls, peer == null ? null : peer.getSubjectX500Principal().getName());
         requests.add(request);
         Answer scripted = script.get().apply(request);
+        extraHeaders.get().forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name),
+                value));
         if (scripted != null) {
             send(exchange, scripted);
             return;
@@ -614,11 +848,12 @@ public final class OAuthProvider implements SimulatedSource {
     private Answer answer(Received request, X509Certificate peer) {
         boolean get = "GET".equals(request.method());
         String path = request.path();
-        if (get && !request.tls() && (path.equals("/.well-known/oauth-authorization-server")
+        boolean issuer = !request.tls() || issuerOverTls.get();
+        if (get && issuer && (path.equals("/.well-known/oauth-authorization-server")
                 || path.equals("/.well-known/openid-configuration"))) {
             return json(200, metadataChange.get().apply(metadataServed()));
         }
-        if (get && !request.tls() && path.equals("/jwks")) {
+        if (get && issuer && path.equals("/jwks")) {
             return json(200, jwksChange.get().apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
                     .toJSONObject())))));
         }
@@ -626,12 +861,21 @@ public final class OAuthProvider implements SimulatedSource {
             try {
                 return token(request, peer);
             } catch (Refusal refusal) {
-                refusals.add(refusal.getMessage());
+                if (!USE_DPOP_NONCE.equals(refusal.error)) {
+                    // asking for its nonce is how the provider gives it, not a refusal of the client
+                    refusals.add(refusal.getMessage());
+                }
                 Map<String, Object> error = new LinkedHashMap<>();
                 error.put("error", refusal.error);
                 error.put("error_description", refusal.getMessage());
-                return json(INVALID_CLIENT.equals(refusal.error) ? 401 : 400, error);
+                Answer answer = json(INVALID_CLIENT.equals(refusal.error) ? 401 : 400, error);
+                Map<String, String> headers = new LinkedHashMap<>(answer.headers());
+                headers.putAll(refusal.headers);
+                return new Answer(answer.status(), headers, answer.body());
             }
+        }
+        if (get && request.tls() && path.startsWith("/resource")) {
+            return resource(request, peer);
         }
         refusals.add("no endpoint at " + request.line());
         return Answer.json(404, "{}");
@@ -642,11 +886,15 @@ public final class OAuthProvider implements SimulatedSource {
         metadata.put("issuer", ISSUER);
         metadata.put("token_endpoint", ISSUER + TOKEN);
         metadata.put("jwks_uri", ISSUER + "/jwks");
-        metadata.put("grant_types_supported", List.of(CLIENT_CREDENTIALS, JWT_BEARER));
-        metadata.put("token_endpoint_auth_methods_supported", List.of("client_secret_basic", "private_key_jwt",
-                "tls_client_auth"));
-        metadata.put("token_endpoint_auth_signing_alg_values_supported", List.of("RS256", "RS384", "RS512", "PS256",
-                "ES256", "EdDSA"));
+        metadata.put("grant_types_supported", helse.get() ? List.of(CLIENT_CREDENTIALS, REFRESH_TOKEN)
+                : List.of(CLIENT_CREDENTIALS, JWT_BEARER, REFRESH_TOKEN));
+        metadata.put("token_endpoint_auth_methods_supported", helse.get() ? List.of("private_key_jwt")
+                : List.of("client_secret_basic", "private_key_jwt", "tls_client_auth"));
+        Set<String> taken = algorithms.get();
+        metadata.put("token_endpoint_auth_signing_alg_values_supported", ALGORITHM_ORDER.stream()
+                .filter(taken::contains).toList());
+        metadata.put("dpop_signing_alg_values_supported", List.of("ES256", "PS256"));
+        metadata.put("tls_client_certificate_bound_access_tokens", tlsBound.get());
         if (tlsBase != null) {
             metadata.put("mtls_endpoint_aliases", Map.of("token_endpoint", MTLS + TOKEN));
         }
@@ -655,24 +903,171 @@ public final class OAuthProvider implements SimulatedSource {
 
     // the grants: each takes the request and gives the client the token is issued to
     private Answer token(Received request, X509Certificate peer) throws Refusal {
+        // the DPoP proof first, as its nonce is asked for before anything else is read
+        String jkt = tokenProof(request);
         String grantType = request.form("grant_type");
-        Client client = switch (grantType == null ? "" : grantType) {
-            case CLIENT_CREDENTIALS -> clientCredentials(request, peer);
-            case JWT_BEARER -> jwtBearer(request);
+        Granted granted = switch (grantType == null ? "" : grantType) {
+            case CLIENT_CREDENTIALS -> new Granted(clientCredentials(request, peer), null, null);
+            case JWT_BEARER -> new Granted(jwtBearer(request), null, null);
+            case REFRESH_TOKEN -> refresh(request, peer);
             default -> throw new Refusal("unsupported_grant_type", "the grant_type " + grantType
                     + " is not one the provider takes");
         };
         String token = "oauth-token-" + issuedCount.incrementAndGet();
         String scope = request.form("scope");
-        tokens.put(token, new Issued(token, client.id(), scope));
+        String x5t = tlsBound.get() && peer != null ? thumbprint(peer) : null;
+        tokens.put(token, new Issued(token, granted.client().id(), scope, jkt, x5t, granted.family()));
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("access_token", token);
-        answer.put("token_type", "Bearer");
+        String type = forcedType.get();
+        answer.put("token_type", type != null ? type : jkt != null ? "DPoP" : "Bearer");
         answer.put("expires_in", TOKEN_LIFETIME_SECONDS);
         if (scope != null) {
             answer.put("scope", scope);
         }
+        if (granted.refreshToken() != null) {
+            answer.put("refresh_token", granted.refreshToken());
+        }
         return json(200, answer);
+    }
+
+    // RFC 9449 5: the proof of a token request, required when the provider requires it, with its nonce; gives the
+    // thumbprint of the proof's key, or null without a proof
+    private String tokenProof(Received request) throws Refusal {
+        String proof = request.header("DPoP");
+        if (proof == null) {
+            if (dpopRequired.get()) {
+                throw new Refusal(INVALID_DPOP_PROOF, "a DPoP proof is required");
+            }
+            return null;
+        }
+        return proof(proof, request.method(), (request.tls() && !issuerOverTls.get() ? MTLS : ISSUER) + request.path(), null,
+                nonceRequired.get() ? nonce : null);
+    }
+
+    // the checks of a DPoP proof: its typ, its algorithm, its key, public, and the signature, htm, htu, iat, the nonce
+    // when one is required (a new one given when it is not the current), a jti never seen before, and ath when a token
+    // goes with it; gives the thumbprint of its key
+    private String proof(String proof, String method, String url, String token, AtomicReference<String> current)
+            throws Refusal {
+        SignedJWT signed;
+        try {
+            signed = SignedJWT.parse(proof);
+        } catch (ParseException _) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof is not a signed JWT");
+        }
+        JWSHeader header = signed.getHeader();
+        if (header.getType() == null || !"dpop+jwt".equals(header.getType().getType())) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's typ must be dpop+jwt");
+        }
+        if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm())
+                || !ALGORITHMS.contains(header.getAlgorithm().getName())) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's alg is not taken");
+        }
+        JWK jwk = header.getJWK();
+        if (!(jwk instanceof AsymmetricJWK asymmetric) || jwk.isPrivate()) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof has no public jwk");
+        }
+        JWTClaimsSet claims;
+        try {
+            if (!signature(signed, asymmetric.toPublicKey())) {
+                throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's signature does not verify");
+            }
+            claims = signed.getJWTClaimsSet();
+        } catch (ParseException | JOSEException _) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof cannot be read");
+        }
+        if (!method.equals(claims.getClaim("htm"))) {
+            throw new Refusal(INVALID_DPOP_PROOF, "htm is not " + method);
+        }
+        if (!url.equals(claims.getClaim("htu"))) {
+            throw new Refusal(INVALID_DPOP_PROOF, "htu is not " + url);
+        }
+        Date issuedAt = claims.getIssueTime();
+        if (issuedAt == null || Math.abs(issuedAt.toInstant().getEpochSecond() - Instant.now().getEpochSecond())
+                > PROOF_WINDOW_SECONDS) {
+            throw new Refusal(INVALID_DPOP_PROOF, "iat is not now");
+        }
+        if (token != null && !ath(token).equals(claims.getClaim("ath"))) {
+            throw new Refusal(INVALID_DPOP_PROOF, "ath is not the hash of the access token");
+        }
+        if (current != null) {
+            String expected = current.get();
+            if (expected == null || !expected.equals(claims.getClaim("nonce"))) {
+                String made = "nonce-" + nonceCount.incrementAndGet();
+                current.set(made);
+                throw new Refusal(USE_DPOP_NONCE, "the DPoP proof must carry the server's nonce",
+                        Map.of("DPoP-Nonce", made));
+            }
+        }
+        String jti = claims.getJWTID();
+        if (jti == null || jti.isBlank() || !proofIds.add(jti)) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's jti is missing or seen before");
+        }
+        try {
+            return jwk.computeThumbprint().toString();
+        } catch (JOSEException _) {
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's jwk has no thumbprint");
+        }
+    }
+
+    // RFC 6749 6 with rotation and reuse detection: the client authenticates as for client credentials; a refresh
+    // token is good once, and one used again revokes its grant
+    private Granted refresh(Received request, X509Certificate peer) throws Refusal {
+        Client client = clientCredentials(request, peer);
+        String token = request.form(REFRESH_TOKEN);
+        if (token == null || token.isEmpty()) {
+            throw new Refusal(INVALID_REQUEST, "refresh_token is missing");
+        }
+        RefreshGrant grant = refreshTokens.get(token);
+        if (grant == null || !grant.clientId().equals(client.id())) {
+            throw new Refusal(INVALID_GRANT, "the refresh token is not one of the client's");
+        }
+        if (revokedFamilies.contains(grant.family())) {
+            throw new Refusal(INVALID_GRANT, "the grant of the refresh token is revoked");
+        }
+        if (grant.used()) {
+            revokedFamilies.add(grant.family());
+            throw new Refusal(INVALID_GRANT, "the refresh token was used before: the grant is revoked");
+        }
+        if (!rotate.get()) {
+            return new Granted(client, null, grant.family());
+        }
+        refreshTokens.put(token, new RefreshGrant(grant.clientId(), grant.family(), true));
+        String next = nextRefresh.getAndSet(null);
+        String rotated = next != null ? next : "refresh-" + issuedCount.incrementAndGet();
+        refreshTokens.put(rotated, new RefreshGrant(grant.clientId(), grant.family(), false));
+        return new Granted(client, rotated, grant.family());
+    }
+
+    // a resource on the TLS endpoint: a bearer token bound to the certificate of the connection (RFC 8705 3)
+    private Answer resource(Received request, X509Certificate peer) {
+        Issued issued = tokenOf(request.header("Authorization")).orElse(null);
+        if (issued == null || peer == null || issued.x5t() == null || !issued.x5t().equals(thumbprint(peer))) {
+            refusals.add("the token is not bound to the certificate of the connection");
+            return Answer.json(401, "{}");
+        }
+        return Answer.json(200, "{\"items\": []}");
+    }
+
+    // the SHA-256 thumbprint of a certificate, as x5t#S256
+    private static String thumbprint(X509Certificate certificate) {
+        try {
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()))
+                    .toString();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // the hash of an access token a proof binds it with
+    private static String ath(String token) {
+        try {
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.US_ASCII))).toString();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     // RFC 6749 4.4: the client authenticates by exactly one method
@@ -951,10 +1346,16 @@ public final class OAuthProvider implements SimulatedSource {
         private static final long serialVersionUID = 1L;
 
         final String error;
+        final transient Map<String, String> headers;
 
         Refusal(String error, String description) {
+            this(error, description, Map.of());
+        }
+
+        Refusal(String error, String description, Map<String, String> headers) {
             super(description, null, false, false);
             this.error = error;
+            this.headers = headers;
         }
 
         // kept in the list of refusals as it is

@@ -11,16 +11,21 @@ import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.Next;
+import io.descoped.dc.api.model.OAuthGrant;
 import io.descoped.dc.api.model.OAuthLogin;
+import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.limits.Renewals;
+import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
@@ -34,6 +39,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -45,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -106,6 +114,15 @@ final class Logins {
     private static final String FORM = "form";
     private static final String BASIC = "basic";
     private static final String ASSERTION = "assertion";
+    private static final String DPOP = "dpop";
+    private static final String SET_COOKIE = "Set-Cookie";
+    private static final String USE_DPOP_NONCE = "use_dpop_nonce";
+    // the versions of TLS FAPI 2.0 takes
+    private static final Set<String> FAPI_TLS = Set.of("TLSv1.2", "TLSv1.3");
+    /**
+     * How far an issuer's clock may be off dc's before dc warns: Maskinporten's limit.
+     */
+    static final Duration CLOCK_SKEW = Duration.ofSeconds(10);
     private static final String FIELD = "logins.";
     // a resource line's key in the form is the name, this and its index: each is sent under the name resource
     private static final char RESOURCE_SEPARATOR = '#';
@@ -125,8 +142,12 @@ final class Logins {
     private final GrantSigner signer;
     private final CredentialStore credentials;
     private final Function<String, Client> tlsClients;
+    private final Renewals renewals;
+    private final BiPredicate<String, String> origins;
     private final boolean dry;
     private volatile Map<String, Object> runVariables = Map.of();
+    // the refresh tokens the run holds, given back when it ends
+    private final List<Renewals.Held> held = new ArrayList<>();
 
     /**
      * The logins of a run.
@@ -138,10 +159,14 @@ final class Logins {
      * @param credentials the worker's credentials: the secrets and the issuers each credential is bound to
      * @param tlsClients  a client that offers a certificate bundle in TLS, by the bundle's name, or {@code null}
      *                    when the bundle is not loaded; made for {@code client tls}
+     * @param renewals    the refresh tokens the runs of the registry of host limiters use, and the locks of their
+     *                    renewals
+     * @param origins     whether a URL goes to an origin of a login, by the login's id: its cookies go there only
      * @param dry         whether the run is a dry run, which runs no login
      */
     Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer, CredentialStore credentials,
-           Function<String, Client> tlsClients, boolean dry) {
+           Function<String, Client> tlsClients, Renewals renewals, BiPredicate<String, String> origins,
+           boolean dry) {
         logins.forEach(login -> {
             this.logins.put(login.id(), login);
             holders.put(login.id(), new Holder());
@@ -151,6 +176,8 @@ final class Logins {
         this.signer = signer;
         this.credentials = credentials;
         this.tlsClients = tlsClients;
+        this.renewals = renewals;
+        this.origins = origins;
         this.dry = dry;
     }
 
@@ -174,7 +201,8 @@ final class Logins {
     static List<String> givenHeaders(Login login) {
         return switch (login) {
             case RequestLogin requests -> List.copyOf(requests.headers().keySet());
-            case OAuthLogin _ -> List.of(AUTHORIZATION);
+            case OAuthLogin oauth -> oauth.binding() == TokenBinding.DPOP ? List.of(AUTHORIZATION, Dpop.HEADER)
+                    : List.of(AUTHORIZATION);
         };
     }
 
@@ -302,12 +330,15 @@ final class Logins {
         Instant started = Instant.now();
         Map<String, Object> variables = new LinkedHashMap<>(runVariables);
         Instant expires = null;
+        // the cookies its own responses on its origins set, which its later requests to them carry
+        LoginCookies cookies = new LoginCookies(url -> origins.test(login.id(), url));
         for (LoginRequest request : login.requests()) {
             Request function = new Request(login.id(), List.of(), request.method(), request.url(), request.login(),
                     request.signer(), null, request.headers(), request.body(), request.retry(), request.accept(),
                     List.of());
             Fetched fetched = sender.sendForLogin(function, variables,
-                    request.method() == Method.GET ? request.retry() : null);
+                    request.method() == Method.GET ? request.retry() : null, cookies);
+            cookies.take(fetched.info().url(), headers(fetched, SET_COOKIE), Instant.now());
             byte[] body = fetched.body();
             Doc document = Doc.of(body);
             for (Next next : request.next()) {
@@ -327,19 +358,28 @@ final class Logins {
         login.headers().forEach((name, written) -> written.forEach(value -> headers
                 .computeIfAbsent(name, _ -> new ArrayList<>())
                 .add(values.fill(value, variables, "headers[" + name + "]", secrets::add))));
-        return Session.of(generation, unmodifiable(headers), secrets, started, expires);
+        // the earliest end of a cookie ends the session too
+        Instant cookiesEnd = cookies.earliestEnd();
+        if (cookiesEnd != null && (expires == null || cookiesEnd.isBefore(expires))) {
+            expires = cookiesEnd;
+        }
+        return Session.of(generation, unmodifiable(headers), secrets, started, expires, null, null,
+                cookies.isEmpty() ? null : cookies.copy());
     }
 
     // an oauth login: the issuer's metadata, read once, then a token request to its token endpoint (its mTLS alias
-    // for client tls), with the grant and the proof of the client
+    // for client tls), with the grant and the proof of the client, and a DPoP proof for bind dpop; a refresh token is
+    // read under the lock of its renewal, and a rotated one written back before the new access token is used
     private Session oauth(OAuthLogin login, Holder holder, RequestSender sender, long generation) {
         Map<String, Object> variables = new LinkedHashMap<>(runVariables);
         String id = login.id();
         String issuer = issuer(login, variables);
+        boolean fapi = login.profile() == OAuthProfile.FAPI_2;
         if (holder.endpoints == null) {
-            holder.endpoints = endpoints(id, issuer, sender);
+            holder.endpoints = endpoints(id, issuer, sender, holder, fapi);
         }
         Endpoints endpoints = holder.endpoints;
+        requireBinding(login, endpoints, fapi);
         ClientProof proof = login.client();
         // the secrets the client id reads; each attempt adds those of its form, and is checked before it is sent
         Set<String> clientSecrets = new LinkedHashSet<>();
@@ -347,94 +387,282 @@ final class Logins {
         if (proof.signs() && holder.key == null) {
             holder.key = signer.key(id, proof);
         }
-        String algorithm = proof.signs() ? GrantSigner.algorithm(id, holder.key, endpoints.algorithms()) : null;
-        // what the requests send that is the login's own, which an error_description must not show
-        List<String> masked = new ArrayList<>();
-        Map<String, List<Value>> headers = proof.kind() == ClientProof.Kind.SECRET
-                ? Map.of(AUTHORIZATION, List.of(new Template("${" + BASIC + "}"))) : Map.of();
+        if (fapi) {
+            signer.requireFapiStrength(id, proof, holder.key);
+        }
+        String algorithm = proof.signs() ? GrantSigner.algorithm(id, holder.key, endpoints.algorithms(), fapi) : null;
+        if (login.binding() == TokenBinding.DPOP && holder.dpop == null) {
+            holder.dpop = Dpop.make();
+        }
+        Dpop dpop = holder.dpop;
         String url = proof.kind() == ClientProof.Kind.TLS && endpoints.mtlsToken() != null ? endpoints.mtlsToken()
                 : endpoints.token();
-        // made anew for each attempt: a grant or a client assertion is never sent twice
-        Supplier<Map<String, Object>> attempt = () -> {
-            Set<String> secrets = new LinkedHashSet<>(clientSecrets);
-            Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm,
-                    secrets::add);
-            credentials.requireBound(secrets, url);
-            Map<String, Object> sent = new LinkedHashMap<>();
-            sent.put(URL, url);
-            sent.put(FORM, formText(form));
-            form.values().forEach(value -> {
-                masked.add(value);
-                masked.add(encode(value));
-            });
-            if (proof.kind() == ClientProof.Kind.SECRET) {
-                String secret = credentials.credential(proof.name());
-                String basic = "Basic " + Base64.getEncoder().encodeToString((encode(clientId) + ":"
-                        + encode(secret)).getBytes(StandardCharsets.UTF_8));
-                masked.add(secret);
-                masked.add(encode(secret));
-                masked.add(basic);
-                sent.put(BASIC, basic);
+        try (Renewals.Held _ = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
+                : null) {
+            // read under the lock: another instance may have rotated it since
+            String refresh = login.grant() == OAuthGrant.REFRESH_TOKEN ? refreshToken(id, login.refreshToken())
+                    : null;
+            // what the requests send that is the login's own, which an error_description must not show
+            List<String> masked = new ArrayList<>();
+            if (refresh != null) {
+                masked.add(refresh);
+                masked.add(encode(refresh));
             }
-            return sent;
-        };
-        Request token = new Request(id, List.of(), Method.POST, new Template("${" + URL + "}"), null, null, null,
-                headers, new Form(new Template("${" + FORM + "}")), null, ISSUER_ANSWERS, List.of());
-        Instant started = Instant.now();
-        Fetched fetched = sender.sendForOAuth(token, attempt, proof.kind() == ClientProof.Kind.TLS
-                ? tlsClient(id, holder, proof.name()) : null);
-        int status = fetched.response().statusCode();
-        if (status >= 300) {
-            throw refused(id, status, fetched.body(), masked);
+            Map<String, List<Value>> headers = new LinkedHashMap<>();
+            if (proof.kind() == ClientProof.Kind.SECRET) {
+                headers.put(AUTHORIZATION, List.of(new Template("${" + BASIC + "}")));
+            }
+            if (dpop != null) {
+                headers.put(Dpop.HEADER, List.of(new Template("${" + DPOP + "}")));
+            }
+            // made anew for each attempt: a grant, a client assertion and a DPoP proof are never sent twice
+            Supplier<Map<String, Object>> attempt = () -> {
+                Set<String> secrets = new LinkedHashSet<>(clientSecrets);
+                Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm,
+                        refresh, secrets::add);
+                credentials.requireBound(secrets, url);
+                Map<String, Object> sent = new LinkedHashMap<>();
+                sent.put(URL, url);
+                sent.put(FORM, formText(form));
+                form.values().forEach(value -> {
+                    masked.add(value);
+                    masked.add(encode(value));
+                });
+                if (proof.kind() == ClientProof.Kind.SECRET) {
+                    String secret = credentials.credential(proof.name());
+                    String basic = "Basic " + Base64.getEncoder().encodeToString((encode(clientId) + ":"
+                            + encode(secret)).getBytes(StandardCharsets.UTF_8));
+                    masked.add(secret);
+                    masked.add(encode(secret));
+                    masked.add(basic);
+                    sent.put(BASIC, basic);
+                }
+                if (dpop != null) {
+                    String made = dpop.proof("POST", url, null);
+                    masked.add(made);
+                    sent.put(DPOP, made);
+                }
+                return sent;
+            };
+            Request token = new Request(id, List.of(), Method.POST, new Template("${" + URL + "}"), null, null, null,
+                    headers, new Form(new Template("${" + FORM + "}")), null, ISSUER_ANSWERS, List.of());
+            Client via = proof.kind() == ClientProof.Kind.TLS ? tlsClient(id, holder, proof.name()) : null;
+            Instant started = Instant.now();
+            Fetched fetched = sender.sendForOAuth(token, attempt, via);
+            answered(id, holder, fetched, url, fapi);
+            if (dpop != null && useNonce(fetched, url, dpop)) {
+                // the issuer asks for its nonce: once more, with a new proof that carries it
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("The token endpoint of the login '{}' asks for its DPoP nonce: sent again once with it",
+                            id);
+                }
+                started = Instant.now();
+                fetched = sender.sendForOAuth(token, attempt, via);
+                answered(id, holder, fetched, url, fapi);
+            }
+            int status = fetched.response().statusCode();
+            if (status >= 300) {
+                throw refused(id, status, fetched.body(), masked);
+            }
+            JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
+            String type = text(answer, "token_type");
+            String expected = dpop != null ? "dpop" : "bearer";
+            if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
+                throw new ExecutionException("The token of the login '" + id + "' is not a "
+                        + (dpop != null ? "DPoP token: the issuer did not bind it to dc's key (bind dpop)"
+                        : "bearer token"));
+            }
+            String accessToken = text(answer, "access_token");
+            if (accessToken == null || accessToken.isBlank()) {
+                throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
+                        + " access_token");
+            }
+            JsonNode expiresIn = answer.get("expires_in");
+            Instant expires = expiresIn == null || expiresIn.isNull() ? null
+                    : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
+            if (refresh != null) {
+                rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
+            }
+            return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
+                    + accessToken)), Set.of(), started, expires, dpop, dpop != null ? accessToken : null, null);
         }
-        JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
-        String type = text(answer, "token_type");
-        if (type == null || !type.toLowerCase(Locale.ROOT).equals("bearer")) {
-            throw new ExecutionException("The token of the login '" + id + "' is not a bearer token");
+    }
+
+    // the binding the issuer's metadata must offer, and under fapi 2 its algorithms of DPoP; checked before any
+    // credential is sent
+    private static void requireBinding(OAuthLogin login, Endpoints endpoints, boolean fapi) {
+        String id = login.id();
+        if (login.binding() == TokenBinding.TLS && !endpoints.tlsBound()) {
+            throw new ExecutionException("The login '" + id + "' binds its token to a certificate (bind tls), and the"
+                    + " issuer does not bind tokens to certificates: its metadata has no"
+                    + " tls_client_certificate_bound_access_tokens true");
         }
-        String accessToken = text(answer, "access_token");
-        if (accessToken == null || accessToken.isBlank()) {
-            throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
-                    + " access_token");
+        if (login.binding() == TokenBinding.DPOP && (fapi || endpoints.dpopAlgorithms() != null)
+                && (endpoints.dpopAlgorithms() == null || !endpoints.dpopAlgorithms().contains(Dpop.ALGORITHM))) {
+            throw new ExecutionException("The login '" + id + "' binds its token with DPoP (bind dpop), and the issuer"
+                    + " does not take DPoP with " + Dpop.ALGORITHM + ": its metadata's"
+                    + " dpop_signing_alg_values_supported");
         }
-        JsonNode expiresIn = answer.get("expires_in");
-        Instant expires = expiresIn == null || expiresIn.isNull() ? null
-                : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
-        return Session.of(generation, Map.of(AUTHORIZATION, List.of("Bearer " + accessToken)), Set.of(), started,
-                expires);
+    }
+
+    // the lock of the renewal of a refresh token across instances; the login fails without it
+    private Renewals.Held renewal(String id, String name) {
+        try {
+            return renewals.renewal(name);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
+        } catch (IllegalStateException e) {
+            throw new ExecutionException("The login '" + id + "' cannot renew its token: " + e.getMessage());
+        }
+    }
+
+    // the refresh token, read from the worker's secrets provider
+    private String refreshToken(String id, String name) {
+        try {
+            return credentials.credential(name);
+        } catch (EvaluationException e) {
+            throw new ExecutionException("The refresh token of the login '" + id + "' cannot be read: "
+                    + e.getMessage());
+        }
+    }
+
+    // a refresh token the issuer rotated is written back before the new access token is used; when the write fails
+    // the login fails, and the vault holds a token the issuer has seen used
+    private void rotated(String id, String name, String sent, String given) {
+        if (given == null || given.isEmpty() || given.equals(sent)) {
+            return;
+        }
+        try {
+            credentials.write(name, given);
+        } catch (RuntimeException e) {
+            throw new ExecutionException("The login '" + id + "' got a new refresh token from its issuer and could not"
+                    + " write it to the worker's secrets provider: the secret '" + name + "' holds a used refresh"
+                    + " token, which the issuer may refuse, and the new access token is not used ("
+                    + e.getMessage() + ")");
+        }
+        if (LOG.isInfoEnabled()) {
+            LOG.info("The login '{}' wrote the refresh token its issuer rotated to the secret '{}'", id, name);
+        }
+    }
+
+    // what every answer of the issuer is checked for: under fapi 2, TLS 1.2 or 1.3; its clock; a DPoP nonce it gives
+    private void answered(String id, Holder holder, Fetched fetched, String url, boolean fapi) {
+        if (fapi) {
+            requireTls(id, fetched);
+        }
+        clock(id, holder, fetched);
+        if (holder.dpop != null) {
+            fetched.response().headers().allValues(Dpop.NONCE_HEADER).stream().findFirst()
+                    .ifPresent(nonce -> holder.dpop.nonce(url, nonce));
+        }
+    }
+
+    // an answer of the token endpoint that asks for a DPoP nonce (RFC 9449 8): 400 use_dpop_nonce, with the nonce
+    private static boolean useNonce(Fetched fetched, String url, Dpop dpop) {
+        if (fetched.response().statusCode() != 400) {
+            return false;
+        }
+        String nonce = first(fetched, Dpop.NONCE_HEADER);
+        if (nonce == null || !USE_DPOP_NONCE.equals(errorCode(fetched.body()))) {
+            return false;
+        }
+        return dpop.nonce(url, nonce);
+    }
+
+    // FAPI 2.0: an issuer's answer came over TLS 1.2 or 1.3
+    private static void requireTls(String id, Fetched fetched) {
+        String protocol = fetched.response().tlsProtocol().orElse(null);
+        if (protocol == null || !FAPI_TLS.contains(protocol)) {
+            throw new ExecutionException("The issuer of the login '" + id + "' answered over "
+                    + (protocol == null ? "no TLS dc can tell" : protocol) + ": FAPI 2.0 takes TLS 1.2 or 1.3");
+        }
+    }
+
+    // an issuer's clock more than CLOCK_SKEW off dc's, by its Date: what dc signs holds iat and exp from dc's clock,
+    // which the issuer may refuse; warned once a run
+    private static void clock(String id, Holder holder, Fetched fetched) {
+        String date = first(fetched, "Date");
+        if (date == null || holder.clockWarned) {
+            return;
+        }
+        Instant theirs;
+        try {
+            theirs = ZonedDateTime.parse(date, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+        } catch (DateTimeException _) {
+            return;
+        }
+        Duration off = Duration.between(Instant.now(), theirs).abs();
+        if (off.compareTo(CLOCK_SKEW) > 0) {
+            holder.clockWarned = true;
+            LOG.warn("The clock of the issuer of the login '{}' is {} seconds off dc's, by its Date: an issuer may"
+                    + " refuse what dc signs (iat, exp) when the clocks differ by more than {} seconds", id,
+                    off.toSeconds(), CLOCK_SKEW.toSeconds());
+        }
+    }
+
+    private static String first(Fetched fetched, String header) {
+        for (Map.Entry<String, List<String>> entry : fetched.response().headers().asMap().entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(header) && !entry.getValue().isEmpty()) {
+                return entry.getValue().getFirst();
+            }
+        }
+        return null;
+    }
+
+    private static List<String> headers(Fetched fetched, String header) {
+        List<String> all = new ArrayList<>();
+        fetched.response().headers().asMap().forEach((name, values) -> {
+            if (name != null && name.equalsIgnoreCase(header)) {
+                all.addAll(values);
+            }
+        });
+        return all;
+    }
+
+    // the OAuth error code of an answer, or null
+    private static String errorCode(byte[] body) {
+        try {
+            JsonNode answer = JSON.readTree(body);
+            return answer != null && answer.isObject() ? text(answer, "error") : null;
+        } catch (IOException _) {
+            return null;
+        }
     }
 
     // the form of a token request: the grant, and the client's proof when it goes in the form
     private Map<String, String> form(OAuthLogin login, ClientProof proof, String issuer, String clientId,
-                                     Map<String, Object> variables, SigningKey key, String algorithm,
+                                     Map<String, Object> variables, SigningKey key, String algorithm, String refresh,
                                      Consumer<String> read) {
         String id = login.id();
         Map<String, String> form = new LinkedHashMap<>();
-        switch (login.grant()) {
-            case JWT_BEARER -> {
-                form.put(GRANT_TYPE, JWT_BEARER_GRANT);
-                form.put(ASSERTION, signer.grant(login, issuer, variables, key, algorithm, read));
+        if (login.grant() == OAuthGrant.JWT_BEARER) {
+            form.put(GRANT_TYPE, JWT_BEARER_GRANT);
+            form.put(ASSERTION, signer.grant(login, issuer, variables, key, algorithm, read));
+            return form;
+        }
+        if (login.grant() == OAuthGrant.REFRESH_TOKEN) {
+            form.put(GRANT_TYPE, "refresh_token");
+            form.put("refresh_token", refresh);
+        } else {
+            form.put(GRANT_TYPE, "client_credentials");
+        }
+        if (login.scope() != null) {
+            form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope", read));
+        }
+        for (int i = 0; i < login.resources().size(); i++) {
+            form.put("resource" + RESOURCE_SEPARATOR + i, values.fill(login.resources().get(i), variables,
+                    FIELD + id + ".resources[" + i + "]", read));
+        }
+        switch (proof.kind()) {
+            case CERTIFICATE, KEY -> {
+                form.put("client_assertion_type", CLIENT_ASSERTION);
+                form.put("client_assertion", signer.assertion(id, clientId, issuer, key, algorithm));
             }
-            case CLIENT_CREDENTIALS -> {
-                form.put(GRANT_TYPE, "client_credentials");
-                if (login.scope() != null) {
-                    form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope", read));
-                }
-                for (int i = 0; i < login.resources().size(); i++) {
-                    form.put("resource" + RESOURCE_SEPARATOR + i, values.fill(login.resources().get(i), variables,
-                            FIELD + id + ".resources[" + i + "]", read));
-                }
-                switch (proof.kind()) {
-                    case CERTIFICATE, KEY -> {
-                        form.put("client_assertion_type", CLIENT_ASSERTION);
-                        form.put("client_assertion", signer.assertion(id, clientId, issuer, key, algorithm));
-                    }
-                    case TLS -> form.put("client_id", clientId);
-                    // the client secret goes in Authorization: Basic, never in the form
-                    case SECRET -> {
-                        // nothing in the form
-                    }
-                }
+            case TLS -> form.put("client_id", clientId);
+            // the client secret goes in Authorization: Basic, never in the form
+            case SECRET -> {
+                // nothing in the form
             }
         }
         return form;
@@ -464,12 +692,57 @@ final class Logins {
         }
         Map<String, Object> variables = new LinkedHashMap<>(runVariables);
         for (Login login : logins.values()) {
-            if (login instanceof OAuthLogin oauth && !credentials.bound(oauth.client().name(), issuer(oauth,
-                    variables))) {
+            if (!(login instanceof OAuthLogin oauth)) {
+                continue;
+            }
+            String issuer = issuer(oauth, variables);
+            if (!credentials.bound(oauth.client().name(), issuer)) {
                 throw new ExecutionException("The login '" + oauth.id() + "' is refused: its client "
                         + oauth.client().kind().written() + " '" + oauth.client().name() + "' is not bound to its"
                         + " issuer. The operator binds a credential to the issuers it may go to with "
                         + CredentialStore.CREDENTIALS_PREFIX + oauth.client().name() + CredentialStore.ISSUERS_SUFFIX);
+            }
+            if (oauth.refreshToken() != null && !credentials.bound(oauth.refreshToken(), issuer)) {
+                throw new ExecutionException("The login '" + oauth.id() + "' is refused: its refresh token '"
+                        + oauth.refreshToken() + "' is not bound to its issuer. The operator binds a credential to the"
+                        + " issuers it may go to with " + CredentialStore.CREDENTIALS_PREFIX + oauth.refreshToken()
+                        + CredentialStore.ISSUERS_SUFFIX);
+            }
+        }
+    }
+
+    /**
+     * Holds, before any login runs, the refresh token of each login with the refresh token grant for the run, and
+     * checks that the worker's secrets provider can write it: a run whose refresh token another running task of the
+     * server uses is refused, and so is one whose provider cannot write (it writes back the version it holds, under
+     * the lock of a renewal). Nothing is sent before. A dry run holds and checks nothing.
+     *
+     * @throws ExecutionException when another task uses a refresh token, or the provider cannot write it; the message
+     *                            names the login and the refresh token, never a value
+     */
+    void holdRefreshTokens() {
+        if (dry) {
+            return;
+        }
+        for (Login login : logins.values()) {
+            if (!(login instanceof OAuthLogin oauth) || oauth.refreshToken() == null) {
+                continue;
+            }
+            String name = oauth.refreshToken();
+            try {
+                synchronized (held) {
+                    held.add(renewals.hold(name));
+                }
+            } catch (IllegalStateException _) {
+                throw new ExecutionException("The login '" + oauth.id() + "' is refused: another running task uses"
+                        + " its refresh token '" + name + "'. A refresh token that rotates is renewed by one task at a"
+                        + " time");
+            }
+            try (Renewals.Held _ = renewal(oauth.id(), name)) {
+                credentials.requireWritable(name);
+            } catch (EvaluationException e) {
+                throw new ExecutionException("The login '" + oauth.id() + "' is refused: its refresh token '" + name
+                        + "' must be written back when the issuer rotates it, and " + e.getMessage());
             }
         }
     }
@@ -487,7 +760,8 @@ final class Logins {
     }
 
     /**
-     * Closes what the logins of the run opened: the clients of {@code client tls}.
+     * Closes what the logins of the run opened: the clients of {@code client tls}; and gives back the refresh tokens
+     * the run held.
      */
     void close() {
         holders.values().forEach(holder -> {
@@ -496,6 +770,10 @@ final class Logins {
                 holder.tls = null;
             }
         });
+        synchronized (held) {
+            held.forEach(Renewals.Held::close);
+            held.clear();
+        }
     }
 
     // an answer of the token endpoint that is not a token: a redirect, which dc does not follow, or an error. The
@@ -567,18 +845,22 @@ final class Logins {
     /**
      * The endpoints of an issuer, from its metadata.
      *
-     * @param token      the {@code token_endpoint}
-     * @param mtlsToken  the {@code token_endpoint} of its {@code mtls_endpoint_aliases}, or {@code null}
-     * @param algorithms its {@code token_endpoint_auth_signing_alg_values_supported}, or {@code null} when it names
-     *                   none
+     * @param token          the {@code token_endpoint}
+     * @param mtlsToken      the {@code token_endpoint} of its {@code mtls_endpoint_aliases}, or {@code null}
+     * @param algorithms     its {@code token_endpoint_auth_signing_alg_values_supported}, or {@code null} when it names
+     *                       none
+     * @param dpopAlgorithms its {@code dpop_signing_alg_values_supported}, or {@code null} when it names none
+     * @param tlsBound       its {@code tls_client_certificate_bound_access_tokens}: whether it binds tokens to
+     *                       certificates
      */
-    record Endpoints(String token, String mtlsToken, List<String> algorithms) {
+    record Endpoints(String token, String mtlsToken, List<String> algorithms, List<String> dpopAlgorithms,
+                     boolean tlsBound) {
     }
 
     // RFC 8414's metadata of the issuer, else OpenID Connect's, which is read only when the first is not there (404 or
     // 410); a 5xx, a 429 or a failure to connect is tried again, as every request is, and anything else fails the
     // login. The issuer the metadata names must be the login's, and its endpoints https
-    private static Endpoints endpoints(String id, String issuer, RequestSender sender) {
+    private static Endpoints endpoints(String id, String issuer, RequestSender sender, Holder holder, boolean fapi) {
         for (String url : metadata(issuer)) {
             Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
                     Map.of(), null, null, ISSUER_ANSWERS, List.of());
@@ -592,6 +874,10 @@ final class Logins {
                 throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read",
                         e);
             }
+            if (fapi) {
+                requireTls(id, fetched);
+            }
+            clock(id, holder, fetched);
             int status = fetched.response().statusCode();
             if (status == 404 || status == 410) {
                 continue;
@@ -609,20 +895,27 @@ final class Logins {
             JsonNode aliases = metadata.get("mtls_endpoint_aliases");
             String mtls = aliases != null && aliases.isObject() && aliases.get("token_endpoint") != null
                     ? https(id, text(aliases, "token_endpoint"), "mtls_endpoint_aliases.token_endpoint") : null;
-            JsonNode offered = metadata.get("token_endpoint_auth_signing_alg_values_supported");
-            List<String> algorithms = null;
-            if (offered != null && offered.isArray()) {
-                algorithms = new ArrayList<>();
-                for (JsonNode algorithm : offered) {
-                    if (algorithm.isTextual()) {
-                        algorithms.add(algorithm.asText());
-                    }
-                }
-            }
-            return new Endpoints(token, mtls, algorithms == null ? null : List.copyOf(algorithms));
+            JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
+            return new Endpoints(token, mtls, texts(metadata.get("token_endpoint_auth_signing_alg_values_supported")),
+                    texts(metadata.get("dpop_signing_alg_values_supported")), bound != null && bound.isBoolean()
+                    && bound.asBoolean());
         }
         throw new ExecutionException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
                 + " OpenID Connect's is there");
+    }
+
+    // the texts of an array of the metadata, or null when it has none
+    private static List<String> texts(JsonNode offered) {
+        if (offered == null || !offered.isArray()) {
+            return null;
+        }
+        List<String> texts = new ArrayList<>();
+        for (JsonNode text : offered) {
+            if (text.isTextual()) {
+                texts.add(text.asText());
+            }
+        }
+        return List.copyOf(texts);
     }
 
     private static String https(String id, String endpoint, String field) {
@@ -710,9 +1003,9 @@ final class Logins {
         switch (login) {
             case RequestLogin requests -> requests.headers().forEach((name, values) -> headers.put(name,
                     values.stream().map(_ -> Masking.MASK).toList()));
-            case OAuthLogin _ -> headers.put(AUTHORIZATION, List.of(Masking.MASK));
+            case OAuthLogin oauth -> givenHeaders(oauth).forEach(name -> headers.put(name, List.of(Masking.MASK)));
         }
-        return new Session(0, unmodifiable(headers), Set.of(), null, null);
+        return new Session(0, unmodifiable(headers), Set.of(), null, null, null, null, null);
     }
 
     private static Map<String, List<String>> unmodifiable(Map<String, List<String>> headers) {
@@ -722,39 +1015,46 @@ final class Logins {
     }
 
     /**
-     * What a login gave: its headers, filled in, until they expire.
+     * What a login gave: its headers, filled in, until they expire; of a login with {@code bind dpop}, the key that
+     * signs a new proof for every request; of a login by requests, the cookies its own responses set.
      *
-     * @param generation which run of the login gave it, from 1; 0 in a dry run
-     * @param headers    the headers, by name
-     * @param secrets    the names of the secrets the headers read ({@code secret 'name'}), which go with them: a
-     *                   request sent with them is checked against the origins they are bound to
-     * @param expires    when they expire, or {@code null} when they hold for the run
-     * @param renews     when the login runs again before the next request that uses it, a margin before they expire,
-     *                   or {@code null} when they hold for the run
+     * @param generation  which run of the login gave it, from 1; 0 in a dry run
+     * @param headers     the headers, by name
+     * @param secrets     the names of the secrets the headers read ({@code secret 'name'}), which go with them: a
+     *                    request sent with them is checked against the origins they are bound to
+     * @param expires     when they expire, or {@code null} when they hold for the run
+     * @param renews      when the login runs again before the next request that uses it, a margin before they expire,
+     *                    or {@code null} when they hold for the run
+     * @param dpop        the DPoP of the login, or {@code null} when its token is not bound with DPoP
+     * @param accessToken the access token a DPoP proof binds ({@code ath}), or {@code null} without DPoP
+     * @param cookies     the cookies of the login, or {@code null} when it has none
      */
     record Session(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant expires,
-                   Instant renews) {
+                   Instant renews, Dpop dpop, String accessToken, LoginCookies cookies) {
 
         /**
          * A session whose headers hold from the start of its login until they expire, renewed when less is left than a
          * tenth of that time or {@link #MARGIN}, whichever is less.
          *
-         * @param generation which run of the login gave it
-         * @param headers    the headers
-         * @param secrets    the secrets the headers read
-         * @param started    when the login started
-         * @param expires    when they expire, or {@code null}
+         * @param generation  which run of the login gave it
+         * @param headers     the headers
+         * @param secrets     the secrets the headers read
+         * @param started     when the login started
+         * @param expires     when they expire, or {@code null}
+         * @param dpop        the DPoP of the login, or {@code null}
+         * @param accessToken the access token a DPoP proof binds, or {@code null}
+         * @param cookies     the cookies, or {@code null}
          * @return the session
          */
         static Session of(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant started,
-                          Instant expires) {
+                          Instant expires, Dpop dpop, String accessToken, LoginCookies cookies) {
             if (expires == null) {
-                return new Session(generation, headers, Set.copyOf(secrets), null, null);
+                return new Session(generation, headers, Set.copyOf(secrets), null, null, dpop, accessToken, cookies);
             }
             Duration life = Duration.between(started, expires);
-            Duration tenth = life.dividedBy(10);
+            Duration tenth = life.isNegative() ? Duration.ZERO : life.dividedBy(10);
             return new Session(generation, headers, Set.copyOf(secrets), expires,
-                    expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth : MARGIN));
+                    expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth : MARGIN), dpop, accessToken, cookies);
         }
 
         /**
@@ -767,19 +1067,41 @@ final class Logins {
         }
 
         /**
-         * Shows the generation and the names of the headers, never their values.
+         * The {@code Cookie} header of a request with the session.
+         *
+         * @param url the URL of the request
+         * @return the header's value, or {@code null} when no cookie goes there
+         */
+        String cookie(String url) {
+            return cookies == null ? null : cookies.header(url, Instant.now());
+        }
+
+        /**
+         * A new DPoP proof for an attempt of a request with the session, bound to its access token.
+         *
+         * @param method the method
+         * @param url    the URL
+         * @return the proof
+         */
+        String proof(String method, String url) {
+            return dpop.proof(method, url, accessToken);
+        }
+
+        /**
+         * Shows the generation and the names of the headers, never their values, a proof or a cookie.
          *
          * @return the text
          */
         @Override
         public String toString() {
             return "Session[generation=" + generation + ", headers=" + headers.keySet() + ", expires=" + expires
-                    + ", renews=" + renews + "]";
+                    + ", renews=" + renews + ", dpop=" + (dpop != null) + ", cookies=" + cookies + "]";
         }
     }
 
     // the session of a login, its lock, its failure, and of an oauth login the endpoints of its issuer, read once,
-    // the key of its client and its client of its own for client tls, made once
+    // the key of its client, its client of its own for client tls and its DPoP key, made once, and whether its
+    // issuer's clock was warned of
     private static final class Holder {
         private final ReentrantLock lock = new ReentrantLock();
         private volatile Session session;
@@ -787,5 +1109,7 @@ final class Logins {
         private Endpoints endpoints;
         private SigningKey key;
         private Client tls;
+        private Dpop dpop;
+        private boolean clockWarned;
     }
 }

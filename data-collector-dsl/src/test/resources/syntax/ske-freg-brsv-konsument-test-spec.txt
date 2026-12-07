@@ -54,6 +54,7 @@ SpecificationFile 0-1099 1:1
               parts
                 TextPart 395-409 11:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 415-431 12:5 kind=JWT_BEARER
+            refreshToken null
           Scope 436-522 13:5
             value StringLiteral 442-522 13:11 written="\"folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel\""
               parts

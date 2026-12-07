@@ -21,10 +21,14 @@ import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
+import java.security.PublicKey;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
+import java.security.interfaces.ECPublicKey;
+import java.security.interfaces.EdECPublicKey;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -61,6 +65,21 @@ final class GrantSigner {
      * off.
      */
     static final Duration LIFETIME = Duration.ofSeconds(60);
+
+    /**
+     * The algorithms FAPI 2.0 allows (its section 5.4.1), which a login under {@code profile fapi 2} signs with.
+     */
+    static final List<String> FAPI_ALGORITHMS = List.of("PS256", "ES256", "EdDSA");
+
+    /**
+     * The fewest bits of an RSA key FAPI 2.0 allows.
+     */
+    static final int FAPI_RSA_BITS = 2048;
+
+    /**
+     * The fewest bits of an elliptic curve key FAPI 2.0 allows.
+     */
+    static final int FAPI_EC_BITS = 224;
 
     private static final String FIELD = "logins.";
     private static final JOSEObjectType CLIENT_AUTHENTICATION = new JOSEObjectType("client-authentication+jwt");
@@ -104,15 +123,29 @@ final class GrantSigner {
 
     /**
      * The algorithm a key signs with for an issuer: the first of the key's ({@link SigningKey#ALGORITHMS} order) that
-     * the issuer's metadata takes; without that list in the metadata, {@link SigningKey#algorithm()}.
+     * the issuer's metadata takes; without that list in the metadata, {@link SigningKey#algorithm()}. Under
+     * {@code profile fapi 2} only {@link #FAPI_ALGORITHMS}, and only those the metadata lists.
      *
      * @param id      the id of the login, for a failure
      * @param key     the key
      * @param offered the algorithms the issuer's metadata takes, or {@code null} when it does not say
+     * @param fapi    whether the login is under {@code profile fapi 2}
      * @return the algorithm
-     * @throws ExecutionException when the issuer takes none of the key's
+     * @throws ExecutionException when the issuer takes none of the key's, or, under {@code fapi 2}, none FAPI 2.0
+     *                            allows
      */
-    static String algorithm(String id, SigningKey key, List<String> offered) {
+    static String algorithm(String id, SigningKey key, List<String> offered, boolean fapi) {
+        if (fapi) {
+            for (String algorithm : key.algorithms()) {
+                if (FAPI_ALGORITHMS.contains(algorithm) && offered != null && offered.contains(algorithm)) {
+                    return algorithm;
+                }
+            }
+            throw new ExecutionException("The login '" + id + "' cannot sign with an algorithm FAPI 2.0 allows ("
+                    + String.join(", ", FAPI_ALGORITHMS) + "): its key signs with " + String.join(", ",
+                    key.algorithms()) + ", and the issuer's metadata takes "
+                    + (offered == null ? "none it names" : String.join(", ", offered)));
+        }
         if (offered == null) {
             return key.algorithm();
         }
@@ -123,6 +156,43 @@ final class GrantSigner {
         }
         throw new ExecutionException("The issuer of the login '" + id + "' takes no algorithm its key signs with: the"
                 + " key signs with " + String.join(", ", key.algorithms()));
+    }
+
+    /**
+     * Checks the strength of the key a login under {@code profile fapi 2} proves its client with, as FAPI 2.0 has it
+     * (its section 5.4.1): an RSA key of at least {@value #FAPI_RSA_BITS} bits, an elliptic curve key of at least
+     * {@value #FAPI_EC_BITS} bits, or Ed25519. The key of a {@code client key} or a {@code client certificate} signs,
+     * and that of a {@code client tls} goes in the TLS handshake; a client secret has none.
+     *
+     * @param id    the id of the login, for a failure
+     * @param proof the client line
+     * @param key   the key that signs, or {@code null} for a {@code client tls}
+     * @throws ExecutionException when the key is weaker, or the bundle of a {@code client tls} is not loaded
+     */
+    void requireFapiStrength(String id, ClientProof proof, SigningKey key) {
+        PublicKey publicKey;
+        if (key != null) {
+            publicKey = key.publicKey();
+        } else if (proof.kind() == ClientProof.Kind.TLS) {
+            if (certificates == null || !certificates.getBundleNames().contains(proof.name())) {
+                throw new ExecutionException("The certificate bundle '" + proof.name() + "' of the login '" + id
+                        + "' is not loaded");
+            }
+            publicKey = certificates.getCertificateContext(proof.name()).keyPair().getPublic();
+        } else {
+            return;
+        }
+        boolean strong = switch (publicKey) {
+            case RSAPublicKey rsa -> rsa.getModulus().bitLength() >= FAPI_RSA_BITS;
+            case ECPublicKey ec -> ec.getParams().getCurve().getField().getFieldSize() >= FAPI_EC_BITS;
+            case EdECPublicKey _ -> true;
+            default -> false;
+        };
+        if (!strong) {
+            throw new ExecutionException("The key of the login '" + id + "' is weaker than FAPI 2.0 allows: an RSA key"
+                    + " of at least " + FAPI_RSA_BITS + " bits, an elliptic curve key of at least " + FAPI_EC_BITS
+                    + " bits, or Ed25519");
+        }
     }
 
     /**
