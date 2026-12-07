@@ -30,6 +30,7 @@ import javax.inject.Inject;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import java.io.IOException;
 import java.math.BigInteger;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -57,6 +58,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -301,23 +303,24 @@ class OAuthProviderTest {
         assertEquals("invalid_grant", json(refused).get("error"));
     }
 
-    // tls_client_auth: on the TLS endpoint with the client's certificate; another certificate, or the plain endpoint,
-    // is refused
+    // tls_client_auth: on the TLS endpoint with the client's certificate; another certificate is refused in the
+    // handshake, which trusts the registered clients' certificates only, and the plain endpoint with 401
     @Test
     void thatTlsClientAuthIsTakenOnTheTlsEndpointWithTheClientsCertificate() throws Exception {
+        KeyPair pair = rsa();
+        X509Certificate mine = certificate(pair, "mine");
+        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, mine));
         String base = Simulator.oauth().startTls();
         assertTrue(OAuthProvider.hostMapping(testServer).endsWith(";" + OAuthProvider.MTLS + "=" + base));
         Map<?, ?> metadata = json(send(request("/.well-known/oauth-authorization-server").GET()));
         assertEquals(Map.of("token_endpoint", OAuthProvider.MTLS + "/token"), metadata.get("mtls_endpoint_aliases"));
 
-        KeyPair pair = rsa();
-        X509Certificate mine = certificate(pair, "mine");
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, mine));
         String form = "grant_type=client_credentials&client_id=" + CLIENT_ID;
         HttpResponse<String> accepted = tls(base, pair, mine, form);
         assertEquals(200, accepted.statusCode(), accepted::body);
         KeyPair otherPair = rsa();
-        assertEquals(401, tls(base, otherPair, certificate(otherPair, "other"), form).statusCode());
+        X509Certificate other = certificate(otherPair, "other");
+        assertThrows(IOException.class, () -> tls(base, otherPair, other, form));
         assertEquals(401, token(form, null).statusCode());
 
         List<Received> requests = Simulator.oauth().requests();

@@ -34,7 +34,9 @@ public interface SigningKey {
 
     /**
      * The algorithm a signer uses when nothing asks for another: {@code RS256} for an RSA key that names none, which
-     * every issuer takes, else the first of {@link #algorithms()}.
+     * every issuer takes, else the first of {@link #algorithms()}. An {@code oauth} login signs with it when the
+     * issuer's metadata names no {@code token_endpoint_auth_signing_alg_values_supported}: an RSA key then signs with
+     * {@code RS256}, never {@code PS256}, though {@code PS256} comes first when the issuer lists both.
      *
      * @return the algorithm
      */

@@ -26,7 +26,6 @@ import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -40,10 +39,13 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -321,10 +323,11 @@ final class Logins {
             }
         }
         Map<String, List<String>> headers = new LinkedHashMap<>();
+        Set<String> secrets = new LinkedHashSet<>();
         login.headers().forEach((name, written) -> written.forEach(value -> headers
                 .computeIfAbsent(name, _ -> new ArrayList<>())
-                .add(values.fill(value, variables, "headers[" + name + "]"))));
-        return Session.of(generation, unmodifiable(headers), started, expires);
+                .add(values.fill(value, variables, "headers[" + name + "]", secrets::add))));
+        return Session.of(generation, unmodifiable(headers), secrets, started, expires);
     }
 
     // an oauth login: the issuer's metadata, read once, then a token request to its token endpoint (its mTLS alias
@@ -338,7 +341,9 @@ final class Logins {
         }
         Endpoints endpoints = holder.endpoints;
         ClientProof proof = login.client();
-        String clientId = values.fill(login.clientId(), variables, FIELD + id + ".clientId");
+        // the secrets the client id reads; each attempt adds those of its form, and is checked before it is sent
+        Set<String> clientSecrets = new LinkedHashSet<>();
+        String clientId = values.fill(login.clientId(), variables, FIELD + id + ".clientId", clientSecrets::add);
         if (proof.signs() && holder.key == null) {
             holder.key = signer.key(id, proof);
         }
@@ -351,7 +356,10 @@ final class Logins {
                 : endpoints.token();
         // made anew for each attempt: a grant or a client assertion is never sent twice
         Supplier<Map<String, Object>> attempt = () -> {
-            Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm);
+            Set<String> secrets = new LinkedHashSet<>(clientSecrets);
+            Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm,
+                    secrets::add);
+            credentials.requireBound(secrets, url);
             Map<String, Object> sent = new LinkedHashMap<>();
             sent.put(URL, url);
             sent.put(FORM, formText(form));
@@ -360,7 +368,7 @@ final class Logins {
                 masked.add(encode(value));
             });
             if (proof.kind() == ClientProof.Kind.SECRET) {
-                String secret = credentials.text(proof.name());
+                String secret = credentials.credential(proof.name());
                 String basic = "Basic " + Base64.getEncoder().encodeToString((encode(clientId) + ":"
                         + encode(secret)).getBytes(StandardCharsets.UTF_8));
                 masked.add(secret);
@@ -392,27 +400,29 @@ final class Logins {
         JsonNode expiresIn = answer.get("expires_in");
         Instant expires = expiresIn == null || expiresIn.isNull() ? null
                 : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
-        return Session.of(generation, Map.of(AUTHORIZATION, List.of("Bearer " + accessToken)), started, expires);
+        return Session.of(generation, Map.of(AUTHORIZATION, List.of("Bearer " + accessToken)), Set.of(), started,
+                expires);
     }
 
     // the form of a token request: the grant, and the client's proof when it goes in the form
     private Map<String, String> form(OAuthLogin login, ClientProof proof, String issuer, String clientId,
-                                     Map<String, Object> variables, SigningKey key, String algorithm) {
+                                     Map<String, Object> variables, SigningKey key, String algorithm,
+                                     Consumer<String> read) {
         String id = login.id();
         Map<String, String> form = new LinkedHashMap<>();
         switch (login.grant()) {
             case JWT_BEARER -> {
                 form.put(GRANT_TYPE, JWT_BEARER_GRANT);
-                form.put(ASSERTION, signer.grant(login, issuer, variables, key, algorithm));
+                form.put(ASSERTION, signer.grant(login, issuer, variables, key, algorithm, read));
             }
             case CLIENT_CREDENTIALS -> {
                 form.put(GRANT_TYPE, "client_credentials");
                 if (login.scope() != null) {
-                    form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope"));
+                    form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope", read));
                 }
                 for (int i = 0; i < login.resources().size(); i++) {
                     form.put("resource" + RESOURCE_SEPARATOR + i, values.fill(login.resources().get(i), variables,
-                            FIELD + id + ".resources[" + i + "]"));
+                            FIELD + id + ".resources[" + i + "]", read));
                 }
                 switch (proof.kind()) {
                     case CERTIFICATE, KEY -> {
@@ -432,7 +442,7 @@ final class Logins {
 
     // the issuer of a login, filled in, which must be an issuer identifier
     private String issuer(OAuthLogin login, Map<String, Object> variables) {
-        String issuer = values.fill(login.issuer(), variables, FIELD + login.id() + ".issuer");
+        String issuer = values.fillPublic(login.issuer(), variables, FIELD + login.id() + ".issuer");
         if (!ModelChecks.isIssuer(issuer)) {
             throw new ExecutionException("The issuer of the login '" + login.id() + "' is not an issuer identifier:"
                     + " https://, a host, an optional port and path, no query and no fragment");
@@ -702,7 +712,7 @@ final class Logins {
                     values.stream().map(_ -> Masking.MASK).toList()));
             case OAuthLogin _ -> headers.put(AUTHORIZATION, List.of(Masking.MASK));
         }
-        return new Session(0, unmodifiable(headers), null, null);
+        return new Session(0, unmodifiable(headers), Set.of(), null, null);
     }
 
     private static Map<String, List<String>> unmodifiable(Map<String, List<String>> headers) {
@@ -716,11 +726,14 @@ final class Logins {
      *
      * @param generation which run of the login gave it, from 1; 0 in a dry run
      * @param headers    the headers, by name
+     * @param secrets    the names of the secrets the headers read ({@code secret 'name'}), which go with them: a
+     *                   request sent with them is checked against the origins they are bound to
      * @param expires    when they expire, or {@code null} when they hold for the run
      * @param renews     when the login runs again before the next request that uses it, a margin before they expire,
      *                   or {@code null} when they hold for the run
      */
-    record Session(long generation, Map<String, List<String>> headers, Instant expires, Instant renews) {
+    record Session(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant expires,
+                   Instant renews) {
 
         /**
          * A session whose headers hold from the start of its login until they expire, renewed when less is left than a
@@ -728,18 +741,20 @@ final class Logins {
          *
          * @param generation which run of the login gave it
          * @param headers    the headers
+         * @param secrets    the secrets the headers read
          * @param started    when the login started
          * @param expires    when they expire, or {@code null}
          * @return the session
          */
-        static Session of(long generation, Map<String, List<String>> headers, Instant started, Instant expires) {
+        static Session of(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant started,
+                          Instant expires) {
             if (expires == null) {
-                return new Session(generation, headers, null, null);
+                return new Session(generation, headers, Set.copyOf(secrets), null, null);
             }
             Duration life = Duration.between(started, expires);
             Duration tenth = life.dividedBy(10);
-            return new Session(generation, headers, expires, expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth
-                    : MARGIN));
+            return new Session(generation, headers, Set.copyOf(secrets), expires,
+                    expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth : MARGIN));
         }
 
         /**

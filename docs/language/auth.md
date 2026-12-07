@@ -157,7 +157,9 @@ feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
   source's that those headers may go to. A request names the login it uses with `auth name`, at most once; a function
   it calls uses a login only when it names one itself.
 - **Its requests** run in order, each sent as a request function's is, with its attempts and its `accept`, and each
-  goes where its URL says, the token endpoint often another host: it carries its own lines alone (its headers, its
+  goes where its URL says, the token endpoint often another host, and a secret it reads only to an origin the
+  secret is bound to ([the core](core.md#values)), as a secret a header of the login reads goes only with the
+  requests to such an origin: it carries its own lines alone (its headers, its
   body, its own `signed by`) and the session of the login it names, never the source's headers, the worker's or the
   source's signer.
 - **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
@@ -258,6 +260,14 @@ data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
 ```
 
+A login's credential is never a value: a name bound to issuers only cannot be read with `secret 'name'`. A secret a
+text reads as a value, a password a login by requests sends among them, is bound to the origins of the requests it
+may go into, `data.collector.credentials.<name>.origins` ([the core](core.md#values)):
+
+```
+data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
+```
+
 ### The client credentials grant
 
 The token request is a form of `grant_type=client_credentials`, the `scope` (when there is one) and each `resource`,
@@ -297,9 +307,10 @@ the client id and `aud` the issuer, one value. Its header holds `alg`, `typ`, an
 The algorithm is the key's, never `none` and never an HMAC: an RSA key signs with `PS256`, `RS256`, `RS384` or
 `RS512`, an EC key on P-256 with `ES256`, an Ed25519 key with `EdDSA`; a JWK that names its `alg` signs with that
 one only. Of those, dc takes the first, in that order, that the issuer's
-`token_endpoint_auth_signing_alg_values_supported` lists; when the metadata does not list any, `RS256` for an RSA key
-(which every issuer takes) and the key's one algorithm for the others. An issuer that takes none of the key's fails the
-login before anything is signed.
+`token_endpoint_auth_signing_alg_values_supported` lists. **When the issuer's metadata names no
+`token_endpoint_auth_signing_alg_values_supported`, an RSA key signs with `RS256`**, which every issuer takes, never
+`PS256`, though `PS256` comes first when the issuer lists both; a key of another kind signs with its one algorithm.
+An issuer that takes none of the key's fails the login before anything is signed.
 
 ### The token request
 

@@ -14,6 +14,8 @@ import io.descoped.dc.api.model.Rate;
 import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.security.Masking;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.executor.CommittedPositions;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.http.HostMappingClient;
@@ -27,8 +29,6 @@ import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
-import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.signing.RequestSigning;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.EvaluationException;
@@ -219,11 +219,13 @@ public final class ModelEngine {
         return Secrets.of(configuration, model).masking();
     }
 
-    // the run's work: the parameters, which the logins see too, then its start function; the fetchers it opened are
-    // closed when it ends, and it leaves the hosts it reached, once nothing of it sends any more
+    // the run's work: every secret and every login's credential checked against what the operator bound it to, the
+    // parameters, which the logins see too, then its start function; the fetchers it opened are closed when it ends,
+    // and it leaves the hosts it reached, once nothing of it sends any more
     private void work() {
         Parts parts = parts(null);
         try (RunLimits _ = parts.limits(); RunFetchers _ = parts.fetchers()) {
+            setup.credentials().requireSecretsBound(setup.model());
             parts.logins().runVariables(setup.parameters());
             parts.logins().requireBoundCredentials();
             parts.functions().start(setup.model().start(), Frame.start(setup.parameters()));
@@ -355,7 +357,7 @@ public final class ModelEngine {
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
         String source = setup.model().source() == null ? null
-                : values.fill(setup.model().source().url(), setup.parameters(), "source.url");
+                : values.fillPublic(setup.model().source().url(), setup.parameters(), "source.url");
         RequestBodies bodies = new RequestBodies(values);
         RequestSender.Shown shown = null;
         if (rehearsal != null) {
@@ -368,7 +370,7 @@ public final class ModelEngine {
                 new Origins(source, setup.model().logins(), values, setup.parameters()),
                 setup.model().source() == null ? null : setup.model().source().signer(),
                 new RequestSigning(SignerProviders.installed(), values,
-                        name -> SigningKeys.of(name, setup.credentials())));
+                        name -> SigningKeys.of(name, setup.credentials())), setup.credentials());
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
@@ -417,7 +419,7 @@ public final class ModelEngine {
         for (int i = 0; i < source.limitsFor().size(); i++) {
             LimitsFor limits = source.limitsFor().get(i);
             String what = "The limits for block " + (i + 1) + " of the source";
-            String filled = values.fill(limits.origin(), parameters, "source.limitsFor[" + i + "].origin");
+            String filled = values.fillPublic(limits.origin(), parameters, "source.limitsFor[" + i + "].origin");
             if (!Origin.isOrigin(filled)) {
                 throw new ExecutionException(what + " is for what is not an origin: http:// or https://, a host and"
                         + " an optional port, with no path, query or fragment");

@@ -1,5 +1,8 @@
 package io.descoped.dc.core.credential;
 
+import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.http.Origin;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.secrets.api.Secret;
@@ -8,6 +11,7 @@ import io.descoped.secrets.api.SecretManagerException;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +37,13 @@ import java.util.function.Function;
  *     {@code client tls} names) may go to. An {@code oauth} login whose issuer is not among those of its credential is
  *     refused at the start of the run, before any credential is sent; a credential with no binding goes to no
  *     issuer.</li>
+ *     <li>{@code data.collector.credentials.<name>.origins} lists the origins (scheme, host and port, as
+ *     {@code https://api.example.no:8443}), separated by commas or spaces, that the secret of the name may go to as a
+ *     value ({@code secret 'name'}): in the URL, a header or the body of a request to one of them. A specification
+ *     that names a secret with no such binding is refused at the start of the run ({@link #requireSecretsBound}), and
+ *     each request is checked before it is sent ({@link #requireBound}): every secret it reads, directly, through a
+ *     name or through a call, must be bound to its origin. A name bound to issuers only is a login's credential, which
+ *     a {@code secret} cannot read: it never becomes a value.</li>
  * </ul>
  */
 public final class CredentialStore implements SecretSource, AutoCloseable {
@@ -53,16 +64,24 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      */
     public static final String ISSUERS_SUFFIX = ".issuers";
 
+    /**
+     * The suffix of the key that binds a secret to the origins it may go to as a value.
+     */
+    public static final String ORIGINS_SUFFIX = ".origins";
+
     private static final String SECRETS_PREFIX = "data.collector.secrets.";
     private static final String STRIPPED = "data.collector.";
 
     private final Map<String, String> secretsConfiguration;
     private final Map<String, Set<String>> bindings;
+    private final Map<String, Set<Origin>> origins;
     private SecretManagerClient client;
 
-    private CredentialStore(Map<String, String> secretsConfiguration, Map<String, Set<String>> bindings) {
+    private CredentialStore(Map<String, String> secretsConfiguration, Map<String, Set<String>> bindings,
+                            Map<String, Set<Origin>> origins) {
         this.secretsConfiguration = secretsConfiguration;
         this.bindings = bindings;
+        this.origins = origins;
     }
 
     /**
@@ -70,29 +89,55 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      *
      * @param configuration the configuration
      * @return the store
+     * @throws IllegalArgumentException when a key {@code data.collector.credentials.<name>.origins} lists what is not
+     *                                  an origin; the message names the key, never its value
      */
     public static CredentialStore of(Map<String, String> configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();
         Map<String, Set<String>> bindings = new LinkedHashMap<>();
+        Map<String, Set<Origin>> origins = new LinkedHashMap<>();
         configuration.forEach((key, value) -> {
             if (value == null) {
                 return;
             }
             if (key.startsWith(SECRETS_PREFIX)) {
                 secrets.put(key.substring(STRIPPED.length()), value);
-            } else if (key.startsWith(CREDENTIALS_PREFIX) && key.endsWith(ISSUERS_SUFFIX)
-                    && key.length() > CREDENTIALS_PREFIX.length() + ISSUERS_SUFFIX.length()) {
-                Set<String> issuers = new LinkedHashSet<>();
-                for (String issuer : value.split("[,\\s]+")) {
-                    if (!issuer.isBlank()) {
-                        issuers.add(issuer.strip());
+            } else if (bindingKey(key, ISSUERS_SUFFIX)) {
+                bindings.put(named(key, ISSUERS_SUFFIX), Collections.unmodifiableSet(listed(value)));
+            } else if (bindingKey(key, ORIGINS_SUFFIX)) {
+                Set<Origin> bound = new LinkedHashSet<>();
+                for (String origin : listed(value)) {
+                    if (!Origin.isOrigin(origin)) {
+                        throw new IllegalArgumentException("The key " + key + " lists what is not an origin: an"
+                                + " http or https URL with a host and an optional port, and nothing more");
                     }
+                    bound.add(Origin.of(origin));
                 }
-                bindings.put(key.substring(CREDENTIALS_PREFIX.length(), key.length() - ISSUERS_SUFFIX.length()),
-                        Collections.unmodifiableSet(issuers));
+                origins.put(named(key, ORIGINS_SUFFIX), Collections.unmodifiableSet(bound));
             }
         });
-        return new CredentialStore(Map.copyOf(secrets), Collections.unmodifiableMap(bindings));
+        return new CredentialStore(Map.copyOf(secrets), Collections.unmodifiableMap(bindings),
+                Collections.unmodifiableMap(origins));
+    }
+
+    private static boolean bindingKey(String key, String suffix) {
+        return key.startsWith(CREDENTIALS_PREFIX) && key.endsWith(suffix)
+                && key.length() > CREDENTIALS_PREFIX.length() + suffix.length();
+    }
+
+    private static String named(String key, String suffix) {
+        return key.substring(CREDENTIALS_PREFIX.length(), key.length() - suffix.length());
+    }
+
+    // the entries of a binding, separated by commas or spaces
+    private static Set<String> listed(String value) {
+        Set<String> listed = new LinkedHashSet<>();
+        for (String entry : value.split("[,\\s]+")) {
+            if (!entry.isBlank()) {
+                listed.add(entry.strip());
+            }
+        }
+        return listed;
     }
 
     /**
@@ -106,9 +151,76 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
         return bindings.getOrDefault(credential, Set.of()).contains(issuer);
     }
 
+    /**
+     * Checks, before a run sends anything, that every {@code secret 'name'} of its specification is bound to the
+     * origins it may go to ({@value #ORIGINS_SUFFIX}). A name bound to issuers only is a login's credential, which no
+     * {@code secret} reads.
+     *
+     * @param model the model of the specification
+     * @throws ExecutionException when a secret is bound to no origin; the message names its place in the
+     *                            specification and its name, never a value
+     */
+    public void requireSecretsBound(Specification model) {
+        for (SecretPlaces.Place place : SecretPlaces.of(model)) {
+            if (!origins.containsKey(place.name())) {
+                throw new ExecutionException("The secret '" + place.name() + "' in " + place.place() + " is bound to"
+                        + " no origin: the operator binds a secret to the origins of the requests it may go into with "
+                        + CREDENTIALS_PREFIX + place.name() + ORIGINS_SUFFIX
+                        + (bindings.containsKey(place.name()) ? ". It is bound to issuers, as the credential of a"
+                        + " login's client, which a secret never reads" : ""));
+            }
+        }
+    }
+
+    /**
+     * Checks, before a request is sent, that every secret it reads may go to its origin.
+     *
+     * @param secrets the names of the secrets the request reads: in its URL, its headers and its body
+     * @param url     the URL of the request
+     * @throws ExecutionException when one may not; the message names the secret and the origin, never a value
+     */
+    public void requireBound(Collection<String> secrets, String url) {
+        if (secrets.isEmpty()) {
+            return;
+        }
+        Origin origin = Origin.of(url);
+        for (String secret : secrets) {
+            if (origin == null || !origins.getOrDefault(secret, Set.of()).contains(origin)) {
+                throw new ExecutionException("The secret " + secret + " may not go to "
+                        + (origin == null ? "a URL that has no origin" : origin.toString()));
+            }
+        }
+    }
+
+    /**
+     * Appends the text of a secret a specification reads as a value ({@code secret 'name'}), which must be bound to
+     * origins.
+     *
+     * @param name the name of the secret
+     * @param text the text it is appended to
+     * @throws EvaluationException when it is bound to no origin, or cannot be read
+     */
     @Override
     public void append(String name, StringBuilder text) {
+        if (!origins.containsKey(name)) {
+            throw new EvaluationException("The secret '" + name + "' is bound to no origin (" + CREDENTIALS_PREFIX
+                    + name + ORIGINS_SUFFIX + ")");
+        }
         withSecret(name, secret -> secret.withChars(text::append));
+    }
+
+    /**
+     * The text of a login's credential ({@code client secret "name"}), which is bound to issuers and checked against
+     * them before the run starts.
+     *
+     * @param name the name of the credential
+     * @return the text
+     * @throws EvaluationException when it cannot be read
+     */
+    public String credential(String name) {
+        StringBuilder text = new StringBuilder();
+        withSecret(name, secret -> secret.withChars(text::append));
+        return text.toString();
     }
 
     /**
@@ -170,6 +282,6 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      */
     @Override
     public String toString() {
-        return "CredentialStore[bound=" + bindings.keySet() + "]";
+        return "CredentialStore[issuers=" + bindings.keySet() + ", origins=" + origins.keySet() + "]";
     }
 }

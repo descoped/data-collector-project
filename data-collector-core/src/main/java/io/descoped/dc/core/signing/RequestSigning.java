@@ -16,6 +16,8 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -32,9 +34,12 @@ public final class RequestSigning {
     private final SignerProviders signers;
     private final Values values;
     private final Function<String, SigningKey> keys;
+    // each key by its name, as it was read once for the run: what it is (its algorithms, key id, public key and
+    // certificates), never its private bytes, which the key reads again inside each signature
+    private final Map<String, SigningKey> read = new ConcurrentHashMap<>();
 
     /**
-     * The signing of a run.
+     * The signing of a run. Each key is read once for the run, to learn what it is.
      *
      * @param signers the signers of the providers
      * @param values  what the arguments are read with: the settings of the run
@@ -52,18 +57,20 @@ public final class RequestSigning {
      * @param signer  the signer of the specification
      * @param names   the names the request sees, which an argument may read
      * @param request the request as it will be sent
+     * @param read    told the name of each secret an argument reads, before it is read; it may throw to refuse it
      * @return the headers, in the order the signer gave them
      * @throws EvaluationException when the signer cannot be had, an argument reads a name that is not set, or the
      *                             signer fails or gives what it does not name
      */
-    public Map<String, String> sign(Signer signer, Map<String, ?> names, SignedRequest request) {
+    public Map<String, String> sign(Signer signer, Map<String, ?> names, SignedRequest request,
+                                    Consumer<String> read) {
         String called = signer.provider() + "." + signer.name();
         ProvidedSigner provided = provided(signer);
         Map<String, Object> arguments = new LinkedHashMap<>();
         Map<String, ArgumentType> types = new LinkedHashMap<>();
         provided.arguments().forEach(argument -> types.put(argument.name(), argument.type()));
         signer.arguments().forEach((name, argument) -> arguments.put(name, types.get(name) == ArgumentType.KEY
-                ? key(called, name, argument) : values.argument(argument, names, "the signer " + called)));
+                ? key(called, name, argument) : values.argument(argument, names, "the signer " + called, read)));
         Map<String, String> headers;
         try {
             headers = provided.code().sign(request, Collections.unmodifiableMap(arguments));
@@ -98,7 +105,7 @@ public final class RequestSigning {
                     + " of a private key in the worker's secrets provider, as plain text");
         }
         try {
-            return keys.apply(text);
+            return read.computeIfAbsent(text, keys);
         } catch (IllegalStateException e) {
             throw new EvaluationException("The key of the argument " + name + " of the signer " + called + " cannot"
                     + " sign: " + e.getMessage());

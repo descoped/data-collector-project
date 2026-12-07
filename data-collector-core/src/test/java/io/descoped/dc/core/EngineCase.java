@@ -630,6 +630,18 @@ final class EngineCase implements AutoCloseable {
         }
 
         /**
+         * Binds a secret a specification reads as a value ({@code secret 'name'}) to the origins of the requests it may
+         * go into, as an operator does ({@code data.collector.credentials.<name>.origins}).
+         *
+         * @param secret  the name of the secret
+         * @param origins the origins
+         * @return these settings
+         */
+        Settings bindOrigins(String secret, String... origins) {
+            return configure("data.collector.credentials." + secret + ".origins", String.join(",", origins));
+        }
+
+        /**
          * Gives the worker a secrets provider ({@code safe-configuration}) that holds the secrets, written to a file of
          * the directory, one line each.
          *

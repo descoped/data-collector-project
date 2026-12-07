@@ -19,6 +19,8 @@ import io.descoped.dc.api.services.Services;
 import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.SecretPlaces;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.HostMappingClient;
@@ -28,7 +30,6 @@ import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.security.CertificateContext;
 import io.descoped.dc.core.security.CertificateFactory;
-import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
@@ -925,14 +926,17 @@ public class Worker {
                 return;
             }
             throw new PlanException(List.of(Diagnostic.error(REDIRECTS_WITH_CREDENTIALS, null, null, "The"
-                    + " specification sends credentials (the source's or the worker's headers, a login or a signer),"
+                    + " specification sends credentials (the source's or the worker's headers, a login, a signer or a"
+                    + " secret),"
                     + " and " + HTTP_FOLLOW_REDIRECTS + " follows redirects: the HTTP client would follow a redirect"
                     + " to another host with them. Set " + HTTP_FOLLOW_REDIRECTS + " to NEVER, or leave it out")));
         }
 
-        // whether a specification sends credentials: headers of the source or of the worker, a login, or a signer
+        // whether a specification sends credentials: headers of the source or of the worker, a login, a signer, or a
+        // secret (secret 'name'), which any value may read, directly, through a name or through a call
         private static boolean sendsCredentials(Specification model, boolean workerHeaders) {
-            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()) {
+            if (workerHeaders || !model.sourceHeaders().isEmpty() || !model.logins().isEmpty()
+                    || !SecretPlaces.of(model).isEmpty()) {
                 return true;
             }
             if (model.source() != null && model.source().signer() != null) {

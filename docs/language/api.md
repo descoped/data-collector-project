@@ -539,7 +539,8 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 | the source's `signed by` | requests of functions to the origin of the source's URL that have no signer of their own |
 | a login's `header` lines, or the `Authorization: Bearer` of an `oauth` login | requests that name the login (`auth`) and go to the origin of the source's URL or to one its `for` lines name |
 | a request's own `signed by` | that request, which goes to the origin of the source's URL |
-| a request's own `header` lines | that request, wherever it goes |
+| a request's own `header` lines | that request, wherever it goes; but a secret it reads only to an origin the secret is bound to |
+| a secret (`secret 'name'`), directly, through a name or through a call, in a URL, a header or a body, a login's too | requests to the origins `data.collector.credentials.<name>.origins` binds it to ([the core](core.md#values)); a secret bound to no origin refuses the run before it starts |
 | a login's own requests | where their URLs say, with their own lines alone and the session of the login they name, if any |
 | an `oauth` login's grant | the `https` token endpoint its issuer's own metadata names (RFC 8414), which may be at another origin; the grant's `aud` binds it to the issuer, and the login's session goes there only when the login lists it with `for`. The metadata is read from the issuer's host, with nothing |
 | the `User-Agent` | every request |
@@ -547,7 +548,8 @@ A source's credentials go only to the hosts they are for. An **origin** is a URL
 So a next link to another host is sent with its own headers and the `User-Agent` only. A request that names a login
 and goes to an origin the login is not for **fails before it is sent**, with "The login moveit is not for the host of
 this request", never the URL or a header; so does a request with a signer of its own that does not go to the origin
-of the source's URL. Where the text says the URL's origin (a URL with no `${`, one that starts with `/`, or one whose
+of the source's URL, and a request that reads a secret its origin is not bound to, with "The secret name may not go to
+https://host", never a value. Where the text says the URL's origin (a URL with no `${`, one that starts with `/`, or one whose
 scheme, host and port come before its first `${`), and the source's URL has none, the check refuses it before the run
 (`check.not-for-host`, at the URL); a URL whose origin a value gives is checked when it is filled in. A request with a
 signer of its own in a specification without a source is refused too (`check.no-source`).
@@ -555,7 +557,7 @@ signer of its own in a specification without a source is refused too (`check.no-
 **Redirects.** dc follows no redirect itself: a `3xx` is an answer as any other, which `accept` takes or refuses. With
 `data.collector.http.followRedirects` `ALWAYS` or `NORMAL` the HTTP client follows one inside an attempt, and no
 origin is checked on the way, so a run whose specification sends credentials (the source's or the worker's headers,
-a login, or a signer) is refused before it starts (`security.redirects-with-credentials`, with a message that names
+a login, a signer, or a secret anywhere in it) is refused before it starts (`security.redirects-with-credentials`, with a message that names
 the key, never a value); a run without credentials follows redirects as configured
 ([Configuration](../administration.md)).
 
@@ -603,7 +605,8 @@ specification SIGNED "a signed API" {
   that request, wherever it goes. At most one where it stands.
 - **Its arguments** follow the rules of a call's ([the core](core.md#values)), each by its name: a name, `'text'`, a
   whole number, `true`, `false` or `setting 'key'`; a name alone passes the value of that name (`keyId` is
-  `keyId = keyId`), and a secret goes to a signer so, by a parameter whose default is `secret '...'`. An argument of
+  `keyId = keyId`), and a secret goes to a signer so, by a parameter whose default is `secret '...'`, which must be
+  bound to the origin of the request signed (`data.collector.credentials.<name>.origins`). An argument of
   the type `key` is the name of a private key in the worker's secrets provider, as `'text'`: the signer gets it as a
   `SigningKey`, which signs bytes and never gives the key ([the developer guide](../developer-guide.md#signers)). A name in the source's signer is a parameter of the specification; in a function's, a name the
   request's URL sees; in a login request's, a name the login sees. The signer's provider says which it takes, and a

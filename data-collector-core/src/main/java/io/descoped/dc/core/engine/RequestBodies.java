@@ -21,6 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 /**
  * The body of a request, made once before its first attempt: a text is the template
@@ -142,26 +143,28 @@ final class RequestBodies {
      *
      * @param body      the body, or {@code null}
      * @param variables the variables
+     * @param read      told the name of each secret the body reads
      * @return the body
      */
-    Body body(RequestBody body, Map<String, Object> variables) {
+    Body body(RequestBody body, Map<String, Object> variables, Consumer<String> read) {
         return switch (body) {
             case null -> new Body(HttpRequest.BodyPublishers.noBody(), null, NONE);
-            case Text(var value) -> bytes(value, variables, null);
-            case Form(var value) -> bytes(value, variables, FORM);
-            case Multipart multipart -> multipart(multipart, variables);
+            case Text(var value) -> bytes(value, variables, null, read);
+            case Form(var value) -> bytes(value, variables, FORM, read);
+            case Multipart multipart -> multipart(multipart, variables, read);
         };
     }
 
     // the parts, each value and file name filled in
-    private Body multipart(Multipart multipart, Map<String, Object> variables) {
+    private Body multipart(Multipart multipart, Map<String, Object> variables, Consumer<String> read) {
         MultipartBodyPublisher.Builder parts = MultipartBodyPublisher.newBuilder();
         for (Part part : multipart.parts()) {
-            String value = values.fill(part.value(), variables, "parts[" + part.name() + "]");
+            String value = values.fill(part.value(), variables, "parts[" + part.name() + "]", read);
             if (part.file() == null) {
                 parts.textPart(part.name(), value);
             } else {
-                parts.formPart(part.name(), values.fill(part.file(), variables, "parts[" + part.name() + "].file"),
+                parts.formPart(part.name(), values.fill(part.file(), variables, "parts[" + part.name() + "].file",
+                                read),
                         HttpRequest.BodyPublishers.ofByteArray(value.getBytes()));
             }
         }
@@ -169,8 +172,8 @@ final class RequestBodies {
         return new Body(body, MULTIPART + body.boundary(), null);
     }
 
-    private Body bytes(Value value, Map<String, Object> variables, String contentType) {
-        byte[] bytes = values.fill(value, variables, "text").getBytes();
+    private Body bytes(Value value, Map<String, Object> variables, String contentType, Consumer<String> read) {
+        byte[] bytes = values.fill(value, variables, "text", read).getBytes();
         return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), contentType, bytes);
     }
 }

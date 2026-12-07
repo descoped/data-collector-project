@@ -392,9 +392,16 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
   only to an issuer `data.collector.credentials.<name>.issuers` binds it to, and its client secret only as
   `Authorization: Basic` to the token endpoint. The client certificate of a bundle is offered to any server that asks
   for one; it is not a secret.
-- **A secret** (`secret 'name'`) is secret wherever it goes: a parameter whose default is one, and a header or an
-  argument that reads one, is secret whatever its name; it is never written to the stream, a page mark or a query,
-  and a dry run shows `****` in its place and reads no secret.
+- **A secret** (`secret 'name'`) goes only to the origins `data.collector.credentials.<name>.origins` binds it to: a
+  specification that names a secret bound to no origin is refused when its run starts, before anything is sent, and
+  a request that reads a secret, directly, through a name that holds one or is made of one, or through an argument of
+  a call, fails before it is sent when its origin is not bound ("The secret <name> may not go to <origin>"); a
+  login's own requests and the headers a login gives are checked so too. A name bound to issuers only is a login's
+  credential, which `secret` cannot read. A secret is secret wherever it goes: a parameter whose default reads one,
+  and a header or an argument that reads one, is secret whatever its name; it is never written to the stream, a page
+  mark, a query, a topic, a content key or a state value, nor into the source's URL, an issuer or an origin, and a
+  dry run shows `****` in its place and reads no secret. A specification with a secret, as one with any other
+  credential, is refused when `data.collector.http.followRedirects` follows redirects.
 - **A token endpoint's error** is logged at `WARN` with its status, its `error` code and its `error_description`, every
   value the token request sent (the grant, the assertion, the client secret) masked out of the description; the run's
   failure holds the status and the code only.
@@ -445,7 +452,8 @@ See [Client certificates](#client-certificates).
 A specification reads a secret with `secret 'name'`, and an `oauth` login names its key or client secret with
 `client key "name"` or `client secret "name"` ([auth 1](language/auth.md#the-client)): each is read from the worker's
 secrets provider, into guarded memory, when a request is made with it, and closed when its text has been copied into
-that request. The text of a secret then lives in the request being sent (its URL, a header or its body) until that
+that request. Every named credential is bound by the operator, and fails closed without a binding: a secret to the
+origins of the requests it may go into (`.origins`), a login's credential to the issuers it may go to (`.issuers`). The text of a secret then lives in the request being sent (its URL, a header or its body) until that
 attempt is done with; it never reaches a variable of the run, the stream, a page mark, a query, a log or a dry run's
 answer (which shows `****`). A key is read again for each signature and closed when it is made. The secrets client is
 opened at a run's first read and closed when the run ends.
@@ -454,7 +462,8 @@ opened at a run's first read and closed when the run ends.
 |---|---|---|
 | `data.collector.secrets.provider` | not set | The secrets-client provider the secrets of specifications are read from: `mounted`, `google-secret-manager`, `aws-secrets-manager` or `safe-configuration`. Not set: a specification that names a secret fails when it reads it ("the worker has no secrets provider"). |
 | `data.collector.secrets.*` | not set | The provider's own keys, each given to it with `data.collector.` taken off: `data.collector.secrets.mounted.directory` is the provider's `secrets.mounted.directory`. See [Secret stores](#secret-stores). `mounted` holds a secret exactly, a PEM key with its line breaks too; `safe-configuration` holds one line each, so a key there is a JWK or a PEM on one line. |
-| `data.collector.credentials.<name>.issuers` | not set | The issuers, separated by commas or spaces and each written as a login writes it, that the credential of the name (a certificate bundle, a key or a client secret an `oauth` login names) may go to. A login whose issuer is not listed for its credential, or whose credential has no such key, fails its run before anything is sent ([Credentials bound to issuers](language/auth.md#credentials-bound-to-issuers)). |
+| `data.collector.credentials.<name>.issuers` | not set | The issuers, separated by commas or spaces and each written as a login writes it, that the credential of the name (a certificate bundle, a key or a client secret an `oauth` login names) may go to. A login whose issuer is not listed for its credential, or whose credential has no such key, fails its run before anything is sent ([Credentials bound to issuers](language/auth.md#credentials-bound-to-issuers)). A name bound to issuers only is no value: `secret` cannot read it. |
+| `data.collector.credentials.<name>.origins` | not set | The origins (scheme, host and an optional port, `https://api.example.no:8443`), separated by commas or spaces, of the requests the secret of the name may go into as a value (`secret 'name'`): in their URL, a header or the body. A specification that names a secret without this key is refused when its run starts, naming where the secret is and its name; a request that reads the secret and goes to another origin fails before it is sent. An entry that is not an origin fails the worker when it is made ([the core](language/core.md#values)). |
 
 ### Integrity check and recovery settings
 

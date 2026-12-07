@@ -34,8 +34,7 @@ import org.xnio.SslClientAuthMode;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigInteger;
@@ -84,7 +83,8 @@ import java.util.function.UnaryOperator;
  *     (RFC 7523 2.2: the algorithm in an allow-list, never {@code none} or an HMAC, the key by {@code kid} or the
  *     {@code x5c} certificate, {@code iss} and {@code sub} the client, {@code aud} the issuer exactly, the lifetime,
  *     a {@code jti} never seen before, and the {@code typ} a test asks for), and {@code tls_client_auth} (RFC 8705)
- *     on a TLS endpoint of its own ({@link #startTls}), which the metadata names as its
+ *     on a TLS endpoint of its own ({@link #startTls}), which trusts the certificates of its registered clients
+ *     only, and which the metadata names as its
  *     {@code mtls_endpoint_aliases} at {@link #MTLS};</li>
  *     <li>errors a test scripts ({@link #script}), and a record of every request it got ({@link #requests}).</li>
  * </ul>
@@ -480,17 +480,33 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     /**
-     * Starts the TLS endpoint, unless it runs: an HTTPS listener on localhost that asks for the client's certificate,
-     * with a self-signed certificate for {@code localhost} and {@code 127.0.0.1} ({@link #tlsCertificate}). It takes
-     * any client certificate in the handshake; the provider checks it.
+     * Starts the TLS endpoint, unless it runs: an HTTPS listener on localhost that requires the client's certificate,
+     * with a self-signed certificate for {@code localhost} and {@code 127.0.0.1} ({@link #tlsCertificate}). The
+     * handshake trusts the certificates of the clients registered when it starts, and nothing else: each is a trust
+     * anchor of the PKIX trust manager, so a certificate the provider was not given is refused in the handshake. The
+     * provider then checks that the certificate is the client's. Register the clients first.
      *
      * @return its base URL, {@code https://localhost:<port>}
+     * @throws IllegalStateException when no registered client has a certificate
      */
     public synchronized String startTls() {
         if (tlsServer != null) {
             return tlsBase;
         }
         try {
+            KeyStore trusted = KeyStore.getInstance("PKCS12");
+            trusted.load(null, null);
+            for (Client client : clients.values()) {
+                if (client.certificate() != null) {
+                    trusted.setCertificateEntry(client.id(), client.certificate());
+                }
+            }
+            if (trusted.size() == 0) {
+                throw new IllegalStateException("The TLS endpoint trusts the certificates of the registered clients:"
+                        + " register a client with a certificate first");
+            }
+            TrustManagerFactory trust = TrustManagerFactory.getInstance("PKIX");
+            trust.init(trusted);
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
             KeyPair pair = generator.generateKeyPair();
@@ -502,10 +518,10 @@ public final class OAuthProvider implements SimulatedSource {
             KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             keys.init(keyStore, password);
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(keys.getKeyManagers(), new TrustManager[]{new AnyClient()}, null);
+            context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
             Undertow server = Undertow.builder()
                     .addHttpsListener(0, "localhost", context)
-                    .setSocketOption(Options.SSL_CLIENT_AUTH_MODE, SslClientAuthMode.REQUESTED)
+                    .setSocketOption(Options.SSL_CLIENT_AUTH_MODE, SslClientAuthMode.REQUIRED)
                     .setHandler(this::handleTls)
                     .build();
             server.start();
@@ -555,24 +571,6 @@ public final class OAuthProvider implements SimulatedSource {
                 new GeneralName(GeneralName.iPAddress, "127.0.0.1")}));
         return new JcaX509CertificateConverter().getCertificate(builder.build(
                 new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate())));
-    }
-
-    // the TLS endpoint takes any client certificate in the handshake: the provider checks it against the client's
-    private static final class AnyClient implements X509TrustManager {
-        @Override
-        public void checkClientTrusted(X509Certificate[] chain, String authType) {
-            // checked by the provider
-        }
-
-        @Override
-        public void checkServerTrusted(X509Certificate[] chain, String authType) {
-            // a server's trust manager is never asked this
-        }
-
-        @Override
-        public X509Certificate[] getAcceptedIssuers() {
-            return new X509Certificate[0];
-        }
     }
 
     private void handleTls(HttpServerExchange exchange) throws IOException {

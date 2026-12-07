@@ -216,13 +216,21 @@ A value is one of these, and nothing in it is run as code:
   setting is for what is not secret; a password, a key or a token is a secret.
 - **`secret 'name'`**: the text of the secret of the name in the worker's secrets provider
   (`data.collector.secrets.provider`, [Administration](../administration.md#secret-and-credential-settings)), read as
-  UTF-8. It is read into guarded memory where a text is filled in with it, and closed once its text is copied into the
-  request it goes with; the run's variables hold its name only. It is secret wherever it goes: a parameter whose
-  default is a secret, and a header, an argument or a value that reads one, is masked as a secret header is; it is
-  never written to the stream, a page mark, a topic, a content key or a query, which fail instead ("a secret is
-  written only into a request it is sent with"); a dry run reads no secret and shows `****` in its place. A secret
-  that is not there, or a worker without a secrets provider, fails the step with the secret's name. A secret is a
-  whole value, never an argument of a call.
+  UTF-8. It goes only to the origins the operator binds it to (`data.collector.credentials.<name>.origins`): a
+  specification that names a secret bound to no origin is refused when its run starts, before anything is sent, with
+  the place of the secret and its name, and a request that reads a secret is checked before it is sent, its URL, its
+  headers and its body, and a login's requests and the headers a login gives too: a secret its origin is not bound
+  to fails it ("The secret name may not go to https://host"). A secret is read so directly, through a name that
+  holds one, through a name whose default is made of one (`parameter auth = "Basic ${password}"`), and through an
+  argument of a call (`${hash.sha(password)}`). It is read into guarded memory where a text of a request is filled in
+  with it, and closed once its text is copied into the request it goes with; the run's variables hold its name, or
+  the value as written that reads it, never its text. It is secret wherever it goes: a parameter whose default reads
+  a secret, and a header, an argument or a value that reads one, is masked as a secret header is; it is never written
+  to the stream, a page mark, a topic, a content key, a state value or a query, nor into the source's URL, an issuer
+  or an origin, which fail instead ("reads a secret, which goes only into the URL, a header or the body of a
+  request"); a dry run reads no secret and shows `****` in its place. A secret that is not there, or a worker without
+  a secrets provider, fails the step with the secret's name. A secret is a whole value; a call reads one through a
+  name.
 - **A call**, `provider.function(argument, ...)`: what a function a deployment gives returns for the values of its
   arguments ([Functions of a deployment](#functions-of-a-deployment)). A call is a whole value, and in a string each
   `${...}` holds one. An argument is a name, a text in quotes (`'...'`, a `'` in it written `''`; plain text, which

@@ -10,6 +10,7 @@ import com.nimbusds.jose.jwk.OctetSequenceKey;
 import com.nimbusds.jose.util.Base64URL;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.security.CertificateContext;
+import io.descoped.dc.core.value.EvaluationException;
 import org.bouncycastle.asn1.nist.NISTNamedCurves;
 import org.bouncycastle.asn1.x9.X9ECParameters;
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters;
@@ -297,13 +298,22 @@ public final class SigningKeys {
             }
             try {
                 Signature signature = signature(algorithm);
-                signature.initSign(privatePart.get(algorithm));
+                signature.initSign(privateKey(algorithm));
                 signature.update(content);
                 byte[] signed = signature.sign();
                 return algorithm.equals("ES256") ? ECDSA.transcodeSignatureToConcat(signed, ES256_LENGTH) : signed;
             } catch (GeneralSecurityException | JOSEException e) {
                 throw new IllegalStateException(what + " could not sign with " + algorithm + ": "
                         + e.getClass().getSimpleName());
+            }
+        }
+
+        // the private key, read now; a secret that cannot be read fails as the contract says, naming the key
+        private PrivateKey privateKey(String algorithm) {
+            try {
+                return privatePart.get(algorithm);
+            } catch (EvaluationException e) {
+                throw new IllegalStateException(what + " cannot be read: " + e.getMessage());
             }
         }
 

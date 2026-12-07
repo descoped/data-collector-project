@@ -17,6 +17,7 @@ import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.api.signing.SignedRequest;
+import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.FileBodyHandler;
 import io.descoped.dc.core.document.TempFileBodyHandler;
 import io.descoped.dc.core.limits.Answer;
@@ -43,17 +44,21 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -190,8 +195,9 @@ final class RequestSender {
      * @param origins      the origins the credentials are for
      * @param sourceSigner the signer of every request to the source's origin, or {@code null}
      * @param signing      what calls a signer
+     * @param secrets      the origins each secret is bound to, which a request that reads it must go to
      */
-    record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing) {
+    record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing, CredentialStore secrets) {
     }
 
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
@@ -333,9 +339,13 @@ final class RequestSender {
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }
 
-    // the request as it is first made, told to a dry run with the signer's headers masked
+    // the request as it is first made, told to a dry run with the signer's headers masked; in a run, the secrets its
+    // login's headers read must be bound to its origin
     private Request first(Prepared prepared, Logins.Session session) {
         if (shown == null) {
+            if (session != null) {
+                requireBound(session.secrets(), prepared.url);
+            }
             return prepared.build(session, Map.of());
         }
         Request request = prepared.build(session, prepared.signer == null ? Map.of()
@@ -347,21 +357,23 @@ final class RequestSender {
     }
 
     // the body, the headers and the URL filled in, in that order, and where the credentials may go: a request with a
-    // login to an origin the login is not for, or with a signer of its own to another origin than the source's, fails;
-    // a request of a login has its own lines alone
+    // login to an origin the login is not for, with a signer of its own to another origin than the source's, or that
+    // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
     private Prepared prepare(io.descoped.dc.api.model.Request function, Map<String, Object> variables,
                              boolean ofALogin) {
+        Set<String> secrets = new LinkedHashSet<>();
         RequestBodies.Body body = switch (function.method()) {
-            case POST, PUT -> bodies.body(function.body(), variables);
+            case POST, PUT -> bodies.body(function.body(), variables, secrets::add);
             case GET, DELETE -> null;
         };
         List<Map.Entry<String, String>> own = new ArrayList<>();
-        fill(own, variables, function.headers(), "headers");
-        String url = url(values.fill(function.url(), variables, "url"));
+        fill(own, variables, function.headers(), "headers", secrets::add);
+        String url = url(values.fill(function.url(), variables, "url", secrets::add));
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
             throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
+            requireBound(secrets, url);
             return new Prepared(function, variables, body, List.of(), own, url, function.signer(), null, true);
         }
         boolean toSource = credentials.origins().toSource(url);
@@ -370,7 +382,7 @@ final class RequestSender {
         List<Map.Entry<String, String>> shared = new ArrayList<>();
         if ((toSource || source == null) && function.fetch() == null) {
             if (!sourceHeaders.isEmpty()) {
-                fill(shared, parameters, sourceHeaders, "the source's headers");
+                fill(shared, parameters, sourceHeaders, "the source's headers", secrets::add);
             } else {
                 workerHeaders.forEach((name, written) -> written.forEach(value -> shared.add(header(name, value))));
             }
@@ -383,15 +395,24 @@ final class RequestSender {
         if (signer == null && toSource) {
             signer = sourceSigner;
         }
-        return new Prepared(function, variables, body, shared, own, url, signer, fetchWith(function, signer, own,
-                variables), false);
+        Fetching fetching = fetchWith(function, signer, own, variables, secrets::add);
+        requireBound(secrets, url);
+        return new Prepared(function, variables, body, shared, own, url, signer, fetching, false);
+    }
+
+    // in a run, every secret a request reads must be bound to its origin; a dry run sends nothing, and reads no secret
+    private void requireBound(Collection<String> secrets, String url) {
+        if (shown == null) {
+            credentials.secrets().requireBound(secrets, url);
+        }
     }
 
     // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
     // which answers with the saved response. A request that a signer would sign, or with a login, fails: a fetcher
     // may make requests of its own, which dc cannot sign
     private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer,
-                               List<Map.Entry<String, String>> own, Map<String, Object> variables) {
+                               List<Map.Entry<String, String>> own, Map<String, Object> variables,
+                               Consumer<String> read) {
         Fetch fetch = function.fetch();
         if (fetch == null || fetchers == null) {
             return null;
@@ -411,7 +432,7 @@ final class RequestSender {
         }
         Map<String, Object> options = new LinkedHashMap<>();
         fetch.options().forEach((name, option) -> options.put(name, values.argument(option, variables,
-                "the fetcher " + fetch.fetcher())));
+                "the fetcher " + fetch.fetcher(), read)));
         return new Fetching(fetch.fetcher(), options);
     }
 
@@ -523,9 +544,9 @@ final class RequestSender {
     }
 
     private void fill(List<Map.Entry<String, String>> filled, Map<String, Object> variables,
-                      Map<String, List<Value>> headers, String field) {
+                      Map<String, List<Value>> headers, String field, Consumer<String> read) {
         headers.forEach((name, written) -> written.forEach(value ->
-                filled.add(header(name, values.fill(value, variables, field + "[" + name + "]")))));
+                filled.add(header(name, values.fill(value, variables, field + "[" + name + "]", read)))));
     }
 
     private static Map.Entry<String, String> header(String name, String value) {
@@ -617,8 +638,9 @@ final class RequestSender {
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers(session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
+            // a secret an argument of the signer reads must be bound to the request's origin, checked before it is read
             return credentials.signing().sign(signer, variables, new SignedRequest(function.method().name(),
-                    URI.create(request.url()), headers, bodyBytes()));
+                    URI.create(request.url()), headers, bodyBytes()), secret -> requireBound(List.of(secret), url));
         }
     }
 
@@ -818,6 +840,7 @@ final class RequestSender {
                 }
                 try {
                     session = logins.renew(function.login(), session, RequestSender.this);
+                    requireBound(session.secrets(), prepared.url);
                 } catch (RuntimeException e) {
                     noMoreAttempts = true;
                     throw e;

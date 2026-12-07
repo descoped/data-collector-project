@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.security.Masking;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
@@ -25,7 +26,6 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
-import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.Values;
 

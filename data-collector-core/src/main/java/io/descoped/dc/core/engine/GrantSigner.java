@@ -15,9 +15,10 @@ import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.signing.SigningKey;
-import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
+import io.descoped.dc.core.security.CertificateFactory;
+import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
 import java.security.cert.CertificateEncodingException;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Signs what an {@code oauth} login signs, with nimbus-jose-jwt and the key its client line names
@@ -49,7 +51,8 @@ import java.util.UUID;
  * </ul>
  * The algorithm is the key's ({@link #algorithm}): the first of those it signs with that the issuer's metadata takes,
  * never {@code none} and never an HMAC. Every value is filled in over the names a login sees, as every value is
- * ({@link Values#fill}).
+ * ({@link Values#fill}), and the secrets it reads are told, so that the token request is checked against the
+ * origins they are bound to.
  */
 final class GrantSigner {
 
@@ -94,7 +97,7 @@ final class GrantSigner {
                 case SECRET, TLS -> throw new IllegalStateException("The client of the login '" + id + "' signs"
                         + " nothing");
             };
-        } catch (IllegalStateException e) {
+        } catch (IllegalStateException | EvaluationException e) {
             throw new ExecutionException("The key of the login '" + id + "' cannot sign: " + e.getMessage());
         }
     }
@@ -130,28 +133,30 @@ final class GrantSigner {
      * @param variables the names its values are filled with
      * @param key       the client's key
      * @param algorithm the algorithm ({@link #algorithm})
+     * @param read      told the name of each secret a value of the grant reads
      * @return the signed grant
      */
-    String grant(OAuthLogin login, String issuer, Map<String, Object> variables, SigningKey key, String algorithm) {
+    String grant(OAuthLogin login, String issuer, Map<String, Object> variables, SigningKey key, String algorithm,
+                 Consumer<String> read) {
         String at = FIELD + login.id() + ".";
         JWTClaimsSet.Builder claims = times(new JWTClaimsSet.Builder()
                 .audience(issuer)
-                .issuer(values.fill(login.clientId(), variables, at + "clientId")));
+                .issuer(values.fill(login.clientId(), variables, at + "clientId", read)));
         if (login.scope() != null) {
-            claims.claim("scope", values.fill(login.scope(), variables, at + "scope"));
+            claims.claim("scope", values.fill(login.scope(), variables, at + "scope", read));
         }
         List<Value> resources = login.resources();
         if (resources.size() == 1) {
-            claims.claim("resource", values.fill(resources.getFirst(), variables, at + "resources[0]"));
+            claims.claim("resource", values.fill(resources.getFirst(), variables, at + "resources[0]", read));
         } else if (resources.size() > 1) {
             String[] filled = new String[resources.size()];
             for (int i = 0; i < filled.length; i++) {
-                filled[i] = values.fill(resources.get(i), variables, at + "resources[" + i + "]");
+                filled[i] = values.fill(resources.get(i), variables, at + "resources[" + i + "]", read);
             }
             claims.claim("resource", List.of(filled));
         }
         login.claims().forEach((name, value) -> claims.claim(name, values.fill(value, variables,
-                at + "claims[" + name + "]")));
+                at + "claims[" + name + "]", read)));
         return sign(login.id(), key, algorithm, JOSEObjectType.JWT, claims.build());
     }
 
@@ -190,9 +195,15 @@ final class GrantSigner {
         SignedJWT jwt = new SignedJWT(header.build(), claims);
         try {
             jwt.sign(new KeySigner(key));
-        } catch (JOSEException | IllegalStateException e) {
+        } catch (EvaluationException | IllegalStateException e) {
+            throw new ExecutionException("The login '" + id + "' could not sign with its key: " + e.getMessage());
+        } catch (JOSEException e) {
+            // nimbus-jose-jwt wraps what the key threw. The key is read again for each signature and may fail then:
+            // its message names the key, never a value; anything else is named by its class
+            Throwable cause = e.getCause();
             throw new ExecutionException("The login '" + id + "' could not sign with its key: "
-                    + e.getClass().getSimpleName());
+                    + (cause instanceof EvaluationException || cause instanceof IllegalStateException
+                    ? cause.getMessage() : e.getClass().getSimpleName()));
         }
         return jwt.serialize();
     }

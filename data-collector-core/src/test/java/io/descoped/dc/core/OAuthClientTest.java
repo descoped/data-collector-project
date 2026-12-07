@@ -293,15 +293,10 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatClientTlsOffersTheBundleAtTheMtlsAlias() throws Exception {
+        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
         Simulator.oauth().startTls();
         try {
-            TestCertificates.bundle(directory, "tls-certs", Map.of("secret.passphrase", TestCertificates.PASSPHRASE,
-                    "private.key", "key.pem", "public.certificate", "cert.pem", "trust.certificates", "trust.pem"),
-                    Map.of("key.pem", material.privateKeyPem().getBytes(StandardCharsets.UTF_8),
-                            "cert.pem", material.certificatePem().getBytes(StandardCharsets.UTF_8),
-                            "trust.pem", TestCertificates.pem(Simulator.oauth().tlsCertificate())
-                                    .getBytes(StandardCharsets.UTF_8)));
-            Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+            tlsBundle(material);
             try (EngineCase engineCase = oauthCase()) {
                 engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
 
@@ -318,6 +313,42 @@ class OAuthClientTest {
         } finally {
             Simulator.oauth().stopTls();
         }
+    }
+
+    // client tls with a certificate the provider was not given: the TLS endpoint trusts the certificates of its
+    // registered clients only, so the handshake refuses it, the login fails, and the provider got no request over TLS
+    @Test
+    @Timeout(120)
+    void thatClientTlsWithACertificateTheProviderWasNotGivenIsRefusedInTheHandshake() throws Exception {
+        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+        Simulator.oauth().startTls();
+        try {
+            tlsBundle(TestCertificates.generate("dc-oauth-other"));
+            try (EngineCase engineCase = oauthCase()) {
+                engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
+
+                Ending ending = engineCase.run(specification("client tls \"tls-certs\"", "client credentials"));
+
+                assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
+                assertTrue(ending.causes().toString().contains("The login 'provider' failed"),
+                        ending.causes()::toString);
+                assertTrue(Simulator.oauth().requests().stream().noneMatch(Received::tls),
+                        () -> Simulator.oauth().requests().toString());
+                assertEquals(List.of(), engineCase.source().lines());
+            }
+        } finally {
+            Simulator.oauth().stopTls();
+        }
+    }
+
+    // the certificate bundle tls-certs: the key and certificate of the material, trusting the provider's TLS endpoint
+    void tlsBundle(TestCertificates.Material offered) throws Exception {
+        TestCertificates.bundle(directory, "tls-certs", Map.of("secret.passphrase", TestCertificates.PASSPHRASE,
+                "private.key", "key.pem", "public.certificate", "cert.pem", "trust.certificates", "trust.pem"),
+                Map.of("key.pem", offered.privateKeyPem().getBytes(StandardCharsets.UTF_8),
+                        "cert.pem", offered.certificatePem().getBytes(StandardCharsets.UTF_8),
+                        "trust.pem", TestCertificates.pem(Simulator.oauth().tlsCertificate())
+                                .getBytes(StandardCharsets.UTF_8)));
     }
 
     // a credential not bound to the login's issuer is refused at the start of the run: nothing is sent, not even to
@@ -502,7 +533,8 @@ class OAuthClientTest {
                 """;
         String secret = "s3cr3t-value";
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().health().secrets(directory, Map.of("source.password", secret));
+            engineCase.settings().health().secrets(directory, Map.of("source.password", secret))
+                    .bindOrigins("source.password", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
 
             EngineCase.Run run = engineCase.start(text);
@@ -549,6 +581,7 @@ class OAuthClientTest {
                 }
                 """;
         try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);
             assertEquals(Status.FAILED, ending.status());
@@ -556,7 +589,7 @@ class OAuthClientTest {
             assertEquals(List.of(), engineCase.source().requests());
         }
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().secrets(directory, Map.of("other", "x"));
+            engineCase.settings().secrets(directory, Map.of("other", "x")).bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);
             assertEquals(Status.FAILED, ending.status());

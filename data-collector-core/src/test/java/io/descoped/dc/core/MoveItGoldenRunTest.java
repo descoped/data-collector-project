@@ -63,10 +63,12 @@ class MoveItGoldenRunTest {
                 "content.stream.connector", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://moveitapitest.ssb.no", MoveItSimulator.NAME),
-                // the setting the specification reads, and the secrets provider that holds its password
+                // the setting the specification reads, the secrets provider that holds its password, and the origin
+                // the password may go to
                 "spec.moveIt.server.username", MoveItSimulator.USERNAME,
                 "data.collector.secrets.provider", "safe-configuration",
-                "data.collector.secrets.property-resource-path", secrets.toString());
+                "data.collector.secrets.property-resource-path", secrets.toString(),
+                "data.collector.credentials.moveIt.server.password.origins", "https://moveitapitest.ssb.no");
     }
 
     ContentStore store() {
