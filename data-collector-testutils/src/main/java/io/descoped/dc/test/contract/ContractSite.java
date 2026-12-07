@@ -10,8 +10,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -61,6 +63,17 @@ public final class ContractSite implements AutoCloseable {
     public record Received(String origin, String path, Map<String, List<String>> headers) {
     }
 
+    // a folder only its owner can read, write or list: made so in one step where the file system has POSIX
+    // permissions; elsewhere (Windows) the user's own temporary folder, which only that user may open, holds it
+    @SuppressWarnings("java:S5443") // the folder without POSIX permissions is in the user's own temporary folder
+    private static Path ownersOnly() throws IOException {
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            return Files.createTempDirectory("dc-contract-site-",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        return Files.createTempDirectory("dc-contract-site-");
+    }
+
     private ContractSite() throws IOException {
         InetAddress loopback = InetAddress.getLoopbackAddress();
         origin = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
@@ -69,7 +82,7 @@ public final class ContractSite implements AutoCloseable {
         other.setExecutor(handlers);
         origin.createContext("/", exchange -> answer("origin", exchange));
         other.createContext("/", exchange -> answer("other", exchange));
-        folder = Files.createTempDirectory("dc-contract-site-");
+        folder = ownersOnly();
         Files.write(folder.resolve("page.json"), PAGE);
         origin.start();
         other.start();
