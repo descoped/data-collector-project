@@ -16,6 +16,7 @@ import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.Sitemaps;
 
@@ -27,7 +28,8 @@ import java.util.List;
  * <code>auth</code> line, the <code>fetch with</code> line when it fetches its HTML pages through another fetcher than
  * {@code http}, each <code>within</code>, the <code>sitemaps</code> when it has some, the
  * <code>follow</code> when it follows links, the <code>keep</code> when it keeps
- * some kinds, the <code>pages at most</code> when it has a most, and each <code>robots allow</code>. A crawl uses the
+ * some kinds, the <code>pages at most</code> when it has a most, the <code>revisit after</code> when it has days,
+ * and each <code>robots allow</code>. A crawl uses the
  * feature {@code crawl}, {@code auth} when it names a login, and its fetcher's when it names one.
  */
 final class CrawlWriter {
@@ -66,6 +68,9 @@ final class CrawlWriter {
         }
         if (crawl.pages() != null) {
             lines.add(new Pages(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(crawl.pages())));
+        }
+        if (crawl.revisit() != null) {
+            lines.add(new Revisit(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(crawl.revisit())));
         }
         for (int i = 0; i < crawl.robotsAllow().size(); i++) {
             lines.add(new RobotsAllow(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,

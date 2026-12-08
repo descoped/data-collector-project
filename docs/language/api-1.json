@@ -1359,7 +1359,7 @@
     {"code": "check.missing-argument", "meaning": "A call does not give a parameter of the function it calls."},
     {"code": "check.unknown-argument", "meaning": "A call gives an argument the function does not take."},
     {"code": "check.start-parameters", "meaning": "The start function takes parameters."},
-    {"code": "check.reserved-name", "meaning": "key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification."},
+    {"code": "check.reserved-name", "meaning": "key as a name of a value, or limit, read-ahead, debug or previous, the settings of a task, as a parameter of the specification."},
     {"code": "check.name-taken", "meaning": "A name of a value that the function already sees."},
     {"code": "check.no-source", "meaning": "A URL written with / first, or a request signed by a signer of its own, in a specification without a source."},
     {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its own signer is not for."},

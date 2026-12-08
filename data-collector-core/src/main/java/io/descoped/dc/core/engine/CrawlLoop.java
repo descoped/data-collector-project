@@ -1,5 +1,6 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.fetch.FetchInfo;
@@ -15,6 +16,7 @@ import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.crawl.CrawlMark;
 import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.crawl.CrawlReplay;
+import io.descoped.dc.core.crawl.EarlierCrawl;
 import io.descoped.dc.core.crawl.Frontier;
 import io.descoped.dc.core.crawl.HtmlLinks;
 import io.descoped.dc.core.crawl.LinkFilter;
@@ -26,6 +28,7 @@ import io.descoped.dc.core.crawl.SitemapSeed;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.ResponseRefusedException;
 import io.descoped.dc.core.http.AddressGuard;
+import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.limits.HostBlockedException;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.security.Masking;
@@ -39,12 +42,20 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
@@ -96,6 +107,18 @@ import java.util.function.Predicate;
  * host ({@link HostBlockedException}) fails the run, nothing of the entry written. The run's events are a feed's, a
  * batch for a page.
  * <p>
+ * <b>A recrawl</b> is a run told the topic of an earlier crawl ({@code previous}): the crawl as any other, F built
+ * from the text and the site, that writes {@code unchanged} for an entry whose document the earlier crawl has, without
+ * the document and with where it is ({@link EarlierCrawl}). Before it sends anything it reads the earlier topics, and
+ * fails unless they hold an ended crawl of the same name. An entry is unchanged when its answer is a {@code 2xx} with
+ * the bytes it had, a document the crawl would store; and, when the earlier crawl was of the same values
+ * ({@link CrawlPlan#base}) and the record lists every link of an HTML page it needs, when a conditional request (the
+ * source's {@code ETag} and {@code Last-Modified}, sent to the URL that gave them) is answered {@code 304}, or,
+ * with {@code revisit after}, without a request: its sitemap's {@code lastmod} the same, and it was last asked for
+ * fewer days than that before this crawl started. The links of a page unchanged without a body are those its earlier
+ * record lists, filtered again as of now. With a fetcher, the {@code HEAD} carries the conditions. The time a crawl
+ * with {@code revisit after} started is kept in its first record, so a resumed run decides as it would have.
+ * <p>
  * <b>Directives and links.</b> A page's {@code noindex}, in a robots meta element of an HTML page or an
  * {@code X-Robots-Tag} of any answer, stores no document; its {@code nofollow} follows none of its links; on a URL a
  * prefix of the override takes, neither holds, nor a link's {@code rel="nofollow"}. When the crawl follows links, the
@@ -133,6 +156,10 @@ final class CrawlLoop {
     private static final String DOCUMENT = "document";
     private static final String COMMIT = "commit";
     private static final String KIND = "Crawl";
+    private static final int NOT_MODIFIED = 304;
+    private static final String ETAG = "etag";
+    private static final String LAST_MODIFIED = "last-modified";
+    private static final String X_ROBOTS_TAG = "X-Robots-Tag";
     // the URL of a request of a crawl: a variable, so that a URL is never read as a template
     private static final String URL_VARIABLE = "url";
     private static final Template URL = new Template("${" + URL_VARIABLE + "}");
@@ -152,6 +179,7 @@ final class CrawlLoop {
     private final RobotsRules robots;
     private final LinkFilter links;
     private final QueryRunner queries;
+    private final Clock clock;
     private final RequestSender.Crawling entries;
     // the HEAD of an entry of a crawl that renders, with the redirects of an entry, and no size read
     private final RequestSender.Crawling heads;
@@ -160,6 +188,12 @@ final class CrawlLoop {
     // set before the one entry of a dry run is fetched
     private boolean rehearsing;
     private long commit;
+    // of a recrawl, set before the crawl's threads start: what the earlier crawl has, and whether it was of the same
+    // values
+    private EarlierCrawl earlier;
+    private boolean sameValues;
+    // of a crawl with revisit after: when it started, which its records keep
+    private String started;
 
     /**
      * A crawl's run.
@@ -176,10 +210,11 @@ final class CrawlLoop {
      * @param debug     whether the run logs each answer
      * @param loginGoes whether the crawl's login goes to a URL: to its origins
      * @param queries   what reads the region of a page's links
+     * @param clock     what a crawl with {@code revisit after} reads the time of its start from
      */
     CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, CommittedPositions committed,
               RunLimits limits, EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
-              Predicate<String> loginGoes, QueryRunner queries) {
+              Predicate<String> loginGoes, QueryRunner queries, Clock clock) {
         this.plan = plan;
         this.sender = sender;
         this.writer = writer;
@@ -195,6 +230,7 @@ final class CrawlLoop {
         this.robots = new RobotsRules(plan.robotsAllow());
         this.links = new LinkFilter(plan.scope(), robots);
         this.queries = queries;
+        this.clock = clock;
         // a hop of an entry stays in the scope and where robots.txt allows it, or the override
         this.entries = new RequestSender.Crawling(target -> {
             String canonical = CanonicalUrl.of(target);
@@ -235,6 +271,21 @@ final class CrawlLoop {
         }
         frontier = replay == null ? new Frontier(plan.most()) : replay.frontier();
         commit = replay == null ? 0 : replay.commit();
+        if (plan.crawl().revisit() != null) {
+            started = replay != null && replay.started() != null ? replay.started()
+                    : clock.instant().truncatedTo(ChronoUnit.SECONDS).toString();
+        }
+        // of a recrawl, the earlier crawl is read before anything is sent
+        try (EarlierCrawl read = plan.previous() == null ? null : readEarlier()) {
+            earlier = read;
+            crawl(replay);
+        } finally {
+            earlier = null;
+        }
+    }
+
+    // robots.txt, the seeding unless an earlier run ended it, and the batches
+    private void crawl(CrawlReplay replay) throws InterruptedException {
         readRobots();
         int start = 0;
         int failing = 0;
@@ -294,6 +345,57 @@ final class CrawlLoop {
         return replay;
     }
 
+    // what the earlier crawl has: its page topic holds an ended crawl of this name, and its topic its entries
+    private EarlierCrawl readEarlier() throws InterruptedException {
+        String previous = plan.previous();
+        String pages = previous + "-pages";
+        String last = writer.lastPosition(pages);
+        CrawlMark mark = CrawlMark.parse(last);
+        if (mark == null || !mark.crawl().equals(id)) {
+            throw noEarlierCrawl();
+        }
+        AtomicReference<CommitRecord> first = new AtomicReference<>();
+        AtomicReference<CommitRecord> latest = new AtomicReference<>();
+        writer.read(pages, last, (position, contents) -> {
+            CrawlMark of = CrawlMark.parse(position);
+            byte[] content = contents.apply(COMMIT);
+            if (of == null || !of.crawl().equals(id) || content == null) {
+                throw noEarlierCrawl();
+            }
+            CommitRecord record = CommitRecord.parse(content);
+            first.compareAndSet(null, record);
+            latest.set(record);
+        });
+        if (!latest.get().ended()) {
+            throw new ExecutionException("The crawl in the earlier topic " + previous + " has not ended: a recrawl"
+                    + " compares with an ended crawl. Run that crawl again until it ends, or name another topic");
+        }
+        // the first record of a recrawl keeps the fingerprint of its values alone; a crawl's own mark has it else
+        String base = first.get().base() != null ? first.get().base() : mark.fingerprint();
+        sameValues = base.equals(plan.base());
+        if (!sameValues) {
+            LOG.info("The earlier crawl of {} was of other values than this one: every entry is asked for without"
+                    + " conditions", id);
+        }
+        EarlierCrawl read = new EarlierCrawl(previous);
+        try {
+            String entry = writer.lastPosition(previous);
+            if (entry != null) {
+                writer.read(previous, entry, (position, contents) -> read.add(position, contents.apply(RECORD),
+                        contents.apply(MetadataContent.CONTENT_KEY)));
+            }
+        } catch (InterruptedException | RuntimeException | Error e) {
+            read.close();
+            throw e;
+        }
+        return read;
+    }
+
+    private ExecutionException noEarlierCrawl() {
+        return new ExecutionException("The earlier topic " + plan.previous() + " holds no crawl " + id + ": a recrawl"
+                + " compares with the topic of an ended crawl of the same name");
+    }
+
     private boolean isOwn(CrawlMark mark) {
         return mark != null && mark.crawl().equals(id) && mark.fingerprint().equals(plan.fingerprint());
     }
@@ -321,22 +423,15 @@ final class CrawlLoop {
                 ANSWERS, List.of());
     }
 
-    // the fetcher of an entry: none (http) for a crawl that names none; else its HEAD through http decides: an answer
-    // of HTML, or a 405 or a 501 (no HEAD), is fetched through the crawl's fetcher, any other through http. A dry run
-    // calls no fetcher and has one saved response, which answers the entry itself: it asks no HEAD
-    private io.descoped.dc.api.model.Fetch fetcher(CrawlEntry entry) {
-        io.descoped.dc.api.model.Fetch fetch = plan.crawl().fetch();
-        if (fetch == null || rehearsing) {
-            return null;
-        }
-        Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL, heads, false);
-        head.deleteFile();
+    // the fetcher of an entry whose HEAD through http was answered: an answer of HTML, or a 405 or a 501 (no HEAD),
+    // is fetched through the crawl's fetcher, any other through http
+    private io.descoped.dc.api.model.Fetch fetcher(Fetched head) {
         int status = head.response().statusCode();
         if (status == METHOD_NOT_ALLOWED || status == NOT_IMPLEMENTED) {
-            return fetch;
+            return plan.crawl().fetch();
         }
         boolean html = status >= 200 && status < 300 && DocumentKind.HTML.label().equals(head.info().kind());
-        return html ? fetch : null;
+        return html ? plan.crawl().fetch() : null;
     }
 
     private static Map<String, Object> url(String url) {
@@ -489,8 +584,10 @@ final class CrawlLoop {
 
         void flush(boolean seeded) {
             commit++;
+            // the first record of a recrawl or of a crawl with revisit after keeps what the next recrawl compares
+            boolean keeps = commit == 1 && (plan.previous() != null || plan.crawl().revisit() != null);
             CommitRecord record = new CommitRecord(commit, null, appended, List.of(), 0, seeded, reports,
-                    seeded && frontier.size() == 0);
+                    seeded && frontier.size() == 0, keeps ? plan.base() : null, keeps ? started : null);
             writer.pageRecord(mark(commit), COMMIT, record.json());
             appended.clear();
             reports.clear();
@@ -566,13 +663,14 @@ final class CrawlLoop {
      * @param candidates its links after the first filters, in its order, or {@code null} when they were not read
      * @param noindex    whether its page says {@code noindex}, lifted or not
      * @param nofollow   whether its page says {@code nofollow}, lifted or not
+     * @param unasked    whether no request was sent for it: it rests ({@code revisit after})
      */
     record Fetch(CrawlRecord record, byte[] body, FetchInfo info, String finalUrl,
-                 List<LinkFilter.Candidate> candidates, boolean noindex, boolean nofollow) {
+                 List<LinkFilter.Candidate> candidates, boolean noindex, boolean nofollow, boolean unasked) {
 
         // a fetch that read no page
         Fetch(CrawlRecord record, String finalUrl) {
-            this(record, null, null, finalUrl, null, false, false);
+            this(record, null, null, finalUrl, null, false, false, false);
         }
 
         // whether it failed: no answer, a 5xx or a 429 after the attempts
@@ -581,13 +679,95 @@ final class CrawlLoop {
         }
     }
 
-    // fetches an entry and reads what it gave; it writes nothing
+    // fetches an entry and reads what it gave, or takes it as the earlier crawl had it; it writes nothing
     private Fetch fetch(CrawlEntry entry) {
+        EarlierCrawl.Entry before = earlier == null ? null : earlier.get(entry.position());
+        boolean reusable = before != null && reusable(before);
+        Fetch fetch = reusable && rests(entry, before)
+                ? unchanged(entry, before, null, before.kept().finalUrl(), null)
+                : asked(entry, before, reusable ? conditions(entry, before) : null);
+        if (debug && LOG.isInfoEnabled()) {
+            LOG.info("The crawl {}: {} {}", id, Masking.url(entry.url()), fetch.record().outcome().label());
+        }
+        return fetch;
+    }
+
+    // whether the entry can be unchanged without a body: the earlier crawl was of the same values, so its record reads
+    // the page as this one would; it lists every link of an HTML page whose links are followed; and where it was
+    // redirected to may still be fetched
+    private boolean reusable(EarlierCrawl.Entry before) {
+        boolean readsLinks = plan.crawl().follow() != null && DocumentKind.HTML.label().equals(before.kind());
+        String finalUrl = before.kept().finalUrl();
+        return sameValues && (!readsLinks || before.links() != null && before.links().all())
+                && (finalUrl == null || entries.hop().apply(finalUrl) == null);
+    }
+
+    // whether it rests: its sitemap's lastmod is the one it had, and it was last asked for fewer days than the text's
+    // before this crawl started
+    private boolean rests(CrawlEntry entry, EarlierCrawl.Entry before) {
+        Long days = plan.crawl().revisit();
+        return days != null && entry.lastmod() != null && entry.lastmod().equals(before.lastmod())
+                && before.requested() != null
+                && Duration.between(Instant.parse(before.requested()), Instant.parse(started)).toDays() < days;
+    }
+
+    // the conditions to ask with, of the URL whose answer gave them; null when the source gave none that can be sent,
+    // or the text writes its own
+    private RequestSender.Conditions conditions(CrawlEntry entry, EarlierCrawl.Entry before) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        if (sendable(before.kept().etag())) {
+            headers.put("If-None-Match", before.kept().etag());
+        }
+        if (sendable(before.kept().lastModified())) {
+            headers.put("If-Modified-Since", before.kept().lastModified());
+        }
+        String finalUrl = before.kept().finalUrl();
+        return headers.isEmpty() || sender.writesConditions() ? null
+                : new RequestSender.Conditions(finalUrl == null ? entry.url() : finalUrl, headers);
+    }
+
+    // a header value dc can send: printable ASCII
+    private static boolean sendable(String value) {
+        return value != null && !value.isEmpty() && value.chars().allMatch(c -> c >= ' ' && c < 127);
+    }
+
+    // the canonical URL an answer was redirected to, or null when it was not
+    private static String finalUrl(Fetched fetched) {
+        return fetched.info().redirects() > 0 && fetched.info().finalUrl() != null
+                ? CanonicalUrl.of(fetched.info().finalUrl()) : null;
+    }
+
+    // whether an answer says that what dc asked about has not changed: a 304 from the URL asked with the conditions
+    private static boolean notModified(CrawlEntry entry, Fetched fetched, RequestSender.Conditions conditions) {
+        if (conditions == null || fetched.response().statusCode() != NOT_MODIFIED) {
+            return false;
+        }
+        String finalUrl = finalUrl(fetched);
+        return conditions.url().equals(finalUrl == null ? entry.url() : finalUrl);
+    }
+
+    // sends for an entry: a crawl with a fetcher asks first with a HEAD through http, which carries the conditions; a
+    // dry run calls no fetcher and has one saved response, which answers the entry itself: it asks no HEAD
+    private Fetch asked(CrawlEntry entry, EarlierCrawl.Entry before, RequestSender.Conditions conditions) {
         Fetch fetch;
         try {
-            Fetched fetched = sender.sendForCrawl(request(entry.url(), fetcher(entry)), url(entry.url()),
-                    AcceptDefaults.CRAWL, entries, false);
-            fetch = answered(entry, fetched);
+            io.descoped.dc.api.model.Fetch through = null;
+            if (plan.crawl().fetch() != null && !rehearsing) {
+                Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL,
+                        heads.conditional(conditions), false);
+                head.deleteFile();
+                if (notModified(entry, head, conditions)) {
+                    return unchanged(entry, before, NOT_MODIFIED, finalUrl(head), head.response());
+                }
+                through = fetcher(head);
+            }
+            // a fetcher is given no conditions
+            RequestSender.Conditions asks = through == null ? conditions : null;
+            Fetched fetched = sender.sendForCrawl(request(entry.url(), through), url(entry.url()),
+                    AcceptDefaults.CRAWL, entries.conditional(asks), false);
+            fetch = notModified(entry, fetched, asks)
+                    ? unchanged(entry, before, NOT_MODIFIED, finalUrl(fetched), fetched.response())
+                    : answered(entry, before, fetched);
         } catch (HostBlockedException e) {
             throw e;
         } catch (ResponseRefusedException e) {
@@ -604,17 +784,50 @@ final class CrawlLoop {
                         RequestSender.failure(e));
             }
         }
-        if (debug && LOG.isInfoEnabled()) {
-            LOG.info("The crawl {}: {} {}", id, Masking.url(entry.url()), fetch.record().outcome().label());
-        }
         return fetch;
     }
 
-    // what an answer gave: a document stored, not kept or under noindex, with its links; or gone, or refused
-    private Fetch answered(CrawlEntry entry, Fetched fetched) {
+    // an entry the source did not give anew: its document is the earlier one, its links those the earlier record
+    // lists, filtered as of now; the directives of a 304's X-Robots-Tag hold, as of any answer. status is null when
+    // nothing was asked, and the answer then too
+    private Fetch unchanged(CrawlEntry entry, EarlierCrawl.Entry before, Integer status, String finalUrl,
+                            Response answer) {
+        boolean lifted = robots.overrides(finalUrl == null ? entry.url() : finalUrl);
+        HtmlLinks.Directives directives = HtmlLinks.Directives.ofHeaders(answer == null ? List.of()
+                : answer.headers().allValues(X_ROBOTS_TAG));
+        List<LinkFilter.Candidate> candidates = plan.crawl().follow() == null || before.links() == null ? null
+                : links.again(earlier.links(before.links()), directives.nofollow() && !lifted);
+        boolean noindex = directives.noindex() && !lifted;
+        CrawlRecord.Kept kept = noindex ? null : new CrawlRecord.Kept(before.kept().topic(),
+                header(answer, ETAG, before.kept().etag()),
+                header(answer, LAST_MODIFIED, before.kept().lastModified()), before.kept().sha256(), finalUrl);
+        // asked now, or when it was last asked for: only a crawl with revisit after keeps either
+        String requested = noindex || started == null ? null : status == null ? before.requested() : started;
+        CrawlRecord record = new CrawlRecord(entry, noindex ? CrawlRecord.Outcome.NOINDEX
+                : CrawlRecord.Outcome.UNCHANGED, status, before.kind(), null,
+                lifted && (before.overridden() || directives.any()), null, kept, requested);
+        return new Fetch(record, null, null, finalUrl, candidates, directives.noindex(), directives.nofollow(),
+                status == null);
+    }
+
+    // the values of a header of an answer, comma separated as a manifest has them, or else the one given
+    private static String header(Response answer, String name, String otherwise) {
+        String values = answer == null ? "" : String.join(",", answer.headers().allValues(name));
+        return values.isEmpty() ? otherwise : values;
+    }
+
+    private static String sha256(byte[] body) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The JDK has no SHA-256", e);
+        }
+    }
+
+    // what an answer gave: a document stored, unchanged, not kept or under noindex, with its links; or gone, or refused
+    private Fetch answered(CrawlEntry entry, EarlierCrawl.Entry before, Fetched fetched) {
         int status = fetched.response().statusCode();
-        String finalUrl = fetched.info().redirects() > 0 && fetched.info().finalUrl() != null
-                ? CanonicalUrl.of(fetched.info().finalUrl()) : null;
+        String finalUrl = finalUrl(fetched);
         if (status < 200 || status >= 300) {
             return new Fetch(new CrawlRecord(entry, status == 404 || status == 410 ? CrawlRecord.Outcome.GONE
                     : CrawlRecord.Outcome.REFUSED, status, null, null), finalUrl);
@@ -624,7 +837,7 @@ final class CrawlLoop {
         String page = finalUrl == null ? entry.url() : finalUrl;
         boolean lifted = robots.overrides(page);
         HtmlLinks.Directives directives = HtmlLinks.Directives.ofHeaders(fetched.response().headers()
-                .allValues("X-Robots-Tag"));
+                .allValues(X_ROBOTS_TAG));
         FollowLinks follow = plan.crawl().follow();
         List<LinkFilter.Candidate> candidates = null;
         boolean nofollowLinks = false;
@@ -647,10 +860,19 @@ final class CrawlLoop {
             boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
             outcome = kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT;
         }
+        CrawlRecord.Kept kept = null;
+        if (outcome == CrawlRecord.Outcome.STORED && before != null
+                && before.kept().sha256().equals(sha256(fetched.body()))) {
+            // the bytes the earlier crawl stored: not stored again
+            outcome = CrawlRecord.Outcome.UNCHANGED;
+            kept = new CrawlRecord.Kept(before.kept().topic(), header(fetched.response(), ETAG, null),
+                    header(fetched.response(), LAST_MODIFIED, null), before.kept().sha256(), finalUrl);
+        }
         boolean stored = outcome == CrawlRecord.Outcome.STORED;
-        return new Fetch(new CrawlRecord(entry, outcome, status, kind, null, overridden, null),
+        String requested = stored || outcome == CrawlRecord.Outcome.UNCHANGED ? started : null;
+        return new Fetch(new CrawlRecord(entry, outcome, status, kind, null, overridden, null, kept, requested),
                 stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, candidates,
-                directives.noindex(), directives.nofollow());
+                directives.noindex(), directives.nofollow(), false);
     }
 
     // the links in the regions of a page that the query of its region matches, region by region, in order
@@ -694,9 +916,7 @@ final class CrawlLoop {
             }
             listing.add(candidate.url(), fate);
         }
-        CrawlRecord record = fetch.record();
-        return new CrawlRecord(record.entry(), record.outcome(), record.status(), record.kind(), record.code(),
-                record.overridden(), listing.links());
+        return fetch.record().withLinks(listing.links());
     }
 
     // a batch of F, cut: its slots, behind its gate, and how many of them the writer released
@@ -897,7 +1117,8 @@ final class CrawlLoop {
         // and its document; and commits each batch whose entries are all released. The entry that is the last of too
         // many failed ones in a row fails the run first
         private void release(Fetch fetch) {
-            failedInARow = fetch.failed() ? failedInARow + 1 : 0;
+            // an entry nothing was asked for says nothing of the site: it neither adds to the count nor ends it
+            failedInARow = fetch.failed() ? failedInARow + 1 : fetch.unasked() ? failedInARow : 0;
             if (failedInARow >= plan.settings().failuresInARow()) {
                 throw new ExecutionException("The crawl " + id + " met " + failedInARow + " entries in a row that"
                         + " failed (" + CrawlSettings.FAILURES_IN_A_ROW + "): the site does not answer, and the run"

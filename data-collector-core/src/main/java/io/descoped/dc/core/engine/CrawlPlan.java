@@ -38,9 +38,12 @@ import java.util.Set;
  * @param robotsAllow the prefixes of its override, canonical
  * @param fingerprint its fingerprint
  * @param settings    the operator's settings of a crawl
+ * @param previous    the topic of the earlier crawl the run compares with, or {@code null}
+ * @param base        its fingerprint without the earlier topic and the days of its revisit: what an earlier crawl of
+ *                    the same values had
  */
 record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> sitemaps, long most,
-                 List<String> robotsAllow, String fingerprint, CrawlSettings settings) {
+                 List<String> robotsAllow, String fingerprint, CrawlSettings settings, String previous, String base) {
 
     /**
      * Fills in and checks a crawl.
@@ -50,12 +53,13 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
      * @param values     what fills the values
      * @param parameters the specification's parameters
      * @param settings   the operator's settings of a crawl
+     * @param previous   the topic of the earlier crawl the run compares with, or {@code null}
      * @return the plan
      * @throws ExecutionException when a value, filled in, is not what the crawl may have, its most entries are above
      *                            the operator's, or its override is on a host the operator does not list
      */
     static CrawlPlan of(Crawl crawl, String source, Values values, Map<String, Object> parameters,
-                        CrawlSettings settings) {
+                        CrawlSettings settings, String previous) {
         Filler fill = new Filler(crawl.id(), source, values, parameters);
         String of = " of the crawl " + crawl.id();
         List<Scope.Line> lines = new ArrayList<>();
@@ -128,12 +132,15 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
         }
         String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,
                 var text, _, _) ? language + ":" + text : null;
-        String fingerprint = Fingerprint.of(crawl.id(), url, scope,
-                sitemaps.stream().map(SitemapSeed.Source::text).toList(),
-                crawl.follow() == null ? 0 : crawl.follow().depth(), region, crawl.keep(), most, robotsAllow,
-                crawl.fetch() == null ? null : crawl.fetch().text());
+        List<String> sources = sitemaps.stream().map(SitemapSeed.Source::text).toList();
+        int depth = crawl.follow() == null ? 0 : crawl.follow().depth();
+        String fetch = crawl.fetch() == null ? null : crawl.fetch().text();
+        String fingerprint = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
+                robotsAllow, fetch, crawl.revisit(), previous);
+        String base = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most, robotsAllow,
+                fetch, null, null);
         return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
-                settings);
+                settings, previous, base);
     }
 
     /**

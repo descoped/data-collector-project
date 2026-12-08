@@ -5,6 +5,8 @@ import io.descoped.dc.core.http.Client;
 
 import java.util.function.UnaryOperator;
 
+import java.time.Clock;
+
 /**
  * What the tests outside this package read of a worker, and give its builder, that the embedding API does not have.
  */
@@ -18,6 +20,13 @@ public final class WorkerInternals {
      */
     public static <R> R service(Worker worker, Class<R> type) {
         return worker.services().get(type);
+    }
+
+    /**
+     * Gives the builder what a crawl with {@code revisit after} reads the time from.
+     */
+    public static void clock(Worker.WorkerBuilder builder, Clock clock) {
+        builder.clock(clock);
     }
 
     /**

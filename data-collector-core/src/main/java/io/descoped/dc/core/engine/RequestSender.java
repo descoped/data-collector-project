@@ -12,6 +12,7 @@ import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.signing.SignedRequest;
+import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.DecodingBodyHandler;
 import io.descoped.dc.core.document.DocumentKind;
@@ -71,6 +72,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
@@ -374,8 +376,43 @@ final class RequestSender {
      *                  document's answer, not a {@code robots.txt}'s or a sitemap's
      * @param head      whether it is sent as a {@code HEAD}, each hop too: the question a crawl that renders asks
      *                  before it renders, whose answer has no body
+     * @param conditions the headers a recrawl asks with, at the one URL they were given for, or {@code null}
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
+    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
+                    Conditions conditions) {
+
+        Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
+            this(hop, redirects, sized, head, null);
+        }
+
+        // the same, asked with the conditions, or as it is without
+        Crawling conditional(Conditions given) {
+            return given == null ? this : new Crawling(hop, redirects, sized, head, given);
+        }
+    }
+
+    /**
+     * The conditions of a conditional request (RFC 9110 13): {@code If-None-Match} and {@code If-Modified-Since}, with
+     * what the source said of a representation. They are of the representation of one URL, so they go with the hop
+     * to that URL and no other.
+     *
+     * @param url     the canonical URL whose representation they are of
+     * @param headers the headers, by name
+     */
+    record Conditions(String url, Map<String, String> headers) {
+    }
+
+    private static final Set<String> CONDITIONS = Set.of("if-none-match", "if-modified-since");
+
+    /**
+     * Whether the text, or the worker, writes a condition of its own for the requests to the source: then dc adds none,
+     * and a {@code 304} is not an answer to dc's.
+     *
+     * @return {@code true} when it does
+     */
+    boolean writesConditions() {
+        return Stream.concat(sourceHeaders.keySet().stream(), workerHeaders.keySet().stream())
+                .anyMatch(name -> CONDITIONS.contains(name.toLowerCase(Locale.ROOT)));
     }
 
     /**
@@ -986,6 +1023,10 @@ final class RequestSender {
                 }
             }
             hop.own().forEach(line -> headers.add(line.entry()));
+            if (crawling != null && crawling.conditions() != null
+                    && crawling.conditions().url().equals(CanonicalUrl.of(hop.url()))) {
+                crawling.conditions().headers().forEach((name, value) -> headers.add(header(name, value)));
+            }
             if (cookies != null) {
                 String cookie = cookies.header(hop.url(), Instant.now());
                 if (cookie != null) {

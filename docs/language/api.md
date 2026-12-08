@@ -508,13 +508,13 @@ parameter (`check.start-parameters`).
 
 ### Task settings
 
-Three things are how a run goes, not what it collects, and are settings of the task, not lines of
-the text: `PUT /tasks?limit=…&read-ahead=…&debug=…` ([REST API](../rest-api.md#put-tasks)), or the worker's builder
-(`stopAtNumberOfIterations`, `readAhead`, `debug`). Every other query parameter of `PUT /tasks` gives a value for a
-parameter of the specification; a specification cannot have a parameter named `limit`, `read-ahead` or `debug`
-(`check.reserved-name`), so a name is never both. What a task does not give is the default of the configuration's
-`data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`
-([Administration](../administration.md#task-settings)).
+Four things are how a run goes, not what it collects, and are settings of the task, not lines of
+the text: `PUT /tasks?limit=…&read-ahead=…&debug=…&previous=…` ([REST API](../rest-api.md#put-tasks)), or the worker's
+builder (`stopAtNumberOfIterations`, `readAhead`, `debug`, `previous`). Every other query parameter of `PUT /tasks`
+gives a value for a parameter of the specification; a specification cannot have a parameter named `limit`,
+`read-ahead`, `debug` or `previous` (`check.reserved-name`), so a name is never both. What a task does not give of the
+first three is the default of the configuration's `data.collector.task.limit`, `data.collector.task.read-ahead` and
+`data.collector.task.debug` ([Administration](../administration.md#task-settings)).
 
 - **`limit`** ends the stream early: the count adds one for each `items` step that runs and one for each item
   started, from -1, and an item is not started once the count has reached the limit; the stream ends there. So a
@@ -523,6 +523,7 @@ parameter of the specification; a specification cannot have a parameter named `l
 - **`read-ahead`** is how many positions a feed reads ahead of what is published ([Feeds](#feeds)); 0 by default.
 - **`debug`** logs, at INFO, each response a run fetches: its status and URL (masked), the names the step sees
   (secret values masked) and the document.
+- **`previous`** is a crawl's: the topic of an earlier crawl to compare with ([A recrawl](crawl.md#a-recrawl)).
 
 ### Queries
 
@@ -923,8 +924,8 @@ it cannot do what it says, and a warning when it is legal and probably a mistake
 - `check.header-name`: a name of a header that is not a token of HTTP: ASCII letters, digits and the characters
   ``!#$%&'*+-.^_`\|~``, with no space. No request can be sent with it.
 - `check.reserved-name`: `key`, the key of an item, as a parameter of the specification or of a function, a paging
-  value or a variable of an item; or `limit`, `read-ahead` or `debug`, the settings of a task, as a parameter of the
-  specification.
+  value or a variable of an item; or `limit`, `read-ahead`, `debug` or `previous`, the settings of a task, as a
+  parameter of the specification.
 - `check.name-taken`: a parameter of a function, a paging value or a variable of an item with the name of another
   value the function already sees: a parameter of the specification, a parameter of its function, or its feed's paging
   value. One name is one value.
@@ -1263,7 +1264,7 @@ run (`lower.*`), and the paging value a feed's URL reads
 | `check.missing-argument` | A call does not give a parameter of the function it calls. |
 | `check.unknown-argument` | A call gives an argument the function does not take. |
 | `check.start-parameters` | The start function takes parameters. |
-| `check.reserved-name` | key as a name of a value, or limit, read-ahead or debug, the settings of a task, as a parameter of the specification. |
+| `check.reserved-name` | key as a name of a value, or limit, read-ahead, debug or previous, the settings of a task, as a parameter of the specification. |
 | `check.name-taken` | A name of a value that the function already sees. |
 | `check.no-source` | A URL written with / first, or a request signed by a signer of its own, in a specification without a source. |
 | `check.not-for-host` | A request whose URL, as its text says, goes to an origin its own signer is not for. |

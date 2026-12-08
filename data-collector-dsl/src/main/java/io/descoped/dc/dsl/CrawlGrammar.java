@@ -14,6 +14,7 @@ import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.SitemapSource;
@@ -55,6 +56,7 @@ final class CrawlGrammar {
             case CrawlFeature.FOLLOW -> follow();
             case CrawlFeature.KEEP -> keep();
             case CrawlFeature.PAGES -> pages();
+            case CrawlFeature.REVISIT -> revisit();
             default -> robotsAllow();
         };
     }
@@ -156,6 +158,16 @@ final class CrawlGrammar {
             p.expectWord("most", "after 'at'");
             IntegerLiteral most = p.number("the most entries (a whole number) after 'most'");
             return new Pages(p.span(first), sink.trivia(), most);
+        });
+    }
+
+    // revisit after n days
+    private Revisit revisit() {
+        return p.statement((sink, first) -> {
+            p.expectWord("after", "after 'revisit'");
+            IntegerLiteral days = p.number("the days (a whole number) after 'after'");
+            p.expectWord("days", "after the number of days");
+            return new Revisit(p.span(first), sink.trivia(), days);
         });
     }
 

@@ -797,6 +797,14 @@ and its position is in the commit record's `seen`, which a resumed run replays. 
 record's fates, and the stream are a function of the text and the site, whatever the timing and the threads;
 `SiteCrawlGoldenRunTest` runs the example with 1, 4 and 16 threads and resumes it at five places.
 
+**A recrawl** ([A recrawl](language/crawl.md#a-recrawl)) is the same loop. Before anything is sent it reads the earlier
+crawl's two topics (`ContentStore.read`) into an `EarlierCrawl`: of each entry with a document, where it is, what the
+source said of it and when it was asked for, in memory, and the links its record lists, in an encrypted temporary file.
+An entry is then decided from that, the text, `robots.txt` and, for `revisit after`, the time the crawl started, which
+its first commit record keeps, so the stream is still no function of timing or threads. Its conditions are part of the
+one hop to the URL that gave them (`RequestSender.Conditions`), and the links of a page with no body go through the
+same filters and frontier as a page's own (`LinkFilter.again`).
+
 It also holds across a crash of the process. rawdata-client 3.2 guarantees in every provider that a publish that
 returned survives a crash of the process, and that once a producer of a topic exists, its last message holds
 everything published before, a crashed process's publishes included. So the worker opens the producers of its topic,

@@ -13,6 +13,7 @@ import io.descoped.dc.core.observer.EngineObservers;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * A content store that reports its writes to the engine observers: pages added, entries and documents buffered, and
@@ -89,9 +90,9 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
-    public void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each)
+    public void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
-        delegate.read(topic, position, contentKey, each);
+        delegate.read(topic, position, each);
     }
 
     @Override

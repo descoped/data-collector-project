@@ -26,6 +26,7 @@ import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.SitemapSource;
@@ -1019,10 +1020,11 @@ class GrammarTest {
                 sitemaps from robots, "/sitemap-extra.xml"
                 keep html, pdf, docx, xlsx
                 pages at most 5000
+                revisit after 7 days
                 robots allow "/data/"
                 robots allow "/open/\"""");
         assertEquals(List.of(RequestAuth.class, Within.class, Within.class, Sitemaps.class, Keep.class, Pages.class,
-                RobotsAllow.class, RobotsAllow.class), full.lines().stream().map(Object::getClass).toList());
+                Revisit.class, RobotsAllow.class, RobotsAllow.class), full.lines().stream().map(Object::getClass).toList());
         Crawl parameter = (Crawl) specification("""
                 specification S "s" {
                   uses api 1, crawl 1
@@ -1045,6 +1047,7 @@ class GrammarTest {
                 sitemaps from robots
                 keep html
                 pages at most 10
+                revisit after 30 days
                 robots allow "/data/\"""").lines();
         assertEquals("login", assertInstanceOf(RequestAuth.class, lines.get(0)).name().text());
         Within except = assertInstanceOf(Within.class, lines.get(1));
@@ -1056,7 +1059,8 @@ class GrammarTest {
         assertInstanceOf(Sitemaps.class, lines.get(3));
         assertEquals(List.of("html"), names(assertInstanceOf(Keep.class, lines.get(4)).kinds()));
         assertEquals(10, assertInstanceOf(Pages.class, lines.get(5)).most().value());
-        assertEquals("\"/data/\"", written(assertInstanceOf(RobotsAllow.class, lines.get(6)).prefix()));
+        assertEquals(30, assertInstanceOf(Revisit.class, lines.get(6)).days().value());
+        assertEquals("\"/data/\"", written(assertInstanceOf(RobotsAllow.class, lines.get(7)).prefix()));
 
         Keep kinds = (Keep) crawl("within \"/\"\nsitemaps from robots\nkeep html, pdf, docx").lines().get(2);
         assertEquals(List.of("html", "pdf", "docx"), names(kinds.kinds()));

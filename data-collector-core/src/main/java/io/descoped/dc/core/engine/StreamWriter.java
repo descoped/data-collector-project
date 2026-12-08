@@ -9,6 +9,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * The one writer of a run's stream: nothing else of the engine calls a method of the content store that writes.
@@ -225,7 +226,32 @@ final class StreamWriter {
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
     void readPages(String position, String key, BiConsumer<String, byte[]> each) throws InterruptedException {
-        contentStore.read(topic + "-pages", position, key, each);
+        contentStore.read(topic + "-pages", position, (at, contents) -> each.accept(at, contents.apply(key)));
+    }
+
+    /**
+     * Reads a topic that is not the run's, from its first message to the message at a position: a recrawl reads the
+     * topics of the earlier crawl so. Nothing is written.
+     *
+     * @param other    the topic
+     * @param position the position of the last message read
+     * @param each     given each message's position and what gives its content under a key
+     * @throws InterruptedException  when the thread is interrupted while it waits for a message
+     * @throws IllegalStateException when the topic cannot be read to the position
+     */
+    void read(String other, String position, BiConsumer<String, Function<String, byte[]>> each)
+            throws InterruptedException {
+        contentStore.read(other, position, each);
+    }
+
+    /**
+     * The position of the last message of a topic.
+     *
+     * @param other the topic
+     * @return the position, or {@code null} when it has none
+     */
+    String lastPosition(String other) {
+        return contentStore.lastPosition(other);
     }
 
     /**

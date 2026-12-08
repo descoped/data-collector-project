@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -24,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Made-up crawls ({@link CaseGenerator#crawl}) run the same way: each run's stream and page topic must be those of the
  * reference ({@link CrawlOracle}), also after its fault and its resume, whatever its places; a crawl that breaks a
  * guarantee is made smaller, and {@code -Dcomparison.seed=... -Dcomparison.crawl=...} runs it again alone.
+ * <p>
+ * Every made-up crawl that ends is recrawled on its unchanged site, and the recrawl is held to the crawl
+ * ({@link CrawlRunner.Recrawls}).
  */
 @ExtendWith(TestServerExtension.class)
 class GeneratedCasesTest {
@@ -101,6 +105,36 @@ class GeneratedCasesTest {
         if (CaseGenerator.coversTheDefaultCrawls()) {
             assertEquals(List.of(), coverage.missing(), "the crawls cover every line, outcome, fate, sitemap and"
                     + " kind of fault: " + coverage.counts());
+        }
+    }
+
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.MINUTES)
+    void thatARecrawlOfEveryCrawlsUnchangedSiteGivesTheCrawlUnchanged() throws InterruptedException {
+        CrawlRunner runner = new CrawlRunner(testServer);
+        List<String> broken = new ArrayList<>();
+        int recrawled = 0;
+        int resumed = 0;
+        int notModified = 0;
+        for (int number : CaseGenerator.crawlNumbers()) {
+            GeneratedCrawl generated = CaseGenerator.crawl(CaseGenerator.seed(), number);
+            CrawlRunner.Recrawls recrawls = runner.recrawl(generated);
+            if (recrawls == null) {
+                continue;
+            }
+            recrawled++;
+            resumed += recrawls.resumed() == null ? 0 : 1;
+            notModified += (int) recrawls.again().stream().stream()
+                    .filter(message -> message.record().path("status").asInt() == 304).count();
+            List<String> wrong = recrawls.broken();
+            if (!wrong.isEmpty() && broken.add(generated + " " + wrong.getFirst()) && broken.size() == 1) {
+                broken.add(generated.describe() + "\n" + recrawls);
+            }
+        }
+        assertEquals(List.of(), broken);
+        if (CaseGenerator.coversTheDefaultCrawls()) {
+            assertTrue(recrawled > CaseGenerator.CRAWLS / 2 && resumed > 5 && notModified > 100,
+                    "the recrawls cover resumes and 304: " + recrawled + ", " + resumed + ", " + notModified);
         }
     }
 

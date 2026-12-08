@@ -55,16 +55,18 @@ class TaskSettingsTest {
     @Test
     void thatTheParametersGiveTheSettings() {
         assertEquals(TaskSettings.DEFAULTS, TaskSettings.of(parameters()));
-        assertEquals(new TaskSettings(499, 30, Boolean.TRUE, Map.of()),
+        assertEquals(new TaskSettings(499, 30, Boolean.TRUE, Map.of(), null),
                 TaskSettings.of(parameters("limit", "499", "read-ahead", "30", "debug", "true")));
-        assertEquals(new TaskSettings(null, 0, Boolean.FALSE, Map.of()),
+        assertEquals(new TaskSettings(null, null, null, Map.of(), "site-2026-12-01"),
+                TaskSettings.of(parameters("previous", "site-2026-12-01")));
+        assertEquals(new TaskSettings(null, 0, Boolean.FALSE, Map.of(), null),
                 TaskSettings.of(parameters("read-ahead", "0", "debug", "false")));
     }
 
     // every name that is not a setting is a parameter of the specification, its value as text
     @Test
     void thatEveryOtherNameGivesAParameter() {
-        assertEquals(new TaskSettings(5, null, null, Map.of("event", "fastsatt", "until", "${x}")),
+        assertEquals(new TaskSettings(5, null, null, Map.of("event", "fastsatt", "until", "${x}"), null),
                 TaskSettings.of(parameters("event", "fastsatt", "limit", "5", "until", "${x}")));
         assertEquals("The parameter event is given more than once", refusal("event", "a", "event", "b"));
     }
@@ -76,6 +78,7 @@ class TaskSettingsTest {
         assertEquals("The setting limit takes a whole number from 1", refusal("limit", "many"));
         assertEquals("The setting read-ahead takes a whole number from 0", refusal("read-ahead", "-1"));
         assertEquals("The setting debug takes true or false", refusal("debug", "yes"));
+        assertEquals("The setting previous is given more than once", refusal("previous", "a", "previous", "b"));
     }
 
     // PUT /tasks with a setting it does not take: 400, with the message, and no task
@@ -96,6 +99,10 @@ class TaskSettingsTest {
         JsonNode answer = JSON.readTree(refused.body());
         assertEquals(List.of("message"), answer.properties().stream().map(Map.Entry::getKey).toList());
         assertEquals("The setting read-ahead takes a whole number from 0", answer.get("message").textValue());
+        JsonNode noCrawl = JSON.readTree(client.put("/tasks?previous=earlier", specification).expect400BadRequest()
+                .body());
+        assertEquals("The setting previous is a crawl's: the specification crawls nothing",
+                noCrawl.get("message").textValue());
 
         client.put("/tasks?limit=1&read-ahead=0&debug=false", specification).expect201Created();
     }

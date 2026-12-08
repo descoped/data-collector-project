@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -232,13 +233,24 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each)
+    public void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
         requireOpen();
         ContentTopics.requireValid(topic);
         Objects.requireNonNull(position, POSITION);
-        Objects.requireNonNull(contentKey, "contentKey");
         Objects.requireNonNull(each, "each");
+        // one read of a topic at a time: a stream gives one consumer of a topic, which two reads would share
+        Lock lock = topicLock(topic);
+        lock.lockInterruptibly();
+        try {
+            readLocked(topic, position, each);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void readLocked(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
+            throws InterruptedException {
         // a store may show a topic's messages only once its producer is closed: the next write opens it again
         closeTopic(topic);
         try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
@@ -249,8 +261,10 @@ public abstract class BufferingContentStore implements ContentStore {
                             + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
                             + " content gives none");
                 }
-                byte[] content = message.get(contentKey);
-                each.accept(message.position(), content == null ? null : given(content));
+                each.accept(message.position(), contentKey -> {
+                    byte[] content = message.get(contentKey);
+                    return content == null ? null : given(content);
+                });
                 if (position.equals(message.position())) {
                     return;
                 }

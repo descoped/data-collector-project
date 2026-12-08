@@ -530,6 +530,7 @@ Specification
               bindings {}
       keep ["html", "pdf"]
       pages 5000
+      revisit 7
       robotsAllow
         Template "/data/"
   start "sign-in"

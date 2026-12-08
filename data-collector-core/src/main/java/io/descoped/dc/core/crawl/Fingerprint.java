@@ -11,7 +11,8 @@ import java.util.List;
  * fills them in, each canonical: its URL, every {@code within} and {@code except}, where its sitemaps come from, the
  * links it follows (its depth and the query of its region), the kinds it keeps, its most entries N, every
  * {@code robots allow}, and the fetcher of its HTML pages as the text writes it, when it is not {@code http} (a page a
- * browser renders has other links). Any of them changes the frontier, so a run
+ * browser renders has other links); and, of a run that has them, the days of its {@code revisit after} and the topic of
+ * the earlier crawl it compares with. Any of them changes the frontier or the stream, so a run
  * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
  */
 public final class Fingerprint {
@@ -35,10 +36,13 @@ public final class Fingerprint {
      * @param robotsAllow its override's prefixes, canonical, in order
      * @param fetch       the fetcher of its HTML pages and its options as the text writes them, or {@code null} for
      *                    {@code http}
+     * @param revisit     the days of its {@code revisit after}, or {@code null}
+     * @param previous    the topic of the earlier crawl it compares with, or {@code null}
      * @return 16 lower-case hex digits
      */
     public static String of(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
-                            List<String> keep, long most, List<String> robotsAllow, String fetch) {
+                            List<String> keep, long most, List<String> robotsAllow, String fetch, Long revisit,
+                            String previous) {
         StringBuilder text = new StringBuilder();
         line(text, "crawl", crawl);
         line(text, "rule", String.valueOf(CanonicalUrl.RULE));
@@ -61,6 +65,12 @@ public final class Fingerprint {
             // an option's text may hold a tab or a line break: escaped, so that two fetches never write one line
             line(text, "fetch", fetch.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
                     .replace("\r", "\\r"));
+        }
+        if (revisit != null) {
+            line(text, "revisit", String.valueOf(revisit));
+        }
+        if (previous != null) {
+            line(text, "previous", previous);
         }
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8));

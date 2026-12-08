@@ -57,6 +57,7 @@ import java.util.concurrent.locks.LockSupport;
  *     {@code Location}: the fetcher follows no redirect, dc does;</li>
  *     <li>{@code endsAt}: the URL every other URL's fetch says it ended at, as a fetcher whose source moved it there
  *     without a redirect it gives;</li>
+ *     <li>{@code etag}: the {@code ETag} of the answer, as a fetcher gives the validators of its source's document;</li>
  *     <li>{@code tooLarge}: {@code true} throws a {@link BodyTooLargeException}, as a fetcher that stops reading at
  *     the most of a body.</li>
  * </ul>
@@ -127,6 +128,7 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false),
                 new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false),
                 new FetcherOption("endsAt", ArgumentType.TEXT, "the URL every other URL's fetch ends at", false),
+                new FetcherOption("etag", ArgumentType.TEXT, "the ETag of the answer", false),
                 new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false));
     }
 
@@ -245,6 +247,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             OptionalInt status = status(options.get("status"), call);
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers.put("Content-Type", List.of(contentType));
+            if (options.get("etag") instanceof String etag) {
+                headers.put("ETag", List.of(etag));
+            }
             if (options.get("location") instanceof String location && !location.equals(url)) {
                 status = OptionalInt.of(302);
                 headers.put("Location", List.of(location));

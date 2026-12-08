@@ -219,7 +219,7 @@ class LanguageTest {
         assertEquals(CrawlFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "crawl")).name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(CrawlFeature.CRAWL, "auth")).name());
         // in the order of the tables: crawl's words, auth's line, then the words taken
-        assertEquals(List.of("within", "sitemaps", "follow", "keep", "pages", "robots", "auth", "fetch"),
+        assertEquals(List.of("within", "sitemaps", "follow", "keep", "pages", "revisit", "robots", "auth", "fetch"),
                 language.words(CrawlFeature.CRAWL).stream().map(Word::word).toList());
         assertFalse(language.reserved().contains("crawl"), "crawl is a word of crawl 1 now");
         assertFalse(language.reserved().contains("follow"), "follow is a word of crawl 1 now");

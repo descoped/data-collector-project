@@ -276,7 +276,7 @@ final class RandomModels {
         }
         return new Crawl(id, value(), optional(this::loginName), optional(this::fetch), within, sitemaps, follow,
                 distinctNames(random.nextInt(3)),
-                optional(() -> 1L + random.nextInt(10_000)), robotsAllow);
+                optional(() -> 1L + random.nextInt(10_000)), optional(() -> 1L + random.nextInt(400)), robotsAllow);
     }
 
     private Map<String, List<Value>> headers() {

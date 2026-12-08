@@ -34,6 +34,7 @@ import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.Values;
 
+import java.time.Clock;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -371,7 +372,7 @@ public final class DryRun {
                 read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
                 // a dry run takes no place at any host, and checks no address: it sends nothing
-                new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM));
+                new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM), null, Clock.systemUTC());
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         Result result = result(model, function, outcome, client, store, secrets);
         return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),

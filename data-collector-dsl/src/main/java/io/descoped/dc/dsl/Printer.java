@@ -24,6 +24,7 @@ import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Pages;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.SitemapUrl;
@@ -658,6 +659,8 @@ final class Printer {
             case Keep keep -> line(keep.trivia(), new Line().names("keep", keep.kinds()));
             case Pages pages -> line(pages.trivia(), new Line().word("pages").word("at").word("most")
                     .word(pages.most().written()));
+            case Revisit revisit -> line(revisit.trivia(), new Line().word("revisit").word("after")
+                    .word(revisit.days().written()).word("days"));
             case RobotsAllow allow -> line(allow.trivia(), new Line().word("robots").word("allow")
                     .value(allow.prefix()));
         }

@@ -15,7 +15,11 @@ import java.util.Objects;
  * {@code lastmod} when its sitemap gave one, {@code from} of a link (the position of the page whose link it is),
  * {@code outcome}, {@code status} when the entry had an answer, {@code kind} of a document read, {@code code} of a
  * redirect not followed or a body refused, {@code "robots":"overridden"} when the override let it through or lifted a
- * directive of the page, and {@code links} of a page whose links the crawl read: {@code total}, how many, and
+ * directive of the page; of an entry that is {@code unchanged}, {@code document}, the {@code topic} and the
+ * {@code position} that hold it, and its {@code etag} and {@code last-modified} when it has them, its {@code sha-256}
+ * and, when it was redirected, its {@code final-url}; of a {@code stored} or {@code unchanged} entry of a crawl with
+ * {@code revisit after}, {@code requested}, the start of the crawl that last asked for it; and {@code links} of a page
+ * whose links the crawl read: {@code total}, how many, and
  * {@code listed}, the first {@value Links#MOST_LISTED}, each its {@code url} (none when it is no URL of a crawl) and
  * its {@code fate}.
  *
@@ -26,9 +30,12 @@ import java.util.Objects;
  * @param code       the code of a redirect that was not followed, or of a body refused, or {@code null}
  * @param overridden whether the override lifted a {@code noindex} or {@code nofollow} of the page
  * @param links      the page's links, or {@code null} when they were not read
+ * @param kept       of an entry that is unchanged, where its document is, or {@code null}
+ * @param requested  when the entry was last asked for, as the crawls with {@code revisit after} keep it, or
+ *                   {@code null}
  */
 public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, String kind, String code,
-                          boolean overridden, Links links) {
+                          boolean overridden, Links links, Kept kept, String requested) {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -40,6 +47,11 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
          * Its document is stored, under the content key {@code document}.
          */
         STORED("stored"),
+        /**
+         * Its document is the one an earlier crawl stored, which a recrawl does not store again: the source said so
+         * ({@code 304}), gave the same bytes, or was not asked ({@code revisit after}).
+         */
+        UNCHANGED("unchanged"),
         /**
          * Its document is of a kind the crawl does not keep: fetched, and not stored.
          */
@@ -88,6 +100,34 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
     }
 
     /**
+     * Where the document of an unchanged entry is, and what the source said of it, which the next recrawl asks with.
+     * The document's position is the entry's own.
+     *
+     * @param topic        the topic whose message at the entry's position holds the document
+     * @param etag         its {@code ETag}, or {@code null}
+     * @param lastModified its {@code Last-Modified}, or {@code null}
+     * @param sha256       its SHA-256, in hex
+     * @param finalUrl     the canonical URL it was redirected to, or {@code null} when it was not
+     */
+    public record Kept(String topic, String etag, String lastModified, String sha256, String finalUrl) {
+
+        /**
+         * Checks it.
+         *
+         * @param topic        the topic
+         * @param etag         the {@code ETag}, or {@code null}
+         * @param lastModified the {@code Last-Modified}, or {@code null}
+         * @param sha256       the SHA-256
+         * @param finalUrl     the final URL, or {@code null}
+         * @throws NullPointerException if the topic or the SHA-256 is {@code null}
+         */
+        public Kept {
+            Objects.requireNonNull(topic, "topic");
+            Objects.requireNonNull(sha256, "sha256");
+        }
+    }
+
+    /**
      * Checks the record.
      *
      * @param entry      the entry
@@ -97,6 +137,8 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
      * @param code       the code, or {@code null}
      * @param overridden whether the override lifted a directive of the page
      * @param links      the page's links, or {@code null}
+     * @param kept       where an unchanged document is, or {@code null}
+     * @param requested  when the entry was last asked for, or {@code null}
      * @throws NullPointerException if the entry or the outcome is {@code null}
      */
     public CrawlRecord {
@@ -114,7 +156,17 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
      * @param code    the code, or {@code null}
      */
     public CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, String kind, String code) {
-        this(entry, outcome, status, kind, code, false, null);
+        this(entry, outcome, status, kind, code, false, null, null, null);
+    }
+
+    /**
+     * The record with a page's links.
+     *
+     * @param read the links
+     * @return the record
+     */
+    public CrawlRecord withLinks(Links read) {
+        return new CrawlRecord(entry, outcome, status, kind, code, overridden, read, kept, requested);
     }
 
     /**
@@ -146,6 +198,24 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
         }
         if (entry.overridden() || overridden) {
             node.put("robots", "overridden");
+        }
+        if (kept != null) {
+            ObjectNode document = node.putObject("document");
+            document.put("topic", kept.topic());
+            document.put("position", entry.position());
+            if (kept.etag() != null) {
+                node.put("etag", kept.etag());
+            }
+            if (kept.lastModified() != null) {
+                node.put("last-modified", kept.lastModified());
+            }
+            node.put("sha-256", kept.sha256());
+            if (kept.finalUrl() != null) {
+                node.put("final-url", kept.finalUrl());
+            }
+        }
+        if (requested != null) {
+            node.put("requested", requested);
         }
         if (links != null) {
             ObjectNode written = node.putObject("links");

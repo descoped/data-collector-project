@@ -72,6 +72,11 @@ public final class CrawlFeature {
     public static final String PAGES = "pages";
 
     /**
+     * The word of how long a recrawl leaves an unchanged entry of a sitemap alone: <code>revisit after 7 days</code>.
+     */
+    public static final String REVISIT = "revisit";
+
+    /**
      * The group of the words a crawl has one of at least: where its URLs come from besides its own.
      */
     public static final String URL_SOURCE = "source of URLs";
@@ -150,7 +155,15 @@ public final class CrawlFeature {
                         .means("The most entries the crawl fetches; it ends when it has as many. Above the most the"
                                 + " operator sets, the run fails at its start.")
                         .codes("model.out-of-range").build(),
-                word(ROBOTS, CRAWL, ROBOTS, 6)
+                word(REVISIT, CRAWL, "recrawls", 6).once().byDefault("every entry is asked")
+                        .follows(keyword("after"), slot("number", "the days, a whole number from 1"),
+                                keyword("days"))
+                        .means("How long a recrawl, a run told an earlier crawl's topic to compare with, takes an"
+                                + " entry for unchanged without asking for it: one whose sitemap gives the lastmod it"
+                                + " gave then, and that was last asked for fewer than this many days before the"
+                                + " recrawl started. An entry without a lastmod is asked for all the same.")
+                        .codes("model.out-of-range").build(),
+                word(ROBOTS, CRAWL, ROBOTS, 7)
                         .follows(keyword("allow"), slot(VALUE, A_PREFIX))
                         .means("Overrides robots for a URL under the prefix, on a host the operator lists for it"
                                 + " (data.collector.crawl.robots-override-hosts): the URL is fetched although the"
@@ -184,8 +197,9 @@ public final class CrawlFeature {
     private static Block block() {
         return new Block(CRAWL, "the crawl", "The login of a crawl, the fetcher of its HTML pages, its scope, where its"
                 + " URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps,"
-                + " its bound, and where it overrides robots.txt.", List.of("the login", "the fetcher",
-                "the scope", "where URLs come from", "what is kept", "the bound", "robots"), URL_SOURCE, List.of());
+                + " its bound, when a recrawl asks again, and where it overrides robots.txt.", List.of("the login", "the fetcher",
+                "the scope", "where URLs come from", "what is kept", "the bound", "recrawls", "robots"), URL_SOURCE,
+                List.of());
     }
 
     private static List<DiagnosticCode> codes() {
@@ -194,7 +208,8 @@ public final class CrawlFeature {
                 new DiagnosticCode("model.duplicate-kind", "A kind written twice in keep."),
                 new DiagnosticCode("model.duplicate-sitemap", "A source written twice in sitemaps from: robots, or"
                         + " a sitemap's URL written in full whose canonical form is that of one before it."),
-                new DiagnosticCode("model.out-of-range", "A pages at most, or a depth of follow links, below 1."),
+                new DiagnosticCode("model.out-of-range", "A pages at most, a depth of follow links, or the days of a"
+                        + " revisit after, below 1."),
                 new DiagnosticCode("check.no-source", "A URL or a prefix written with / first in a specification"
                         + " without a source."),
                 new DiagnosticCode(NOT_ALONE, "A crawl beside another function: a crawl is the only"

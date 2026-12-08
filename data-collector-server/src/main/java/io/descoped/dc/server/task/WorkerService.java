@@ -167,9 +167,10 @@ public class WorkerService implements Service {
      *
      * @param specification the model of the specification
      * @param settings      how the task runs: its entry limit, read-ahead and debug, each the configuration's default
-     *                      when it is not given, and the values of the specification's parameters
-     * @return the worker's id, or {@code null} if the task was rejected: a running task writes to the topic, and
-     *         nothing is built
+     *                      when it is not given, the earlier topic of a recrawl, and the values of the specification's
+     *                      parameters
+     * @return the worker's id, or {@code null} if the task was rejected: a running task writes to the topic, or to the
+     *         earlier topic, and nothing is built
      * @throws RefusedSpecificationException when the specification cannot run: the checks on the model, the limits of
      *                                       dc or the compile of its texts and queries find an error, or it names a processor or a certificate
      *                                       bundle the server does not have; then no worker is built and no topic is
@@ -212,6 +213,12 @@ public class WorkerService implements Service {
                     topic);
             return null;
         }
+        // a recrawl reads the topic of an ended crawl: reading it closes its producer, which a running task writes with
+        if (workManager.isWritten(WorkManager.topics(settings.previous()))) {
+            LOG.warn("The specification '{}' is refused: a running task writes to the topic its previous names",
+                    specification.id());
+            return null;
+        }
         workManager.lock(specification.id());
         try {
             Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
@@ -223,6 +230,7 @@ public class WorkerService implements Service {
                     .stopAtNumberOfIterations(settings.limit())
                     .readAhead(settings.readAhead())
                     .debug(settings.debug())
+                    .previous(settings.previous())
                     // every task presses a host together with the others, through the JVM's host limiters
                     .shareHostLimits();
             settings.parameters().forEach(workerBuilder::parameter);

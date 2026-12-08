@@ -26,7 +26,13 @@ import java.util.Objects;
  * batch before it, so a resumed run goes on counting them. The last record of a crawl that F's end ended has
  * {@code ended}.
  * <p>
- * The fields, in this order: {@code rule}; {@code commit}; {@code batch}, {@code [s, e]}, of a batch's record only;
+ * The first record of a recrawl, and of a crawl with {@code revisit after}, also has {@code base}, the crawl's
+ * {@link Fingerprint} without the earlier topic and the revisit, by which a recrawl knows whether an earlier crawl was of
+ * the same values; with {@code revisit after}, {@code started} too, when the crawl started, which its records and a
+ * resumed run count from.
+ * <p>
+ * The fields, in this order: {@code rule}; {@code commit}; {@code base} and {@code started}, of a first record that has
+ * them; {@code batch}, {@code [s, e]}, of a batch's record only;
  * {@code appended}, each entry's {@code url}, {@code found}, {@code depth}, and its {@code lastmod},
  * {@code "robots":"overridden"} and {@code from} (the position of the page whose link it is) when it has them;
  * {@code seen}, of a batch's record that saw any; {@code failing}, of a batch's record that ends with an entry that
@@ -42,9 +48,12 @@ import java.util.Objects;
  * @param seeded   of a record of the seeding: whether the seeding ended with it; {@code null} for a batch's record
  * @param sitemaps the sitemaps the seeding came to since the record before, in order
  * @param ended    whether the crawl ended with it: F was exhausted
+ * @param base     of the first record of a recrawl or of a crawl with {@code revisit after}, the crawl's fingerprint
+ *                 without those, or {@code null}
+ * @param started  of the first record of a crawl with {@code revisit after}, when it started, or {@code null}
  */
 public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, List<String> seen, int failing,
-                           Boolean seeded, List<SitemapReport> sitemaps, boolean ended) {
+                           Boolean seeded, List<SitemapReport> sitemaps, boolean ended, String base, String started) {
 
     /**
      * The most entries one record of the seeding appends.
@@ -62,6 +71,8 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
     private static final String SEEDED = "seeded";
     private static final String SITEMAPS = "sitemaps";
     private static final String ENDED = "ended";
+    private static final String BASE = "base";
+    private static final String STARTED = "started";
     private static final String URL = "url";
     private static final String DEPTH = "depth";
     private static final String STATUS = "status";
@@ -77,6 +88,8 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
      * @param seeded   whether the seeding ended, or {@code null}
      * @param sitemaps the sitemaps
      * @param ended    whether the crawl ended
+     * @param base     the fingerprint without the earlier topic and the revisit, or {@code null}
+     * @param started  when the crawl started, or {@code null}
      * @throws IllegalArgumentException when the entries that failed are below 0, or a record of the seeding has any
      */
     public CommitRecord {
@@ -88,6 +101,24 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
         appended = List.copyOf(appended);
         seen = List.copyOf(seen);
         sitemaps = List.copyOf(sitemaps);
+    }
+
+    /**
+     * A record without a base and a start: every record but the first of a recrawl or of a crawl with
+     * {@code revisit after}.
+     *
+     * @param commit   the number of the commit
+     * @param batch    the batch, or {@code null}
+     * @param appended the entries appended
+     * @param seen     the positions seen
+     * @param failing  the entries in a row that failed that it ends with
+     * @param seeded   whether the seeding ended, or {@code null}
+     * @param sitemaps the sitemaps
+     * @param ended    whether the crawl ended
+     */
+    public CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, List<String> seen, int failing,
+                        Boolean seeded, List<SitemapReport> sitemaps, boolean ended) {
+        this(commit, batch, appended, seen, failing, seeded, sitemaps, ended, null, null);
     }
 
     /**
@@ -119,6 +150,12 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
         ObjectNode node = nodes.objectNode();
         node.put(RULE, CanonicalUrl.RULE);
         node.put(COMMIT, commit);
+        if (base != null) {
+            node.put(BASE, base);
+        }
+        if (started != null) {
+            node.put(STARTED, started);
+        }
         if (batch != null) {
             node.putArray(BATCH).add(batch[0]).add(batch[1]);
         }
@@ -230,7 +267,8 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
                 throw unreadable();
             }
             return new CommitRecord(node.get(COMMIT).longValue(), batch, appended, seen, node.path(FAILING).asInt(0),
-                    seeded, sitemaps, node.get(ENDED).booleanValue());
+                    seeded, sitemaps, node.get(ENDED).booleanValue(),
+                    node.has(BASE) ? text(node, BASE) : null, node.has(STARTED) ? text(node, STARTED) : null);
         } catch (IOException | IllegalArgumentException | NullPointerException _) {
             throw unreadable();
         }
@@ -252,15 +290,18 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
     @Override
     public boolean equals(Object other) {
         return other instanceof CommitRecord(long otherCommit, int[] otherBatch, var otherAppended, var otherSeen,
-                int otherFailing, var otherSeeded, var otherSitemaps, boolean otherEnded)
+                int otherFailing, var otherSeeded, var otherSitemaps, boolean otherEnded, var otherBase,
+                var otherStarted)
                 && commit == otherCommit && Arrays.equals(batch, otherBatch)
                 && appended.equals(otherAppended) && seen.equals(otherSeen) && failing == otherFailing
-                && Objects.equals(seeded, otherSeeded) && sitemaps.equals(otherSitemaps) && ended == otherEnded;
+                && Objects.equals(seeded, otherSeeded) && sitemaps.equals(otherSitemaps) && ended == otherEnded
+                && Objects.equals(base, otherBase) && Objects.equals(started, otherStarted);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(commit, Arrays.hashCode(batch), appended, seen, failing, seeded, sitemaps, ended);
+        return Objects.hash(commit, Arrays.hashCode(batch), appended, seen, failing, seeded, sitemaps, ended, base,
+                started);
     }
 
     /**

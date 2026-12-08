@@ -22,10 +22,12 @@ import java.util.Objects;
  * @param follow      the links it follows, or {@code null} when it follows none
  * @param keep        the kinds of document it stores, in the order written, each once; empty for every kind
  * @param pages       the most entries it fetches, at least 1, or {@code null} for the most the operator sets
+ * @param revisit     the days a recrawl takes an entry of a sitemap whose {@code lastmod} is the same for unchanged
+ *                    without asking for it, at least 1, or {@code null} when it asks for every entry
  * @param robotsAllow the prefixes whose URLs it fetches although robots.txt disallows them, in the order written
  */
 public record Crawl(String id, Value url, String login, Fetch fetch, List<Within> within,
-                    List<SitemapSource> sitemaps, FollowLinks follow, List<String> keep, Long pages,
+                    List<SitemapSource> sitemaps, FollowLinks follow, List<String> keep, Long pages, Long revisit,
                     List<Value> robotsAllow) implements Function {
 
     /**
@@ -40,11 +42,12 @@ public record Crawl(String id, Value url, String login, Fetch fetch, List<Within
      * @param follow      the links it follows, or {@code null}
      * @param keep        the kinds of document it stores
      * @param pages       the most entries, or {@code null}
+     * @param revisit     the days of a recrawl's rest, or {@code null}
      * @param robotsAllow the prefixes of the override of robots.txt
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
      * @throws IllegalArgumentException if the id, the login or a kind is blank, a kind is written twice, there is no
      *                                  within, neither a source of sitemaps nor links to follow, or the most entries
-     *                                  is below 1
+     *                                  or the days of the revisit are below 1
      */
     public Crawl {
         ModelCollections.name(id, "id");
@@ -61,6 +64,9 @@ public record Crawl(String id, Value url, String login, Fetch fetch, List<Within
         keep = ModelCollections.uniqueNames(keep, "keep");
         if (pages != null && pages < 1) {
             throw new IllegalArgumentException("pages is below 1");
+        }
+        if (revisit != null && revisit < 1) {
+            throw new IllegalArgumentException("revisit is below 1");
         }
         robotsAllow = ModelCollections.list(robotsAllow, "robotsAllow");
     }
@@ -87,7 +93,7 @@ public record Crawl(String id, Value url, String login, Fetch fetch, List<Within
 
     /**
      * The id, the login, the fetcher, how many prefixes of the scope and sources of sitemaps it has, the links it
-     * follows, the kinds it keeps and its most entries, without a URL or a prefix: each may read a parameter.
+     * follows, the kinds it keeps, its most entries and the days of its revisit, without a URL or a prefix: each may read a parameter.
      *
      * @return the text for a log or a message
      */
@@ -96,6 +102,7 @@ public record Crawl(String id, Value url, String login, Fetch fetch, List<Within
         return kind() + "[id=" + id + (login == null ? "" : ", login=" + login)
                 + (fetch == null ? "" : ", fetch=" + fetch.fetcher()) + ", within=" + within.size()
                 + ", sitemaps=" + sitemaps.size() + (follow == null ? "" : ", follow=" + follow) + ", keep=" + keep + (pages == null ? "" : ", pages=" + pages)
+                + (revisit == null ? "" : ", revisit=" + revisit)
                 + ", robotsAllow=" + robotsAllow.size() + "]";
     }
 }

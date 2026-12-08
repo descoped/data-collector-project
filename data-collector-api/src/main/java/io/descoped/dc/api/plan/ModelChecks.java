@@ -84,7 +84,7 @@ public final class ModelChecks {
     public static final int MAX_DEPTH = 1_000;
 
     // the settings of a task, which a task gives beside the parameters of the specification
-    private static final Set<String> TASK_SETTINGS = Set.of("limit", "read-ahead", "debug");
+    private static final Set<String> TASK_SETTINGS = Set.of("limit", "read-ahead", "debug", "previous");
 
     static final String TOO_DEEP = "The checks follow addresses at most " + MAX_DEPTH
             + " segments deep, and the specification nests its steps or its calls deeper";

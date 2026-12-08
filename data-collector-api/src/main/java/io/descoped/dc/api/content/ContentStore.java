@@ -5,6 +5,7 @@ import io.descoped.dc.api.fetch.FetchInfo;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * Where the engine buffers each position's documents and publishes them to a topic of the content stream. A
@@ -108,22 +109,22 @@ public interface ContentStore extends AutoCloseable {
     void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
 
     /**
-     * Reads what a topic holds under a content key, from its first message to the message at a position, in the order
-     * of the stream, each content as the store was given it (a store that encrypts decrypts it). The topic's producer
-     * is closed first, so that a store that shows a topic only once it is closed shows all of it; the next write opens
-     * it again. A crawl reads its page topic so when it resumes.
+     * Reads what a topic holds, from its first message to the message at a position, in the order of the stream, each
+     * content as the store was given it (a store that encrypts decrypts it), the manifest of a position among them
+     * ({@link MetadataContent#CONTENT_KEY}). The topic's producer is closed first, so that a store that shows a topic
+     * only once it is closed shows all of it; the next write opens it again. One read of a topic runs at a time. A
+     * crawl reads its page topic so when it resumes, and an earlier crawl's topics when it crawls again.
      *
-     * @param topic      the topic
-     * @param position   the position of the last message read
-     * @param contentKey the content key
-     * @param each       given each message's position and its content under the key, or {@code null} when the
-     *                   message has none
+     * @param topic    the topic
+     * @param position the position of the last message read
+     * @param each     given each message's position, and what gives its content under a content key, or {@code null}
+     *                 when the message has none; to be asked while the message is being read only
      * @throws IllegalStateException        when the topic does not reach the position: no message comes in time, as
      *                                      from a store that keeps no content
      * @throws ClosedContentStreamException when the store is closed
      * @throws InterruptedException         when the thread is interrupted while it waits for a message
      */
-    void read(String topic, String position, String contentKey, BiConsumer<String, byte[]> each)
+    void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException;
 
     /**

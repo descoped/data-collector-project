@@ -164,9 +164,11 @@ class SharedTopicPinTest {
             assertNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "the topic has a writer, so the second specification is refused");
             assertNull(workerService.createOrRejectTask(onThePageTopic(), TaskSettings.DEFAULTS), "and so is one that would write to its page topic");
             assertNull(workerService.createOrRejectTask(named(), TaskSettings.DEFAULTS), "and one whose parameter names the topic");
+            assertNull(workerService.createOrRejectTask(named(), new TaskSettings(null, null, null,
+                    Map.of("name", "k2-again"), "k2")), "and a recrawl that would compare with the topic being written");
             assertEquals(List.of(SLOW), workerService.list().stream().map(task -> task.specificationId).toList());
             assertNotNull(workerService.createOrRejectTask(named(), new TaskSettings(null, null, null,
-                    Map.of("name", "k2-other"))), "on another topic, it runs beside the slow one");
+                    Map.of("name", "k2-other"), null)), "on another topic, it runs beside the slow one");
             assertTrue(awaitEnd(workerService, NAMED), "the specification on the other topic ends");
             RecordedSource.release(RECORDING);
             assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");

@@ -69,6 +69,26 @@ public final class LinkFilter {
         return candidates;
     }
 
+    /**
+     * Filters the links of an unchanged page again, as the record of an earlier crawl of the same values lists them: each
+     * URL as it is, with the scope and the {@code robots.txt} of now. A link that had the fate {@code nofollow} keeps it;
+     * the frontier decides the others anew.
+     *
+     * @param listed   the links the earlier record lists, in the page's order
+     * @param nofollow whether its links are not followed now: the answer's directives say {@code nofollow}, and no
+     *                 override lifts them
+     * @return each link after the filters, in the page's order
+     */
+    public List<Candidate> again(List<Links.Link> listed, boolean nofollow) {
+        List<Candidate> candidates = new ArrayList<>(listed.size());
+        for (Links.Link link : listed) {
+            candidates.add(link.url() == null ? new Candidate(null, Links.Fate.NOT_A_URL, false)
+                    : filter(link.url(), new HtmlLinks.Link(link.url(), false),
+                    nofollow || link.fate() == Links.Fate.NOFOLLOW));
+        }
+        return candidates;
+    }
+
     private Candidate filter(String base, HtmlLinks.Link link, boolean nofollow) {
         String url = CanonicalUrl.resolve(base, link.href());
         if (url == null) {
