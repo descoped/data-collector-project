@@ -224,6 +224,23 @@ class CanonicalUrlTest {
     }
 
     @Test
+    void aHostNameWrittenWithMoreThan8192CharactersIsNone() {
+        // IDNA maps a soft hyphen to nothing, so what is written may be far longer than the name
+        String most = "a" + "\u00AD".repeat(8192 - "a.org".length()) + ".org";
+        assertEquals(8192, most.length());
+        assertEquals("https://a.org:8443/b", CanonicalUrl.of("https://" + most + ":8443/b"), "the port is not counted");
+        assertNull(CanonicalUrl.of("https://\u00AD" + most + "/"));
+    }
+
+    @Test
+    void aHostOfManyCombiningMarksIsRefusedAtOnce() {
+        // the JDK puts these marks in order in time with the square of their number: over a minute for this many
+        String host = "a" + "\u0301\u0316".repeat(400_000);
+        assertNull(assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> CanonicalUrl.resolve("https://example.org/", "//" + host + "/")));
+    }
+
+    @Test
     void aPathOfManySegmentsIsReadAtOnce() {
         // a page may hold a link this long; copying what is left of it at each segment takes a quarter of a minute
         String path = "/." + "/a".repeat(1 << 20);
