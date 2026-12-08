@@ -4,13 +4,16 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Rule 1 of the canonical URL, as tables: each text and the form it gives (or none), each reference of RFC 3986 5.4
@@ -210,6 +213,79 @@ class CanonicalUrlTest {
         assertNull(CanonicalUrl.of(most + "aa"), "2 049 characters");
         // a form is counted as it is, after its encoding
         assertNull(CanonicalUrl.of(start + " ".repeat(700) + "a"));
+    }
+
+    @Test
+    void aHostWithAVeryLongLabelIsNone() {
+        // java.net.IDN gives up on a label this long with no IllegalArgumentException
+        String host = "é".repeat(1001);
+        assertNull(CanonicalUrl.of("https://" + host + "/"));
+        assertNull(CanonicalUrl.resolve("https://example.org/", "//" + host + "/a"));
+    }
+
+    @Test
+    void aHostNameWrittenWithMoreThan8192CharactersIsNone() {
+        // IDNA maps a soft hyphen to nothing, so what is written may be far longer than the name
+        String most = "a" + "\u00AD".repeat(8192 - "a.org".length()) + ".org";
+        assertEquals(8192, most.length());
+        assertEquals("https://a.org:8443/b", CanonicalUrl.of("https://" + most + ":8443/b"), "the port is not counted");
+        assertNull(CanonicalUrl.of("https://\u00AD" + most + "/"));
+    }
+
+    @Test
+    void aHostOfManyCombiningMarksIsRefusedAtOnce() {
+        // the JDK puts these marks in order in time with the square of their number: over a minute for this many
+        String host = "a" + "\u0301\u0316".repeat(400_000);
+        assertNull(assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> CanonicalUrl.resolve("https://example.org/", "//" + host + "/")));
+    }
+
+    @Test
+    void aPathOfManySegmentsIsReadAtOnce() {
+        // a page may hold a link this long; copying what is left of it at each segment takes a quarter of a minute
+        String path = "/." + "/a".repeat(1 << 20);
+        assertNull(assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> CanonicalUrl.resolve("https://example.org/", path)), "longer than a URL of a crawl may be");
+        String back = "../".repeat(1 << 20);
+        assertEquals("https://example.org/", assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> CanonicalUrl.resolve("https://example.org/", back)));
+    }
+
+    @Test
+    void theDotSegmentsAreRemovedAsRfc3986Says() {
+        // made-up paths, against the algorithm of RFC 3986 5.2.4 said as it is written, on a text it shortens
+        String[] pieces = {"/", "/", ".", ".", "..", "a", "bc"};
+        Random random = new Random(1);
+        for (int i = 0; i < 100_000; i++) {
+            StringBuilder path = new StringBuilder();
+            for (int k = random.nextInt(12); k > 0; k--) {
+                path.append(pieces[random.nextInt(pieces.length)]);
+            }
+            assertEquals(asWritten(path.toString()), CanonicalUrl.removeDotSegments(path.toString()), path::toString);
+        }
+    }
+
+    private static String asWritten(String path) {
+        String input = path;
+        StringBuilder output = new StringBuilder();
+        while (!input.isEmpty()) {
+            if (input.startsWith("../") || input.startsWith("./")) {
+                input = input.substring(input.indexOf('/') + 1);
+            } else if (input.startsWith("/./") || input.equals("/.")) {
+                input = "/" + input.substring(Math.min(3, input.length()));
+            } else if (input.startsWith("/../") || input.equals("/..")) {
+                input = "/" + input.substring(Math.min(4, input.length()));
+                output.setLength(Math.max(0, output.lastIndexOf("/")));
+            } else if (input.equals(".") || input.equals("..")) {
+                input = "";
+            } else {
+                int next = input.indexOf('/', 1);
+                int end = next < 0 ? input.length() : next;
+                output.append(input, 0, end);
+                input = input.substring(end);
+            }
+        }
+        return output.toString();
     }
 
     @Test

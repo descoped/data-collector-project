@@ -6,11 +6,16 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -87,6 +92,37 @@ class HtmlLinksTest {
         byte[] bom = utf8("﻿" + html);
         assertEquals(List.of("/blå"), hrefs(HtmlLinks.read(bom, "text/html; charset=iso-8859-2", true)),
                 "a byte order mark wins");
+    }
+
+    @Test
+    void aContentTypeWithALongRunOfWhiteSpaceIsReadAtOnce() {
+        // a header may be this long; a pattern that can split the run in two takes the better part of a minute
+        String contentType = "text/html; charset=" + " ".repeat(100_000) + "!";
+        HtmlLinks.Page page = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> HtmlLinks.read(utf8("<a href=\"/blå\">b</a>"), contentType, true));
+        assertEquals(List.of("/blå"), hrefs(page), "it names no charset, so the page is UTF-8");
+    }
+
+    @Test
+    void aCharsetIsNamedWithAQuoteOrNoneAndWithWhiteSpaceAroundIt() {
+        // the charset parameter said as the plain pattern, with which made-up values are read the same
+        Pattern written = Pattern.compile("charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:-]+)", Pattern.CASE_INSENSITIVE);
+        String[] pieces = {"charset", "CharSet", "=", "=", " ", " ", "\t", "\"", "'", ";", "x", "text/html", "utf-8",
+                "iso-8859-1", "windows-1251", "bogus"};
+        byte[] html = utf8("<a href=\"/å\">a</a>");
+        Random random = new Random(1);
+        for (int i = 0; i < 20_000; i++) {
+            StringBuilder text = new StringBuilder(random.nextBoolean() ? "charset" : "");
+            for (int k = random.nextInt(10); k > 0; k--) {
+                text.append(pieces[random.nextInt(pieces.length)]);
+            }
+            String contentType = text.toString();
+            Matcher matcher = written.matcher(contentType);
+            Charset charset = matcher.find() && Charset.isSupported(matcher.group(1))
+                    ? Charset.forName(matcher.group(1)) : StandardCharsets.UTF_8;
+            String href = new String(utf8("/å"), charset);
+            assertEquals(List.of(href), hrefs(HtmlLinks.read(html, contentType, true)), contentType);
+        }
     }
 
     @Test

@@ -26,8 +26,8 @@ import java.util.regex.Pattern;
  *   <li>the host is lower case, an IDN its A-label ({@link IDN#toASCII(String)}), a trailing dot dropped; a host
  *       with a deviation character of UTS 46 (sharp s, final sigma, a zero width joiner or non-joiner), which IDNA2003
  *       maps to another domain, has no form, nor has one whose last label is a number and that is not an IPv4
- *       address as four decimal numbers from 0 to 255 without leading zeros; an IPv6 address is written as RFC 5952
- *       says;</li>
+ *       address as four decimal numbers from 0 to 255 without leading zeros; a host name written with more than
+ *       8 192 characters, escapes counted as written, has no form; an IPv6 address is written as RFC 5952 says;</li>
  *   <li>the default port (80, 443) is dropped, and an empty path is {@code /};</li>
  *   <li>in the path and the query, percent-encoding is normalised (hex digits upper case, an encoded unreserved
  *       character decoded, RFC 3986 6.2.2) and what a URI cannot hold is percent-encoded as UTF-8: a space,
@@ -66,6 +66,9 @@ public final class CanonicalUrl {
     // the deviation characters of UTS 46: sharp s, final sigma, zero width joiner and non-joiner
     private static final String DEVIATIONS = "\u00DF\u03C2\u200D\u200C";
     private static final int IPV6_GROUPS = 8;
+    // the most characters a host name is written with: a DNS name has at most 253, and this leaves room for what IDNA
+    // maps away and for escapes
+    private static final int WRITTEN_HOST_LIMIT = 8192;
 
     private CanonicalUrl() {
     }
@@ -209,6 +212,10 @@ public final class CanonicalUrl {
 
     // a host's name: its escapes decoded, lower case, its A-label, without a trailing dot; null when it is no name
     private static String name(String written) {
+        // before IDN.toASCII, whose time grows with the square of a label's combining marks: a site writes the host
+        if (written.length() > WRITTEN_HOST_LIMIT) {
+            return null;
+        }
         String host = written.indexOf('%') < 0 ? written : decodedHost(written);
         if (host == null) {
             return null;
@@ -226,7 +233,9 @@ public final class CanonicalUrl {
         }
         try {
             host = IDN.toASCII(host).toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException _) {
+        } catch (RuntimeException _) {
+            // an IllegalArgumentException for what is no name; the JDK's Punycode throws a plain RuntimeException for
+            // a label of more than 1 000 characters, and a site writes what it likes
             return null;
         }
         if (host.isEmpty() || host.startsWith(".") || host.endsWith(".") || host.contains("..")) {
@@ -434,35 +443,38 @@ public final class CanonicalUrl {
                 || c == '_' || c == '~';
     }
 
-    // RFC 3986 5.2.4
+    // RFC 3986 5.2.4, reading the path in place: a site writes it, and a copy of what is left of it at each step would
+    // take time with the square of its length
     static String removeDotSegments(String path) {
         if (!path.contains(".")) {
             return path;
         }
         Deque<String> output = new ArrayDeque<>();
-        String input = path;
-        while (!input.isEmpty()) {
-            if (input.startsWith("../")) {
-                input = input.substring(3);
-            } else if (input.startsWith("./")) {
-                input = input.substring(2);
-            } else if (input.startsWith("/./")) {
-                input = input.substring(2);
-            } else if (input.equals("/.")) {
-                input = "/";
-            } else if (input.startsWith("/../")) {
-                input = input.substring(3);
+        int length = path.length();
+        int at = 0;
+        while (at < length) {
+            int left = length - at;
+            if (path.startsWith("../", at)) {
+                at += 3;
+            } else if (path.startsWith("./", at) || path.startsWith("/./", at)) {
+                at += 2;
+            } else if (left == 2 && path.startsWith("/.", at)) {
+                output.addLast("/");
+                at = length;
+            } else if (path.startsWith("/../", at)) {
                 output.pollLast();
-            } else if (input.equals("/..")) {
-                input = "/";
+                at += 3;
+            } else if (left == 3 && path.startsWith("/..", at)) {
                 output.pollLast();
-            } else if (input.equals(".") || input.equals("..")) {
-                input = "";
+                output.addLast("/");
+                at = length;
+            } else if (left == 1 && path.charAt(at) == '.' || left == 2 && path.startsWith("..", at)) {
+                at = length;
             } else {
-                int next = input.indexOf('/', input.startsWith("/") ? 1 : 0);
-                String segment = next < 0 ? input : input.substring(0, next);
-                output.addLast(segment);
-                input = next < 0 ? "" : input.substring(next);
+                int next = path.indexOf('/', path.charAt(at) == '/' ? at + 1 : at);
+                int end = next < 0 ? length : next;
+                output.addLast(path.substring(at, end));
+                at = end;
             }
         }
         return String.join("", output);
