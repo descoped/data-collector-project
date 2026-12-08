@@ -16,7 +16,7 @@
     <description>The data collector's plug-in API: the service interfaces a plug-in implements and the plain values they take and give, among them the model of a specification, and the checks of a model for tools.</description>
 
     <properties>
-        <!-- no test of this module creates a secrets client, and io.descoped.secrets.api is not a named module
+        <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
              of its test JVM -->
         <native-access.argLine/>
     </properties>

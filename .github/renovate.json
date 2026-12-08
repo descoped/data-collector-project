@@ -53,6 +53,7 @@
         "io.descoped.config:**",
         "io.descoped.secrets:**",
         "io.descoped.encryption:**",
+        "io.descoped.safe:**",
         "io.descoped.rawdata:**"
       ],
       "matchUpdateTypes": [

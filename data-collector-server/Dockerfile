@@ -39,7 +39,7 @@
 #
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
 # features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. java gives the
-# secrets client native access (--enable-native-access=io.descoped.secrets.api, in java.args and check.args): it keeps
+# secrets client native access (--enable-native-access=io.descoped.safe, in java.args and check.args): it keeps
 # secret values in guarded native memory, and refuses to start without it. The bases are Google's distroless images of
 # Debian 13 (glibc, which the native libraries of jffi and lmdbjava need; CA certificates, time zones) with OpenSSL 3
 # (libssl.so.3, libcrypto.so.3), through which the Google Secret Manager and AWS Secrets Manager providers of the
@@ -47,8 +47,8 @@
 # by its digest, so a build of the same commit starts from the same images; Renovate moves the digests.
 #
 # The secrets client locks its memory (mlock). A container whose locked-memory limit is too small for it fails with
-# "Cannot lock": raise the limit (docker run --ulimit memlock=...), or give the provider secrets.memory.lock=preferred
-# (rawdata.encryption.secrets.memory.lock, data.collector.sslBundle.secrets.memory.lock), which accepts swap.
+# "Cannot lock": raise the limit (docker run --ulimit memlock=...), or give guarded memory safe.memory.lock=preferred
+# (rawdata.encryption.safe.memory.lock, data.collector.sslBundle.safe.memory.lock), which accepts swap.
 
 # No shell, no package manager, no program; OpenSSL 3's libraries.
 FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04e1bc61ce268caf3f2cbae765fa8fd4fd3e8 AS base-distroless

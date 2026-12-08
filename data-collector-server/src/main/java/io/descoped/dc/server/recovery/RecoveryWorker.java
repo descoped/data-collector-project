@@ -110,7 +110,7 @@ public class RecoveryWorker {
                     peekBuffer = buffer;
 
                     monitor.setCurrentPosition(buffer.position());
-                    producer.copy(buffer);
+                    producer.copy(sourceTopic, buffer);
                     bufferedPositions.add(buffer.position());
                     monitor.incrementBufferedPositions();
 

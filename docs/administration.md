@@ -188,10 +188,10 @@ Read by the rawdata connector. See [Encryption of rawdata content](#encryption-o
 
 | Key | Default | Meaning |
 |---|---|---|
-| `rawdata.encryption.secrets.provider` | not set | The secrets-client provider that holds the password and the salt: `mounted`, `google-secret-manager`, `aws-secrets-manager` or `safe-configuration`. Required once any `rawdata.encryption.*` key is set. |
+| `rawdata.encryption.secrets.provider` | not set | The secrets-client provider that holds the keys: `mounted`, `google-secret-manager`, `aws-secrets-manager` or `safe-configuration`. Required once any `rawdata.encryption.*` key is set. |
 | `rawdata.encryption.secrets.*` | not set | The provider's own keys, each given to it with `rawdata.encryption.` taken off: `rawdata.encryption.secrets.mounted.directory` is the provider's `secrets.mounted.directory`. See [Secret stores](#secret-stores). |
-| `rawdata.encryption.key` | not set | The name of the secret that holds the password. |
-| `rawdata.encryption.salt` | not set | The name of the secret that holds the salt. |
+| `rawdata.encryption.keys` | not set | The names of the secrets that hold the keys, newest first, separated by commas: the first encrypts, each decrypts what names it. Each key is 32 bytes, or 44 characters of Base64. |
+| `rawdata.encryption.safe.*` | not set | The guarded memory of the secrets client and the keys: `rawdata.encryption.safe.memory.lock`, `.memory.guard`. |
 
 ### Engine and HTTP client
 
@@ -381,7 +381,7 @@ tables of another version refuse the start. The user needs `CREATE` on the schem
 | `data.collector.limits.postgres.ssl-root-cert` | the JVM's trust store | A file of the certificates that sign the server's. |
 | `data.collector.limits.postgres.timeout` | `PT5S` | How long a connection may take to open, and twice that a statement. |
 | `data.collector.limits.postgres.password` | not set: no password | The name of the secret that holds the password, read with the secrets client. |
-| `data.collector.limits.postgres.secrets.*` | not set | The secrets client: `.secrets.provider` (`mounted`, `safe-configuration`, `google-secret-manager`, `aws-secrets-manager`) and the provider's own keys, as for the encryption key and salt. Required with `.password`. |
+| `data.collector.limits.postgres.secrets.*` | not set | The secrets client: `.secrets.provider` (`mounted`, `safe-configuration`, `google-secret-manager`, `aws-secrets-manager`) and the provider's own keys, as for the encryption keys. Required with `.password`. |
 
 The password is never in dc's configuration, a log or a message: the configuration names the secret, which the
 secrets client keeps in guarded memory; it is a string only while a connection opens, as the JDBC driver takes it. A
@@ -554,8 +554,8 @@ fresh one. So:
   traffic and WebRTC do not go around it.
 - List the origins of each journey in `data.collector.journey.allowed-origins`, as the proxy lists their hosts: dc
   refuses a journey that opens or waits for another origin before a browser opens. A journey that gives a login its
-  session (`auth name from journey`) or types a secret runs only to an encrypted topic: set `rawdata.encryption.key`
-  and `rawdata.encryption.salt` ([Encryption](#encryption)), or the run is refused (`journey.not-encrypted`).
+  session (`auth name from journey`) or types a secret runs only to an encrypted topic: set `rawdata.encryption.keys`
+  ([Encryption](#encryption)), or the run is refused (`journey.not-encrypted`).
 - A secret a journey types (`type ... from secret 'name'`) is read with the worker's secrets provider
   (`data.collector.secrets.*`) and bound to the origins of the pages it may be typed into, as every `secret '...'` is:
   `data.collector.credentials.<name>.origins`. A secret bound to none refuses the run before anything is sent; one bound
@@ -771,7 +771,7 @@ services these modules `use`; every other jar moves to the class path directory.
 --enable-preview
 -XX:+UseContainerSupport
 -XX:+StartAttachListener
---enable-native-access=ALL-UNNAMED,io.descoped.secrets.api
+--enable-native-access=ALL-UNNAMED,io.descoped.safe
 --sun-misc-unsafe-memory-access=allow
 --add-opens java.base/java.nio=lmdbjava
 --add-exports java.base/sun.nio.ch=lmdbjava
@@ -787,8 +787,8 @@ services these modules `use`; every other jar moves to the class path directory.
 (`StructuredTaskScope`). A `java` that starts dc's jars without it cannot load the classes that use them.
 
 `--enable-native-access` names the class path (`ALL-UNNAMED`: jffi loads its native library) and
-`io.descoped.secrets.api`, the secrets client, which keeps secret values in guarded native memory through the Foreign
-Function and Memory API. Without it, a secrets client refuses to start, and so does a server with encryption or a
+`io.descoped.safe`, safe-buffers, in whose guarded native memory the secrets client and encryption-util keep secret
+values, through the Foreign Function and Memory API. Without it, a secrets client refuses to start, and so does a server with encryption or a
 certificate bundle from a secrets provider.
 
 `--add-modules ALL-MODULE-PATH,ALL-SYSTEM` resolves every module on the module path and every module of the runtime,
@@ -802,7 +802,7 @@ resolves the same modules as the server:
 
 ```text
 --enable-preview
---enable-native-access=io.descoped.secrets.api
+--enable-native-access=io.descoped.safe
 --add-modules ALL-MODULE-PATH,ALL-SYSTEM
 --module-path /opt/dc/lib
 --class-path /opt/dc/classpath/*
@@ -926,7 +926,7 @@ the log configuration (see [Logging](#logging)).
 jars into `target/dependency` (module path) and `target/classpath` (class path) with `docker/SplitModulePath.java`,
 and starts `io.descoped.dc.server.Server` in the foreground. It must be run from `data-collector-server`. With
 `ENABLE_JMX_REMOTE_DEBUGGING=true` it opens JMX remote on port 9992. Its `java` command adds
-`--enable-preview`, `--enable-native-access=ALL-UNNAMED,io.descoped.secrets.api` and
+`--enable-preview`, `--enable-native-access=ALL-UNNAMED,io.descoped.safe` and
 `--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`. It has no plug-ins unless
 `data.collector.plugins.dir` names a folder (for example `-Ddata.collector.plugins.dir=...` in `JAVA_TOOL_OPTIONS`).
 
@@ -1129,23 +1129,45 @@ init script) and Adminer (port 8080), for a server started from the IDE with a c
 
 ## Encryption of rawdata content
 
-The rawdata connector can encrypt the content of every message it writes. The key is derived from a password and a
-salt with PBKDF2-HMAC-SHA256, 65 536 iterations, into a 256-bit AES key, as encryption-util 2.0.1 derived it, and
-content is encrypted with encryption-util's `AES256` algorithm.
+The rawdata connector can encrypt the content of every message it writes, its manifest too. Each content is encrypted
+with AES-256-GCM in its XAES-256-GCM form (a 192-bit random nonce, from which each content gets a key of its own), by
+encryption-util 4 through OpenSSL. One key can then encrypt as much as dc will ever write. Each ciphertext names the
+key that made it, and is bound to its place: the topic, the position and the content's name. A ciphertext moved to
+another place, or changed, does not decrypt, and the read fails. A message removed whole is not detected.
 
-The password and the salt are two secrets in a secret store, read with the secrets client: the store is the provider
-named by `rawdata.encryption.secrets.provider`, configured with its own keys under `rawdata.encryption.secrets.`, and
-the secrets are named by `rawdata.encryption.key` and `rawdata.encryption.salt` (see [Secret stores](#secret-stores)).
-Their values are never in dc's configuration. They stay in the secrets client's guarded memory until the content key is
-derived from them, which the JDK does from a `char[]` and a `byte[]` that the client wipes right after; the derived key
-is on the Java heap for as long as the store lives, as the JDK's AES needs it there.
+The keys are random 256-bit keys, made by the operator and kept in a secret store, read with the secrets client: the
+store is the provider named by `rawdata.encryption.secrets.provider`, configured with its own keys under
+`rawdata.encryption.secrets.` (see [Secret stores](#secret-stores)). `rawdata.encryption.keys` names the keys' secrets,
+newest first, separated by commas. The first encrypts everything dc writes; every key listed decrypts what names it. A
+secret's name is the key's id in each ciphertext (1 to 64 bytes of UTF-8). The keys go from the secrets client's
+guarded memory into the store's (safe-buffers), never on the Java heap, and stay there for as long as the store lives;
+OpenSSL encrypts with them in place. That memory is configured with `rawdata.encryption.safe.memory.guard` and
+`rawdata.encryption.safe.memory.lock`, as the secrets client's is.
+
+A key is 32 bytes as they are, or as 44 characters of Base64 (the standard alphabet, with its padding) for a store
+that holds only text, which dc decodes in guarded memory; one final line break after the Base64 is left out. Make a
+key once:
+
+```sh
+openssl rand 32 > key           # 32 bytes, for a mounted file or a binary secret
+openssl rand -base64 32 > key   # 44 characters and a line break, for a store of text
+```
+
+To change the key, add a new secret and put its name first: `rawdata.encryption.keys=dc-2027-01,dc-2026-06`. What is
+written from then on uses the new key, and what the older keys wrote is still read. **Keep every key for as long as
+anything it encrypted is kept**: a key that is lost is data that is lost. A ciphertext that names a key the list does
+not have fails the read, naming the key, and no other key is tried.
 
 Encryption fails closed. Without any `rawdata.encryption.*` key, content is not encrypted. Once any of them is set,
 the server starts only with encryption: no `rawdata.encryption.secrets.provider`, a provider name that no provider
-has, a provider that cannot start, a key or salt that is not named, a secret that is not found, or an empty value
-stops it. dc's errors name the setting, never the secret; the error of a provider that cannot start is the secrets
-client's, which may name a file or a secret, never a value. Content is never written in clear instead. The
-start-up log line `Rawdata encryption enabled: true|false` says whether any `rawdata.encryption.*` key is set.
+has, a provider that cannot start, no key named, a name given twice, a secret that is not found, or a key that is not
+32 bytes (or Base64 of 32 bytes) stops it. dc's errors name the setting or the key's name, never the key; the error of
+a provider that cannot start is the secrets client's, which may name a file or a secret, never a value. Content is
+never written in clear instead. The start-up log line `Rawdata encryption enabled: true|false` says whether any
+`rawdata.encryption.*` key is set, and the next how many keys there are and which one writes.
+
+A recovery (`/recovery`) copies a topic to another with the same keys: each content is decrypted where it was stored
+and encrypted again for the topic it is copied to, with the newest key.
 
 With files that the platform mounts (a Kubernetes or Cloud Run secret volume, a Docker bind mount), from
 `examples/profile/filesystem-secrets/conf/application.properties`:
@@ -1153,12 +1175,10 @@ With files that the platform mounts (a Kubernetes or Cloud Run secret volume, a 
 ```properties
 rawdata.encryption.secrets.provider=mounted
 rawdata.encryption.secrets.mounted.directory=/secrets
-rawdata.encryption.key=key
-rawdata.encryption.salt=salt
+rawdata.encryption.keys=key
 ```
 
-The files `/secrets/key` and `/secrets/salt` hold the password and the salt exactly: a final line break is part of
-the value, so write them without one (`printf '%s' "$value" > key`).
+The file `/secrets/key` holds the key: 32 bytes, or its Base64.
 
 With Google Secret Manager, on Google Cloud with the metadata server's credentials:
 
@@ -1166,18 +1186,16 @@ With Google Secret Manager, on Google Cloud with the metadata server's credentia
 rawdata.encryption.secrets.provider=google-secret-manager
 rawdata.encryption.secrets.project-id=my-project
 rawdata.encryption.secrets.credentials=metadata
-rawdata.encryption.key=<name of the secret with the password>
-rawdata.encryption.salt=<name of the secret with the salt>
+rawdata.encryption.keys=<name of the secret with the newest key>,<name of an older one>
 ```
 
-With AWS Secrets Manager, on ECS or EKS with the task's role:
+With AWS Secrets Manager, on ECS or EKS with the task's role (a binary secret, or a string of Base64):
 
 ```properties
 rawdata.encryption.secrets.provider=aws-secrets-manager
 rawdata.encryption.secrets.region=eu-north-1
 rawdata.encryption.secrets.credentials=container
-rawdata.encryption.key=<name of the secret with the password>
-rawdata.encryption.salt=<name of the secret with the salt>
+rawdata.encryption.keys=<name of the secret with the newest key>
 ```
 
 ## Client certificates
@@ -1252,7 +1270,7 @@ built; the private key itself is then on the Java heap, inside the `SSLContext`,
 
 ## Secret stores
 
-The encryption key and salt (`rawdata.encryption.secrets.*`) and a certificate bundle
+The encryption keys (`rawdata.encryption.secrets.*`) and a certificate bundle
 (`data.collector.sslBundle.secrets.*`) are read with
 [secrets-client](https://github.com/descoped/secrets-client-project) 3.1, which keeps secret values, and the
 credentials that reach them, in guarded native memory, never on the Java heap. Each of the two settings names its
@@ -1278,7 +1296,7 @@ file of dc: the JVM keeps both as strings on the heap.
 
 What the platform must give the server:
 
-- **Native access.** `java` needs `--enable-native-access=io.descoped.secrets.api`, which `java.args` and
+- **Native access.** `java` needs `--enable-native-access=io.descoped.safe`, which `java.args` and
   `check.args` of the image and `build-and-run.sh` give. Without it, a secrets client refuses to start.
 - **Linux or macOS**, on x86_64 or aarch64. Elsewhere a secrets client refuses to start.
 - **OpenSSL 3** for `google-secret-manager` and `aws-secrets-manager`: `libssl.so.3` and `libcrypto.so.3`, which
@@ -1288,8 +1306,10 @@ What the platform must give the server:
 - **Locked memory.** Secret values are locked in memory (`mlock`), so they are never swapped. A container whose
   locked-memory limit is too small fails with `Cannot lock`. Raise the limit (`docker run --ulimit memlock=8388608`,
   `ulimits: memlock:` in Compose, the `ulimits` of an ECS task definition; Kubernetes takes it from the container
-  runtime of the node), or set the provider's `secrets.memory.lock=preferred`
-  (`rawdata.encryption.secrets.memory.lock=preferred`), which uses unlocked memory when it must, and accepts swap. A
+  runtime of the node), or set guarded memory's `safe.memory.lock=preferred` under the prefix of the secrets
+  (`rawdata.encryption.safe.memory.lock`, `data.collector.sslBundle.safe.memory.lock`,
+  `data.collector.safe.memory.lock`, `data.collector.limits.postgres.safe.memory.lock`), which uses unlocked memory
+  when it must, and accepts swap. A
   few pages are enough for dc's secrets. Cloud Run, ECS on Fargate and Docker on EC2 work with their defaults.
 - **A seccomp profile**, if the platform filters system calls, that allows the calls of guarded memory (`mmap`,
   `mprotect`, `mlock`, `munlock`, `munmap`, `madvise`, `ftruncate`, `close`, and `syscall` for `memfd_secret` and
@@ -1303,15 +1323,15 @@ The Makefile there passes `WORKDIR`, `PROFILE` and `DC_IMAGE` to `docker compose
 | Profile | Compose file | Content store | Mounts |
 |---|---|---|---|
 | `filesystem` | `docker-compose-filesystem.yml` | rawdata-client `filesystem` under `examples/target/avro` | `profile/filesystem/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
-| `filesystem-secrets` | `docker-compose-filesystem-secrets.yml` | as `filesystem`, encrypted, with the key and salt from mounted files; optionally a certificate bundle from Google Secret Manager | `profile/filesystem-secrets/conf` on `/conf`, `profile/filesystem-secrets/secrets` on `/secrets` (read-only), `profile/filesystem-secrets/certs` on `/certs`, `target` on `/target`; `memlock` raised to 8 MiB |
+| `filesystem-secrets` | `docker-compose-filesystem-secrets.yml` | as `filesystem`, encrypted, with the key from a mounted file; optionally a certificate bundle from Google Secret Manager | `profile/filesystem-secrets/conf` on `/conf`, `profile/filesystem-secrets/secrets` on `/secrets` (read-only), `profile/filesystem-secrets/certs` on `/certs`, `target` on `/target`; `memlock` raised to 8 MiB |
 | `gcs` | `docker-compose-gcs.yml` | rawdata-client `gcs` | `profile/gcs/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
 | `s3` | `docker-compose-s3.yml` | rawdata-client `s3`; the host's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` are passed on | `profile/s3/conf` on `/conf`, `certs` on `/certs`, `target` on `/target` |
 | `postgres` | `docker-compose-postgres.yml` | rawdata-client `postgres`, with PostgreSQL, Adminer, Prometheus and Grafana | `profile/postgres/conf` on `/conf`, `certs` on `/certs` |
 
 Before use:
 
-- `filesystem-secrets`: its start targets create the encryption key and salt with random values the first time, as
-  the files `profile/filesystem-secrets/secrets/key` and `salt` (readable for the container's user, ignored by git).
+- `filesystem-secrets`: its start targets create the encryption key with 32 random bytes the first time, as the file
+  `profile/filesystem-secrets/secrets/content-key` (readable for the container's user, ignored by git).
   For a certificate bundle from Google Secret Manager, copy
   `profile/filesystem-secrets/conf/application-override.properties.sample` to `application-override.properties` in
   the same directory and fill it in, and copy the file `gcloud auth application-default login` writes to

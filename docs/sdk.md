@@ -242,7 +242,7 @@ block, and serves the documents of the language's features.
 ### The flags of the JVM
 
 - `--enable-preview`, always: dc is compiled with JDK 27's preview features on (structured concurrency).
-- `--enable-native-access=io.descoped.secrets.api` where a secrets client is used (`ALL-UNNAMED` on the class path):
+- `--enable-native-access=io.descoped.safe` where a secrets client is used (`ALL-UNNAMED` on the class path):
   a specification with a `secret '...'` or a login with a key or a client secret, a content store that encrypts, a
   certificate bundle from a directory's `secret.properties` or a secrets provider. Without it the secrets client
   refuses to start.

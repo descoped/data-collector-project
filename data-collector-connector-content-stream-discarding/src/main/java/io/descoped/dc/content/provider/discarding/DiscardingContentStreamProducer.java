@@ -58,7 +58,7 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
     }
 
     @Override
-    public ContentStreamProducer copy(ContentStreamBuffer buffer) {
+    public ContentStreamProducer copy(String fromTopic, ContentStreamBuffer buffer) {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }

@@ -1,6 +1,6 @@
 package io.descoped.dc.samples.ske.freg;
 
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;

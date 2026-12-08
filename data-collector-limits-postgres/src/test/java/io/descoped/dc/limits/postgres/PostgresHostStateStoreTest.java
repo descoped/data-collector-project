@@ -104,7 +104,7 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
         configuration.put("data.collector.limits.postgres.password", "password");
         configuration.put("data.collector.limits.postgres.secrets.provider", "mounted");
         configuration.put("data.collector.limits.postgres.secrets.mounted.directory", secrets.toString());
-        configuration.put("data.collector.limits.postgres.secrets.memory.lock", "preferred");
+        configuration.put("data.collector.limits.postgres.safe.memory.lock", "preferred");
         configuration.put("data.collector.limits.hosts-kept", Integer.toString(hostsKept));
         return configuration;
     }

@@ -107,7 +107,7 @@
             <artifactId>secrets-client-api</artifactId>
             <version>${secrets-client-api.version}</version>
         </dependency>
-        <!-- The secret stores an operator can pick for the encryption key and salt and for a certificate bundle, by
+        <!-- The secret stores an operator can pick for the encryption keys and for a certificate bundle, by
              provider name (rawdata.encryption.secrets.provider, data.collector.sslBundle.secrets.provider). The API
              module declares uses; dc requires none of them. -->
         <dependency>

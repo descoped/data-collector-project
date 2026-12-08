@@ -192,7 +192,7 @@ A journey that ends its steps in the browser with no cookie of the login's origi
 answered `401`) the request fails with `login.expired`, and so does the run; a later run, with the person, runs the
 journey again and resumes from the pages committed before. A login that needed a person is never run again without
 one. Its run requires an encrypted topic: what its session reads is stored encrypted, or not at all
-(`journey.not-encrypted`, when the run starts, without `rawdata.encryption.key` and `rawdata.encryption.salt`). A login names a
+(`journey.not-encrypted`, when the run starts, without `rawdata.encryption.keys`). A login names a
 journey of the specification (`auth.not-a-journey`).
 
 ## A login through a journey

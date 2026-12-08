@@ -52,23 +52,31 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     /**
-     * What the store hands to its stream for a content. A store that encrypts overrides it.
+     * What the store hands to its stream for a content, at its place: the topic it goes to (the pages topic for a
+     * page), its position and its name in the message. A store that encrypts overrides it, and may bind the content to
+     * its place.
      *
-     * @param content the content as the store was given it
+     * @param topic      the topic the content is stored to
+     * @param position   its position
+     * @param contentKey its name in the message
+     * @param content    the content as the store was given it
      * @return the content as it is stored: the same by default
      */
-    protected byte[] stored(byte[] content) {
+    protected byte[] stored(String topic, String position, String contentKey, byte[] content) {
         return content;
     }
 
     /**
-     * What the store was given for a content its stream holds: the inverse of {@link #stored}. A store that encrypts
-     * overrides it.
+     * What the store was given for a content its stream holds at a place: the inverse of {@link #stored}, for the same
+     * place. A store that encrypts overrides it.
      *
-     * @param stored the content as its stream holds it
+     * @param topic      the topic the content is read from
+     * @param position   its position
+     * @param contentKey its name in the message
+     * @param stored     the content as its stream holds it
      * @return the content as the store was given it: the same by default
      */
-    protected byte[] given(byte[] stored) {
+    protected byte[] given(String topic, String position, String contentKey, byte[] stored) {
         return stored;
     }
 
@@ -113,7 +121,7 @@ public abstract class BufferingContentStore implements ContentStore {
         MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content,
                 fetchInfo == null ? MetadataContent.ResourceType.RECORD : MetadataContent.ResourceType.PAGE, fetchInfo,
                 new LinkedHashMap<>());
-        byte[] stored = stored(content);
+        byte[] stored = stored(paginationDocumentTopic, position, contentKey, content);
         ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
         ContentStreamBuffer.Builder bufferBuilder = producer.builder();
         bufferBuilder.position(position);
@@ -157,7 +165,7 @@ public abstract class BufferingContentStore implements ContentStore {
         ContentTopics.requireValid(topic);
         requireDocument(position, contentKey, content);
         MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, fetchInfo, state);
-        byte[] stored = stored(content);
+        byte[] stored = stored(topic, position, contentKey, content);
         ContentStreamBuffer.Builder bufferBuilder = contentBuffers.computeIfAbsent(new ContentStateKey(topic, position),
                 contentBuilder -> contentStream().producer(topic).builder());
         bufferBuilder.position(position).buffer(contentKey, stored, manifest);
@@ -263,7 +271,7 @@ public abstract class BufferingContentStore implements ContentStore {
                 }
                 each.accept(message.position(), contentKey -> {
                     byte[] content = message.get(contentKey);
-                    return content == null ? null : given(content);
+                    return content == null ? null : given(topic, message.position(), contentKey, content);
                 });
                 if (position.equals(message.position())) {
                     return;

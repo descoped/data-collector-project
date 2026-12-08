@@ -1,7 +1,7 @@
 --enable-preview
 -XX:+UseContainerSupport
 -XX:+StartAttachListener
---enable-native-access=ALL-UNNAMED,io.descoped.secrets.api
+--enable-native-access=ALL-UNNAMED,io.descoped.safe
 --sun-misc-unsafe-memory-access=allow
 --add-opens java.base/java.nio=lmdbjava
 --add-exports java.base/sun.nio.ch=lmdbjava

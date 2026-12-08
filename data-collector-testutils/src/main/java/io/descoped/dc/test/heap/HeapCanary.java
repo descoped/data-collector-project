@@ -32,8 +32,8 @@ import java.util.concurrent.TimeUnit;
  * class was loaded from), with the preview features and native access dc needs. A test proves that the subject did
  * read the canary by what it reached: the browser that got it typed, for one.
  * <p>
- * This is a small harness of dc's own, until the secrets client publishes its heap canary (its
- * {@code secrets-test-support}), which then replaces it.
+ * This is a small harness of dc's own, until safe-buffers publishes its heap canary (its
+ * {@code safe-buffers-test-support}), which then replaces it.
  */
 public final class HeapCanary {
 

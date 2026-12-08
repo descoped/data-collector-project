@@ -60,8 +60,8 @@ import java.util.function.Consumer;
  * ({@code wait for url}) is filled in from the specification's parameters, the source's URL before one that starts
  * with {@code /}, and its origin must be one the operator allows ({@value #ALLOWED_ORIGINS}, which lists the identity
  * providers too): one that is not, or a list that is not set, refuses the run ({@value #ORIGIN_NOT_ALLOWED}). A run
- * whose journey gives a login its session, or types a secret, stores to a topic that is encrypted: without both
- * {@code rawdata.encryption.key} and {@code rawdata.encryption.salt} it is refused ({@value #NOT_ENCRYPTED}).
+ * whose journey gives a login its session, or types a secret, stores to a topic that is encrypted: without
+ * {@code rawdata.encryption.keys} it is refused ({@value #NOT_ENCRYPTED}).
  * <p>
  * Every step runs on one thread of the journey's own, the same for each, under dc's deadline: the opening under twice
  * the time of an attempt ({@code data.collector.http.request.timeout.seconds}: it takes a browser and opens the first
@@ -113,8 +113,7 @@ final class JourneyRun {
      */
     static final Duration LAST_WAIT = Duration.ofSeconds(1);
 
-    private static final String ENCRYPTION_KEY = "rawdata.encryption.key";
-    private static final String ENCRYPTION_SALT = "rawdata.encryption.salt";
+    private static final String ENCRYPTION_KEYS = "rawdata.encryption.keys";
     private static final String TEXT_HTML = "text/html";
 
     private final Journey journey;
@@ -540,10 +539,10 @@ final class JourneyRun {
                 && from.journey().equals(journey.id()) || each instanceof OAuthLogin oauth
                 && journey.id().equals(oauth.journey()));
         boolean types = journey.browserSteps().stream().anyMatch(TypeSecret.class::isInstance);
-        if ((login || types) && !(named(configuration, ENCRYPTION_KEY) && named(configuration, ENCRYPTION_SALT))) {
+        if ((login || types) && !named(configuration, ENCRYPTION_KEYS)) {
             throw new ExecutionException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
                     + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "
-                    + ENCRYPTION_KEY + " and " + ENCRYPTION_SALT);
+                    + ENCRYPTION_KEYS);
         }
     }
 

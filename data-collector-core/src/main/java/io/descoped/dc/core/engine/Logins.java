@@ -31,7 +31,7 @@ import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 import io.descoped.dc.core.value.WipedText;
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

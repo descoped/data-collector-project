@@ -9,6 +9,8 @@ module io.descoped.dc.content.rawdata {
     requires transitive io.descoped.rawdata.api;
     requires transitive io.descoped.dc.api;
     requires io.descoped.encryption.util;
+    // ContentKeys.of takes the keys as Secrets
+    requires transitive io.descoped.safe;
     requires io.descoped.secrets.api;
 
     requires org.slf4j;
