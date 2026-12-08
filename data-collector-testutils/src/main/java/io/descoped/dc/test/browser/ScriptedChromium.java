@@ -1,0 +1,590 @@
+package io.descoped.dc.test.browser;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.undertow.Handlers;
+import io.undertow.Undertow;
+import io.undertow.util.Headers;
+import io.undertow.websockets.core.AbstractReceiveListener;
+import io.undertow.websockets.core.BufferedTextMessage;
+import io.undertow.websockets.core.WebSocketChannel;
+import io.undertow.websockets.core.WebSockets;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A Chromium that speaks the part of the Chrome DevTools Protocol a journey's browser session uses, over a WebSocket on
+ * this machine: the tests of a journey run against it with no container. Its site is scripted, not fetched: each page
+ * is a URL with its HTML, the cookies it sets when it loads, what a click on a selector opens, and the page it moves to
+ * by itself after a while, as a person who approves a login in an app makes it move. No JavaScript runs: the functions
+ * a session runs in the page are known by what they do, and a selector is matched against the page's HTML as
+ * {@link #matches} says.
+ * <p>
+ * It is one browser, as {@code chromedp/headless-shell} is in a container: its DevTools server ({@code /json/version})
+ * names the WebSocket of the browser, a session makes its browser context, and {@code Browser.close} ends the browser,
+ * whose next start is fresh, as an orchestrator starts it again: no browser context, no cookie, a new WebSocket. A
+ * command it does not know is refused. It keeps every command it was sent ({@link #commands()}), the URLs it opened,
+ * what was clicked and chosen, and the proxy and the {@code User-Agent} a session set.
+ */
+public final class ScriptedChromium implements AutoCloseable {
+
+    /**
+     * The product the browser tells ({@code Browser.getVersion}).
+     */
+    public static final String PRODUCT = "HeadlessChrome/1.0 (scripted)";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String BROWSER_PATH = "/devtools/browser/";
+    private static final String TARGET = "TID-1";
+    private static final String SESSION = "SID-1";
+    private static final Pattern START_TAG = Pattern.compile("<([a-zA-Z][a-zA-Z0-9-]*)((?:\\s+[^>]*)?)>");
+    private static final Pattern ATTRIBUTE = Pattern.compile("([a-zA-Z_:][a-zA-Z0-9_:.-]*)\\s*=\\s*\"([^\"]*)\"");
+    private static final Pattern SELECTOR = Pattern.compile("([a-zA-Z][a-zA-Z0-9-]*)?(?:#([A-Za-z0-9_-]+))?"
+            + "(?:\\.([A-Za-z0-9_-]+))?(?:\\[([a-zA-Z_:][a-zA-Z0-9_:.-]*)=[\"']?([^\"'\\]]*)[\"']?])?");
+    private static final Pattern OPTION = Pattern.compile("<option\\s[^>]*value=\"([^\"]*)\"");
+
+    private final Undertow server;
+    private final int port;
+    private final Map<String, Page> site = new LinkedHashMap<>();
+    private final List<String> commands = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> opened = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> clicked = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> chosen = Collections.synchronizedList(new ArrayList<>());
+    private final ScheduledExecutorService later = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofVirtual().name("scripted-chromium").factory());
+    // the browser as it runs now: started again, fresh, after Browser.close
+    private Browser browser = new Browser(1);
+    private int starts = 1;
+    private int closes;
+    private String proxy;
+    private String userAgent;
+
+    /**
+     * A page of the scripted site.
+     *
+     * @param url     its URL
+     * @param status  the status of its answer
+     * @param html    its HTML
+     * @param cookies the cookies it sets when it loads
+     * @param clicks  what a click on a selector opens, a URL, by the selector as the session gives it
+     * @param after   the URL the page moves to by itself, or {@code null}
+     * @param delay   how long after it loads it moves there
+     */
+    public record Page(String url, int status, String html, List<Cookie> cookies, Map<String, String> clicks,
+                       String after, Duration delay) {
+
+        /**
+         * Checks the page, and copies its lists.
+         */
+        public Page {
+            Objects.requireNonNull(url, "url");
+            Objects.requireNonNull(html, "html");
+            cookies = List.copyOf(cookies);
+            clicks = Collections.unmodifiableMap(new LinkedHashMap<>(clicks));
+        }
+
+        /**
+         * A page that answers {@code 200} with its HTML.
+         *
+         * @param url  its URL
+         * @param html its HTML
+         * @return the page
+         */
+        public static Page of(String url, String html) {
+            return new Page(url, 200, html, List.of(), Map.of(), null, Duration.ZERO);
+        }
+
+        /**
+         * The page with a cookie it sets when it loads.
+         *
+         * @param cookie the cookie
+         * @return the page
+         */
+        public Page cookie(Cookie cookie) {
+            List<Cookie> more = new ArrayList<>(cookies);
+            more.add(cookie);
+            return new Page(url, status, html, more, clicks, after, delay);
+        }
+
+        /**
+         * The page where a click on a selector opens a URL.
+         *
+         * @param selector the selector, as the session gives it
+         * @param target   the URL, absolute or relative to the page's
+         * @return the page
+         */
+        public Page onClick(String selector, String target) {
+            Map<String, String> more = new LinkedHashMap<>(clicks);
+            more.put(selector, target);
+            return new Page(url, status, html, cookies, more, after, delay);
+        }
+
+        /**
+         * The page that moves to a URL by itself a while after it loads.
+         *
+         * @param wait   the while
+         * @param target the URL, absolute or relative to the page's
+         * @return the page
+         */
+        public Page movesAfter(Duration wait, String target) {
+            return new Page(url, status, html, cookies, clicks, target, wait);
+        }
+    }
+
+    /**
+     * A cookie a page sets, as the browser holds it: a domain with a leading dot is the domain's, one without the
+     * host's alone.
+     *
+     * @param name     its name
+     * @param value    its value
+     * @param domain   its domain
+     * @param path     its path
+     * @param secure   whether it goes over {@code https} only
+     * @param httpOnly whether scripts do not see it
+     * @param expires  when it ends, in seconds since the epoch, or {@code -1} for the session
+     */
+    public record Cookie(String name, String value, String domain, String path, boolean secure, boolean httpOnly,
+                         double expires) {
+
+        /**
+         * A cookie of a host alone, for the session, secure and HTTP only.
+         *
+         * @param name  its name
+         * @param value its value
+         * @param host  the host
+         * @return the cookie
+         */
+        public static Cookie of(String name, String value, String host) {
+            return new Cookie(name, value, host, "/", true, true, -1);
+        }
+    }
+
+    private ScriptedChromium() {
+        server = Undertow.builder().addHttpListener(0, "127.0.0.1")
+                .setHandler(Handlers.path()
+                        .addExactPath("/json/version", exchange -> {
+                            exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
+                            exchange.getResponseSender().send(JSON.createObjectNode()
+                                    .put("Browser", PRODUCT)
+                                    .put("webSocketDebuggerUrl", "ws://127.0.0.1:" + port() + BROWSER_PATH
+                                            + "BID-" + started()).toString());
+                        })
+                        .addPrefixPath(BROWSER_PATH, Handlers.websocket((_, channel) -> {
+                            Connection connection = new Connection(channel);
+                            channel.addCloseTask(_ -> connection.closed());
+                            channel.getReceiveSetter().set(new AbstractReceiveListener() {
+                                @Override
+                                protected void onFullTextMessage(WebSocketChannel from, BufferedTextMessage message) {
+                                    connection.command(message.getData());
+                                }
+                            });
+                            channel.resumeReceives();
+                        })))
+                .build();
+        server.start();
+        port = ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
+    }
+
+    /**
+     * Starts the browser, with no page.
+     *
+     * @return the browser, to close when the test is done
+     */
+    public static ScriptedChromium start() {
+        return new ScriptedChromium();
+    }
+
+    private int port() {
+        return port;
+    }
+
+    private synchronized int started() {
+        return starts;
+    }
+
+    /**
+     * The endpoint of its DevTools server, as the operator names it.
+     *
+     * @return the {@code http} URL
+     */
+    public URI endpoint() {
+        return URI.create("http://127.0.0.1:" + port);
+    }
+
+    /**
+     * Serves a page; one of the same URL is replaced.
+     *
+     * @param page the page
+     * @return this browser
+     */
+    public synchronized ScriptedChromium serve(Page page) {
+        site.put(page.url(), page);
+        return this;
+    }
+
+    /**
+     * The methods of the commands the sessions sent, in the order they came.
+     *
+     * @return a copy
+     */
+    public List<String> commands() {
+        synchronized (commands) {
+            return List.copyOf(commands);
+        }
+    }
+
+    /**
+     * The URLs the sessions opened ({@code Page.navigate}), and those a click or the page itself moved to, in order.
+     *
+     * @return a copy
+     */
+    public List<String> opened() {
+        synchronized (opened) {
+            return List.copyOf(opened);
+        }
+    }
+
+    /**
+     * The selectors clicked, in order.
+     *
+     * @return a copy
+     */
+    public List<String> clicked() {
+        synchronized (clicked) {
+            return List.copyOf(clicked);
+        }
+    }
+
+    /**
+     * What was chosen, as {@code selector=value}, in order.
+     *
+     * @return a copy
+     */
+    public List<String> chosen() {
+        synchronized (chosen) {
+            return List.copyOf(chosen);
+        }
+    }
+
+    /**
+     * How many times a session ended the browser ({@code Browser.close}).
+     *
+     * @return the count
+     */
+    public synchronized int closes() {
+        return closes;
+    }
+
+    /**
+     * The proxy the last browser context goes out through, as a session set it.
+     *
+     * @return the proxy, or {@code null}
+     */
+    public synchronized String proxy() {
+        return proxy;
+    }
+
+    /**
+     * The {@code User-Agent} the last session set.
+     *
+     * @return it, or {@code null}
+     */
+    public synchronized String userAgent() {
+        return userAgent;
+    }
+
+    /**
+     * Whether a selector matches an element of the HTML: a tag, an {@code #id}, a {@code .class} and one
+     * {@code [attribute=value]}, each optional and in that order, matched against the start tags; nothing more.
+     *
+     * @param html     the HTML
+     * @param selector the selector
+     * @return {@code true} when it matches one
+     */
+    public static boolean matches(String html, String selector) {
+        Matcher parts = SELECTOR.matcher(selector.strip());
+        if (!parts.matches()) {
+            return false;
+        }
+        Matcher tags = START_TAG.matcher(html);
+        while (tags.find()) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            Matcher attribute = ATTRIBUTE.matcher(tags.group(2));
+            while (attribute.find()) {
+                attributes.put(attribute.group(1).toLowerCase(Locale.ROOT), attribute.group(2));
+            }
+            boolean tag = parts.group(1) == null || parts.group(1).equalsIgnoreCase(tags.group(1));
+            boolean id = parts.group(2) == null || parts.group(2).equals(attributes.get("id"));
+            boolean css = parts.group(3) == null || List.of(attributes.getOrDefault("class", "").split("\\s+"))
+                    .contains(parts.group(3));
+            boolean pair = parts.group(4) == null || parts.group(5).equals(attributes.get(
+                    parts.group(4).toLowerCase(Locale.ROOT)));
+            if (tag && id && css && pair) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Stops the browser and closes its connections.
+     */
+    @Override
+    public void close() {
+        later.shutdownNow();
+        server.stop();
+    }
+
+    // the browser between two starts: its contexts, its page, its cookies
+    private final class Browser {
+        private final int start;
+        private final List<String> contexts = new ArrayList<>();
+        private final Map<String, Cookie> cookies = new LinkedHashMap<>();
+        private String url = "about:blank";
+        private int status = 200;
+        private String html = "<html><head></head><body></body></html>";
+        // the document now, counted from 1; a world belongs to the document it was made in
+        private int document = 1;
+        private final Map<Integer, Integer> worlds = new LinkedHashMap<>();
+        private String located;
+
+        Browser(int start) {
+            this.start = start;
+        }
+
+        // opens a URL: the scripted page, or a page that answers 404
+        void open(String target) {
+            opened.add(target);
+            Page page = site.get(target);
+            url = target;
+            document++;
+            located = null;
+            if (page == null) {
+                status = 404;
+                html = "<html><head></head><body>Not Found</body></html>";
+                return;
+            }
+            status = page.status();
+            html = page.html();
+            page.cookies().forEach(cookie -> cookies.put(cookie.name() + " " + cookie.domain() + " " + cookie.path(),
+                    cookie));
+            if (page.after() != null) {
+                int now = document;
+                String next = URI.create(target).resolve(page.after()).toString();
+                later.schedule(() -> {
+                    synchronized (ScriptedChromium.this) {
+                        if (browser == this && document == now) {
+                            open(next);
+                        }
+                    }
+                }, page.delay().toNanos(), TimeUnit.NANOSECONDS);
+            }
+        }
+    }
+
+    // one connection to the browser; its commands are answered in order, on a thread of its own
+    private final class Connection {
+
+        private final WebSocketChannel channel;
+        private final ExecutorService thread = Executors.newSingleThreadExecutor(
+                Thread.ofVirtual().name("scripted-chromium-connection").factory());
+        private volatile boolean closed;
+
+        Connection(WebSocketChannel channel) {
+            this.channel = channel;
+        }
+
+        void closed() {
+            closed = true;
+            thread.shutdown();
+        }
+
+        void command(String text) {
+            try {
+                thread.execute(() -> {
+                    try {
+                        handle(JSON.readTree(text));
+                    } catch (IOException e) {
+                        throw new IllegalStateException("not a command", e);
+                    }
+                });
+            } catch (RejectedExecutionException _) {
+                // the connection was closed
+            }
+        }
+
+        private void handle(JsonNode command) {
+            long id = command.path("id").asLong();
+            String method = command.path("method").asText();
+            JsonNode params = command.path("params");
+            commands.add(method);
+            ObjectNode result = JSON.createObjectNode();
+            synchronized (ScriptedChromium.this) {
+                Browser now = browser;
+                switch (method) {
+                    case "Browser.getVersion" -> result.put("product", PRODUCT).put("protocolVersion", "1.3")
+                            .put("userAgent", "Mozilla/5.0 (X11; Linux x86_64) " + PRODUCT);
+                    case "Target.getBrowserContexts" -> {
+                        ArrayNode ids = result.putArray("browserContextIds");
+                        now.contexts.forEach(ids::add);
+                    }
+                    case "Target.createBrowserContext" -> {
+                        String context = "CTX-" + now.start + "-" + (now.contexts.size() + 1);
+                        now.contexts.add(context);
+                        proxy = params.path("proxyServer").asText(null);
+                        result.put("browserContextId", context);
+                    }
+                    case "Browser.setDownloadBehavior" -> {
+                        // nothing is downloaded
+                    }
+                    case "Target.createTarget" -> result.put("targetId", TARGET);
+                    case "Target.attachToTarget" -> result.put("sessionId", SESSION);
+                    case "Emulation.setUserAgentOverride" -> userAgent = params.path("userAgent").asText(null);
+                    case "Page.navigate" -> {
+                        now.open(params.path("url").asText());
+                        result.put("frameId", TARGET).put("loaderId", "LID-" + now.document);
+                    }
+                    case "Page.createIsolatedWorld" -> {
+                        int world = 100 + now.worlds.size() + 1;
+                        now.worlds.put(world, now.document);
+                        result.put("executionContextId", world);
+                    }
+                    case "Runtime.callFunctionOn" -> {
+                        Integer of = now.worlds.get(params.path("executionContextId").asInt());
+                        if (of == null || of != now.document) {
+                            error(id, -32000, "Cannot find context with specified id");
+                            return;
+                        }
+                        List<String> arguments = new ArrayList<>();
+                        params.path("arguments").forEach(argument -> arguments.add(argument.path("value").asText()));
+                        result.set("result", JSON.createObjectNode().set("value", function(now,
+                                params.path("functionDeclaration").asText(), arguments)));
+                    }
+                    case "Input.dispatchMouseEvent" -> {
+                        if ("mouseReleased".equals(params.path("type").asText()) && now.located != null) {
+                            String selector = now.located;
+                            clicked.add(selector);
+                            Page page = site.get(now.url);
+                            String target = page == null ? null : page.clicks().get(selector);
+                            if (target != null) {
+                                now.open(URI.create(now.url).resolve(target).toString());
+                            }
+                        }
+                    }
+                    case "Storage.getCookies" -> {
+                        ArrayNode held = result.putArray("cookies");
+                        now.cookies.values().forEach(cookie -> held.addObject().put("name", cookie.name())
+                                .put("value", cookie.value()).put("domain", cookie.domain())
+                                .put("path", cookie.path()).put("secure", cookie.secure())
+                                .put("httpOnly", cookie.httpOnly()).put("session", cookie.expires() < 0)
+                                .put("expires", cookie.expires()));
+                    }
+                    case "Browser.close" -> {
+                        closes++;
+                        starts++;
+                        browser = new Browser(starts);
+                        answer(id, result);
+                        try {
+                            channel.close();
+                        } catch (IOException _) {
+                            // closed already
+                        }
+                        return;
+                    }
+                    default -> {
+                        error(id, -32601, "'" + method + "' wasn't found");
+                        return;
+                    }
+                }
+            }
+            answer(id, result);
+        }
+
+        // what a function of the session gives, known by what it does
+        private JsonNode function(Browser now, String declaration, List<String> arguments) {
+            if (declaration.contains("readyState")) {
+                return JSON.createArrayNode().add("complete").add(now.status).add(false).add((double) now.document);
+            }
+            if (declaration.contains("location.href.startsWith")) {
+                return JSON.getNodeFactory().booleanNode(now.url.startsWith(arguments.getFirst()));
+            }
+            if (declaration.contains("textContent.includes")) {
+                String text = now.html.replaceAll("<[^>]*>", "");
+                return JSON.getNodeFactory().booleanNode(text.contains(arguments.getFirst()));
+            }
+            if (declaration.contains("elementFromPoint")) {
+                if (!matches(now.html, arguments.getFirst())) {
+                    return JSON.getNodeFactory().textNode("none");
+                }
+                now.located = arguments.getFirst();
+                return JSON.createArrayNode().add(10.5).add(20.5);
+            }
+            if (declaration.contains("HTMLSelectElement")) {
+                String selector = arguments.getFirst();
+                if (!matches(now.html, selector)) {
+                    return JSON.getNodeFactory().textNode("none");
+                }
+                if (!selector.startsWith("select") && !now.html.contains("<select")) {
+                    return JSON.getNodeFactory().textNode("not-select");
+                }
+                Matcher options = OPTION.matcher(now.html);
+                while (options.find()) {
+                    if (options.group(1).equals(arguments.get(1))) {
+                        chosen.add(selector + "=" + arguments.get(1));
+                        return JSON.getNodeFactory().textNode("ok");
+                    }
+                }
+                return JSON.getNodeFactory().textNode("no-option");
+            }
+            if (declaration.contains("outerHTML")) {
+                return JSON.createArrayNode().add(now.url).add("<!DOCTYPE html>" + now.html);
+            }
+            if (declaration.contains("querySelector")) {
+                return JSON.getNodeFactory().booleanNode(matches(now.html, arguments.getFirst()));
+            }
+            throw new IllegalStateException("The scripted browser does not know the function");
+        }
+
+        private void answer(long id, ObjectNode result) {
+            ObjectNode message = JSON.createObjectNode().put("id", id);
+            message.set("result", result);
+            send(message);
+        }
+
+        private void error(long id, int code, String text) {
+            ObjectNode message = JSON.createObjectNode().put("id", id);
+            message.putObject("error").put("code", code).put("message", text);
+            send(message);
+        }
+
+        private void send(ObjectNode message) {
+            if (closed) {
+                return;
+            }
+            try {
+                WebSockets.sendTextBlocking(message.toString(), channel);
+            } catch (IOException _) {
+                closed = true;
+            }
+        }
+    }
+}
