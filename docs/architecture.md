@@ -182,7 +182,7 @@ model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not export
 parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
-has six steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+has five steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
 1. **The conformance of the specification** (`ModelFeatures`, codes `spec.*` of `SpecCodes`, data-collector-dsl): each
@@ -221,7 +221,8 @@ find; the warnings of an earlier step come first:
    (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a part of a multipart
    body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
-   an `int` holds, of one time unit (`lower.out-of-range`). Every function and every
+   an `int` holds, of one time unit (`lower.out-of-range`); a `type` of a journey, which dc does not type yet
+   (`lower.type-not-built`, on the step). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
 4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `signer.*`, `fetch.*`, `query.*` and
@@ -249,11 +250,11 @@ find; the warnings of an earlier step come first:
    `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
    read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
    options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
-6. **A journey**, which dc reads and checks and runs none yet (`lower.journey-not-built`), when no step before found
-   an error.
 
 A crawl's values that a parameter fills are checked when its run starts (`CrawlPlan`), with the same words, in a run
-and in a dry run.
+and in a dry run. A journey's are checked when its run starts too (`JourneyRun`): each URL its browser opens or waits
+for has an origin the operator allows (`journey.origin-not-allowed`), and the topic of a journey that gives a login
+its session is encrypted (`journey.not-encrypted`); see [A journey's run](#a-journeys-run).
 
 | Code | When |
 |---|---|
@@ -989,6 +990,47 @@ tests and its `FetcherContract` run against it. `LightpandaTest` runs the fetche
 that CI starts (`DC_BROWSER_ENDPOINT`; skipped without it): real scripts that add links, a redirect, a navigation by a
 script and by a `meta refresh`, a window, a request to a metadata address, a PDF, and a selector.
 
+#### A journey's run
+
+A [journey](language/journey.md) is the start of its specification, and its run is `JourneyRun` (core's engine):
+
+1. **Before anything is sent**, when the run starts: each URL the browser opens (the journey's, each `go to`) or waits
+   for (`wait for url`) is filled in, the source's URL before one that starts with `/`, and its origin must be one of
+   `data.collector.journey.allowed-origins`, the operator's list of the sites and their identity providers; one that
+   is not, or a list that is not set, refuses the run (`journey.origin-not-allowed`). A journey that gives a login its
+   session (`auth name from journey`) stores what that session reads: its run requires an encrypted topic,
+   `rawdata.encryption.key` and `rawdata.encryption.salt` (`journey.not-encrypted`). A secret an option of its fetcher
+   reads must be bound to the origin of the journey's URL.
+2. **The steps in the browser.** The fetcher opens the session (`Fetcher.session`) at the journey's URL with the
+   options of `fetch with`, and every step runs on one thread of the journey's own (`dc-journey-<id>`), in order,
+   under dc's deadline: the opening under twice the time of an attempt (`data.collector.http.request.timeout.seconds`,
+   since it takes a browser and opens the first page), a `wait for` under its bound and the time of an attempt (its
+   last look takes a step's time), any other step under the time of an attempt. A step past its deadline is
+   interrupted, and the run fails with `journey.timeout`; so does a `wait for` the page did not match within its bound.
+   A step that fails fails the run; its failure names the step by its number and kind, and carries the session's
+   reason, which names no selector, URL or value. A stop of the run interrupts the step. `type` is refused before the
+   run (`lower.type-not-built`) until dc's typing connection is built.
+3. **The page and the cookies.** The page the browser ends on (`Session.page`) is the journey's response: no status,
+   its type (`text/html`), its kind from its type or its first bytes, held to the most of a body
+   (`response.too-large`). Then, for each login from the journey, the cookies the browser would send to the origin of
+   the source's URL and the origins the login lists (`Session.cookies`), which are the login's session (`LoginCookies`,
+   as a login by requests keeps its own: in memory, sent only where both a cookie's rules and the login's origins
+   allow). Then the session is closed, and its browser with it: the steps on the page need no browser. It is closed too
+   when a step fails or the run stops.
+4. **The steps on the page** run as a request function's steps run on its response (`Functions`): `items`, `each`,
+   `store`, `call`, `process`. The manifest's `fetch-info` names the fetcher, the journey's URL and the URL the browser
+   ended at, with no status, and the details the fetcher gave.
+5. **A login from a journey never runs again.** It needed a person, who is not there: its session ends at the earliest
+   end of its cookies, or when a request sent with it is answered `401`, and that request fails with `login.expired`,
+   which ends the run; every later request with the login fails the same. A later run, with the person, runs the
+   journey again and resumes from the pages this one committed, as any run does (a feed from its page mark).
+
+A dry run refuses a journey: it would open a browser. `JourneyRunTest` (samples) runs journeys through the fetcher
+`browser` against the scripted Chromium of the tests (`ScriptedChromium`, testutils, no container): a login by a
+choice, a click and a wait for the person's approval, whose cookies reach the source and no other origin; a wait past
+its bound; the operator's origins and the encrypted topic, refused before a browser opens; and a session that ends
+with a `401`, whose run ends and whose later run resumes the feed.
+
 #### A journey's session in Chromium
 
 A [journey](language/journey.md) runs in a browser session the fetcher opens with `fetch with browser(engine =
@@ -1044,7 +1086,8 @@ status, and the cookies (`cookies(origins)`) are those of the session's browser 
 origins (`Storage.getCookies`), each with its domain as the browser holds it (a leading dot for a domain cookie, none
 for a host's alone). The browser sends a `User-Agent` of Chromium's followed by dc's: it says it is Chromium, and that
 dc drives it. `type` types nothing yet: dc's typing connection, which writes the secret from guarded memory in one
-frame of a connection of its own, comes next, and until then `type` fails and the session stops.
+frame of a connection of its own, comes next; until then dc refuses a journey with a `type` before the run
+(`lower.type-not-built`), and the session's `type` fails and stops the session.
 
 **Tests.** `ChromiumTest` runs against the pinned image behind the egress proxy CI starts (`DC_CHROMIUM_ENDPOINT`;
 skipped without it): a login by a choice and a click that ends with its page and its `HttpOnly` cookie, and a fresh

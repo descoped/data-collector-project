@@ -113,8 +113,12 @@ takes a connection only under the name it was started with.
 through a browser: dc built from this repository, a Chromium (`chromedp/headless-shell`) on a network of its own that
 reaches nothing but the egress proxy, the proxy (Squid), which lets the browser reach the site alone and refuses
 loopback, private, link-local, shared and metadata addresses, and a site to log in to, with
-[`journey.dc`](compose/journey/journey.dc). dc runs no journey yet: the one-time container `journey` shows what the
-proxy lets the browser reach, and what dc says of `journey.dc`.
+[`journey.dc`](compose/journey/journey.dc), which chooses an account, logs in, stores the accounts on the page the
+browser ends on, and reads the transactions with the session's cookie. The one-time container `journey` shows what the
+proxy lets the browser reach, then runs `journey.dc` as a task of dc. The topic is encrypted, as a journey that gives a
+login its session requires: the one-time container `secrets` makes the password and the salt of its key once, in the
+volume `secrets`. dc allows the browser the origin `http://site` alone (`data.collector.journey.allowed-origins` in
+[`conf/application.properties`](compose/journey/conf/application.properties)).
 
 ```sh
 # from the root of the repository: the jars of the server, which the image is made of
@@ -137,21 +141,15 @@ What the browser reaches through the proxy:
   http://site/ without the proxy                000
 (200: let through; 403: refused by the proxy; 000: no way there)
 
-What dc says of journey.dc:
-{
-  "valid" : false,
-  "diagnostics" : [ {
-    "severity" : "ERROR",
-    "code" : "lower.journey-not-built",
-    ...
-    "message" : "The journey login is read and checked, and dc runs no journey yet"
-  } ]
-}
+The journey has started.
+The task has ended: COMPLETED.
+What the site was asked, the transactions with the session's cookie: docker compose logs site
 ```
 
 The browser is used once: dc closes it when a session ends, and Docker starts a fresh one (`restart: always`). To let
 the browser reach a site of your own, add its host to [`egress/allowed-hosts`](compose/journey/egress/allowed-hosts),
-with its identity provider's, and its origin to the journey's text; for sites on the internet alone, take the
+with its identity provider's, its origin to the journey's text, and both origins to
+`data.collector.journey.allowed-origins`; for sites on the internet alone, take the
 `acl site_address` line and `!site_address` out of [`egress/squid.conf`](compose/journey/egress/squid.conf), so no
 private address is let through. `docker compose down -v` stops it and deletes what was collected.
 

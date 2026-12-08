@@ -46,6 +46,23 @@ services:
     networks:
       - browser
 
+  # Makes the password and the salt of the topic's content key once, with random values, in the volume secrets: a
+  # journey that gives a login its session runs only to an encrypted topic. Files without a final line break, which
+  # dc (uid 10001) reads from the read-only mount /secrets.
+  secrets:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        for name in key salt; do
+        [ -s /secrets/$$name ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/$$name;
+        done;
+        chmod 755 /secrets && chmod 644 /secrets/key /secrets/salt
+    volumes:
+      - secrets:/secrets
+    network_mode: none
+
   # The server, built from this repository: build its jars first (./mvnw package, see ../../README.md). Compose builds
   # the image when there is none; "up --build" builds it again after the jars have changed.
   dc:
@@ -58,16 +75,22 @@ services:
     volumes:
       - ./conf:/conf:ro
       - rawdata:/rawdata
+      - secrets:/secrets:ro
     networks:
       - default
       - browser
     depends_on:
-      - site
-      - egress
-      - chromium
+      site:
+        condition: service_started
+      egress:
+        condition: service_started
+      chromium:
+        condition: service_started
+      secrets:
+        condition: service_completed_successfully
 
-  # Runs once, on the browser's network: shows what the proxy lets through and what it refuses, and what dc says of
-  # journey.dc. It runs the site's image, which has a shell and curl.
+  # Runs once, on the browser's network: shows what the proxy lets through and what it refuses, then runs journey.dc
+  # as a task of dc and says how it ended. It runs the site's image, which has a shell and curl.
   journey:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     environment:
@@ -83,6 +106,7 @@ services:
 
 volumes:
   rawdata:
+  secrets:
 
 networks:
   default:
