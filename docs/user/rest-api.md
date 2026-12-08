@@ -1076,7 +1076,7 @@ otherwise. Its sections, in the order the server writes them:
 | Section | What it holds |
 |---|---|
 | `application` | The server's `status` (`RUNNING` once it has started), its `host` and `port`, when it started (`since`), the time now and its `uptime`. |
-| `worker-<task-id>` | One for each running task: its status, specification, start function, timeouts and headers of its requests, counts of requests and retries, and its content stream (topic, first and last position, pages and entries written, their sizes and times). |
+| `worker-<task-id>` | One for each running task: its status, specification, start function, timeouts and headers of its requests, counts of requests and retries, and its content stream: the task's topic and its first and last position, and the pages and entries written, their sizes and times, which come from the content store all the server's tasks share, so they are totals since the server started and include what other tasks wrote. |
 | `worker-history` | The tasks that have ended, the last first, each as above with its `ended` time and how it ended: `COMPLETED`, `CANCELED` or `FAILED`. |
 | `modules` | Each module of the server and the libraries it runs on, with its group, artifact and version. |
 | `host-limits` | The hosts, as `GET /limits` gives them. |
@@ -1244,7 +1244,7 @@ does not start on a topic a recovery reads or writes.
 | `PUT /check-integrity/{topic}` | 201 with no body: the check starts. 409: a check of the topic runs, or a recovery holds the topic. 400: the name is not a topic name. A new check of a topic replaces its earlier index. |
 | `GET /check-integrity` | 200 with a JSON array of the checks, running ones and those whose index is on disk, each with its `topic` and `status` (`RUNNING` or `CLOSED`). |
 | `GET /check-integrity/{topic}` | 200 with the summary of the topic's check. 400: the topic has no check. 404: its summary is not on disk. |
-| `GET /check-integrity/{topic}/full` | 200 with the summary and the list of the duplicates. 400: the topic has no check. |
+| `GET /check-integrity/{topic}/full` | 200 with the summary and the list of the duplicates. 400: the topic has no check. 500: the check still runs, so its report is not written yet, or its summary is not on disk. |
 | `DELETE /check-integrity/{topic}` | 200 with no body: the running check is asked to stop. 400: no check of the topic runs. |
 
 A check reads until it reaches the topic's last message, or until no message comes for

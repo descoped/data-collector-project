@@ -18,7 +18,8 @@ For how the server is configured, see [Configuration](../docs/user/configuration
 
 ## Requirements
 
-- Docker with Compose v2.
+- Docker with Compose v2.23 or later (Prometheus gets the server's token as a Compose secret from the environment,
+  which `make` sets).
 - An image of the server. Each setup has two sets of targets:
   - targets ending in `-dev` use a local image, `data-collector:dev` (the debug image), built from this repository
     with `make build-data-collector-dev-image` (JDK 27);
@@ -38,7 +39,12 @@ For how the server is configured, see [Configuration](../docs/user/configuration
       └── testauthcert-public.pem
   ```
 
-Run `make` to list every target. Run only one setup at a time: they all use port 9990.
+The server runs in the container as user 10001. On Linux, the folder a setup writes to, `target/`, must be writable for
+that user (or for group 0) before the setup starts: `mkdir -p target && sudo chown 10001 target`. On Docker Desktop,
+bind mounts are writable from the container.
+
+Run `make` to list every target. Run only one setup at a time: they all use port 9990. Every port is published on this
+machine's loopback address only.
 
 ## Setups
 
@@ -178,7 +184,7 @@ against a recording, and the server checks that each is valid.
 
 | Specification | Source | Needs |
 |---|---|---|
-| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run |
+| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`make collect-enheter-test` sets 499); without it the task fails after 10 000 organisations, where the API stops paging |
 | `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
 | `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
 | `ske-freg-playground-spec.dc` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
@@ -189,9 +195,14 @@ against a recording, and the server checks that each is valid.
 | `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
-| `moveit-test-spec.dc` | A MoveIt Automation server | Credentials in `application-override.properties` |
+| `moveit-test-spec.dc` | A MoveIt Automation server | The settings of `profile/postgres/conf/application-sample_moveit.properties` in `application-override.properties`, and the password as a file in a folder you mount on `/secrets/dc` |
+| `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
+| `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
-These APIs require an agreement with their owners, except the Enhetsregisteret ones.
+These APIs require an agreement with their owners, except the Enhetsregisteret ones. A specification with an `oauth`
+login also needs the settings it reads, each as `spec.<name>` in the configuration, and the operator's binding of its
+certificate bundle to the issuer (`data.collector.credentials.<bundle>.issuers`);
+`profile/filesystem-secrets/conf/application-override.properties.sample` shows both.
 
 ## Make targets
 

@@ -804,16 +804,16 @@ docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java data-colle
 `build-and-run.sh` runs the server on a developer's machine without Docker. It runs `clean verify
 dependency:copy-dependencies -DskipTests` on the module and the modules it needs, copies the server's jar into
 `target/dependency`, splits the jars with `SplitModulePath` into `target/dependency` and `target/classpath`, and starts
-`Server` with `--enable-preview`, `--enable-native-access=ALL-UNNAMED,io.descoped.safe`,
-`--add-opens=java.base/java.nio=lmdbjava`, `-XX:+StartAttachListener` and `--add-modules ALL-MODULE-PATH,ALL-SYSTEM`.
-With `ENABLE_JMX_REMOTE_DEBUGGING=true` it turns on JMX remote on port 9992, without authentication.
+`Server` with the arguments of `docker/java.args` and this build's paths, without `-XX:+UseContainerSupport`, which
+only a JVM on Linux knows. It must be run from `data-collector-server`. With `ENABLE_JMX_REMOTE_DEBUGGING=true` it
+turns on JMX remote on port 9992, without authentication. Unless the environment names the server's token
+(`DC_http.authentication.bearer.secret`), it gives the server the one the examples use, the secret file
+`examples/.dc-secrets/bearer-token` through the provider `mounted`, and makes it the first time, as the `examples/`
+Makefile does: the folder and the file readable by all, as a container's user (10001) must read them.
 
-`run-dev.sh` runs `data-collector:dev` with port 9990 published, JMX remote on 9992 published on 127.0.0.1 only,
-without authentication or TLS, and `$PWD/certs` mounted at `/opt/dc/certs`.
-
-Not finished: `build-and-run.sh` gives `java` fewer arguments than `java.args` does. It lacks
-`--sun-misc-unsafe-memory-access=allow`, `--add-exports java.base/sun.nio.ch=lmdbjava` and core's `--add-reads` and
-`--add-opens`, so a run with it may differ from the image's.
+`run-dev.sh` runs `data-collector:dev` with ports 9990 and 9992 published on 127.0.0.1 only, JMX remote on 9992
+without authentication or TLS, the same token (made the same way) mounted on `/dc-secrets`, and `$PWD/certs` mounted
+on `/certs` as the directory of certificate bundles (`data.collector.certs.directory=/certs`).
 
 ## Tests
 
@@ -869,4 +869,4 @@ when the start fails.
 
 Not finished: the Dockerfile's comment says the server reads the certificates in `/certs`. The server reads a
 directory of certificate bundles only when `data.collector.certs.directory` names one, and the image's defaults do not
-set it. `run-dev.sh` mounts certificates at `/opt/dc/certs` instead.
+set it. `run-dev.sh` mounts its certificates on `/certs` and sets it.

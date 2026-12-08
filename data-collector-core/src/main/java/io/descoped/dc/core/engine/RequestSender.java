@@ -626,8 +626,8 @@ final class RequestSender {
     }
 
     // the bytes of a body that holds a secret, of a request of a login or one that reads a secret, are wiped once the
-    // request is over: java.net.http sends copies of them, which dc cannot reach. A dry run reads no secret, and shows
-    // the body it made
+    // request is over: java.net.http sends them as they are (RequestBodies.InPlace), and what TLS makes of them is out of
+    // dc's reach. A dry run reads no secret, and shows the body it made
     private void wipe(RequestBodies.Body body, Read read, boolean ofALogin) {
         if (body != null && shown == null && (ofALogin || !read.body.isEmpty())) {
             body.wipe();

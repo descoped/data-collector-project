@@ -5,9 +5,11 @@ import io.descoped.dc.core.http.BodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
+import io.descoped.dc.test.heap.HeapCanary;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
+import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
@@ -19,26 +21,36 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
+import java.io.Writer;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The arrays of dc's own that hold a secret are wiped once they are used: the bytes of a request body that reads a
  * secret '...' or that an oauth login or a login by requests sends, and the bytes of a login's answer, which hold its
  * token. The test holds the very requests and responses of the run (its HTTP client is wrapped), and reads their arrays
- * again after the run: java.net.http's publisher of a byte array copies the array anew for each subscriber, so it
- * shows what the array holds now. What the JDK and the libraries copy is not dc's to wipe, and is not tested here
- * (docs/developer/architecture.md, Secrets in memory).
+ * again after the run: the publisher of a body gives dc's array itself, so it shows what the array holds now. What the
+ * JDK and the libraries copy is not dc's to wipe, and is not tested here (docs/developer/architecture.md, Secrets in
+ * memory).
+ *
+ * The refresh token in the worker's secrets provider (the vault's copy) is on no part of the heap of the JVM that ran
+ * its login: read into guarded memory, written back from it to prove the provider can write, and sent in the token
+ * request from an array that is wiped and that java.net.http does not copy (a heap canary, in a JVM of its own, whose
+ * issuer is this JVM's, over plain HTTP).
  */
 @ExtendWith(TestServerExtension.class)
 class SecretsWipedTest {
@@ -157,6 +169,61 @@ class SecretsWipedTest {
             // a function's answer is the run's data, which dc does not wipe
             assertEquals("{}", new String(page.response().body(), java.nio.charset.StandardCharsets.UTF_8));
         }
+    }
+
+    @Test
+    @Timeout(240)
+    void thatTheRefreshTokenOfTheVaultIsOnNoPartOfTheHeap() throws Exception {
+        Path folder = Files.createDirectories(directory.resolve("canary"));
+        HeapCanary canary = HeapCanary.create(folder, "refresh.canary");
+        Simulator.oauth().client(OAuthProvider.Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        Simulator.oauth().refreshToken(CLIENT_ID, canary.value());
+        Simulator.scripted().reset();
+        Simulator.scripted().script(_ -> Answer.json("{}"));
+        Path secrets = Files.writeString(folder.resolve("dc.secrets"), "client-pw=" + CLIENT_SECRET + "\nrefresh="
+                + canary.value() + "\n", StandardCharsets.UTF_8);
+        Properties configuration = new Properties();
+        configuration.setProperty("data.collector.http.hostMapping", Simulator.hostMapping(testServer,
+                "https://source.test", ScriptedSource.NAME) + ";" + OAuthProvider.hostMapping(testServer));
+        configuration.setProperty("data.collector.http.request.napOnRetryInMillis", "0");
+        configuration.setProperty("data.collector.secrets.provider", "safe-configuration");
+        configuration.setProperty("data.collector.secrets.property-resource-path", secrets.toString());
+        configuration.setProperty("data.collector.credentials.client-pw.issuers", OAuthProvider.ISSUER);
+        configuration.setProperty("data.collector.credentials.refresh.issuers", OAuthProvider.ISSUER);
+        Path file = folder.resolve("worker.properties");
+        try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            configuration.store(out, null);
+        }
+        Path text = Files.writeString(folder.resolve("vault.dc"), """
+                specification VAULT "the refresh token of the vault" {
+                  uses api 1, auth 1
+                  topic "vault"
+                  source "https://source.test"
+
+                  auth provider oauth {
+                    issuer "https://issuer.test"
+                    client id "client-1"
+                    client secret "client-pw"
+                    grant refresh token "refresh"
+                  }
+
+                  get page "https://source.test/page" {
+                    auth provider
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+
+        canary.run(VaultTokenSubject.class, file.toString(), text.toString()).assertClean();
+
+        // the issuer got the vault's refresh token, and the vault holds the one it rotated
+        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(canary.value(), Simulator.oauth().requests().stream()
+                .filter(request -> request.line().equals("POST /token")).findFirst().orElseThrow()
+                .form("refresh_token"));
+        String held = Files.readString(secrets, StandardCharsets.UTF_8);
+        assertFalse(held.contains(canary.value()), "the rotated refresh token is written");
+        assertTrue(held.contains("refresh=refresh-"), "the rotated refresh token is written");
+        assertEquals(1, Simulator.scripted().requests().size());
     }
 
     static void assertWiped(byte[] bytes) {

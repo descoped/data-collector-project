@@ -3,9 +3,12 @@ package io.descoped.dc.core.value;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 class WipedTextTest {
@@ -39,6 +42,24 @@ class WipedTextTest {
 
             assertArrayEquals(written.getBytes(StandardCharsets.UTF_8), text.bytes(StandardCharsets.UTF_8));
             assertArrayEquals(written.getBytes(StandardCharsets.ISO_8859_1), text.bytes(StandardCharsets.ISO_8859_1));
+        }
+    }
+
+    // the bytes are made in an array of dc's own, which is wiped: Charset.encode would leave the buffer it outgrows
+    // (a text longer in UTF-8 than its estimate) on the heap as it is
+    @Test
+    void thatTheArrayItsBytesAreMadeInIsWiped() {
+        String written = "æøå".repeat(20) + " a secret of a source";
+        List<byte[]> worked = new ArrayList<>();
+        try (WipedText text = new WipedText()) {
+            text.append(written);
+
+            assertArrayEquals(written.getBytes(StandardCharsets.UTF_8), text.bytes(StandardCharsets.UTF_8,
+                    worked::add));
+        }
+        assertFalse(worked.isEmpty());
+        for (byte[] array : worked) {
+            assertArrayEquals(new byte[array.length], array);
         }
     }
 

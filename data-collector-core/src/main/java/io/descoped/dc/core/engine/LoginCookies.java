@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.value.WipedText;
 
 import java.net.HttpCookie;
 import java.net.URI;
@@ -156,14 +157,16 @@ final class LoginCookies {
         if (going.isEmpty()) {
             return null;
         }
-        StringBuilder header = new StringBuilder();
-        for (Cookie cookie : going) {
-            if (!header.isEmpty()) {
-                header.append("; ");
+        // put together in a text that is wiped: a StringBuilder would leave each array it outgrows as it is
+        try (WipedText header = new WipedText()) {
+            for (Cookie cookie : going) {
+                if (!header.view().isEmpty()) {
+                    header.append("; ");
+                }
+                header.append(cookie.name()).append('=').append(cookie.value());
             }
-            header.append(cookie.name()).append('=').append(cookie.value());
+            return header.text();
         }
-        return header.toString();
     }
 
     /**

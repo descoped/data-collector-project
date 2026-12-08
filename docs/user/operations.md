@@ -322,9 +322,11 @@ Each setup is one compose file and one profile, `examples/profile/<profile>/conf
   Maven build.
 - **The token.** The Makefile makes the bearer token once, as the file `examples/.dc-secrets/bearer-token`, which git
   ignores, and the compose files mount it on `/dc-secrets`. The targets that send requests (`collect-enheter-test`,
-  `list-tasks`, `health`, `health-ready` and the others) send it.
-- **The ports.** These compose files publish port 9990 and port 9992 on every address of the machine, so dc is reached
-  from other machines on the same network. Run one setup at a time: they all use port 9990.
+  `list-tasks`, `health`, `health-ready` and the others) send it. The folder and the file are readable by every user
+  of the machine, as the container's user must read them; on a shared machine, write a token of your own elsewhere and
+  mount that.
+- **The ports.** These compose files publish every port on 127.0.0.1 only, so dc and the services beside it are not
+  reached from other machines. Run one setup at a time: they all use port 9990.
 - **PostgreSQL.** The PostgreSQL setup also starts Adminer on port 8980 (`make open-postgres-adminer`), Prometheus on
   port 9090 and Grafana on port 3000. Prometheus reads the bearer token from the same file
   (`examples/prometheus.yml`). `init-db-and-user.sql` makes the user and the database `rdc` the first time the

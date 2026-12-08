@@ -3,7 +3,11 @@ package io.descoped.dc.core.value;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
 import java.util.Arrays;
+import java.util.function.Consumer;
 
 /**
  * A text that may hold a secret while it is put together, in an array of dc's own, which is wiped when the text
@@ -93,11 +97,40 @@ public final class WipedText implements AutoCloseable {
      * @return the bytes, in an array of their own
      */
     public byte[] bytes(Charset charset) {
-        ByteBuffer encoded = charset.encode(CharBuffer.wrap(chars, 0, length));
-        byte[] bytes = new byte[encoded.remaining()];
-        encoded.get(bytes);
-        Arrays.fill(encoded.array(), (byte) 0);
-        return bytes;
+        return bytes(charset, _ -> {
+        });
+    }
+
+    // the text encoded into an array of dc's own, as large as the most the charset makes of it, then copied to one of
+    // the exact length: Charset.encode starts from an estimate and leaves each buffer it outgrows on the heap as it is.
+    // Each array worked in is wiped, then given to worked, which only a test reads (WipedTextTest)
+    byte[] bytes(Charset charset, Consumer<byte[]> worked) {
+        CharsetEncoder encoder = charset.newEncoder().onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
+        byte[] work = new byte[(int) Math.min(Integer.MAX_VALUE - 8L,
+                (long) Math.ceil(length * (double) encoder.maxBytesPerChar()) + 1)];
+        while (true) {
+            ByteBuffer out = ByteBuffer.wrap(work);
+            CoderResult result = encoder.encode(CharBuffer.wrap(chars, 0, length), out, true);
+            if (result.isUnderflow()) {
+                result = encoder.flush(out);
+            }
+            if (result.isUnderflow()) {
+                byte[] bytes = Arrays.copyOf(work, out.position());
+                wipe(work, worked);
+                return bytes;
+            }
+            // more than the charset said it makes at most: a larger array, and this one wiped
+            int larger = Math.addExact(work.length, work.length);
+            wipe(work, worked);
+            work = new byte[larger];
+            encoder.reset();
+        }
+    }
+
+    private static void wipe(byte[] work, Consumer<byte[]> worked) {
+        Arrays.fill(work, (byte) 0);
+        worked.accept(work);
     }
 
     /**

@@ -120,7 +120,8 @@ Every endpoint of the server requires a bearer token in the header `Authorizatio
 one. The token is a [secret](../glossary.md#secret), never a value of the configuration: the server reads it with the
 secrets client. The first time `make` runs in `examples/`, it makes a token of 64 random hexadecimal characters as the
 file `examples/.dc-secrets/bearer-token`, which git ignores. A token of your own in that file replaces it. The server
-does not start with a token shorter than 32 bytes.
+does not start with a token shorter than 32 bytes. The file is readable by every user of the machine, as the
+container's user must read it, so on a shared machine write a token of your own elsewhere and mount that.
 
 The compose file gives the server three keys as environment variables. A variable that starts with `DC_` sets the key
 after the prefix:
@@ -143,9 +144,9 @@ export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
 
 ### Another port
 
-The compose file publishes the server's port 9990, and 9992 for JMX, on every address of your machine. If another
-program uses port 9990, give the server another port with a compose file of your own that replaces the ports. This
-one, `ports.yml`, publishes the server on port 19967 of the loopback address only:
+The compose file publishes the server's port 9990, and 9992 for JMX, on the loopback address of your machine only. If
+another program uses port 9990, give the server another port with a compose file of your own that replaces the ports.
+This one, `ports.yml`, publishes the server on port 19967 of the loopback address:
 
 ```yaml
 services:
@@ -514,7 +515,8 @@ $ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/check-integr
 }
 ```
 
-`status` is `RUNNING` while the check reads, and `CLOSED` when it is done. [Operations](operations.md) tells more about
+The positions are what the source gives, so yours differ. `status` is `RUNNING` while the check reads, and `CLOSED`
+when it is done. [Operations](operations.md) tells more about
 the integrity check.
 
 ## Run it again
