@@ -201,7 +201,18 @@ jobs:
               -Dmaven.repository.credentialScope=strict -P central,sign -DskipTests "${snapshots[@]}" "$@" deploy
           }
           deploy -DskipUpload=true
-          .github/scripts/check-central-bundle.sh target/central-publishing/central-bundle.zip "$VERSION"
+          bundle=target/central-publishing/central-bundle.zip
+          .github/scripts/check-central-bundle.sh "$bundle" "$VERSION" signed
+          # A signature checks against the owner's public key on keys.openpgp.org, in a keyring of its own
+          (
+            export GNUPGHOME="$RUNNER_TEMP/verify"
+            mkdir -m 700 "$GNUPGHOME"
+            curl --silent --fail https://keys.openpgp.org/vks/v1/by-fingerprint/91AC8EF67A3C2615B47B68C7D25CC8C8B6DAF1D4 \
+              | gpg --batch --import
+            unzip -q "$bundle" -d "$RUNNER_TEMP/bundle"
+            jar="$RUNNER_TEMP/bundle/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.jar"
+            gpg --batch --verify "$jar.asc" "$jar"
+          )
           if [ "$DRY_RUN" != true ]; then
             deploy
           fi

@@ -2,14 +2,18 @@
 # Checks the bundle that a release uploads to Maven Central, before it is uploaded (.github/workflows/release.yml, and
 # by hand: docs/releasing.md). The bundle must hold the SDK's modules at the version and nothing else: each jar module
 # its jar, POM, sources and Javadoc, each pom module its POM, each file with its MD5 and SHA-1 and, when the bundle is
-# signed, its signature (16 files a jar module, 4 a pom module). Every file is counted against Central's monthly budget of the Descoped namespace, and a
-# version on Central can never be removed, so a module or a file more stops the release here.
+# signed, its signature (16 files a jar module, 4 a pom module). Every file is counted against Central's monthly
+# budget of the Descoped namespace, and a version on Central can never be removed, so a module or a file more stops the
+# release here.
 #
-#   .github/scripts/check-central-bundle.sh target/central-publishing/central-bundle.zip 4.0.0
+#   .github/scripts/check-central-bundle.sh target/central-publishing/central-bundle.zip 4.0.0 [signed]
+#
+# With `signed`, as the release workflow calls it, a bundle without the signatures is refused too.
 set -euo pipefail
 
 bundle="$1"
 version="$2"
+required="${3:-}"
 
 # The SDK (docs/sdk.md, The artifacts), and the modules the SDK's POMs need: the parent POM, and server-base and the
 # content store rawdata, on which testutils and testkit depend. A change here is a change of what a release costs.
@@ -20,6 +24,10 @@ poms=(data-collector-project data-collector-bom)
 listing="$(unzip -Z1 "$bundle" | command grep -v '/$' | sort)"
 signed=false
 command grep -q '\.asc$' <<< "$listing" && signed=true
+if [ "$required" = signed ] && [ "$signed" != true ]; then
+  echo "::error::The bundle is not signed"
+  exit 1
+fi
 
 expected="$(
   for artifact in "${jars[@]}"; do

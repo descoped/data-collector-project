@@ -81,7 +81,7 @@ next=4.0.1-SNAPSHOT        # the development version after it
 
 ### 1. Prepare: version, tag
 
-On a clean checkout of `master`, as it is on GitHub:
+On a clean checkout of `master`, as it is on GitHub, with `JAVA_HOME` at a JDK 27:
 
 ```sh
 ./mvnw -B release:prepare -DreleaseVersion="${version:?}" -DdevelopmentVersion="${next:?}"
