@@ -44,18 +44,24 @@ public final class TypedSecret implements SecretInput, AutoCloseable {
                     + " bytes");
         }
         Object[] given = new Object[1];
+        // the action's own failure, carried through the callbacks and given back as it was thrown
+        UncheckedIOException[] carried = new UncheckedIOException[1];
         try (SecretMemory memory = SecretMemory.create(memoryConfiguration);
              Secret space = memory.allocate(workspace, segment -> given[0] = secret.withSegment(bytes -> {
                  try {
                      return action.apply(bytes, segment);
                  } catch (IOException e) {
-                     throw new UncheckedIOException(e);
+                     carried[0] = new UncheckedIOException(e);
+                     throw carried[0];
                  }
              }))) {
             // the workspace is wiped and freed as it closes
             Objects.requireNonNull(space);
         } catch (UncheckedIOException e) {
-            throw e.getCause();
+            if (e == carried[0]) {
+                throw e.getCause();
+            }
+            throw e;
         }
         @SuppressWarnings("unchecked")
         R result = (R) given[0];
