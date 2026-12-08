@@ -4,6 +4,7 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Method;
@@ -402,6 +403,33 @@ final class RequestSender {
      * @param lock   the lock of the renewal
      */
     record Refreshing(String secret, Renewals.Held lock) {
+    }
+
+    /**
+     * What a log may say of the failure of a request: the class of the failure and of each cause, and the reason a
+     * fetcher gave with a {@link FetchFailedException}, which it wrote itself; never another message, which may hold a
+     * URL's query or a part of a document.
+     *
+     * @param failure the failure
+     * @return the text, such as {@code ExecutionException <- FetchFailedException: The browser answered ...}
+     */
+    static String failure(Throwable failure) {
+        // the most characters of a fetcher's reason that a log shows
+        int most = 300;
+        StringBuilder text = new StringBuilder();
+        Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause) && seen.size() <= 8;
+             cause = cause.getCause()) {
+            if (!text.isEmpty()) {
+                text.append(" <- ");
+            }
+            text.append(cause.getClass().getName());
+            if (cause instanceof FetchFailedException fetcher && fetcher.reason() != null) {
+                String reason = fetcher.reason().replaceAll("\\p{Cntrl}", " ").strip();
+                text.append(": ").append(reason.length() > most ? reason.substring(0, most) + "..." : reason);
+            }
+        }
+        return text.toString();
     }
 
     /**
@@ -1075,8 +1103,8 @@ final class RequestSender {
                         busy = backoff();
                     }
                     if (LOG.isErrorEnabled()) {
-                        LOG.error("Request error occurred - retrying {} of {}: {}", attempt, count,
-                                Masking.url(request.url()));
+                        LOG.error("Request error occurred - retrying {} of {}: {} ({})", attempt, count,
+                                Masking.url(request.url()), failure(e));
                     }
                     // a busy source's wait is set only when another attempt follows; the nap follows every failure
                     if (busy != null) {

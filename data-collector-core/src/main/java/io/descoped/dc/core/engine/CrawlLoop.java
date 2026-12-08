@@ -600,7 +600,8 @@ final class CrawlLoop {
             fetch = new Fetch(code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
                     : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
             if (code == null && LOG.isInfoEnabled()) {
-                LOG.info("An entry of the crawl {} failed: {}", id, Masking.url(entry.url()));
+                LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),
+                        RequestSender.failure(e));
             }
         }
         if (debug && LOG.isInfoEnabled()) {

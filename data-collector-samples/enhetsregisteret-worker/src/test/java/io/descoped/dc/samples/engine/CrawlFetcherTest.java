@@ -203,15 +203,20 @@ class CrawlFetcherTest {
     // a dry run calls no fetcher and has one saved response: it answers the entry itself, so no HEAD is asked first
     @Test
     void thatADryRunOfSuchACrawlAnswersTheEntryWithTheSavedResponse() {
+        String journal = UUID.randomUUID().toString();
         DryRun.Result result = DryRun.run(ExampleSpecifications.read("crawl.dc", SPECIFICATION), "site",
                 new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("text/html")),
-                        RENDERED.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of());
+                        RENDERED.getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(),
+                Map.of(ScriptedFetcher.JOURNAL_KEY, journal));
         assertNull(result.failure(), result::failure);
         assertEquals("stored", result.crawl().outcome());
         assertEquals(3, result.crawl().links());
-        assertEquals("GET", result.request().method());
+        assertEquals("GET", result.request().method(), "the one request answered is the entry's, no HEAD");
+        assertEquals(SITE + "/", result.request().url());
         assertEquals(List.of("crawl", "document"), result.items().getFirst().stored().stream()
                 .map(DryRun.Stored::key).toList());
+        assertEquals(0, ScriptedFetcher.journal(journal).opens(), "a dry run opens no fetcher");
+        assertEquals(List.of(), ScriptedFetcher.journal(journal).calls(), "a dry run calls no fetcher");
     }
 
     @Test

@@ -1,5 +1,7 @@
 package io.descoped.dc.fetcher.browser;
 
+import io.descoped.dc.api.fetch.FetchFailedException;
+
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -48,7 +50,7 @@ final class SlotPool {
      */
     Slot take(long deadline) throws IOException, InterruptedException {
         if (!free.tryAcquire(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
-            throw new IOException("No slot of a browser was free within the time of the attempt");
+            throw new FetchFailedException("No slot of a browser was free within the time of the attempt");
         }
         synchronized (this) {
             long now = System.nanoTime();

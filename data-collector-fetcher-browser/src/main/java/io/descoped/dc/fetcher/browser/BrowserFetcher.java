@@ -1,5 +1,6 @@
 package io.descoped.dc.fetcher.browser;
 
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -37,16 +38,16 @@ final class BrowserFetcher implements Fetcher {
         long timeout = context.timeout().toNanos();
         long deadline = System.nanoTime() + timeout - Math.min(timeout / 10, MARGIN.toNanos());
         if (!"GET".equals(request.method())) {
-            throw new IOException("The browser renders a GET only; a " + request.method() + " is sent through http");
+            throw new FetchFailedException("The browser renders a GET only; a " + request.method() + " is sent through http");
         }
         Object written = request.options().get(BrowserFetcherProvider.WAIT);
         Wait wait = Wait.of(written instanceof String text ? text : null);
         if (wait == null) {
-            throw new IOException("The option wait is " + Wait.names() + ", one of them");
+            throw new FetchFailedException("The option wait is " + Wait.names() + ", one of them");
         }
         String selector = request.options().get(BrowserFetcherProvider.SELECTOR) instanceof String text ? text : null;
         if (selector != null && !BrowserFetcherProvider.selector(selector)) {
-            throw new IOException("The option selector is not a selector the browser is given");
+            throw new FetchFailedException("The option selector is not a selector the browser is given");
         }
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("The attempt was stopped before it started");

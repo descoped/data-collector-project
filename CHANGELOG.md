@@ -62,7 +62,10 @@ may change. Every such change is listed here.
   (`mayReach(url)`), a fetcher that stops at the most throws `BodyTooLargeException` (`response.too-large`), and a
   fetch that ends at another URL than the request's is checked as a redirect's hop. The test harness has a scripted
   CDP server (`ScriptedBrowser`), `FetcherContract.configuration()` gives a fetcher its keys, and `scripted 1` takes
-  `endsAt` and `tooLarge`. CI runs the fetcher's tests against the pinned Lightpanda image.
+  `endsAt` and `tooLarge`. A failed attempt is logged with the class of its failure and its causes, and a fetcher's
+  own reason when it throws `FetchFailedException` (`browser` says when the browser cannot be reached or answers the
+  connection with a status, such as Lightpanda's `403` to a name other than its `--advertise-host`). CI runs the
+  fetcher's tests against the pinned Lightpanda image.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

@@ -1,6 +1,7 @@
 package io.descoped.dc.fetcher.browser;
 
 import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -316,6 +317,23 @@ class BrowserFetcherTest {
                 Map.of(BrowserSettings.ENDPOINTS, "ws://127.0.0.1:" + closedPort + "/"));
         IOException failed = assertThrows(IOException.class, () -> fetcher.fetch(request("/", Map.of())));
         assertFalse(failed.getMessage().contains(String.valueOf(closedPort)), "the endpoint is not shown");
+        assertEquals(List.of(), site.paths());
+    }
+
+    // a browser that refuses the connection, as Lightpanda answers 403 to a Host other than its --advertise-host name,
+    // fails the attempt with a reason dc logs: the status, and what to do
+    @Test
+    void thatABrowserThatRefusesTheConnectionSaysWhy() {
+        site.answer("/page", Site.Answer.html("<html>page</html>"));
+        try (Site refusing = Site.start()) {
+            refusing.answer("/", new Site.Answer(403, Map.of(), new byte[0]));
+            Fetcher fetcher = fetcher(Duration.ofSeconds(5), 1024, url -> false,
+                    Map.of(BrowserSettings.ENDPOINTS, "ws://127.0.0.1:" + refusing.url("/").getPort() + "/"));
+            FetchFailedException failed = assertThrows(FetchFailedException.class,
+                    () -> fetcher.fetch(request("/page", Map.of())));
+            assertTrue(failed.reason().contains("403") && failed.reason().contains("--advertise-host"),
+                    failed::reason);
+        }
         assertEquals(List.of(), site.paths());
     }
 

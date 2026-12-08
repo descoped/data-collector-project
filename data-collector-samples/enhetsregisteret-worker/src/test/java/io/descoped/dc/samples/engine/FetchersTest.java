@@ -161,6 +161,42 @@ class FetchersTest {
                 "a refused address is not tried again");
     }
 
+    // an attempt that fails is logged with the class of its failure and the reason a fetcher gave in a
+    // FetchFailedException, which the fetcher wrote itself; no other message, which may hold a URL's query
+    @Test
+    @Timeout(60)
+    void thatAFailedAttemptIsLoggedWithItsClassAndTheFetchersReason() throws Exception {
+        String journal = java.util.UUID.randomUUID().toString();
+        String text = """
+                specification RETRIED "retried" {
+                  uses api 1, jq 1, scripted 1
+                  topic "retried"
+
+                  get page "https://site.example.test/items.json?token=q" {
+                    fetch with scripted(status = '200', failures = 1, body = '{"items": []}')
+                    items jq '.items[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """;
+        try (io.descoped.dc.test.log.CapturedLog log = io.descoped.dc.test.log.CapturedLog.open(
+                "io.descoped.dc.core.engine")) {
+            Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("retried.dc", text))
+                    .configuration(Map.of(io.descoped.dc.test.fetch.ScriptedFetcher.JOURNAL_KEY, journal))
+                    .build()
+                    .run();
+            List<String> retried = log.lines().stream().filter(line -> line.contains("Request error occurred"))
+                    .toList();
+            assertEquals(1, retried.size(), log.lines()::toString);
+            assertTrue(retried.getFirst().contains("io.descoped.dc.api.fetch.FetchFailedException: The scripted"
+                    + " fetcher fails call 1"), retried::toString);
+            assertFalse(retried.getFirst().contains("token=q"), "no query of the URL: " + retried);
+        }
+        assertEquals(2, io.descoped.dc.test.fetch.ScriptedFetcher.journal(journal).calls().size());
+    }
+
     private static String chain(Throwable failure) {
         StringBuilder messages = new StringBuilder();
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {

@@ -1119,7 +1119,10 @@ public final class FilesFetcher implements FetcherProvider {
   that ends at another URL than the request's is checked by dc's guard as a redirect's hop is. dc measures the duration
   itself, and records the fetcher's name and the final URL beside it.
 - **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
-  attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
+  attempts are left. dc logs each failed attempt with the class of its failure and its causes, never their messages,
+  which may hold a URL's query or a part of a document; a fetcher that throws `FetchFailedException` gives a reason
+  it wrote itself (its own words, a key, a status, a class), which dc logs beside the class, so an operator sees why
+  (`browser`: a browser that cannot be reached, or that refuses the name it is reached by). dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
   the timeout, so a fetcher stops when interrupted; a file it still gives after is deleted. A provider whose `open`
   throws fails every request of the run through it, at once, and is not asked again in that run. A fetcher is called from many threads at once, and dc closes it
   (`close()`, nothing by default) when the run ends.

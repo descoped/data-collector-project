@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.FetcherContext;
@@ -128,7 +129,7 @@ final class PageFetch {
         while (result == null) {
             long now = System.nanoTime();
             if (now - deadline >= 0) {
-                throw new IOException(late());
+                throw new FetchFailedException(late());
             }
             JsonNode event = cdp.event(loaded && selector != null ? Math.min(deadline, nextLook) : deadline);
             if (event != null) {
@@ -159,7 +160,7 @@ final class PageFetch {
         JsonNode answer = Cdp.result("Page.navigate", navigated, deadline);
         String error = answer.path("errorText").asText("");
         if (!error.isEmpty()) {
-            throw new IOException("The browser could not load the page: " + printable(error, NOT_A_NAME));
+            throw new FetchFailedException("The browser could not load the page: " + printable(error, NOT_A_NAME));
         }
     }
 
@@ -226,7 +227,7 @@ final class PageFetch {
             }
             refuse(id);
             if (result == null) {
-                throw new IOException("The page navigated before its document was rendered");
+                throw new FetchFailedException("The page navigated before its document was rendered");
             }
             return;
         }
@@ -259,7 +260,7 @@ final class PageFetch {
             return;
         }
         if (params.has("responseErrorReason")) {
-            throw new IOException("The browser could not load the page: "
+            throw new FetchFailedException("The browser could not load the page: "
                     + printable(params.path("responseErrorReason").asText(), NOT_A_NAME));
         }
         status = params.path("responseStatusCode").asInt();
@@ -291,7 +292,7 @@ final class PageFetch {
             try {
                 body = Base64.getDecoder().decode(text);
             } catch (IllegalArgumentException _) {
-                throw new IOException("The browser gave a body that is not base64");
+                throw new FetchFailedException("The browser gave a body that is not base64");
             }
         } else {
             body = text.getBytes(StandardCharsets.UTF_8);
@@ -347,7 +348,7 @@ final class PageFetch {
             found = cdp.call("DOM.querySelector", Cdp.params().put("nodeId", root).put("selector", selector), session,
                     deadline).path("nodeId").asInt(0);
         } catch (Cdp.Refused _) {
-            throw new IOException("The browser does not read the selector of the fetch");
+            throw new FetchFailedException("The browser does not read the selector of the fetch");
         }
         if (found != 0) {
             result = rendered();

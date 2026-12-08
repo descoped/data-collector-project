@@ -1,6 +1,7 @@
 package io.descoped.dc.test.fetch;
 
 import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -50,7 +51,8 @@ import java.util.concurrent.locks.LockSupport;
  *     <li>{@code file}: {@code true} gives the body as a file, in {@code folder} when it is given;</li>
  *     <li>{@code delay}: the milliseconds it waits before it answers; with {@code stubborn = true} it waits them out
  *     even when its thread is interrupted, and answers after;</li>
- *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException};</li>
+ *     <li>{@code failures}: how many of the first calls of a URL throw an {@link IOException}, a
+ *     {@link FetchFailedException} with the call's number as its reason;</li>
  *     <li>{@code location}: a URL that every other URL is redirected to, a {@code 302} with it as the
  *     {@code Location}: the fetcher follows no redirect, dc does;</li>
  *     <li>{@code endsAt}: the URL every other URL's fetch says it ended at, as a fetcher whose source moved it there
@@ -220,7 +222,7 @@ public final class ScriptedFetcher implements FetcherProvider {
             int call = counts.computeIfAbsent(url, _ -> new AtomicInteger()).getAndIncrement();
             Map<String, Object> options = request.options();
             if (call < whole(options.get("failures"), 0)) {
-                throw new IOException("The scripted fetcher fails call " + (call + 1));
+                throw new FetchFailedException("The scripted fetcher fails call " + (call + 1));
             }
             if (Boolean.TRUE.equals(options.get("tooLarge"))) {
                 throw new BodyTooLargeException("The scripted body is over the most of a body");

@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -32,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class Cdp implements AutoCloseable {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int FORBIDDEN = 403;
     // what an event that wakes the thread when the connection ends holds
     private static final JsonNode ENDED = JSON.createObjectNode().put("method", "dc.ended");
 
@@ -75,10 +78,17 @@ final class Cdp implements AutoCloseable {
             throw e;
         } catch (TimeoutException _) {
             abandon(connecting);
-            throw new IOException("The browser did not take the connection within the time of the attempt");
+            throw new FetchFailedException("The browser did not take the connection within the time of the attempt");
         } catch (ExecutionException e) {
-            // the endpoint is the operator's configuration: the failure is named by its class
-            throw new IOException("The browser could not be reached: "
+            // the endpoint is the operator's configuration: the failure is named by its class, and a browser that
+            // answered the handshake by its status
+            if (e.getCause() instanceof WebSocketHandshakeException refused) {
+                int status = refused.getResponse().statusCode();
+                throw new FetchFailedException("The browser answered the connection with " + status
+                        + (status == FORBIDDEN ? ": Lightpanda refuses a Host other than its --advertise-host name, so"
+                        + " it is started with the host of the endpoint as that name" : ""));
+            }
+            throw new FetchFailedException("The browser could not be reached: "
                     + (e.getCause() == null ? "no cause" : e.getCause().getClass().getName()));
         }
     }
@@ -125,7 +135,7 @@ final class Cdp implements AutoCloseable {
                     .whenComplete((_, thrown) -> {
                         if (thrown != null) {
                             waiting.remove(id);
-                            answer.completeExceptionally(new IOException("A command could not be sent to the"
+                            answer.completeExceptionally(new FetchFailedException("A command could not be sent to the"
                                     + " browser"));
                         }
                     });
@@ -167,13 +177,13 @@ final class Cdp implements AutoCloseable {
         try {
             reply = answer.get(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
         } catch (TimeoutException _) {
-            throw new IOException("The browser did not answer " + method + " within the time of the attempt");
+            throw new FetchFailedException("The browser did not answer " + method + " within the time of the attempt");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof IOException failed) {
                 throw failed instanceof BodyTooLargeException tooLarge ? new BodyTooLargeException(
-                        tooLarge.getMessage()) : new IOException(failed.getMessage());
+                        tooLarge.getMessage()) : new FetchFailedException(failed.getMessage());
             }
-            throw new IOException("The browser's answer to " + method + " could not be read");
+            throw new FetchFailedException("The browser's answer to " + method + " could not be read");
         }
         JsonNode error = reply.get("error");
         if (error != null) {
@@ -196,7 +206,7 @@ final class Cdp implements AutoCloseable {
             events.offer(ENDED);
             IOException failed = failure;
             throw failed instanceof BodyTooLargeException ? new BodyTooLargeException(failed.getMessage())
-                    : new IOException(failed == null ? "The connection to the browser ended" : failed.getMessage());
+                    : new FetchFailedException(failed == null ? "The connection to the browser ended" : failed.getMessage());
         }
         return event;
     }
@@ -220,7 +230,7 @@ final class Cdp implements AutoCloseable {
      */
     @Override
     public void close() {
-        fail(new IOException("The connection to the browser is closed"));
+        fail(new FetchFailedException("The connection to the browser is closed"));
         WebSocket open = socket;
         if (open != null) {
             open.abort();
@@ -261,7 +271,7 @@ final class Cdp implements AutoCloseable {
             try {
                 node = JSON.readTree(text);
             } catch (IOException _) {
-                fail(new IOException("The browser sent a message that is not JSON"));
+                fail(new FetchFailedException("The browser sent a message that is not JSON"));
                 return;
             }
             JsonNode id = node.get("id");
@@ -283,20 +293,20 @@ final class Cdp implements AutoCloseable {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            fail(new IOException("The browser closed the connection"));
+            fail(new FetchFailedException("The browser closed the connection"));
             return null;
         }
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
-            fail(new IOException("The connection to the browser failed: " + error.getClass().getName()));
+            fail(new FetchFailedException("The connection to the browser failed: " + error.getClass().getName()));
         }
     }
 
     /**
      * A command the browser refused, named by its method and the code of the error, never by its message.
      */
-    static final class Refused extends IOException {
+    static final class Refused extends FetchFailedException {
 
         @java.io.Serial
         private static final long serialVersionUID = 1L;
