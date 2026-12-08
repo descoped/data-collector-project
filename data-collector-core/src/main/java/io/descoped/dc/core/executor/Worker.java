@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Runs one specification: runs its start function on an engine, publishes to the content store, reports to the engine
@@ -478,6 +479,7 @@ public class Worker {
         private final Set<Class<? extends Processor>> processors = new LinkedHashSet<>();
         private boolean shareHostLimits;
         private AddressGuard.Resolver addressResolver = AddressGuard.Resolver.SYSTEM;
+        private UnaryOperator<Client> httpClient = UnaryOperator.identity();
 
         private WorkerBuilder() {
             // made by Worker.newBuilder()
@@ -689,6 +691,13 @@ public class Worker {
         // system's: a test's resolver, so that no test resolves a real name
         WorkerBuilder addressResolver(AddressGuard.Resolver resolver) {
             this.addressResolver = Objects.requireNonNull(resolver, "resolver");
+            return this;
+        }
+
+        // what the worker's HTTP client is wrapped in: a test's, which holds the requests and responses dc made. Only
+        // tests set it (through WorkerInternals); it is no extension point
+        WorkerBuilder httpClient(UnaryOperator<Client> wrapper) {
+            this.httpClient = Objects.requireNonNull(wrapper, "wrapper");
             return this;
         }
 
@@ -917,7 +926,7 @@ public class Worker {
                 client = HostMappingClient.of(client, configurationMap.get(HTTP_HOST_MAPPING));
             }
             LOG.info("Configured HttpClient version: {}", client.version());
-            services.register(Client.class, ObservedClient.of(client));
+            services.register(Client.class, ObservedClient.of(httpClient.apply(client)));
         }
 
         // the limiters of the hosts: the JVM's, shared with every worker that shares them, or the worker's own

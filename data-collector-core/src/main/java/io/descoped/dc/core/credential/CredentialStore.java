@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.SecretSource;
+import io.descoped.dc.core.value.WipedText;
 import io.descoped.secrets.api.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretManagerException;
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The credentials of a worker: the secrets a specification names ({@code secret 'name'}, {@code client key "name"},
@@ -34,8 +36,10 @@ import java.util.function.Function;
  *     secret fails closed. The client is opened at the first read and closed with {@link #close()}, at the end of each
  *     run; a later run opens it again.</li>
  *     <li>A secret is read into guarded memory and used inside the client's callback: its text is appended to the text
- *     being filled in, or its bytes are given to the code that signs with them, and the guarded copy is closed when
- *     the callback returns. Nothing here keeps a value.</li>
+ *     being filled in, which is wiped ({@link WipedText}), or its bytes are given to the code that signs with them, and
+ *     the guarded copy is closed when the callback returns. An {@code oauth} login opens its client secret and its
+ *     refresh token ({@link #open}), holds them in guarded memory while it runs, and closes them. Nothing here keeps a
+ *     value, and nothing here makes a {@code String} of one.</li>
  *     <li>The one secret written is the refresh token an issuer rotated ({@link #write}), as a new version, copied
  *     into guarded memory before the provider is given it; a login whose refresh token may rotate needs a provider
  *     that can write, which {@link #requireWritable} checks once a process for each provider and name, at the start
@@ -266,26 +270,38 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      * @throws EvaluationException when it is bound to no origin, or cannot be read
      */
     @Override
-    public void append(String name, StringBuilder text) {
+    public void append(String name, WipedText text) {
         if (!origins.containsKey(name)) {
             throw new EvaluationException("The secret '" + name + "' is bound to no origin (" + CREDENTIALS_PREFIX
                     + name + ORIGINS_SUFFIX + ")");
         }
-        withSecret(name, secret -> secret.withChars(text::append));
+        withSecret(name, secret -> secret.withChars(chars -> {
+            text.append(chars);
+            return null;
+        }));
     }
 
     /**
-     * The text of a login's credential ({@code client secret "name"}), which is bound to issuers and checked against
-     * them before the run starts.
+     * A login's credential ({@code client secret "name"}, {@code refresh token "name"}), which is bound to issuers and
+     * checked against them before the run starts: a copy in guarded memory, which the caller reads inside its callbacks
+     * and closes. It is read as UTF-8 once here, so a value that is not fails as a secret that cannot be read does; a
+     * later callback of the caller reads the same bytes, so its failure is not translated.
      *
      * @param name the name of the credential
-     * @return the text
+     * @return the secret, which the caller closes
      * @throws EvaluationException when it cannot be read
      */
-    public String credential(String name) {
-        StringBuilder text = new StringBuilder();
-        withSecret(name, secret -> secret.withChars(text::append));
-        return text.toString();
+    public Secret open(String name) {
+        return reading(name, () -> {
+            Secret secret = client().read(name);
+            try {
+                secret.withChars(_ -> null);
+            } catch (RuntimeException e) {
+                secret.close();
+                throw e;
+            }
+            return secret;
+        });
     }
 
     /**
@@ -355,8 +371,17 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     }
 
     private <R> R withSecret(String name, Function<Secret, R> action) {
-        try (Secret secret = client().read(name)) {
-            return action.apply(secret);
+        return reading(name, () -> {
+            try (Secret secret = client().read(name)) {
+                return action.apply(secret);
+            }
+        });
+    }
+
+    // a read of a secret, whose failure names the secret and the class of what failed, never a value
+    private static <R> R reading(String name, Supplier<R> read) {
+        try {
+            return read.get();
         } catch (SecretNotFoundException _) {
             throw new EvaluationException("The secret '" + name + "' is not in the worker's secrets provider");
         } catch (SecretManagerException e) {

@@ -4,7 +4,7 @@ import io.descoped.dc.core.security.Masking;
 
 /**
  * Where the secrets a specification names with {@code secret 'name'} are read: the worker's secrets provider. A
- * secret is read into guarded memory and closed once its text is copied where it goes.
+ * secret is read into guarded memory and closed once its text is copied where it goes, a {@link WipedText}.
  */
 public interface SecretSource {
 
@@ -30,7 +30,7 @@ public interface SecretSource {
      * @param text the text it is appended to
      * @throws EvaluationException when the secret cannot be read; the message names it, never its value
      */
-    void append(String name, StringBuilder text);
+    void append(String name, WipedText text);
 
     /**
      * The text of a secret.
@@ -40,8 +40,9 @@ public interface SecretSource {
      * @throws EvaluationException when the secret cannot be read
      */
     default String text(String name) {
-        StringBuilder text = new StringBuilder();
-        append(name, text);
-        return text.toString();
+        try (WipedText text = new WipedText()) {
+            append(name, text);
+            return text.text();
+        }
     }
 }

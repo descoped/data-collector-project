@@ -1,6 +1,9 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.core.http.AddressGuard;
+import io.descoped.dc.core.http.Client;
+
+import java.util.function.UnaryOperator;
 
 /**
  * What the tests outside this package read of a worker, and give its builder, that the embedding API does not have.
@@ -22,5 +25,12 @@ public final class WorkerInternals {
      */
     public static void addressResolver(Worker.WorkerBuilder builder, AddressGuard.Resolver resolver) {
         builder.addressResolver(resolver);
+    }
+
+    /**
+     * Gives the builder what the worker's HTTP client is wrapped in.
+     */
+    public static void httpClient(Worker.WorkerBuilder builder, UnaryOperator<Client> wrapper) {
+        builder.httpClient(wrapper);
     }
 }

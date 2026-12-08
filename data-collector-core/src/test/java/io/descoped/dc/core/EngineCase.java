@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -577,6 +578,7 @@ final class EngineCase implements AutoCloseable {
         private Integer readAhead;
         private boolean debug;
         private final Map<String, List<InetAddress>> addresses = new LinkedHashMap<>();
+        private UnaryOperator<io.descoped.dc.core.http.Client> httpClient;
 
         /**
          * Gives a host name the addresses the worker's address guard resolves it to; a name no test gives one has
@@ -698,6 +700,17 @@ final class EngineCase implements AutoCloseable {
             }
             configure("data.collector.secrets.provider", "safe-configuration");
             return configure("data.collector.secrets.property-resource-path", file.toString());
+        }
+
+        /**
+         * Wraps the worker's HTTP client, for a test that holds the requests and responses dc made.
+         *
+         * @param wrapper what wraps it
+         * @return these settings
+         */
+        Settings httpClient(UnaryOperator<io.descoped.dc.core.http.Client> wrapper) {
+            httpClient = wrapper;
+            return this;
         }
 
         /**
@@ -832,6 +845,9 @@ final class EngineCase implements AutoCloseable {
         }
 
         void applyTo(Worker.WorkerBuilder builder) {
+            if (httpClient != null) {
+                WorkerInternals.httpClient(builder, httpClient);
+            }
             Map<String, List<InetAddress>> given = Map.copyOf(addresses);
             WorkerInternals.addressResolver(builder, host -> {
                 List<InetAddress> resolved = given.get(host);
