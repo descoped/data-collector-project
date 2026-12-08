@@ -41,7 +41,7 @@ The sources are implemented by `io.descoped.dc.application.server.Configurations
 Environment variable names with dots cannot be exported by a POSIX shell, but Docker, Compose and `env` pass them:
 
 ```sh
-docker run -e "DC_http.authentication.bearer.token=$DC_TOKEN" -e 'DC_http.port=9991' -p 9991:9991 data-collector:dev
+docker run -e 'DC_http.port=9991' -p 9991:9991 data-collector:dev
 env 'DC_rawdata.client.provider=memory' java ...
 ```
 
@@ -856,8 +856,8 @@ docker build -t data-collector:debug --target debug data-collector-server
 
 `data-collector-server/build-dev.sh` does the Maven build and builds the debug image as `data-collector:dev`, which the
 `-dev` targets of `examples/` use. `data-collector-server/run-dev.sh` runs it on ports 9990 and 9992 of this machine
-only, with JMX remote on 9992, the bearer token in `examples/.dc-token` (made the first time, as the `examples/`
-Makefile does) and `data-collector-server/certs` on `/certs` as its certificate directory.
+only, with JMX remote on 9992, the bearer token in `examples/.dc-secrets/bearer-token` (made the first time, as the
+`examples/` Makefile does) and `data-collector-server/certs` on `/certs` as its certificate directory.
 
 CI builds the three images on every build, checks a valid and a wrong specification file in each (see
 [Checking a specification file](#checking-a-specification-file)), and starts each until it is ready; it pushes none.
@@ -892,9 +892,12 @@ CI, and nothing goes to Maven Central. A release is made with the owner's go-ahe
 ### Running
 
 ```sh
-export DC_TOKEN="$(openssl rand -hex 32)"
+mkdir -p dc-secrets && openssl rand -hex 32 > dc-secrets/bearer-token   # once: the server's token
 docker run -p 9990:9990 \
-  -e "DC_http.authentication.bearer.token=$DC_TOKEN" \
+  -e DC_http.authentication.secrets.provider=mounted \
+  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_http.authentication.bearer.secret=bearer-token \
+  -v "$PWD/dc-secrets:/dc-secrets:ro" \
   -v "$PWD/conf:/conf" \
   -v "$PWD/certs:/certs" \
   descoped/data-collector:MAJOR.MINOR.PATCH
@@ -997,7 +1000,8 @@ compact JSON object per line (log4j2 `JsonLayout`, with the MDC, `timeMillis` an
 To select a configuration file, set the log4j2 system property in `JAVA_TOOL_OPTIONS`:
 
 ```sh
-docker run -e "DC_http.authentication.bearer.token=$DC_TOKEN" \
+docker run -v "$PWD/dc-secrets:/dc-secrets:ro" -e DC_http.authentication.secrets.provider=mounted \
+  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets -e DC_http.authentication.bearer.secret=bearer-token \
   -e 'JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/opt/dc/log4j2-logstash.xml' -p 9990:9990 data-collector:dev
 ```
 

@@ -50,9 +50,10 @@ cd data-collector-server
 ./build-and-run.sh
 ```
 
-The server requires a bearer token here too. The script gives it the one in `examples/.dc-token`, which it makes the
-first time, as the `examples/` Makefile does, unless the environment sets `DC_http.authentication.bearer.token`. Send
-the `curl` commands of sections 3 and 4 from `examples/` in another shell, after `export DC_TOKEN="$(cat .dc-token)"`.
+The server requires a bearer token here too. The script gives it the secret file `examples/.dc-secrets/bearer-token`,
+which it makes the first time, as the `examples/` Makefile does, unless the environment names one
+(`DC_http.authentication.bearer.secret`). Send the `curl` commands of sections 3 and 4 from `examples/` in another
+shell, after `export DC_TOKEN="$(cat .dc-secrets/bearer-token)"`.
 
 No `/conf` directory is read on a typical workstation, so the server runs with the defaults on its class path:
 `content.stream.connector=rawdata` and `rawdata.client.provider=memory`. The memory provider keeps topics in memory
