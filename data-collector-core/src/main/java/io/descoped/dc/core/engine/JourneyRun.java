@@ -211,8 +211,18 @@ final class JourneyRun {
         Session session = null;
         try {
             SessionRequest request = new SessionRequest(url, options);
-            session = call(thread, () -> fetcher.session(request), settings.requestTimeout().multipliedBy(2),
-                    "the opening of its session");
+            // a session that opens after its opening was abandoned is closed at once
+            session = call(thread, () -> {
+                Session made = fetcher.session(request);
+                if (made == null) {
+                    throw new ExecutionException("The fetcher " + journey.fetch().fetcher() + " gave no session");
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    close(made);
+                    throw new InterruptedException("The opening of the session was abandoned");
+                }
+                return made;
+            }, settings.requestTimeout().multipliedBy(2), "the opening of its session");
             Session opened = session;
             for (int i = 0; i < steps.size(); i++) {
                 control.check();
@@ -294,11 +304,11 @@ final class JourneyRun {
         try {
             return done.get(deadline.toNanos(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
-            done.cancel(true);
+            abandon(done);
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);
         } catch (TimeoutException _) {
-            done.cancel(true);
+            abandon(done);
             throw new ExecutionException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
                     + " did not end within " + deadline);
         } catch (java.util.concurrent.ExecutionException e) {
@@ -313,6 +323,13 @@ final class JourneyRun {
                 throw error;
             }
             throw new ExecutionException(capital(what) + " of the journey " + journey.id() + " failed", cause);
+        }
+    }
+
+    // a step not waited for any more is interrupted; a session that opened just as it was abandoned is closed
+    private static void abandon(Future<?> done) {
+        if (!done.cancel(true) && done.state() == Future.State.SUCCESS && done.resultNow() instanceof Session late) {
+            close(late);
         }
     }
 
