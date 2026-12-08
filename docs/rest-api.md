@@ -575,6 +575,9 @@ A value whose name is secret (a header, an argument of a call, the next paging v
 [Masking](administration.md#secrets-in-logs-messages-and-health)) is `****`.
 
 ```sh
+# save one page of the source, the response the function is tried against
+curl -o page-0.json 'https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20'
+
 curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications/dry-run?function=enheter' \
   -H 'content-type: application/json' \
   --data-binary "$(jq -n --rawfile spec examples/specs/enhetsregisteret-test-spec.dc --rawfile page page-0.json \
@@ -613,7 +616,7 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X POST 'localhost:9990/specifications
   "next" : 1,
   "endOfStream" : false,
   "ends" : false,
-  "keptPage" : "{\"feed\":\"enheter\",\"values\":\"eb5f171d84bbe62d\",\"page\":0,\"next\":1}",
+  "keptPage" : "{\"feed\":\"enheter\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}",
   "failure" : null,
   "redirect" : null,
   "crawl" : null,
@@ -813,7 +816,7 @@ Query parameters are flags: only their presence counts, not their value.
 
 | Parameter | Adds |
 |---|---|
-| `config` | `configuration`: every configuration key and value. Values of keys whose name contains `pass`, `pwd`, `secret`, `credential`, `token` or `encryption` (any case) are shown as `************`. |
+| `config` | `configuration`: every configuration key, the system properties among them, each with `****` in place of its value: no configuration value reaches the health report. |
 | `contexts` | `contexts`: the registered controllers, their context paths and methods |
 | `runtime` | `runtime`: available processors, free, max and total memory in MB |
 | `threads` | `thread-info`: every thread by thread group, with state and stack trace |
@@ -836,12 +839,13 @@ The sections, in the order they are written:
 | `thread-info` | `threads`, `all` | see above |
 
 A task's report (`worker-<taskId>`, and its copy in `worker-history`) is built from the events the engine sends
-while the task runs, by an engine observer of that task only; the `content-stream` counts come from the content
-store itself ([Architecture: health](architecture.md#health)).
+while the task runs, by an engine observer of that task only. Its `content-stream.topic`, `start-position` and
+`last-position` are the task's; the counts, sizes and write durations in `content-stream` come from the content store
+itself, which all the server's tasks share, so they are totals since the server started and include what other tasks
+wrote ([Architecture: health](architecture.md#health)).
 
 `request-info.request-headers` lists the request headers the specification sets globally, with the values of secret
-headers masked (see [Administration](administration.md#secrets-in-logs-messages-and-health)). `configuration` lists
-every configuration key, each value masked.
+headers masked (see [Administration](administration.md#secrets-in-logs-messages-and-health)).
 
 | Status | When |
 |---|---|
@@ -1059,7 +1063,7 @@ List the checks: those held in memory since the server started, with their statu
 
 | | |
 |---|---|
-| Response | `200 OK`, `Content-Type: application/json`; `500` while the LMDB location does not exist (before the first check) |
+| Response | `200 OK`, `Content-Type: application/json`: an array, `[ ]` when no topic has been checked |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/check-integrity
@@ -1075,15 +1079,14 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/check-integrity
 ### GET /check-integrity/{topic}
 
 The summary of a check. A check held in memory (started since the server started) gives its live summary. For a
-check known only from its index directory, the server tries to read `<LMDB location>/<topic>/report/summary.json`;
-the summary class has no constructor Jackson can use, so reading it fails and the request ends with `500`.
+check known only from its index directory, one an earlier server made, the server reads
+`<LMDB location>/<topic>/report/summary.json`.
 
 | Status | When |
 |---|---|
-| `200 OK` | The summary of a check held in memory, as JSON. |
+| `200 OK` | The summary, as JSON. |
 | `400 Bad Request` | No check of this topic is known, in memory or on disk. |
 | `404 Not Found` | The check is known only on disk, and its directory has no `report/summary.json`. |
-| `500 Internal Server Error` | The check is known only on disk, and `report/summary.json` exists (see above), or the LMDB location does not exist yet. |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/check-integrity/enhetsregister
@@ -1116,7 +1119,7 @@ and streams that file on later requests.
 |---|---|
 | `200 OK` | `Content-Type: application/json`. |
 | `400 Bad Request` | No check of this topic is known, or the path is not `/check-integrity/{topic}/full`. |
-| `500 Internal Server Error` | The check is still running (its report does not exist yet), or it is known only on disk (the summary cannot be read back, as for `GET /check-integrity/{topic}`), or the LMDB location does not exist yet. |
+| `500 Internal Server Error` | The check is still running (its report does not exist yet), or it is known only on disk and its directory has no `report/summary.json`. |
 
 `GET` paths under `/check-integrity/` that end in `full` are handled here, so a topic whose name ends in `full` cannot
 be read with `GET /check-integrity/{topic}`.
@@ -1252,7 +1255,7 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/recovery/enhetsregister
   "startPosition" : "810034882",
   "currentPosition" : "915933149",
   "lastPosition" : "915933149",
-  "indexDatabasePath" : "file:///opt/dc/lmdb/enhetsregister/",
+  "indexDatabasePath" : "file:///var/lib/dc/lmdb/enhetsregister/",
   "sourceTopic" : "enhetsregister",
   "targetTopic" : "enhetsregister-recovered",
   "bufferedPositions" : 0,

@@ -41,7 +41,7 @@ The sources are implemented by `io.descoped.dc.application.server.Configurations
 Environment variable names with dots cannot be exported by a POSIX shell, but Docker, Compose and `env` pass them:
 
 ```sh
-docker run -e 'DC_http.port=9991' -p 9991:9991 data-collector:dev
+docker run -e "DC_http.authentication.bearer.token=$DC_TOKEN" -e 'DC_http.port=9991' -p 9991:9991 data-collector:dev
 env 'DC_rawdata.client.provider=memory' java ...
 ```
 
@@ -855,8 +855,9 @@ docker build -t data-collector:debug --target debug data-collector-server
 ```
 
 `data-collector-server/build-dev.sh` does the Maven build and builds the debug image as `data-collector:dev`, which the
-`-dev` targets of `examples/` use. `data-collector-server/run-dev.sh` runs it with JMX remote on port 9992 of this
-machine only, and mounts `./certs` on `/opt/dc/certs`.
+`-dev` targets of `examples/` use. `data-collector-server/run-dev.sh` runs it on ports 9990 and 9992 of this machine
+only, with JMX remote on 9992, the bearer token in `examples/.dc-token` (made the first time, as the `examples/`
+Makefile does) and `data-collector-server/certs` on `/certs` as its certificate directory.
 
 CI builds the three images on every build, checks a valid and a wrong specification file in each (see
 [Checking a specification file](#checking-a-specification-file)), and starts each until it is ready; it pushes none.
@@ -891,11 +892,16 @@ CI, and nothing goes to Maven Central. A release is made with the owner's go-ahe
 ### Running
 
 ```sh
+export DC_TOKEN="$(openssl rand -hex 32)"
 docker run -p 9990:9990 \
+  -e "DC_http.authentication.bearer.token=$DC_TOKEN" \
   -v "$PWD/conf:/conf" \
   -v "$PWD/certs:/certs" \
   descoped/data-collector:MAJOR.MINOR.PATCH
 ```
+
+The server does not start without a bearer token of at least 32 characters
+(`http.authentication.bearer.token`, here from the environment; `conf` may set it instead).
 
 Put `application.properties` (and optionally `application-defaults.properties` and
 `application-override.properties`) in `conf`. Mount a directory for whatever the content store writes (the examples
@@ -955,10 +961,14 @@ the log configuration (see [Logging](#logging)).
 `data-collector-server/build-and-run.sh` builds the server, copies the server jar into `target/dependency`, splits the
 jars into `target/dependency` (module path) and `target/classpath` (class path) with `docker/SplitModulePath.java`,
 and starts `io.descoped.dc.server.Server` in the foreground. It must be run from `data-collector-server`. With
-`ENABLE_JMX_REMOTE_DEBUGGING=true` it opens JMX remote on port 9992. Its `java` command adds
-`--enable-preview`, `--enable-native-access=ALL-UNNAMED,io.descoped.safe` and
-`--add-opens=java.base/java.nio=lmdbjava`, but not the other JPMS switches of `java.args`. It has no plug-ins unless
-`data.collector.plugins.dir` names a folder (for example `-Ddata.collector.plugins.dir=...` in `JAVA_TOOL_OPTIONS`).
+`ENABLE_JMX_REMOTE_DEBUGGING=true` it opens JMX remote on port 9992. It runs `java` with the arguments of
+`docker/java.args` (below) and this build's paths, without `-XX:+UseContainerSupport`, which only a JVM on Linux knows.
+It has no plug-ins unless `data.collector.plugins.dir` names a folder (for example `-Ddata.collector.plugins.dir=...`
+in `JAVA_TOOL_OPTIONS`).
+
+Unless the environment names the server's token (`DC_http.authentication.bearer.secret`), the script gives the server
+the one the examples use, the secret file `examples/.dc-secrets/bearer-token`, which it makes the first time, as the
+`examples/` Makefile does ([The server's token](#the-servers-token)).
 
 The working directory is `data-collector-server`, so the log file is `data-collector-server/application.log` and the
 indexes go to `data-collector-server/lmdb`. Without `/conf`, the class path defaults apply: port 9990,
@@ -987,7 +997,8 @@ compact JSON object per line (log4j2 `JsonLayout`, with the MDC, `timeMillis` an
 To select a configuration file, set the log4j2 system property in `JAVA_TOOL_OPTIONS`:
 
 ```sh
-docker run -e 'JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/opt/dc/log4j2-logstash.xml' -p 9990:9990 data-collector:dev
+docker run -e "DC_http.authentication.bearer.token=$DC_TOKEN" \
+  -e 'JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/opt/dc/log4j2-logstash.xml' -p 9990:9990 data-collector:dev
 ```
 
 The check of specification files (see [Checking a specification file](#checking-a-specification-file)) uses
@@ -1022,6 +1033,18 @@ seconds of 2.x.
 | `dc_content_stream_buffer_entry_document_count` | counter | `topic` | Entry documents buffered |
 | `dc_content_stream_pagination_entry_publish_position_count` | counter | `topic` | Positions published |
 | `dc_content_stream_pagination_entry_publish_position_duration` | histogram | `topic` | Time to publish positions |
+| `dc_client_request_retry` | counter | `location` | HTTP requests tried again after a failure |
+| `dc_worker_started` | counter | `specification` | Tasks started |
+| `dc_worker_finished` | counter | `specification`, `status` | Tasks finished: `COMPLETED`, `CANCELED` or `FAILED` |
+| `dc_pagination_page` | counter | `node` | Pages completed by feeds, by the feed's id |
+| `dc_parallel_entry` | counter | | Items whose steps started |
+| `dc_host_limit` | gauge | `host` | The most requests at once to a host, which the server's tasks share |
+| `dc_host_in_flight` | gauge | `host` | Requests in flight to the host |
+| `dc_host_spacing_seconds` | gauge | `host` | The time between two starts of requests to the host |
+| `dc_host_limit_cut` | counter | `host` | Cuts of the most requests at once, each made by an answer of the host |
+| `dc_host_pause` | counter | `host` | Pauses of the host, as its `Retry-After` asked |
+| `dc_host_block` | counter | `host` | Blocks of dc by the host |
+| `dc_host_retry_refused` | counter | `host` | Failed requests not tried again: the host's retry budget was spent, or it blocked dc |
 
 `location` is the scheme, host and port (when not 80 or 443) of the request URL, for example
 `https://data.brreg.no`. Unless `prometheus.defaultExports.disabled=true`, the JVM and process metrics of the
@@ -1101,7 +1124,8 @@ After the copy, recovery reads the target topic from the time of the last copied
 
 The rawdata-client `postgres` provider stores topics in PostgreSQL. The examples use PostgreSQL 18.
 
-`examples/docker-compose-postgres.yml` (`make start-postgres`, `make start-postgres-dev`) runs:
+`examples/docker-compose-postgres.yml` (`make start-postgres`, `make start-postgres-dev`) runs, each port published on
+127.0.0.1 only:
 
 | Service | Image | Host port | Notes |
 |---|---|---|---|

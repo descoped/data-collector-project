@@ -19,7 +19,7 @@ login it uses with `auth name`. A text with a login names the feature: `uses api
 
 `auth` builds on `api` and `crawl`: the block of a login by requests takes `api`'s request words (`get`, `post`,
 `header`, `body`, `next` and the others), which stay `api`'s, so a text with such a login names `api` too
-([Words a feature takes](README.md#words-a-feature-takes)); and `auth` adds its own line `auth name` to the block of a
+([Words a feature takes](README.md#how-the-specs-are-governed)); and `auth` adds its own line `auth name` to the block of a
 crawl. A crawl's login sends its session to the same origins as a request's: the origin of the source's URL and those
 the login lists with `for`.
 

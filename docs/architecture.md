@@ -1294,8 +1294,8 @@ and also reads `http.cors.allow.methods`, `http.cors.allow.header`, `http.cors.a
 
 - `HealthController` on `/health`, with `/health/alive` and `/health/ready`. `/health` renders every health resource
   that agrees to render for the query parameters, sorted by `@HealthRenderPriority`. The status is `UP` when every
-  resource that reports `isUp()` is up. The `configuration` resource masks values whose key contains `pass`, `pwd`,
-  `secret`, `credential`, `token` or `encryption`.
+  resource that reports `isUp()` is up. The `configuration` resource lists the keys of the configuration, each with
+  `****` in place of its value.
 - `MetricsController` on `/metrics`: the Prometheus text format of the default `PrometheusRegistry`, filtered by
   `name[]` query parameters.
 

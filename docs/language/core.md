@@ -165,7 +165,7 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
   parser reports a word of a feature the line does not name at the word (`spec.not-in-uses`, once for each feature).
 - A word a feature takes from one it builds on stays its owner's: `auth` builds on `api`, and the block of a login by
   requests takes `api`'s request words (`post`, `header`, `body`, `next` and the others), so a text with such a login
-  names `api` as well as `auth` ([Words a feature takes](README.md#words-a-feature-takes)).
+  names `api` as well as `auth` ([Words a feature takes](README.md#how-the-specs-are-governed)).
 - When dc checks a specification, each feature named must be one it has (`spec.unknown-feature`, whose message names
   the features dc has) in a version it reads (`spec.unknown-version`), `api` must be named, `crawl` when the
   specification has a crawl, and `auth` when it has a login or a request, a feed or a crawl that names one. A specification that
