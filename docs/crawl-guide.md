@@ -141,7 +141,11 @@ every half second. A `limits` block for the host **replaces** both, so say what 
 
 ## Run it, run it again
 
+The token dc requires is the secret file it reads: with [`examples/compose/crawl`](../examples/compose/crawl/compose.yaml),
+`secrets/bearer-token` there.
+
 ```sh
+DC_TOKEN="$(cat secrets/bearer-token)"
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT 'localhost:9990/tasks?run=2026-12-08' \
   -H 'content-type: text/plain; charset=utf-8' --data-binary @site.dc
 ```

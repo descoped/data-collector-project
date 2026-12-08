@@ -871,15 +871,18 @@ final class RequestSender {
             return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), List.of(),
                     prepared.stored(sent.url()), prepared.stored(fetched.url()), attempts.hops, fetched.status(),
                     masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details,
-                    kind.label()), fetched.url(), attempts.file, Doc.response(response.body(), kind));
+                    kind.label()), fetched.url(), new Fetched.Shown(prepared.shown(sent.url()),
+                    prepared.shown(fetched.url())), attempts.file, Doc.response(response.body(), kind));
         }
         DocumentKind kind = kind(response, attempts.file);
         FetchInfo info = FetchInfo.http(List.of(), prepared.stored(sent.url()), response.statusCode(),
                 masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration)
                 .ofKind(kind.label());
+        String finalUrl = attempts.hops == 0 ? sent.url() : attempts.finalUrl;
         return new Fetched(response, attempts.hops == 0 ? info
-                : info.redirected(prepared.stored(attempts.finalUrl), attempts.hops),
-                attempts.hops == 0 ? sent.url() : attempts.finalUrl, attempts.file, Doc.response(response.body(), kind));
+                : info.redirected(prepared.stored(attempts.finalUrl), attempts.hops), finalUrl,
+                new Fetched.Shown(prepared.shown(sent.url()), prepared.shown(finalUrl)), attempts.file,
+                Doc.response(response.body(), kind));
     }
 
     // the kind of the document of an answer: of its body, or of the first bytes of the file of an item stream

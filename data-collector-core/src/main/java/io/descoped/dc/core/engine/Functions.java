@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Crawl;
@@ -307,7 +306,7 @@ final class Functions {
             }
         } catch (RuntimeException e) {
             if (get) {
-                events.getFailed(Masking.url(frame.response().info().url()), e);
+                events.getFailed(Masking.url(frame.response().shown().url()), e);
             }
             throw e;
         }
@@ -429,9 +428,8 @@ final class Functions {
         }
         String variables = secrets.in(function).variables(frame.variables()).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
-        // the URL as the stream keeps it, so what a secret, a setting or a call wrote in it is masked
-        FetchInfo info = frame.response().info();
-        String url = Masking.url(info.finalUrl() != null ? info.finalUrl() : info.url());
+        // the URL as it is shown, so what a secret, a setting or a call wrote in it is masked
+        String url = Masking.url(frame.response().shown().finalUrl());
         int status = frame.response().response().statusCode();
         byte[] body = frame.body();
         LOG.info("\nState:\n\tURL [{}]: {}\n\tVariables: {}\n\tBody: {}", status, url, variables,

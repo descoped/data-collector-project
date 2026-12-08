@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.util.CommonUtils;
+import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -114,6 +115,26 @@ class UrlSecretsTest {
             assertEquals(WorkerStatus.FAILED, ending.status());
             assertFalse(ending.causes().toString().contains(SECRET), ending.causes()::toString);
             assertFalse(CommonUtils.captureStackTrace(ending.failure()).contains(SECRET));
+        }
+    }
+
+    // the task setting debug logs each response with its URL as a failure shows it: a setting written into the path
+    // is masked there, though the stream keeps it, as it reads no secret
+    @Test
+    @Timeout(60)
+    void thatTheDebugLogMasksASettingInTheUrl() throws Exception {
+        try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = engineCase()) {
+            engineCase.settings().configure("spec.tenant", "a-tenant-of-the-operator").debug();
+            engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
+
+            Ending ending = engineCase.run(SPECIFICATION.replace("parameter p = secret 'k'",
+                    "parameter p = setting 'tenant'").formatted("/v1/${p}/list"));
+
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            List<String> state = log.lines().stream().filter(line -> line.contains("State:")).toList();
+            assertTrue(state.stream().anyMatch(line -> line.contains(SOURCE + "/v1/****/list")), state::toString);
+            assertTrue(log.lines().stream().noneMatch(line -> line.contains("a-tenant-of-the-operator")),
+                    log.lines()::toString);
         }
     }
 
