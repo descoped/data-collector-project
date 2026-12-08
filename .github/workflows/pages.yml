@@ -6,8 +6,8 @@ name: Documentation site
 #
 # Publishing waits for the repository variable PAGES_ENABLED to be 'true' (set it once Pages is set to publish from
 # GitHub Actions, on its custom domain). Until then a push to master builds the site and checks its links, and
-# publishes nothing. A pull request builds the site only when it changes the site's dependencies or this workflow, so
-# that Renovate's updates are built before they merge.
+# publishes nothing. A pull request that changes docs/, the site or this workflow builds the site and checks its links
+# too, so a broken link or a Renovate update is caught before it merges.
 on:
   push:
     branches: [master]
@@ -18,9 +18,8 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - 'site/package.json'
-      - 'site/pnpm-lock.yaml'
-      - 'site/pnpm-workspace.yaml'
+      - 'docs/**'
+      - 'site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

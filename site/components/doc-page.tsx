@@ -43,6 +43,7 @@ export async function DocPage({
     <div className="doc-layout">
       <article className="doc">
         <SeoJsonLd collection={collection} slug={slug} />
+        {/* The HTML of the repository's own docs/, rendered when the site is built: trusted input, never a visitor's */}
         <div className="cms-markdown prose" dangerouslySetInnerHTML={{ __html: html }} />
         {hasFigures && <Mermaid />}
         <CodeCopy />

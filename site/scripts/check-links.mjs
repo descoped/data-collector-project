@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const OUT = 'out'
-const REPOSITORY = 'https://github.com/descoped/data-collector-project/blob/master/'
+const REPOSITORY = /^https:\/\/github\.com\/descoped\/data-collector-project\/(?:blob|tree)\/master\/([^#]*)/
 
 const pages = []
 const walk = (dir) => {
@@ -24,14 +24,18 @@ const broken = []
 for (const page of pages) {
   for (const [, raw] of readFileSync(page, 'utf8').matchAll(/href="([^"]+)"/g)) {
     const href = decode(raw)
-    if (href.startsWith(REPOSITORY)) {
-      const file = href.slice(REPOSITORY.length).split('#')[0]
-      if (!existsSync(join('..', file))) broken.push(`${page}: ${href}`)
+    const inRepository = REPOSITORY.exec(href)
+    if (inRepository) {
+      if (!existsSync(join('..', decodeURIComponent(inRepository[1])))) broken.push(`${page}: ${href}`)
       continue
     }
     if (/^([a-z][a-z0-9+.-]*:)/i.test(href) || href.startsWith('/_next/') || href.startsWith('/icon.svg')) continue
-    const [path, anchor] = href.split('#')
-    const target = path === '' ? page : join(OUT, path, path.endsWith('/') ? 'index.html' : '')
+    // A link as the browser reads it: relative to the page's own address, its anchor percent-decoded
+    const pageUrl = new URL(`/${page.slice(OUT.length + 1).replace(/index\.html$/, '')}`, 'http://site')
+    const url = new URL(href, pageUrl)
+    const path = decodeURIComponent(url.pathname)
+    const anchor = url.hash ? decodeURIComponent(url.hash.slice(1)) : ''
+    const target = path === pageUrl.pathname ? page : join(OUT, path, path.endsWith('/') ? 'index.html' : '')
     if (!existsSync(target) || statSync(target).isDirectory()) broken.push(`${page}: ${href}`)
     else if (anchor && !(ids.get(target) ?? new Set()).has(anchor)) broken.push(`${page}: ${href}`)
   }
