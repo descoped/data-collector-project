@@ -52,6 +52,10 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
 
 ## Invariants (never violate)
 
+- **Nothing from a private code base.** This repository is public. Where work here learns from a private code base,
+  nothing names or points to it or its owner (code, tests, fixtures, docs, file and branch names, commits and their
+  authors, pull requests, issues, comments), and no code, configuration or data is copied from it: it is written anew,
+  from public documentation. Planning and analysis live outside the repository.
 - **JDK 27 baseline** (`maven.compiler.release` 27; owner's decision, 2026-11-26): dc is built for, tested on and runs
   on JDK 27 only (`ci.yml`, the image). JDK 17 and JDK 28 are out of scope. Its preview features are on everywhere
   (`--enable-preview`: javac, Javadoc, every Surefire `argLine` after `@{argLine}` as `${preview.argLine}`, the
@@ -206,7 +210,8 @@ dc writes of its own has no request and the resource type `record`. The
   has no profile for it (owner's decision, 2026-11-23). Releases only with the owner's go-ahead.
 - **A release is the server image on Docker Hub** (`descoped/data-collector`), and no jar is released (owner's
   decision, 2026-11-23): dc is an application. `release.yml`, started by hand by the owner in the environment
-  `release`, checks the version, the dated `CHANGELOG.md` section, that no dependency is a SNAPSHOT, that the section fits GitHub's release notes and that CI passed,
+  `release`, checks the version, the dated `CHANGELOG.md` section, that the section fits GitHub's release notes, that
+  no dependency is a SNAPSHOT and that CI passed,
   then pushes the three variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign) and makes the
   tag and the GitHub release. The image follows LDS's scheme: one `Dockerfile`, a `jlink` runtime of Temurin 27 on
   distroless Debian 13 with OpenSSL 3 (the `base` images, not `base-nossl`: the Google and AWS secret stores need

@@ -77,7 +77,8 @@ jobs:
             || { echo "::error::CHANGELOG.md has no section ## [$VERSION] - <date>"; exit 1; }
           # The section becomes the release's notes, and GitHub takes at most 125000 characters of them: a longer one
           # would fail gh release create after the images were pushed.
-          length="$(awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md | wc -m)"
+          awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          length="$(wc -m < "$RUNNER_TEMP/notes.md")"
           [ "$length" -le 125000 ] \
             || { echo "::error::The section of $VERSION is $((length)) characters; GitHub takes at most 125000"; exit 1; }
           # A SNAPSHOT dependency (from maven.descoped.io) would make the release whatever that SNAPSHOT was that day.
@@ -189,8 +190,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$VERSION" -m "$VERSION"
           git push origin "$VERSION"
-          awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
-          gh release create "$VERSION" --title "Data Collector $VERSION" --notes-file notes.md --latest
+          gh release create "$VERSION" --title "Data Collector $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
 
       - name: Summary
         env:
