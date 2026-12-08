@@ -1,0 +1,5 @@
+{"transactions": [
+  {"id": "t-1", "account": "1001", "amount": -120},
+  {"id": "t-2", "account": "1001", "amount": 2500},
+  {"id": "t-3", "account": "1002", "amount": 1000}
+]}

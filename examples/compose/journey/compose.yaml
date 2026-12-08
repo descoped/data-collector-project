@@ -1,0 +1,94 @@
+# A journey through a browser: dc, a Chromium on a private network, the egress proxy that is the browser's only way
+# out, and a small site to log in to. How to run it is in ../../README.md, the words of a journey in
+# ../../../docs/language/journey.md.
+#
+# The browser publishes no port, and its network ("browser") is internal: no container on it reaches anything outside
+# it but through the proxy, and only dc and the proxy are on it besides the browser. Whoever reaches the CDP port of a
+# browser drives it. dc's port is published on this machine's loopback address only.
+
+name: dc-journey
+
+services:
+
+  # The site to log in to, at a fixed address, which is the one private address the proxy lets the browser reach.
+  site:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./site.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      default:
+        ipv4_address: 10.231.78.200
+
+  # The egress proxy (Squid, from Canonical's image): the hosts of egress/allowed-hosts, never a loopback, private,
+  # link-local, shared or metadata address but the site's, nothing logged.
+  egress:
+    image: ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
+    volumes:
+      - ./egress/squid.conf:/etc/squid/squid.conf:ro
+      - ./egress/allowed-hosts:/etc/squid/allowed-hosts:ro
+      - ./egress/site-address:/etc/squid/site-address:ro
+    networks:
+      - default
+      - browser
+
+  # The browser of a journey (Chromium's headless shell, unchanged). dc ends it when its session ends (Browser.close),
+  # and Docker starts a fresh one: a browser is used once. dc sets the proxy on each session's browser context; the
+  # flags keep the browser's own traffic and WebRTC from going around it.
+  chromium:
+    image: chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f
+    restart: always
+    command:
+      - --proxy-server=http://egress:3128
+      - --proxy-bypass-list=<-loopback>
+      - --force-webrtc-ip-handling-policy=disable_non_proxied_udp
+      - --disable-background-networking
+    networks:
+      - browser
+
+  # The server, built from this repository: build its jars first (./mvnw package, see ../../README.md). Compose builds
+  # the image when there is none; "up --build" builds it again after the jars have changed.
+  dc:
+    build:
+      context: ../../../data-collector-server
+    environment:
+      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+    ports:
+      - 127.0.0.1:${DC_PORT:-9990}:9990
+    volumes:
+      - ./conf:/conf:ro
+      - rawdata:/rawdata
+    networks:
+      - default
+      - browser
+    depends_on:
+      - site
+      - egress
+      - chromium
+
+  # Runs once, on the browser's network: shows what the proxy lets through and what it refuses, and what dc says of
+  # journey.dc. It runs the site's image, which has a shell and curl.
+  journey:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    environment:
+      - DC_TOKEN=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+    entrypoint: [sh, /journey/journey.sh]
+    volumes:
+      - ./journey.sh:/journey/journey.sh:ro
+      - ./journey.dc:/journey/journey.dc:ro
+    networks:
+      - browser
+    depends_on:
+      - dc
+
+volumes:
+  rawdata:
+
+networks:
+  default:
+    ipam:
+      config:
+        # The site's address is in egress/site-address too: change both when this subnet is taken.
+        - subnet: 10.231.78.0/24
+  browser:
+    internal: true
