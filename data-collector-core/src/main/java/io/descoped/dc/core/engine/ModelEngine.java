@@ -436,7 +436,7 @@ public final class ModelEngine {
         JourneyRun journey = null;
         if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Journey start) {
             journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values, setup.parameters(),
-                    settings, fetchers, logins, origins, setup.credentials(), control);
+                    settings, fetchers, logins, origins, setup.credentials(), control, setup.guard()::checkName);
         }
         // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
         // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after

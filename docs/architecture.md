@@ -323,7 +323,8 @@ takes the model with `specification(model)`; `build()` prepares the run:
 4. Creates the HTTP `Client` through `Client.newClientBuilder()`, with the configured HTTP version, connect timeout
    and, when a certificate bundle is selected, its `SSLContext`; the client follows no redirect (dc follows each hop,
    `RequestSender`). It makes the `AddressGuard` of the configuration (`data.collector.http.allowed-addresses`, the
-   host mapping, and the resolver the builder is given, the system's by default). A bundle name that is not among the
+   host mapping, and a resolver, the system's but in core's own tests), which also refuses what the builder's
+   `DestinationCheck` does, when it was given one. A bundle name that is not among the
    bundles loaded fails `build()` with an `UnresolvedNameException` (code `security.unknown-bundle`). The client is
    wrapped in an `ObservedClient`. See [The HTTP client](developer-guide.md#the-http-client).
 5. Reads the specification's parameters, once, in the written order: a value given with

@@ -204,7 +204,7 @@ two packages only.
 
 | Package | What it holds |
 |---|---|
-| `io.descoped.dc.core.executor` | `Worker` and `Worker.WorkerBuilder`; `WorkerObserver`, `WorkerObservable` and `WorkerStatus`; `SpecificationCheck`; `DryRun` with its records, and `HostStatus`; the failures `WorkerException`, `TerminationException`, `ParameterException`, `UnresolvedNameException` and `DryRunRefusedException` |
+| `io.descoped.dc.core.executor` | `Worker` and `Worker.WorkerBuilder`; `WorkerObserver`, `WorkerObservable` and `WorkerStatus`; `SpecificationCheck`; `DryRun` with its records, and `HostStatus`; `DestinationCheck`; the failures `WorkerException`, `TerminationException`, `ParameterException`, `UnresolvedNameException` and `DryRunRefusedException` |
 | `io.descoped.dc.core.certificate` | the client certificate bundle a caller gives a worker: `BusinessSSLResource`, and `SecretManagerSSLResource`, which reads one from a secrets provider ([Client certificates](developer-guide.md#client-certificates)) |
 
 Nothing else of core is an API. On the module path an application cannot read the rest (a few packages are exported to
@@ -212,6 +212,15 @@ dc's server alone); on the class path Java holds nothing back, and what is in an
 version. `EmbeddingApiTest`, of core, holds the exports, the types of the two packages and their signatures. The
 builder's methods are listed in the [developer guide](developer-guide.md#running-a-specification), and the
 configuration a worker reads in [Worker configuration](developer-guide.md#worker-configuration).
+
+An application that must hold a run to some destinations gives the builder a `DestinationCheck`
+(`destinationCheck`): why an origin may not be reached, or nothing. It is asked before anything is sent to an origin,
+and before its name is resolved: for every request and hop of a redirect, a login's requests (an `oauth` issuer's
+too), `robots.txt` and sitemaps, the URLs of a journey, the request a fetcher of a plug-in is given and the URL it
+ends on, and what such a fetcher asks `FetcherContext.mayReach` about. It can only refuse: what it lets through is
+held to [the address guard](administration.md#redirects-and-the-address-guard) as without it. It is not asked about an
+origin `data.collector.http.hostMapping` sends elsewhere, and it does not see where a journey's browser goes by
+itself (its redirects, what its pages load) or what a plug-in connects to by itself.
 
 ### How a run ends, and what it did
 
@@ -386,14 +395,21 @@ class EventsTest {
 }
 ```
 
-**Map every origin the text names.** A request goes to the test's source when its origin is mapped; one that is not
-mapped is sent to the real host.
+**Map every origin the text names.** A request goes to the test's source when its origin is mapped. One for an origin
+that is not mapped fails with `address.refused` before anything is sent or its name resolved, and the message names
+the origin: a test reaches no real service by accident. A loopback address written as one (`127.0.0.1`, `[::1]`;
+`localhost` is a name) needs no mapping, and `allowRealRequests()` is how a test that means to call the real service
+says so. The mapping is of dc's own requests: a fetcher of a plug-in given a mapped origin connects where it connects,
+a journey's browser goes where its own redirects and pages lead, and a function, a processor or another plug-in that
+connects by itself is not asked about (the case gives its worker a `DestinationCheck`, which
+[The embedding API](#the-embedding-api) describes).
 
 | What | How |
 |---|---|
 | a source the test scripts | `scripted(origin)`, then `source()`: `script`, `hold`, `answerHeaders`, and `requests()` and `lines()`, what it got. `SpecificationCase.ORIGIN` (`https://source.test`) is mapped from the start |
 | a recorded source | `recorded(origin, name)`: the folder `recorded/<name>/` on the class path (`RecordedSource` says its form); `RecordedSource.requests(name)` is what it got |
 | another URL | `map("origin=URL")`, the setting `data.collector.http.hostMapping` |
+| the real service | `allowRealRequests()`: an origin that is not mapped is then the real one |
 | what a caller gives a worker | `configure(key, value)`, and `worker(builder -> ...)` for a parameter, a header, a topic, a processor or a limit |
 | secrets | `secrets(directory, values)`, and `bindOrigins` and `bindIssuers`, which an operator's configuration says in a deployment |
 | the check of a text | `SpecificationCase.read(text)` fails on a diagnostic; `build(text)` builds the worker and does not run it |

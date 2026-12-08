@@ -18,9 +18,13 @@ import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.Simulator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -73,7 +78,15 @@ import static org.junit.jupiter.api.Assertions.fail;
  * ({@link #recorded(String, String)}), or any URL the test names ({@link #map(String)}). A request goes there when its
  * origin is mapped: {@link #ORIGIN} is mapped to the scripted source from the start, and every other origin a text
  * names is mapped with {@link #scripted(String)}, {@link #recorded(String, String)} or {@link #map(String)}.
- * <strong>An origin that is not mapped is the real one</strong>: the run sends its requests there.
+ * <p>
+ * <strong>A run of a case reaches no real service by accident.</strong> A request for an origin that is not mapped,
+ * and whose host is not a loopback address written as one ({@code 127.0.0.1}, {@code [::1]}; {@code localhost} is a
+ * name), fails with {@code address.refused} before anything is sent or its name resolved, and the message names the
+ * origin. {@link #allowRealRequests()} lifts this for a case that means to call the real service. The refusal is the
+ * case's {@link io.descoped.dc.core.executor.DestinationCheck}, which says what it does not see: a mapping is of dc's
+ * own requests, so a fetcher of a plug-in that is given a mapped origin connects where it connects; a journey's browser
+ * goes where its own redirects and pages lead; and a function, a processor or another plug-in that connects by itself
+ * is not asked about.
  * <p>
  * The store is a {@code rawdata} store in memory, opened with the case and closed with it. Every run of the case writes
  * to it, so a second run resumes where the first left off. Each worker has host limits of its own.
@@ -94,6 +107,7 @@ public class SpecificationCase implements AutoCloseable {
      */
     public static final String ORIGIN = "https://source.test";
 
+    private static final Logger LOG = LoggerFactory.getLogger(SpecificationCase.class);
     private static final String HOST_MAPPING = "data.collector.http.hostMapping";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
@@ -107,6 +121,7 @@ public class SpecificationCase implements AutoCloseable {
     private final List<String> mappings = new ArrayList<>();
     private final List<Consumer<Worker.WorkerBuilder>> customizations = new ArrayList<>();
     private final ContentStore store;
+    private boolean realRequests;
     // each worker the case built, with the status its observer hears; held until the case closes, as a server holds a
     // task it has not started
     private final Map<Worker, AtomicReference<WorkerStatus>> built = new IdentityHashMap<>();
@@ -189,6 +204,17 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase map(String pairs) {
         mappings.add(Objects.requireNonNull(pairs, "pairs"));
+        return this;
+    }
+
+    /**
+     * Lets the runs of the workers built from now on send requests to real services: an origin that is not mapped is
+     * then the real one. dc's own guard against loopback, private and metadata addresses holds as always.
+     *
+     * @return this case
+     */
+    public SpecificationCase allowRealRequests() {
+        realRequests = true;
         return this;
     }
 
@@ -340,6 +366,9 @@ public class SpecificationCase implements AutoCloseable {
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, outcome) -> status.set(outcome)));
+        if (!realRequests) {
+            builder.destinationCheck(SpecificationCase::unmapped);
+        }
         customize(builder, store);
         Worker worker = builder.build();
         built.put(worker, status);
@@ -565,6 +594,31 @@ public class SpecificationCase implements AutoCloseable {
             Thread.currentThread().interrupt();
         } finally {
             store.close();
+        }
+    }
+
+    // dc asks about the origins that are not mapped: the case refuses each but a loopback address, and logs it, as a
+    // crawl or a fetcher may go on without the request
+    private static Optional<String> unmapped(URI origin) {
+        if (loopback(origin.getHost())) {
+            return Optional.empty();
+        }
+        String reason = "the test case maps no source for it. Map it, with scripted(\"" + origin + "\"),"
+                + " recorded(\"" + origin + "\", name) or map(...), or call allowRealRequests() to send to the real"
+                + " service";
+        LOG.warn("A request for {} is refused: {}", origin, reason);
+        return Optional.of(reason);
+    }
+
+    private static boolean loopback(String host) {
+        if (host == null) {
+            return false;
+        }
+        try {
+            return InetAddress.ofLiteral(host.replace("[", "").replace("]", "")).isLoopbackAddress();
+        } catch (IllegalArgumentException _) {
+            // a name, which is not resolved here
+            return false;
         }
     }
 

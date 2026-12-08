@@ -13,7 +13,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The guard against addresses dc must not reach: after name resolution, a URL whose host is a loopback, link-local,
@@ -43,12 +45,18 @@ import java.util.Set;
  * A host the text names that a fetcher of a plug-in fetches, which dc does not connect to, is checked by its name and
  * an address literal only ({@link #checkName}), with no name resolved.
  * <p>
+ * An application that embeds dc may refuse more ({@link #limitedTo}): it is asked about each origin the guard is,
+ * before any name is resolved, and can only refuse; what it lets through is held to everything above.
+ * <p>
  * The check is made on the addresses the resolver gives just before the request is sent. The JDK's client resolves
  * the name again when it connects, and cannot be given the address checked, so a name whose answer changes between
  * the two (DNS rebinding) is a risk this guard does not remove. A refusal names the origin and the kind of address,
  * never the address.
  */
 public final class AddressGuard {
+
+    // an application that refuses nothing
+    private static final Function<URI, Optional<String>> NOTHING_MORE = _ -> Optional.empty();
 
     /**
      * The configuration key of the operator's allow list.
@@ -85,6 +93,7 @@ public final class AddressGuard {
     private final List<Block> allowed;
     private final Set<String> allowedNames;
     private final Set<String> mapped;
+    private final Function<URI, Optional<String>> application;
 
     /**
      * What gives the addresses of a host name: the system's, as the JDK's client resolves it, or a test's.
@@ -137,11 +146,13 @@ public final class AddressGuard {
         }
     }
 
-    private AddressGuard(Resolver resolver, List<Block> allowed, Set<String> allowedNames, Set<String> mapped) {
+    private AddressGuard(Resolver resolver, List<Block> allowed, Set<String> allowedNames, Set<String> mapped,
+                         Function<URI, Optional<String>> application) {
         this.resolver = resolver;
         this.allowed = allowed;
         this.allowedNames = allowedNames;
         this.mapped = mapped;
+        this.application = application;
     }
 
     /**
@@ -181,7 +192,22 @@ public final class AddressGuard {
             }
         }
         Set<String> mapped = HostMappingClient.parse(configuration.get(HostMappingClient.SETTING)).keySet();
-        return new AddressGuard(resolver, List.copyOf(allowed), Set.copyOf(names), Set.copyOf(mapped));
+        return new AddressGuard(resolver, List.copyOf(allowed), Set.copyOf(names), Set.copyOf(mapped), NOTHING_MORE);
+    }
+
+    /**
+     * This guard, which also refuses what an application does. The application is asked about each origin (scheme,
+     * host and a port that is not the scheme's own, never a path or a query) the guard is asked about, but for those
+     * the host mapping sends elsewhere, before any name is resolved; a reason it gives refuses the origin
+     * ({@value #REFUSED}), and so does a failure of its own. It can only refuse: an origin it lets through is checked
+     * as without it.
+     *
+     * @param refusal why an origin may not be reached, or empty when it may
+     * @return the guard
+     */
+    public AddressGuard limitedTo(Function<URI, Optional<String>> refusal) {
+        Objects.requireNonNull(refusal, "refusal");
+        return new AddressGuard(resolver, allowed, allowedNames, mapped, refusal);
     }
 
     /**
@@ -239,6 +265,7 @@ public final class AddressGuard {
         if (isNumber(name) && !isQuad(name)) {
             throw refused(origin, "a number that is not an IPv4 address in its canonical form");
         }
+        askApplication(origin);
         if (allowedNames.contains(name)) {
             return;
         }
@@ -273,6 +300,19 @@ public final class AddressGuard {
             if (kind != null && allowed.stream().noneMatch(block -> block.contains(address))) {
                 throw refused(origin, kind);
             }
+        }
+    }
+
+    private void askApplication(String origin) {
+        Optional<String> reason;
+        try {
+            reason = application.apply(URI.create(origin));
+        } catch (RuntimeException e) {
+            // fails closed; its message is not dc's to show
+            reason = Optional.of("the application's check failed (" + e.getClass().getName() + ")");
+        }
+        if (reason.isPresent()) {
+            throw new AddressRefusedException(REFUSED + ": " + origin + " may not be reached: " + reason.get(), true);
         }
     }
 

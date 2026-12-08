@@ -484,6 +484,7 @@ public class Worker {
         private final Set<Class<? extends Processor>> processors = new LinkedHashSet<>();
         private boolean shareHostLimits;
         private AddressGuard.Resolver addressResolver = AddressGuard.Resolver.SYSTEM;
+        private DestinationCheck destinationCheck;
         private UnaryOperator<Client> httpClient = UnaryOperator.identity();
 
         private WorkerBuilder() {
@@ -713,6 +714,19 @@ public class Worker {
             return this;
         }
 
+        /**
+         * Refuses origins of the application's own choosing, beside what dc refuses anyway (loopback, private and
+         * metadata addresses): {@link DestinationCheck} says what is asked. None by default; a second call replaces
+         * the first.
+         *
+         * @param check why an origin may not be reached
+         * @return this builder
+         */
+        public WorkerBuilder destinationCheck(DestinationCheck check) {
+            this.destinationCheck = Objects.requireNonNull(check, "check");
+            return this;
+        }
+
         // what resolves a host name for the guard against addresses dc must not reach (AddressGuard), in place of the
         // system's: a test's resolver, so that no test resolves a real name
         WorkerBuilder addressResolver(AddressGuard.Resolver resolver) {
@@ -798,6 +812,9 @@ public class Worker {
             configureClient();
             // the guard against addresses dc must not reach: a configuration it cannot read fails the build
             AddressGuard guard = AddressGuard.of(configurationMap.asMap(), addressResolver);
+            if (destinationCheck != null) {
+                guard = guard.limitedTo(destinationCheck::refusal);
+            }
 
             // the values of the parameters, the defaults evaluated once; the worker's topic, or else the
             // specification's filled with them, is the topic of everything the run does (C11)

@@ -803,6 +803,7 @@ public class Collect {
 | `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
 | `previous(String)` | A crawl's `previous` (`PUT /tasks?previous=`): the topic of an earlier, ended crawl in the same content store, which this run compares with and stores only what changed since ([A recrawl](language/crawl.md#a-recrawl)). `build()` refuses it for a specification that is not a crawl, a name that is not a topic name and the run's own topic. |
 | `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
+| `destinationCheck(DestinationCheck)` | Refuse origins of the application's own choosing, before anything is sent to them, beside what dc's address guard refuses; it can only refuse ([The embedding API](sdk.md#the-embedding-api)). |
 | `shareHostLimits()` | Share the limiters of the hosts with every other worker of the JVM that shares them, as the server's tasks do. Without it, the worker has limiters of its own. |
 | `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
 

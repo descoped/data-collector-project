@@ -49,6 +49,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 /**
  * The run of a journey, the start of its specification: a browser session of its fetcher, opened at its URL, its steps
@@ -128,6 +129,7 @@ final class JourneyRun {
     private final CredentialStore credentials;
     private final RunControl control;
     private final Set<Origin> allowed;
+    private final Consumer<String> reach;
 
     // a step in the browser, filled in: what it does, and its deadline
     private record Step(String kind, JourneyStep step, URI url, String selector, String value, SessionWait until,
@@ -140,7 +142,7 @@ final class JourneyRun {
 
     private JourneyRun(Journey journey, URI url, List<Step> steps, Settings settings, RunFetchers fetchers,
                        Logins logins, Origins origins, Values values, Map<String, Object> parameters,
-                       CredentialStore credentials, RunControl control, Set<Origin> allowed) {
+                       CredentialStore credentials, RunControl control, Set<Origin> allowed, Consumer<String> reach) {
         this.journey = journey;
         this.url = url;
         this.steps = steps;
@@ -153,6 +155,7 @@ final class JourneyRun {
         this.credentials = credentials;
         this.control = control;
         this.allowed = allowed;
+        this.reach = reach;
     }
 
     /**
@@ -170,13 +173,15 @@ final class JourneyRun {
      * @param origins       where the run's credentials may go
      * @param credentials   the worker's credentials
      * @param control       the run's control
+     * @param reach         refuses a URL the journey may not open, by its name alone
      * @return the run
      * @throws ExecutionException when a URL cannot be filled in, is not one, or is of an origin the operator does not
      *                            allow, or the topic is not encrypted and must be
      */
     static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
                          Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
-                         Logins logins, Origins origins, CredentialStore credentials, RunControl control) {
+                         Logins logins, Origins origins, CredentialStore credentials, RunControl control,
+                         Consumer<String> reach) {
         requireEncrypted(model, journey, configuration);
         Set<Origin> allowed = allowed(configuration);
         // a journey a login of the authorization code grant goes through opens where the issuer says, at the run
@@ -207,8 +212,13 @@ final class JourneyRun {
                 }, upTo.plus(step), null);
             });
         }
+        // what the browser is told to open, before it is: the fetcher asks dc about it too
+        if (start != null) {
+            reach.accept(start.toString());
+        }
+        steps.stream().filter(each -> each.url() != null).forEach(each -> reach.accept(each.url().toString()));
         return new JourneyRun(journey, start, List.copyOf(steps), settings, fetchers, logins, origins, values,
-                parameters, credentials, control, allowed);
+                parameters, credentials, control, allowed, reach);
     }
 
     /**
@@ -248,6 +258,7 @@ final class JourneyRun {
                                 + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
                                 ? " is not set" : " does not list it"));
                     }
+                    reach.accept(endpoint.toString());
                 });
         URI opens = authorization == null ? url : authorization.url();
         Map<String, Object> options = options(opens);

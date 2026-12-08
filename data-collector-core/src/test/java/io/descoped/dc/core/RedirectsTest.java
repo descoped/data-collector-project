@@ -376,6 +376,8 @@ class RedirectsTest {
     void thatAHopToAnAddressDcMustNotReachIsRefused(String location, String sourceLines, String kind)
             throws Exception {
         try (EngineCase engineCase = engineCase(_ -> redirect(302), Map.of("/items", location))) {
+            // the guard answers for these origins, not the test kit; the case's resolver gives their names
+            engineCase.allowRealRequests();
             engineCase.settings().resolve("intranet.test", "10.1.2.3").resolve("sneaky.test", "169.254.169.254");
             Ending ending = engineCase.run(text(sourceLines, "", "get", "/items", ""));
 

@@ -28,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * addresses: no real name is resolved.
  *
  * The scripted source answers for https://source.test; the test server is at 127.0.0.1, which the client reaches
- * whatever the case's resolver tells the guard.
+ * whatever the case's resolver tells the guard. The cases that follow a link allow real requests, so that the guard is
+ * what answers for an origin they do not map, not the test kit.
  */
 @ExtendWith(TestServerExtension.class)
 class AddressGuardRunTest {
@@ -66,6 +67,7 @@ class AddressGuardRunTest {
     // a case whose list gives one item with the link
     EngineCase engineCase(String link) {
         EngineCase engineCase = EngineCase.of(testServer);
+        engineCase.allowRealRequests();
         engineCase.source().script(request -> "/items".equals(request.path())
                 ? Answer.json("{\"items\": [{\"id\": \"1\", \"link\": \"" + link + "\"}]}")
                 : Answer.json("{\"id\": \"detail\"}"));
