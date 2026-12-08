@@ -177,6 +177,8 @@ final class JourneyRun {
      * @return the run
      * @throws ExecutionException when a URL cannot be filled in, is not one, or is of an origin the operator does not
      *                            allow, or the topic is not encrypted and must be
+     * @throws io.descoped.dc.core.http.AddressGuard.AddressRefusedException when a URL is one dc does not reach by its name or
+     *                            address, or the application's destination check refuses it
      */
     static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
                          Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,

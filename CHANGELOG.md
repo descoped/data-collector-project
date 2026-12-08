@@ -23,6 +23,7 @@ may change. Every such change is listed here.
   refuses origins of the application's own choosing before anything is sent to them or their names are resolved,
   on every way dc reaches one ([The embedding API](docs/sdk.md#the-embedding-api)). It can only refuse: the address
   guard holds as without it. The fetcher `scripted` of data-collector-testutils takes `asks`, a URL it asks dc about.
+  dc also asks its address guard about each URL a journey opens before the browser opens it.
 - **A person's login by the authorization code grant.** An `oauth` login of `auth` takes `grant authorization code
   through name`, with `redirect "..."` (the client's redirect URI, required) and `level "..."` (asked as `acr_values`
   and required as the ID token's `acr`): a person logs in at the issuer in the browser of the journey of the name,

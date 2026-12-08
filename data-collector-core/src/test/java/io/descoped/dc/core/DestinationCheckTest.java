@@ -173,4 +173,18 @@ class DestinationCheckTest {
             assertTrue(!causes.contains("a message of the application"), causes);
         }
     }
+
+    @Test
+    void thatACheckThatGivesNoAnswerRefuses() throws Exception {
+        try (EngineCase engineCase = engineCase((URI _) -> null)) {
+            engineCase.source().script(_ -> Answer.text(302, ""));
+            engineCase.source().answerHeaders(_ -> Map.of("Location", "https://elsewhere.test/x"));
+
+            Ending ending = engineCase.run(PAGE.formatted("", ""));
+
+            assertEquals(WorkerStatus.FAILED, ending.status());
+            String causes = ending.causes().toString();
+            assertTrue(causes.contains("address.refused") && causes.contains("gave no answer"), causes);
+        }
+    }
 }
