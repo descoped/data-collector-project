@@ -61,11 +61,11 @@ specification BANK "Balances" {
     wait for url "/oversikt" up to 2m // the person approves in the BankID app
     items css '.account' key css '.number' {
       store item
-      call transactions(account = css '.number')
     }
+    call transactions()
   }
 
-  get transactions(account) "/api/konto/${account}/transaksjoner" {
+  get transactions "/api/konto/transaksjoner" {
     auth bank
     items jq '.[]' key jq '.id' {
       store item
