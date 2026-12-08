@@ -231,7 +231,7 @@ dc writes of its own has no request and the resource type `record`. The
   (data-collector-core's tests) runs a text against the scripted source of data-collector-testutils
   (`Simulator.scripted()`), and its one method `worker` builds every worker from the model. Any other test takes its
   input from the text of a specification (`EngineCase`, or `TextModels` for a model) or calls the thing with plain
-  values, as the engine calls it. A test reads a worker's services through `WorkerInternals` (executor); `Worker.services()` is package-private. The processors of
+  values, as the engine calls it. A test reads a worker's services through `WorkerInternals` (executor); `Worker.services()` is package-private. The samples' `WorkerSeams`, in the same package, records a worker's HTTP client where a journey runs, which core's tests cannot. The processors of
   the tests are in `TestProcessors` (core) and `TestProviders` (testutils). `EngineCase` runs share the JVM's host
   limiters (cleared before each case); every case and every made-up case asserts that each run gave back every place
   it took and left its hosts. The test servers of testutils keep their LMDB under `target/test-server`; the first of them in a JVM removes
