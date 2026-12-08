@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static io.descoped.dc.core.HostLimiterTest.documents;
 import static io.descoped.dc.core.HostLimiterTest.items;
@@ -75,8 +77,14 @@ class HostStateFromTextTest {
                     + " source\\.test blocked dc \\(a cf-mitigated header\\): its requests are not sent while the"
                     + " block holds, until \\d{4}-.*Z")), refused.causes()::toString);
             assertEquals(sent, engineCase.source().requests().size(), "no request is sent");
-            String until = kept.block().until().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
-            assertTrue(refused.causes().toString().contains(until), "when it ends: " + until);
+            // the end goes from the wall clock to the monotonic one and back, each read apart, so it may move by
+            // microseconds across a whole second: the message, in whole seconds, is within two of the stored end
+            Matcher told = Pattern.compile("until (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ)")
+                    .matcher(refused.causes().toString());
+            assertTrue(told.find(), refused.causes()::toString);
+            Duration apart = Duration.between(kept.block().until(), Instant.parse(told.group(1))).abs();
+            assertTrue(apart.compareTo(Duration.ofSeconds(2)) < 0,
+                    "when it ends: " + told.group(1) + ", kept " + kept.block().until());
 
             assertTrue(HostLimits.clearBlock("source.test"));
             engineCase.source().answerHeaders(request -> Map.of());
