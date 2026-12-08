@@ -205,7 +205,8 @@ final class ChromiumSession implements Session {
     private final Consumer<String> heard;
     private URI opened;
     private int world;
-    // the redirect of a login the session catches, or null; and the one it caught
+    // the redirect of a login the session catches, or null; and the one it caught, until it is handed over: it holds
+    // the code
     private final SessionRedirect redirect;
     private volatile URI caught;
     // the times the documents a step typed into began: the page and the cookies of these are not read
@@ -436,6 +437,7 @@ final class ChromiumSession implements Session {
                 found[0] = caught(Math.min(deadline - System.nanoTime(), POLL));
             }
         });
+        caught = null;
         return Optional.ofNullable(found[0]);
     }
 

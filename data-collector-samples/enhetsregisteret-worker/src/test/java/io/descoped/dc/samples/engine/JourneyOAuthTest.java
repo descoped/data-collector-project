@@ -5,6 +5,9 @@ import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerSeams;
+import io.descoped.dc.core.executor.WorkerSeams.Exchange;
+import io.descoped.dc.core.http.Request;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.browser.ScriptedChromium;
 import io.descoped.dc.test.server.TestServer;
@@ -25,8 +28,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpRequest;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,11 +41,16 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -315,6 +326,109 @@ class JourneyOAuthTest {
             each.getKey().run();
             fails(RECORDS, configuration, each.getValue());
         }
+    }
+
+    // the arrays of dc's own that hold what the login sends and is given are wiped once used: the pushed request (its
+    // state, nonce and PKCE challenge) and its answer, the request that exchanges the code with the verifier and its
+    // answer (the tokens), and the request that renews the token with the refresh token the run holds and its answer.
+    // The test holds the very requests and responses of the run, and reads their arrays again after it: the publisher
+    // of a request's body copies the array anew for each subscriber, so it shows what the array holds now
+    @Test
+    void thePushedRequestTheExchangeOfTheCodeAndTheRenewalAreWiped() throws Exception {
+        Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
+        Map<String, String> configuration = configuration();
+        WorkerSeams.Recording recording;
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            Worker.WorkerBuilder builder = Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("records.dc", RECORDS))
+                    .configuration(configuration)
+                    .contentStore(store)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .readAhead(0);
+            recording = WorkerSeams.record(builder);
+            builder.build().run();
+            assertEquals(List.of("r1", "r2"), positions(store));
+        }
+        assertEquals(List.of("authorization_code", "refresh_token"), requests("POST /token").stream()
+                .map(token -> token.form("grant_type")).distinct().toList());
+        List<Exchange> wiped = new ArrayList<>(recording.exchanges("/par"));
+        wiped.addAll(recording.exchanges("/token"));
+        assertTrue(wiped.size() >= 3, wiped::toString);
+        for (Exchange exchange : wiped) {
+            assertWiped(published(exchange.request()));
+            assertWiped(exchange.response().body());
+        }
+        // an answer that holds no secret is as it came, so the zeros above are dc's
+        assertEquals('{', recording.exchanges("/jwks").getFirst().response().body()[0]);
+    }
+
+    private static void assertWiped(byte[] bytes) {
+        assertTrue(bytes.length > 0, "nothing was there to wipe");
+        for (byte each : bytes) {
+            assertEquals(0, each, "not wiped");
+        }
+    }
+
+    // what the publisher of a request's body gives now
+    private static byte[] published(Request request) throws Exception {
+        HttpRequest.BodyPublisher publisher = ((HttpRequest) request.getDelegate()).bodyPublisher().orElseThrow();
+        CompletableFuture<byte[]> done = new CompletableFuture<>();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        publisher.subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscription.request(Long.MAX_VALUE);
+            }
+
+            @Override
+            public void onNext(ByteBuffer buffer) {
+                byte[] part = new byte[buffer.remaining()];
+                buffer.get(part);
+                out.writeBytes(part);
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                done.completeExceptionally(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                done.complete(out.toByteArray());
+            }
+        });
+        return done.get(30, TimeUnit.SECONDS);
+    }
+
+    // the issuer's keys are read once again when none has the ID token's kid, as an issuer may have changed them; a
+    // key that is not there the second time fails the login
+    @Test
+    void theIssuersKeysAreReadOnceAgainWhenNoneHasTheKid() throws Exception {
+        Map<String, String> configuration = configuration();
+        AtomicInteger served = new AtomicInteger();
+        Simulator.oauth().jwks(keys -> served.getAndIncrement() == 0 ? new LinkedHashMap<>(Map.of("keys", List.of()))
+                : keys);
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            run(RECORDS, configuration, store);
+            assertEquals(List.of("r1", "r2"), positions(store));
+        }
+        assertEquals(2, requests("GET /jwks").size());
+
+        reset();
+        Simulator.oauth().jwks(_ -> new LinkedHashMap<>(Map.of("keys", List.of())));
+        fails(RECORDS, configuration, "names no key of its issuer's jwks_uri");
+        assertEquals(2, requests("GET /jwks").size(), "read once again, and no more");
+    }
+
+    // the browser may open the issuer's authorization endpoint only at an origin the operator allows: one it does not
+    // is refused before the request is pushed, so the issuer is never asked
+    @Test
+    void anAuthorizationEndpointTheOperatorDoesNotAllowIsRefusedBeforeThePush() throws Exception {
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.journey.allowed-origins", "https://elsewhere.test");
+        fails(RECORDS, configuration, "journey.origin-not-allowed");
+        assertEquals(List.of(), requests("POST /par"));
+        assertEquals(List.of(), requests("POST /token"));
     }
 
     // in the scripted Chromium: the journey opens the issuer's authorization endpoint with the client id and the

@@ -8,6 +8,8 @@ import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Fetch;
+import io.descoped.dc.api.plan.AuthCodes;
+import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.DryRun;
@@ -168,6 +170,27 @@ class JourneyChecksTest {
         assertEquals(List.of(JourneyCodes.REDIRECT + " login:browserSteps[3] until"), found(BANK.replace(
                 "wait for url \"/oversikt\" up to 2m", "wait for url \"/oversikt\" up to 2m\n    wait for redirect up"
                         + " to 1m")));
+    }
+
+    // a redirect URI whose query names a parameter the issuer's answer adds is refused before the run: dc could not
+    // tell the client's own from the answer's, and the browser would never be seen to come back
+    @Test
+    void aRedirectUriWhoseQueryNamesAPartOfTheAnswerIsRefused() {
+        assertEquals(List.of(), auth(CODE));
+        assertEquals(List.of(), auth(CODE.replace("/callback\"", "/callback?client=dc\"")));
+        for (String name : List.of("state", "code", "iss", "error", "st%61te")) {
+            assertEquals(List.of(AuthCodes.REDIRECT_QUERY + " redirect"), auth(CODE.replace("/callback\"",
+                    "/callback?client=dc&" + name + "=1\"")), name);
+        }
+        assertEquals(List.of(AuthCodes.NOT_A_REDIRECT + " redirect"), auth(CODE.replace("/callback\"",
+                "/callback#state=1\"")));
+    }
+
+    private static List<String> auth(String text) {
+        return ModelChecks.check(TextModels.read(text)).stream()
+                .filter(diagnostic -> diagnostic.code().startsWith("auth."))
+                .map(diagnostic -> diagnostic.code() + " " + diagnostic.field())
+                .toList();
     }
 
     // a journey through a fetcher without sessions is refused; one with sessions passes; http is never named

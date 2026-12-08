@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
  * model ({@link #CYCLE}, {@link #NOT_A_JOURNEY}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link
- * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE}, {@link #NOT_A_REDIRECT}, {@link #JOURNEY_TAKEN},
+ * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE}, {@link #NOT_A_REDIRECT}, {@link #REDIRECT_QUERY}, {@link #JOURNEY_TAKEN},
  * the checks of the profile {@code fapi 2} ({@link #FAPI_GRANT}, {@link #FAPI_CLIENT_PROOF}, {@link #FAPI_UNBOUND}),
  * and {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
  * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,
@@ -95,6 +95,13 @@ public final class AuthCodes {
     public static final String NOT_A_REDIRECT = "auth.not-a-redirect";
 
     /**
+     * A redirect URI, written in full, whose query names a parameter of the issuer's answer ({@code state},
+     * {@code code}, {@code iss} or {@code error}): the answer adds them to the redirect URI, and dc could not tell the
+     * client's own from the answer's.
+     */
+    public static final String REDIRECT_QUERY = "auth.redirect-query";
+
+    /**
      * A journey that a login of the authorization code grant goes through, and that another login goes through or is
      * from: the journey's browser ends at the issuer's redirect, and gives one login its session.
      */
@@ -112,7 +119,7 @@ public final class AuthCodes {
      */
     public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
             CLAIM_NOT_HERE, NOT_AN_ISSUER, TLS_BUNDLE, FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND, CYCLE,
-            NOT_A_JOURNEY, NOT_FOR_GRANT, NOT_A_REDIRECT, JOURNEY_TAKEN);
+            NOT_A_JOURNEY, NOT_FOR_GRANT, NOT_A_REDIRECT, REDIRECT_QUERY, JOURNEY_TAKEN);
 
     private AuthCodes() {
     }

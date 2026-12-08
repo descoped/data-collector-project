@@ -511,14 +511,16 @@ final class Logins {
      * offer a pushed authorization request endpoint, PKCE with {@code S256}, and under FAPI 2.0 the {@code iss} of
      * RFC 9207; the request, with a new state, nonce and PKCE verifier, is pushed to it (RFC 9126) with the client's
      * proof and a DPoP proof, and nothing of it but the client id and the {@code request_uri} goes into the browser.
-     * A login asks once in a run.
+     * The browser may open the authorization endpoint, or nothing is pushed. A login asks once in a run.
      *
-     * @param id     the id of the login
-     * @param sender what sends its requests
+     * @param id      the id of the login
+     * @param sender  what sends its requests
+     * @param mayOpen checks that the browser may open the issuer's authorization endpoint, and throws when it may not;
+     *                asked before the request is pushed
      * @return where the person logs in, and the redirect that ends it
      * @throws ExecutionException when the issuer cannot be asked, or refuses
      */
-    Authorization authorize(String id, RequestSender sender) {
+    Authorization authorize(String id, RequestSender sender, Consumer<URI> mayOpen) {
         OAuthLogin login = (OAuthLogin) logins.get(id);
         Holder holder = holders.get(id);
         lock(holder);
@@ -531,7 +533,7 @@ final class Logins {
             }
             holder.asked = true;
             try {
-                return pushed(login, holder, sender);
+                return pushed(login, holder, sender, mayOpen);
             } catch (RuntimeException e) {
                 if (!Thread.currentThread().isInterrupted()) {
                     holder.failure = e;
@@ -583,11 +585,12 @@ final class Logins {
     }
 
     // the pushed authorization request, and the URL of the issuer's authorization endpoint the browser opens
-    private Authorization pushed(OAuthLogin login, Holder holder, RequestSender sender) {
+    private Authorization pushed(OAuthLogin login, Holder holder, RequestSender sender, Consumer<URI> mayOpen) {
         OAuthCall call = call(login, holder, sender);
         String id = login.id();
         Endpoints endpoints = call.endpoints();
         requireCodeFlow(id, endpoints, call.fapi());
+        mayOpen.accept(URI.create(endpoints.authorization()));
         if (!call.clientSecrets().isEmpty()) {
             throw new ExecutionException("The client id of the login '" + id + "' reads a secret, and a login of the"
                     + " authorization code grant sends it in the person's browser");
@@ -597,8 +600,20 @@ final class Logins {
             throw new ExecutionException("The redirect of the login '" + id + "' is not a redirect URI dc can catch:"
                     + " https://, or http:// to a loopback host, with a host and no fragment");
         }
+        if (ModelChecks.namesAnswer(redirect)) {
+            throw new ExecutionException("The redirect of the login '" + id + "' has a query that names state, code,"
+                    + " iss or error, which the issuer's answer adds to it");
+        }
         String level = login.level() == null ? null
                 : values.fillPublic(login.level(), call.variables(), FIELD + id + ".level");
+        String url = call.proof().kind() == ClientProof.Kind.TLS && endpoints.mtlsPar() != null ? endpoints.mtlsPar()
+                : endpoints.par();
+        // the scope, filled once: what the pushed request asks for is what the ID token is required by
+        Set<String> scopeSecrets = new LinkedHashSet<>();
+        String scope = login.scope() == null ? null
+                : values.fill(login.scope(), call.variables(), FIELD + id + ".scope", scopeSecrets::add);
+        credentials.requireBound(scopeSecrets, url);
+        boolean openid = scope != null && Arrays.asList(scope.split(" ")).contains("openid");
         String state = random();
         String nonce = random();
         String verifier = random();
@@ -613,8 +628,9 @@ final class Logins {
         if (level != null) {
             grant.put("acr_values", level);
         }
-        String url = call.proof().kind() == ClientProof.Kind.TLS && endpoints.mtlsPar() != null ? endpoints.mtlsPar()
-                : endpoints.par();
+        if (scope != null) {
+            grant.put("scope", scope);
+        }
         try (Sent sent = new Sent()) {
             Answer answer = post(call, holder, sender, url, grant, null, null, sent);
             Fetched fetched = answer.fetched();
@@ -639,8 +655,8 @@ final class Logins {
                 String authorization = endpoints.authorization();
                 URI at = URI.create(authorization + (authorization.indexOf('?') < 0 ? '?' : '&') + "client_id="
                         + encode(call.clientId()) + "&request_uri=" + encode(requestUri));
-                holder.authorizing = new Authorizing(call.issuer(), call.clientId(), redirect, level, state, nonce,
-                        verifier);
+                holder.authorizing = new Authorizing(call.issuer(), call.clientId(), redirect, level, openid, state,
+                        nonce, verifier);
                 return new Authorization(at, new SessionRedirect(URI.create(redirect), state));
             } finally {
                 wipe(fetched);
@@ -689,16 +705,14 @@ final class Logins {
                 JsonNode token = tokenAnswer(id, posted.fetched(), sent);
                 Session session = session(call, token, posted.started(), 1);
                 String idToken = text(token, "id_token");
-                boolean openid = login.scope() != null && Arrays.asList(values.fillPublic(login.scope(),
-                        call.variables(), FIELD + id + ".scope").split(" ")).contains("openid");
-                if (idToken == null && (openid || asked.level() != null)) {
+                if (idToken == null && (asked.openid() || asked.level() != null)) {
                     throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
-                            + " id_token, which " + (openid ? "the scope openid" : "its level") + " asks for");
+                            + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " asks for");
                 }
                 if (idToken != null) {
                     IdTokens.check(new IdTokens.Expected(id, asked.issuer(), asked.clientId(), asked.nonce(),
                             asked.level(), text(token, "access_token"), call.endpoints().idTokenAlgorithms(),
-                            call.fapi()), idToken, () -> jwks(call, holder, sender), Instant.now());
+                            call.fapi()), idToken, again -> jwks(call, holder, sender, again), Instant.now());
                 }
                 String refreshToken = text(token, "refresh_token");
                 if (refreshToken != null && !refreshToken.isEmpty()) {
@@ -777,9 +791,10 @@ final class Logins {
         }
     }
 
-    // the keys of the issuer, from its jwks_uri, read once for the run
-    private byte[] jwks(OAuthCall call, Holder holder, RequestSender sender) {
-        if (holder.jwks != null) {
+    // the keys of the issuer, from its jwks_uri, read once for the run, and once again when asked to: the issuer may
+    // have changed its keys since
+    private byte[] jwks(OAuthCall call, Holder holder, RequestSender sender, boolean again) {
+        if (holder.jwks != null && !again) {
             return holder.jwks;
         }
         String id = call.id();
@@ -863,8 +878,8 @@ final class Logins {
 
     // what the pushed request of a login sent, which its redirect, its token request and its ID token are checked
     // against
-    private record Authorizing(String issuer, String clientId, String redirect, String level, String state,
-                               String nonce, String verifier) {
+    private record Authorizing(String issuer, String clientId, String redirect, String level, boolean openid,
+                               String state, String nonce, String verifier) {
         @Override
         public String toString() {
             return "Authorizing[]";
@@ -1213,7 +1228,8 @@ final class Logins {
         } else {
             form.put(GRANT_TYPE, "client_credentials");
         }
-        if (login.scope() != null && !AUTHORIZATION_CODE_GRANT.equals(form.get(GRANT_TYPE))) {
+        // the authorization code grant asks for its scope in its pushed request, filled once there
+        if (login.scope() != null && login.grant() != OAuthGrant.AUTHORIZATION_CODE) {
             form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope", read));
         }
         for (int i = 0; i < login.resources().size(); i++) {

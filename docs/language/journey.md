@@ -213,7 +213,7 @@ A login of the authorization code grant of [`auth`](auth.md#the-authorization-co
 - **It has no page.** The redirect is caught and the browser is closed: the session gives no page and no cookies, and
   the steps on the page are calls without arguments (`journey.no-page`), which run with the login's token.
 - **What a run requires.** The origin of the issuer's authorization endpoint is one the operator allows
-  (`data.collector.journey.allowed-origins`), and the topic is encrypted (`journey.not-encrypted`), as for a login from
+  (`data.collector.journey.allowed-origins`), checked before the login's request is pushed, and the topic is encrypted (`journey.not-encrypted`), as for a login from
   a journey. A person's login is never run again in the run: a refresh token the issuer gave renews it, in memory, or
   the run ends with `login.expired` when the token ends.
 
@@ -265,7 +265,7 @@ A run of a specification with a journey starts with the journey
 ([A journey's run](../architecture.md#a-journeys-run)):
 
 1. Before anything is sent, each URL the browser opens (the journey's, each `go to`, the issuer's authorization
-   endpoint of a login through the journey, once its request is pushed) or waits for (`wait for url`) is
+   endpoint of a login through the journey, before its request is pushed) or waits for (`wait for url`) is
    filled in, and its origin must be one the operator allows (`data.collector.journey.allowed-origins`, the sites and
    their identity providers): one that is not, or a list that is not set, refuses the run
    (`journey.origin-not-allowed`). A journey that gives a login its session, or types a secret, requires an encrypted

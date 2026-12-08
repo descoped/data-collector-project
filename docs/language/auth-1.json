@@ -264,14 +264,14 @@
       "group": "oauth line",
       "order": 2,
       "follows": [
-        {"slot": "value", "role": "the redirect URI the client is registered with: https://, or http:// to a loopback host, no fragment; not secret"}
+        {"slot": "value", "role": "the redirect URI the client is registered with: https://, or http:// to a loopback host, no fragment, and no state, code, iss or error in its query; not secret"}
       ],
       "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
       "meaning": "The client's redirect URI, of the authorization code grant alone, which it requires: the issuer sends the person's browser there with the code, and dc catches that navigation in the journey's browser before it leaves it; dc serves nothing there.",
-      "codes": ["auth.not-for-grant", "auth.not-a-redirect"]
+      "codes": ["auth.not-for-grant", "auth.not-a-redirect", "auth.redirect-query"]
     },
     {
       "word": "scope",
@@ -691,6 +691,7 @@
     {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a journey of the specification."},
     {"code": "auth.not-for-grant", "meaning": "A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect."},
     {"code": "auth.not-a-redirect", "meaning": "A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment."},
+    {"code": "auth.redirect-query", "meaning": "A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's."},
     {"code": "auth.journey-taken", "meaning": "A journey that a login of the authorization code grant goes through, and that another login goes through or is from: it gives one login its session."}
   ]
 }

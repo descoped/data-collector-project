@@ -169,6 +169,7 @@ public final class AuthFeature {
     private static final String NOT_A_JOURNEY = "auth.not-a-journey";
     private static final String NOT_FOR_GRANT = "auth.not-for-grant";
     private static final String NOT_A_REDIRECT = "auth.not-a-redirect";
+    private static final String REDIRECT_QUERY = "auth.redirect-query";
     private static final String JOURNEY_TAKEN = "auth.journey-taken";
     private static final String VALUE = "value";
     private static final String NAME_SLOT = "name";
@@ -281,11 +282,11 @@ public final class AuthFeature {
                 .codes(CLIENT_PROOF, FAPI_GRANT, NOT_A_JOURNEY, JOURNEY_TAKEN).build());
         words.add(word(REDIRECT, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the redirect URI the client is registered with: https://, or http:// to a"
-                        + " loopback host, no fragment; not secret"))
+                        + " loopback host, no fragment, and no state, code, iss or error in its query; not secret"))
                 .means("The client's redirect URI, of the authorization code grant alone, which it requires: the"
                         + " issuer sends the person's browser there with the code, and dc catches that navigation in"
                         + " the journey's browser before it leaves it; dc serves nothing there.")
-                .codes(NOT_FOR_GRANT, NOT_A_REDIRECT).build());
+                .codes(NOT_FOR_GRANT, NOT_A_REDIRECT, REDIRECT_QUERY).build());
         words.add(word(SCOPE, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the scope, its values separated by spaces"))
                 .means("The scope the login asks for: in a JWT bearer grant its scope claim, in the other grants its"
@@ -420,6 +421,9 @@ public final class AuthFeature {
                         + " authorization code, or a login of the authorization code grant without its redirect."),
                 new DiagnosticCode(NOT_A_REDIRECT, "A redirect URI, written in full, that dc cannot catch in the"
                         + " browser: not https://, or http:// to a loopback host, with a host and no fragment."),
+                new DiagnosticCode(REDIRECT_QUERY, "A redirect URI, written in full, whose query names state, code,"
+                        + " iss or error, which the issuer's answer adds to it: dc could not tell the client's own"
+                        + " from the answer's."),
                 new DiagnosticCode(JOURNEY_TAKEN, "A journey that a login of the authorization code grant goes"
                         + " through, and that another login goes through or is from: it gives one login its"
                         + " session."));

@@ -250,7 +250,7 @@ auth helseid oauth {
 | `grant jwt bearer` | The JWT bearer grant of RFC 7523, signed with a `client certificate` or a `client key`. |
 | `grant refresh token "name"` | The refresh token grant of RFC 6749 6, with the refresh token in the worker's secrets provider under the name; one the issuer rotates is written back there ([The refresh token grant](#the-refresh-token-grant)). |
 | `grant authorization code through name` | The authorization code grant of RFC 6749 4.1, with PAR and PKCE: a person logs in at the issuer in the browser of the journey of the name ([The authorization code grant](#the-authorization-code-grant)). |
-| `redirect value` | The client's redirect URI, of the authorization code grant alone, which it requires: `https://`, or `http://` to a loopback host, no fragment (`auth.not-a-redirect`). dc catches the navigation there in the browser; it serves nothing there. |
+| `redirect value` | The client's redirect URI, of the authorization code grant alone, which it requires: `https://`, or `http://` to a loopback host, no fragment (`auth.not-a-redirect`), and no `state`, `code`, `iss` or `error` in its query (`auth.redirect-query`). dc catches the navigation there in the browser; it serves nothing there. |
 | `scope value` | The scope the token is asked for, its values separated by spaces. With `openid`, an authorization code grant requires an ID token. |
 | `level value` | The level of the person's login, of the authorization code grant alone: dc asks for it (`acr_values`) and requires it in the ID token's `acr`, exactly. |
 | `resource value` | A resource the token is for (RFC 8707). Any number. |
@@ -431,9 +431,11 @@ journey login {
   `pushed_authorization_request_endpoint` (dc never puts its request in the browser), and its
   `code_challenge_methods_supported` lists `S256`; under `profile fapi 2` its
   `authorization_response_iss_parameter_supported` is `true`. An issuer that does not is refused before anything is
-  sent to it.
+  sent to it, and so is one whose authorization endpoint is at an origin the operator does not allow the journey's
+  browser (`data.collector.journey.allowed-origins`, `journey.origin-not-allowed`): the request is never pushed.
 - **The pushed request.** dc makes a new state, nonce and PKCE verifier for the login (32 random bytes each, base64url)
-  and posts `response_type=code`, the `client_id`, the `redirect_uri`, the `scope`, the `state`, the `nonce`, the
+  and posts `response_type=code`, the `client_id`, the `redirect_uri`, the `scope` (filled in once, here: it is what
+  the ID token is required by, and the token requests after it do not repeat it), the `state`, the `nonce`, the
   `code_challenge` and `code_challenge_method=S256`, `acr_values` for a `level`, and each `resource` to the pushed
   authorization request endpoint (its `mtls_endpoint_aliases` for `client tls`), with the client's proof as for the
   client credentials grant and, under `bind dpop`, a DPoP proof, which binds the code to dc's key (RFC 9449 10). The
@@ -441,8 +443,7 @@ journey login {
 - **The browser.** The journey opens the issuer's `authorization_endpoint` with the `client_id` and the `request_uri`
   alone, where the person logs in; its last step in the browser, `wait for redirect`, waits until the issuer sends the
   browser to the redirect URI with the request's state, which the session catches before the request leaves the
-  browser ([The session](journey.md#a-login-through-a-journey)). The origin of the authorization endpoint must be one
-  the operator allows (`data.collector.journey.allowed-origins`), and the journey's topic is encrypted.
+  browser ([The session](journey.md#a-login-through-a-journey)). The journey's topic is encrypted.
 - **The redirect.** Its `state` must be the request's, its `iss` (RFC 9207) the issuer exactly (required when the
   metadata says the issuer sends it, and under `profile fapi 2`), and it holds one `code` and no `error`; an `error`
   fails the login with its code, never its description.
@@ -453,7 +454,8 @@ journey login {
   checked as OpenID Connect Core 3.1.3.7 and RFC 8725 say: a JWS signed with `RS256`, `RS384`, `RS512`, `PS256`,
   `PS384`, `PS512`, `ES256`, `ES384`, `ES512` or `EdDSA` (under `profile fapi 2` only `PS256`, `ES256` or `EdDSA`), one
   the metadata's `id_token_signing_alg_values_supported` lists when it lists some, never `none` or an HMAC; by a key of
-  the issuer's `jwks_uri` that its `kid` names (a `jwk`, `jku`, `x5u` or `x5c` in the token is never read); `iss` the
+  the issuer's `jwks_uri` that its `kid` names, read once again when none does, as the issuer may have changed its
+  keys (a `jwk`, `jku`, `x5u` or `x5c` in the token is never read); `iss` the
   issuer, `aud` holding the client id, `azp` the client id when there are several audiences or it has one; `exp` not
   past and `iat` not ahead, within 10 seconds; `nonce` the request's; `acr` the `level`; a `sub`; and `at_hash`, when
   it has one, the access token's. A failure names the check, never a claim.
@@ -644,7 +646,8 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
   login of the authorization code grant goes through that another login goes through or is from
   (`auth.journey-taken`);
 - a `redirect` or a `level` in a login whose grant is not `authorization code`, or a login of that grant without its
-  `redirect` (`auth.not-for-grant`), and a redirect URI written whole that dc cannot catch (`auth.not-a-redirect`);
+  `redirect` (`auth.not-for-grant`), a redirect URI written whole that dc cannot catch (`auth.not-a-redirect`), and
+  one whose query names `state`, `code`, `iss` or `error`, which the issuer's answer adds (`auth.redirect-query`);
 - a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`), or a `claim` in a login whose
   grant is not `jwt bearer` (`auth.claim-not-here`);
 - a JWT bearer grant whose client line is `client secret` or `client tls`, which cannot sign it
@@ -737,5 +740,6 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth.not-a-journey` | A login from or through a name that is not a journey of the specification. |
 | `auth.not-for-grant` | A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect. |
 | `auth.not-a-redirect` | A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment. |
+| `auth.redirect-query` | A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's. |
 | `auth.journey-taken` | A journey that a login of the authorization code grant goes through, and that another login goes through or is from: it gives one login its session. |
 <!-- end generated codes -->

@@ -238,18 +238,18 @@ final class JourneyRun {
         long started = System.nanoTime();
         Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());
         String through = logins.throughJourney(journey.id());
-        Logins.Authorization authorization = through == null ? null : logins.authorize(through, sender);
-        URI opens = url;
-        if (authorization != null) {
-            opens = authorization.url();
-            Origin origin = Origin.of(opens.toString());
-            if (origin == null || !allowed.contains(origin)) {
-                throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens the"
-                        + " authorization endpoint of the issuer of the login '" + through + "', whose origin the"
-                        + " operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty() ? " is not set"
-                        : " does not list it"));
-            }
-        }
+        // the issuer's authorization endpoint is checked before the login's request is pushed to it
+        Logins.Authorization authorization = through == null ? null : logins.authorize(through, sender,
+                endpoint -> {
+                    Origin origin = Origin.of(endpoint.toString());
+                    if (origin == null || !allowed.contains(origin)) {
+                        throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
+                                + " the authorization endpoint of the issuer of the login '" + through + "', whose"
+                                + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
+                                ? " is not set" : " does not list it"));
+                    }
+                });
+        URI opens = authorization == null ? url : authorization.url();
         Map<String, Object> options = options(opens);
         ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("dc-journey-"
                 + journey.id()).factory());

@@ -33,13 +33,13 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * The checks of the ID token an issuer gives a login of the authorization code grant (OpenID Connect Core 1.0 3.1.3.7,
  * RFC 8725): a JWS signed with an algorithm of a public key, never {@code none} or an HMAC (under FAPI 2.0 only PS256,
  * ES256 or EdDSA, and only one the issuer's metadata offers when it names some), with a key of the issuer's
- * {@code jwks_uri} that its {@code kid} names, and never one the token carries or points to ({@code jwk}, {@code jku},
+ * {@code jwks_uri} that its {@code kid} names (read once again when none does: the issuer may have changed its keys),
+ * and never one the token carries or points to ({@code jwk}, {@code jku},
  * {@code x5u}, {@code x5c} are not read); its {@code iss} the issuer exactly, its {@code aud} holding the client id, and
  * {@code azp} the client id when it has more than one audience or names one; {@code exp} not past and {@code iat} not
  * ahead, each within {@link Logins#CLOCK_SKEW}; its {@code nonce} the one dc sent; its {@code acr} the login's level
@@ -97,12 +97,11 @@ final class IdTokens {
      *
      * @param expected what it must hold
      * @param idToken  the token
-     * @param jwks     the issuer's keys, the body of its {@code jwks_uri}, read when the token's algorithm is one dc
-     *                 takes
+     * @param jwks     the issuer's keys, read when the token's algorithm is one dc takes
      * @param now      the time now
      * @throws ExecutionException when it fails a check
      */
-    static void check(Expected expected, String idToken, Supplier<byte[]> jwks, Instant now) {
+    static void check(Expected expected, String idToken, Keys jwks, Instant now) {
         SignedJWT jwt;
         try {
             jwt = SignedJWT.parse(idToken);
@@ -123,14 +122,21 @@ final class IdTokens {
         if (header.getCriticalParams() != null && !header.getCriticalParams().isEmpty()) {
             throw failed(expected, "has a crit header, which dc does not understand");
         }
-        JWK key = key(expected, header, jwks.get());
+        JWK key = key(expected, header, jwks.read(false));
+        if (key == null) {
+            key = key(expected, header, jwks.read(true));
+        }
+        if (key == null) {
+            throw failed(expected, "names no key of its issuer's jwks_uri for its algorithm"
+                    + (header.getKeyID() == null ? ", and has no kid" : ""));
+        }
         if (!verified(expected, jwt, key)) {
             throw failed(expected, "has a signature that its issuer's key does not verify");
         }
         claims(expected, jwt, now);
     }
 
-    // the key of the issuer's that the token's kid names, of its algorithm's kind and for signing
+    // the key of the issuer's that the token's kid names, of its algorithm's kind and for signing, or null for none
     private static JWK key(Expected expected, JWSHeader header, byte[] jwks) {
         JWKSet set;
         try {
@@ -146,11 +152,27 @@ final class IdTokens {
                         header.getAlgorithm().getName()))
                 .filter(key -> fits(header.getAlgorithm(), key))
                 .toList();
-        if (matching.size() != 1) {
-            throw failed(expected, "names " + (matching.isEmpty() ? "no key" : "no one key") + " of its issuer's"
-                    + " jwks_uri for its algorithm" + (kid == null ? ", and has no kid" : ""));
+        if (matching.size() > 1) {
+            throw failed(expected, "names no one key of its issuer's jwks_uri for its algorithm"
+                    + (kid == null ? ", and has no kid" : ""));
         }
-        return matching.getFirst();
+        return matching.isEmpty() ? null : matching.getFirst();
+    }
+
+    /**
+     * The issuer's keys: the body of its {@code jwks_uri}.
+     */
+    @FunctionalInterface
+    interface Keys {
+
+        /**
+         * Reads the keys.
+         *
+         * @param again {@code true} to read them from the issuer again, {@code false} to take those read before when
+         *              there are any
+         * @return the body of the issuer's {@code jwks_uri}
+         */
+        byte[] read(boolean again);
     }
 
     private static boolean fits(JWSAlgorithm algorithm, JWK key) {

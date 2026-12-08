@@ -16,6 +16,8 @@ import io.descoped.dc.api.model.TokenBinding;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -37,12 +39,13 @@ import java.util.stream.Collectors;
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
  *       functions call each other in a cycle; a request, a feed, a crawl or a request of a login names a login the
  *       specification does not have; logins use each other in a ring ({@code auth.cycle}); a login from a name that
- *       is not a journey ({@code auth.not-a-journey}); an {@code oauth} login
- *       whose issuer, written in full, is not an issuer identifier, with a claim dc sets itself or that has a
- *       line of its own, that binds its token to a certificate without the source's certificate being the bundle of
- *       its {@code client tls}, or under {@code profile fapi 2} with a grant, a client proof or no binding FAPI 2.0
- *       does not allow, whose redirect URI, written in full, is not one dc can catch, or that goes through a name
- *       that is not a journey, or through a journey another login goes through or is from (codes {@code auth.*}); a function has more than one items step
+ *       is not a journey ({@code auth.not-a-journey}); an {@code oauth} login whose issuer, written in full, is not
+ *       an issuer identifier, with a claim dc sets itself or that has a line of its own, that binds its token to a
+ *       certificate without the source's certificate being the bundle of its {@code client tls}, or under
+ *       {@code profile fapi 2} with a grant, a client proof or no binding FAPI 2.0 does not allow, whose redirect
+ *       URI, written in full, is not one dc can catch or has a query that names a parameter of the issuer's answer,
+ *       or that goes through a name that is not a journey, or through a journey another login goes through or is
+ *       from (codes {@code auth.*}); a function has more than one items step
  *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
  *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
  *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
@@ -93,6 +96,8 @@ public final class ModelChecks {
 
     // a host of the loopback addresses of IPv4, 127.0.0.0/8
     private static final Pattern LOOPBACK = Pattern.compile("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
+    // the parameters an issuer's answer adds to the redirect URI
+    private static final Set<String> ANSWER_PARAMETERS = Set.of("state", "code", "iss", "error");
 
     static final String TOO_DEEP = "The checks follow addresses at most " + MAX_DEPTH
             + " segments deep, and the specification nests its steps or its calls deeper";
@@ -195,10 +200,16 @@ public final class ModelChecks {
                     .next()), null, "The login " + login.id() + " has claim lines, and its grant is "
                     + login.grant().written() + ": only a JWT bearer grant has claims of the text's");
         }
-        if (login.redirect() instanceof Template(var text) && !text.contains("${") && !isRedirect(text)) {
-            findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login " + login.id()
-                    + " is not one dc catches in the browser: https://, or http:// to a loopback host, with a host and"
-                    + " no fragment");
+        if (login.redirect() instanceof Template(var text) && !text.contains("${")) {
+            if (!isRedirect(text)) {
+                findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login "
+                        + login.id() + " is not one dc catches in the browser: https://, or http:// to a loopback"
+                        + " host, with a host and no fragment");
+            } else if (namesAnswer(text)) {
+                findings.error(AuthCodes.REDIRECT_QUERY, at, "redirect", "The redirect URI of the login "
+                        + login.id() + " has a query that names state, code, iss or error, which the issuer's answer"
+                        + " adds to it: dc could not tell its own from the answer's");
+            }
         }
         if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
             findings.error(AuthCodes.NOT_AN_ISSUER, at, "issuer", "The issuer of the login " + login.id() + " is not"
@@ -270,6 +281,28 @@ public final class ModelChecks {
         } catch (URISyntaxException _) {
             return false;
         }
+    }
+
+    /**
+     * Whether the query of a redirect URI names a parameter of the issuer's answer, which the answer adds to it:
+     * {@code state}, {@code code}, {@code iss} or {@code error} (RFC 6749 4.1.2, RFC 9207).
+     *
+     * @param redirect a redirect URI ({@link #isRedirect(String)})
+     * @return {@code true} when it names one
+     */
+    public static boolean namesAnswer(String redirect) {
+        String query = URI.create(redirect).getRawQuery();
+        if (query == null) {
+            return false;
+        }
+        for (String pair : query.split("&", -1)) {
+            int equals = pair.indexOf('=');
+            String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), StandardCharsets.UTF_8);
+            if (ANSWER_PARAMETERS.contains(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // a journey that a login of the authorization code grant goes through gives that login alone its session: no

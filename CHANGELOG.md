@@ -18,14 +18,16 @@ may change. Every such change is listed here.
   which has no URL and ends its steps in the browser with the new `wait for redirect up to d` of `journey`. dc pushes
   its request to the issuer (PAR, RFC 9126, required: no part of the request goes into the browser but the client id
   and the `request_uri`) with a new state, nonce and PKCE verifier (`S256`, RFC 7636), the client's proof and a DPoP
-  proof; opens the journey's browser at the issuer's authorization endpoint, whose origin the operator must allow;
+  proof, once the operator allows the origin of the issuer's authorization endpoint; opens the journey's browser there;
   catches the issuer's redirect there with one pattern of `Fetch` that holds the state, and fails that navigation so
   the code never leaves the browser; checks the redirect's `state` and `iss` (RFC 9207), exchanges the code once with
   the verifier, and checks the ID token as OpenID Connect requires (an algorithm of a public key, the issuer's key by
-  `kid`, `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `acr`, `sub`, `at_hash`). The login is never run again in the run:
+  `kid`, its keys read once again when none has it, `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `acr`, `sub`,
+  `at_hash`). The login is never run again in the run:
   a refresh token the issuer gives is held in guarded memory for the run alone and renews the token, and without one
   the run ends with `login.expired`. `profile fapi 2` takes the grant. New codes: `auth.not-for-grant`,
-  `auth.not-a-redirect`, `auth.journey-taken`, `journey.url`, `journey.redirect`, `journey.no-page`. The plug-in API's
+  `auth.not-a-redirect`, `auth.redirect-query` (a redirect URI whose query names `state`, `code`, `iss` or `error`),
+  `auth.journey-taken`, `journey.url`, `journey.redirect`, `journey.no-page`. The plug-in API's
   `SessionRequest` has an optional `SessionRedirect`, and `Session` has `waitForRedirect`; the fetcher `browser`
   enables `Fetch` for that one pattern alone and keeps its `Fetch.requestPaused` alone
   ([A journey's session in Chromium](docs/architecture.md#a-journeys-session-in-chromium)). data-collector-testutils:
