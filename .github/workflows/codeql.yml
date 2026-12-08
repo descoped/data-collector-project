@@ -1,0 +1,66 @@
+name: CodeQL
+
+# Code scanning, set up here instead of GitHub's default setup. The default setup extracts Java without a build
+# (build-mode none) on the runner's JDK 25: it guesses part of the class path from package names and scans every
+# source file at once, so the modules' module-info.java files and the samples' two ExampleSpecifications clash and only
+# one of each is scanned. Here the Java is built as CI builds it, with ./mvnw on JDK 27 (the baseline, preview features
+# on), so the class path is Maven's and each module is extracted as it compiles. Turning this on needs the default
+# setup off (Settings, Code security, CodeQL analysis), or GitHub refuses the upload.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '27 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+          - language: python
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          java-version: '27'
+          distribution: temurin
+          cache: maven
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # Main and test classes of every module, without running a test or Javadoc.
+      - if: matrix.language == 'java-kotlin'
+        run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots test-compile
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
