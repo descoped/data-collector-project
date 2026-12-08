@@ -5,16 +5,17 @@ const description =
 
 /**
  * The site of Data Collector: a landing page and the documentation. The documentation pages are the markdown files in
- * ../docs, the same files GitHub shows in the repository. The Pages workflow sets KRANTHO_SITE_BASE_URL to the address
- * Pages serves the site at; its path is the path every page is served under.
+ * ../docs, the same files GitHub shows in the repository. The site is served at the root of its own domain,
+ * https://dc.descoped.io, which every page's canonical link, the sitemap, robots.txt and llms.txt name, so every build
+ * is for that address (KRANTHO_SITE_BASE_URL overrides it); `pnpm dev` still serves it on localhost.
  */
 export default defineKranthoConfig({
   site: {
-    domain: 'localhost',
+    domain: 'dc.descoped.io',
     name: 'Data Collector',
     description,
     language: 'en',
-    baseUrl: 'http://localhost:3000',
+    baseUrl: 'https://dc.descoped.io',
   },
   // The folder whose git history dates each page
   paths: { contentDir: '../docs' },

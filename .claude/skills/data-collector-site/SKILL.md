@@ -33,6 +33,8 @@ for this repository (`site-plan-*.md`, and `docs-rewrite-brief-*.md` for the map
 - **The landing page** is made one section at a time, each signed off by the owner on localhost
   (`site/content/landing/home.md`, its section contract in `site/krantho.collections.ts`, its rows in
   `site/app/page.tsx`). The hero shows a whole real specification beside it, from `examples/specs`.
+- **The domain** is https://dc.descoped.io, the site built for its root (`site/krantho.config.ts`, `pages.yml`); Pages
+  publishes from GitHub Actions on that custom domain, set in the repository's Pages settings, with no CNAME file.
 - **Publishing** waits for the repository variable `PAGES_ENABLED` (`.github/workflows/pages.yml`).
 
 ## The checks

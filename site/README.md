@@ -11,9 +11,11 @@ pnpm build         # the whole site, as static files in out/
 pnpm check-links   # after a build: every link and #anchor of out/ leads somewhere
 ```
 
-The build reads the Markdown files as they are in the working tree. `.github/workflows/pages.yml` builds the site and
-checks its links when `docs/`, `site/` or the workflow changes on `master`, and publishes it once the repository
-variable `PAGES_ENABLED` is `true`.
+The build reads the Markdown files as they are in the working tree, and is for the root of the site's domain,
+https://dc.descoped.io (`krantho.config.ts`), which every canonical link, the sitemap, robots.txt and llms.txt name.
+`.github/workflows/pages.yml` builds the site and checks its links when `docs/`, `site/` or the workflow changes, on
+`master` and in a pull request, and publishes it from `master` once the repository variable `PAGES_ENABLED` is
+`true`. Pages serves it on the custom domain set in the repository's Pages settings, with no CNAME file.
 
 ## Where the pages come from
 
@@ -38,6 +40,8 @@ The `# Title` of the file is the heading of the page.
 
 - A link to another file of `docs/` (`../glossary.md#page-mark`) becomes that page's address, under the path the site
   is served under. krantho does this.
+- A link to any other file of the repository (`../CHANGELOG.md`, `api-1.json`, `../../examples/specs`) goes to that
+  file or folder on GitHub, as it does when GitHub shows the Markdown (`resolveRepositoryUrl` in `lib/krantho.ts`).
 - Every heading gets the id GitHub gives it (`lib/html.ts`, with `github-slugger`), so a link to a section leads to
   the same place on the site as on GitHub. The `##` and `###` headings are the page's contents, beside it.
 - A ` ```mermaid ` block is drawn in the browser by Mermaid, which only a page with a figure loads
