@@ -173,8 +173,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 ### Fixed
 
 - The stream no longer loses or repeats entries when a run is stopped or fails and is resumed: a page is kept only when
-  all of it is published, nothing is published after a refused publish, a resumed run writes no committed position
-  again, and no page is fetched twice.
+  all of it is published, nothing is published after a refused publish, and a resumed run writes no committed position
+  again.
 - Stopping a task, or the server, ends everything the run does. A failure cancels the requests in flight.
 - The server no longer hangs on a machine with one or two processors, with a read-ahead of 0, or on an entry that
   stores nothing.

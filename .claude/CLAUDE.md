@@ -206,7 +206,7 @@ dc writes of its own has no request and the resource type `record`. The
   has no profile for it (owner's decision, 2026-11-23). Releases only with the owner's go-ahead.
 - **A release is the server image on Docker Hub** (`descoped/data-collector`), and no jar is released (owner's
   decision, 2026-11-23): dc is an application. `release.yml`, started by hand by the owner in the environment
-  `release`, checks the version, the dated `CHANGELOG.md` section, that no dependency is a SNAPSHOT and that CI passed,
+  `release`, checks the version, the dated `CHANGELOG.md` section, that no dependency is a SNAPSHOT, that the section fits GitHub's release notes and that CI passed,
   then pushes the three variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign) and makes the
   tag and the GitHub release. The image follows LDS's scheme: one `Dockerfile`, a `jlink` runtime of Temurin 27 on
   distroless Debian 13 with OpenSSL 3 (the `base` images, not `base-nossl`: the Google and AWS secret stores need
