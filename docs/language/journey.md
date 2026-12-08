@@ -196,9 +196,15 @@ journey of the specification (`auth.not-a-journey`).
   what it sends in, over inside a callback, never as a `String`. The secret is bound to origins as every
   `secret '...'` is (`data.collector.credentials.<name>.origins`); one bound to none refuses the run before anything is
   sent. A run with a `type` requires an encrypted topic (`journey.not-encrypted`).
-- The secret goes only to a page and a frame of an origin the operator binds it to: before it types, the session checks
-  the origin of the frame that holds the field and of the top document against the secret's origins, and types nothing
-  when either is not one.
+- The secret goes only to a page of an origin the operator binds it to: before it types, the session focuses the field
+  and checks the origin of the top document against the secret's origins, and types nothing when it is not one. Only
+  a field of the top document is typed into: the selector is not looked for in a frame, of the same origin or another,
+  so a login form in a frame cannot be typed into (the step fails, as for a selector that matches nothing); a journey
+  goes to the frame's own URL instead.
+- After it typed, the session checks that the document, its origin and the focused field are still the ones it
+  checked, and the step fails, and with it the run, when one is not. That check finds out and does not prevent: a page
+  that moves the focus or opens another document between the check and the typing has had the secret by then
+  ([A typed secret](../architecture.md#a-typed-secret)).
 - The fetcher `browser` types it over a connection of its own to the browser, whose one message that carries the
   secret is built in guarded memory and written from there; no copy of it is made on the Java heap
   ([A typed secret](../architecture.md#a-typed-secret)).
@@ -279,7 +285,7 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
 |---|---|---|---|---|
 | `journey` | `specification`, the functions | `"journey" name value "{" journey-block "}"` |  | A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. |
 | `go` | `journey`, the steps of the browser | `"go" "to" value` |  | Opens the URL in the session, and waits until the page has loaded. |
-| `type` | `journey`, the steps of the browser | `"type" query "from" "secret" raw` |  | Types the secret into the first element the selector matches, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page and a frame of an origin the operator binds it to (data.collector.credentials.&lt;name>.origins). |
+| `type` | `journey`, the steps of the browser | `"type" query "from" "secret" raw` |  | Types the secret into the first element the selector matches in the top document, never in a frame, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page of an origin the operator binds it to (data.collector.credentials.&lt;name>.origins). |
 | `click` | `journey`, the steps of the browser | `"click" query` |  | Clicks the first element the selector matches. |
 | `select` | `journey`, the steps of the browser | `"select" query "option" value` |  | Chooses the option of the value in the first select element the selector matches. |
 | `wait` | `journey`, the steps of the browser | `"wait" "for" ( "url" value \| "text" value \| query ) "up" "to" duration` |  | Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code. |

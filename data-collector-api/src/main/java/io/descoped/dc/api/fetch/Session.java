@@ -37,18 +37,22 @@ public interface Session extends AutoCloseable {
     void go(URI url) throws IOException, InterruptedException;
 
     /**
-     * Types a secret into the first element a selector matches, as a person types it. Before it types, the session
-     * asks the secret whether it may go to the origin of the frame that holds the element and to the origin of the top
-     * document ({@link SecretInput#mayGoTo(URI)}), and types nothing when either is not one. The secret's bytes are
-     * read inside {@link SecretInput#withSegment}, and no copy of them outlives the call. Once a session has typed, or
-     * tried to, it gives the page and the cookies only when the top document is another than the one it typed into:
-     * a script of that page may copy what was typed into the page, its title or a cookie, and a matched wait on it
-     * does not make it safe to read.
+     * Types a secret into the first element a selector matches in the top document, as a person types it; an element
+     * in a frame is not looked for. Before it types, the session focuses the element and asks the secret whether it
+     * may go to the origin of the top document ({@link SecretInput#mayGoTo(URI)}), and types nothing when it is not
+     * one. After it typed, it checks that the document, its origin and the focused element are still the ones it
+     * checked, and fails when one is not: a page that moves the focus or leaves its document between the check and
+     * the typing has had the secret by then, and the failure stops the journey, but cannot take the secret back. The
+     * secret's bytes are read inside {@link SecretInput#withSegment}, and no copy of them outlives the call. Once a
+     * session has typed, or tried to, it gives the page and the cookies only when the top document is another than the
+     * one it typed into: a script of that page may copy what was typed into the page, its title or a cookie, and a
+     * matched wait on it does not make it safe to read.
      *
      * @param selector the selector of the field
      * @param secret   the secret
-     * @throws IOException          when no element matches, an origin is not one the secret may go to, or typing fails;
-     *                              the message names neither the selector nor the secret
+     * @throws IOException          when no element matches, the origin is not one the secret may go to, typing fails,
+     *                              or the page changed while it typed; the message names neither the selector nor the
+     *                              secret
      * @throws InterruptedException when the thread is interrupted
      */
     void type(String selector, SecretInput secret) throws IOException, InterruptedException;

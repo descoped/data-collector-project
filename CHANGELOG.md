@@ -15,10 +15,13 @@ may change. Every such change is listed here.
 - **A journey types its secrets.** `type css '...' from secret 'name'` runs: the secret is read from the worker's
   secrets provider into guarded memory for its step and wiped when the step ends, must be bound to origins
   (`data.collector.credentials.<name>.origins`, or the run is refused before anything is sent) and is typed only into a
-  field whose document and top document are of such origins; a run with a `type` stores to an encrypted topic. The
-  fetcher `browser` types it with `Input.insertText` over a second, short connection of its own, to the page's
-  WebSocket, written by hand over a `SocketChannel`, whose one message carrying the secret is built in a workspace of
-  guarded memory and written from it in place, so no copy of the secret is made on the Java heap
+  field of the top document (never one in a frame) when that document is of such an origin; a run with a `type`
+  stores to an encrypted topic. The fetcher `browser` opens a second, short connection of its own, to the page's
+  WebSocket, written by hand over a `SocketChannel`, before it checks the field, so only the one message
+  `Input.insertText` lies between the check and the typing; that message is built in a workspace of guarded memory and
+  written from it in place, so no copy of the secret is made on the Java heap. After it typed, the session checks that
+  the document, its origin and the focused field are the ones checked, and fails the run when one is not; a page that
+  moves the focus or its document in that moment has had the secret by then
   ([A typed secret](docs/architecture.md#a-typed-secret)). Once a step has typed into a document, the page and the
   cookies are given only when the browser is on another document: a wait that matched on the page typed into no
   longer makes it readable, since a script of the page may have copied the secret into it. `lower.type-not-built` is

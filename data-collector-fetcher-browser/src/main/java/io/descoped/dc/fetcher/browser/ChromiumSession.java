@@ -46,12 +46,18 @@ import java.util.function.Consumer;
  *     page's scripts ({@code Page.createIsolatedWorld}), which a script of the page cannot change, with the selector
  *     or the text as an argument, never spliced into code; it gives back a code, coordinates or a yes or no, never
  *     what the page holds.</li>
- *     <li><b>A secret typed over a connection of its own.</b> A {@code type} focuses its field with a function of the
- *     plug-in's, which gives back the origins of the field's document and of the top document, and the time the
- *     document began ({@code performance.timeOrigin}); the secret may go to both origins
- *     ({@link SecretInput#mayGoTo}), or nothing is typed. The secret is then typed by {@code Input.insertText} over a
- *     second connection, to the page's own WebSocket ({@link TypingConnection}), whose one message carrying it is
- *     built in guarded memory and written from there: the JDK's WebSocket would copy it into the heap.</li>
+ *     <li><b>A secret typed over a connection of its own.</b> A {@code type} opens a second connection, to the page's
+ *     own WebSocket ({@link TypingConnection}), whose one message carrying the secret is built in guarded memory and
+ *     written from there: the JDK's WebSocket would copy it into the heap. With the connection open, it focuses its
+ *     field with a function of the plug-in's, which gives back the origin of the top document and the time the
+ *     document began ({@code performance.timeOrigin}); the secret may go to that origin ({@link SecretInput#mayGoTo}),
+ *     or nothing is typed. Only a field of the top document is typed into: the function finds its field with the top
+ *     document's {@code querySelector}, which does not look into a frame. The secret is then typed by
+ *     {@code Input.insertText}, the one message between the check and the typing, and a second function checks that
+ *     the document, its origin and the focused element are still the ones checked; when one is not, the step fails,
+ *     and neither that document nor the one checked is read. The browser types into what has the focus when the
+ *     message comes, so a page that moves the focus or leaves its document in that moment has the secret before the
+ *     check after finds out: the check makes the run fail, it cannot take the secret back.</li>
  *     <li><b>The page after the document changed.</b> Once a step has typed into a document, the page and the cookies
  *     are read only when the top document is another one: a script of the page may copy what was typed into the page,
  *     so a wait that matched on it does not make it safe to read. The page's function itself gives nothing of a
@@ -133,8 +139,8 @@ final class ChromiumSession implements Session {
               element.dispatchEvent(new Event('change', {bubbles: true}));
               return 'ok';
             }""";
-    // the field of a type, chosen and focused: the origins of its document and of the top document, and the time the
-    // document began; what it held is selected, so what is typed replaces it
+    // the field of a type, in the top document, chosen and focused and kept in the session's world: the origin of the
+    // document and the time it began; what the field held is selected, so what is typed replaces it
     private static final String FOCUS = """
             function (selector) {
               let element;
@@ -147,7 +153,17 @@ final class ChromiumSession implements Session {
               element.focus();
               if (document.activeElement !== element) return 'not-focused';
               if (text && typeof element.select === 'function') element.select();
-              return [element.ownerDocument.location.origin, window.top.location.origin, performance.timeOrigin];
+              globalThis.typedField = element;
+              return [location.origin, performance.timeOrigin];
+            }""";
+    // after a type: the origin of the document, the time it began, and whether the field focused is still the focused
+    // element; in another document, the session's world is a new one, which holds no field
+    private static final String TYPED = """
+            function () {
+              const field = globalThis.typedField;
+              globalThis.typedField = undefined;
+              return [location.origin, performance.timeOrigin,
+                field !== undefined && field.isConnected && document.activeElement === field];
             }""";
     // whether the document is one a step typed into: the times the documents typed into began are the arguments
     private static final String TYPED_INTO = """
@@ -280,27 +296,30 @@ final class ChromiumSession implements Session {
     public void type(String selector, SecretInput secret) throws IOException, InterruptedException {
         step(() -> {
             long deadline = stepDeadline();
-            JsonNode focused = run(FOCUS, deadline, selector);
-            if (!focused.isArray()) {
-                throw new FetchFailedException(switch (focused.asText()) {
-                    case "none" -> "No element matches the selector of a type";
-                    case "not-field" -> "The element of a type is no field: an input, a text area or an editable"
-                            + " element";
-                    case "not-editable" -> "The field of a type is disabled or read-only";
-                    case "not-focused" -> "The field of a type does not take the focus";
-                    default -> "The browser does not read the selector of a type";
-                });
-            }
-            // the document is one typed into from here on, whatever follows
-            typedInto.add(focused.path(2).asDouble());
-            URI frame = origin(focused.path(0).asText(""));
-            URI top = origin(focused.path(1).asText(""));
-            if (frame == null || top == null || !secret.mayGoTo(frame) || !secret.mayGoTo(top)) {
-                throw new FetchFailedException("The secret of a type may not go to the origin of the page or of the"
-                        + " field it would be typed into");
-            }
+            // the connection is open before the check, so only the one message lies between the check and the typing
             try (TypingConnection typing = TypingConnection.open(browser.webSocket(), target, deadline, heard)) {
+                JsonNode focused = run(FOCUS, deadline, selector);
+                if (!focused.isArray()) {
+                    throw new FetchFailedException(switch (focused.asText()) {
+                        case "none" -> "No element matches the selector of a type";
+                        case "not-field" -> "The element of a type is no field: an input, a text area or an editable"
+                                + " element";
+                        case "not-editable" -> "The field of a type is disabled or read-only";
+                        case "not-focused" -> "The field of a type does not take the focus";
+                        default -> "The browser does not read the selector of a type";
+                    });
+                }
+                // the document is one typed into from here on, whatever follows
+                String checked = focused.path(0).asText("");
+                double began = focused.path(1).asDouble();
+                typedInto.add(began);
+                URI origin = origin(checked);
+                if (origin == null || !secret.mayGoTo(origin)) {
+                    throw new FetchFailedException("The secret of a type may not go to the origin of the page it would"
+                            + " be typed into");
+                }
                 typing.type(secret, deadline);
+                typedWhereChecked(checked, began, deadline);
             }
         });
     }
@@ -457,6 +476,23 @@ final class ChromiumSession implements Session {
 
     private long stepDeadline() {
         return System.nanoTime() + context.timeout().toNanos();
+    }
+
+    // the document, its origin and the focused field after a type are the ones checked before it, or the step fails;
+    // a document that is another one is not read either, as the secret may have been typed into it
+    private void typedWhereChecked(String checked, double began, long deadline) throws IOException,
+            InterruptedException {
+        JsonNode after = run(TYPED, deadline);
+        double now = after.path(1).asDouble(-1);
+        boolean same = Math.abs(now - began) < 0.001;
+        if (!same && now >= 0) {
+            typedInto.add(now);
+        }
+        if (!after.isArray() || !same || !checked.equals(after.path(0).asText(null))
+                || !after.path(2).asBoolean(false)) {
+            throw new FetchFailedException("The page changed while a secret was typed: its document, its origin or"
+                    + " the focused field is not the one checked before, and the secret may have gone to it");
+        }
     }
 
     private static FetchFailedException typedInto() {

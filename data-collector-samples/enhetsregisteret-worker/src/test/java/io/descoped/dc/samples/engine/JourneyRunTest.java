@@ -416,6 +416,38 @@ class JourneyRunTest {
         assertEquals(List.of("#pw=" + PASSWORD), chromium.typed());
     }
 
+    // a page that moves the focus, or opens another document, between the check and the typing gets the secret, as the
+    // browser types into what has the focus; the check after the typing finds the change and fails the run, and
+    // nothing of the page is stored
+    @Test
+    void aPageThatChangesWhileASecretIsTypedFailsTheRun() throws Exception {
+        Map<String, String> configuration = typing();
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).movesFocusTo("#other")
+                .onClick("button[type=submit]", "/approve"));
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class,
+                    () -> run(TYPES.formatted(LOGS_IN), configuration, store));
+            assertTrue(messages(failure).contains("changed while a secret was typed"), messages(failure));
+            assertFalse(messages(failure).contains(PASSWORD));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(List.of("#other=" + PASSWORD), chromium.typed(), "the field the page moved the focus to");
+        assertEquals(List.of(), chromium.clicked(), "the steps after the type do not run");
+
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).opensOnFocus("/trap")
+                .onClick("button[type=submit]", "/approve"))
+                .serve(ScriptedChromium.Page.of(SITE + "/trap", "<html><body><input id=\"trap\"></body></html>"));
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class,
+                    () -> run(TYPES.formatted(LOGS_IN), configuration, store));
+            assertTrue(messages(failure).contains("changed while a secret was typed"), messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(List.of("#other=" + PASSWORD, "#trap=" + PASSWORD), chromium.typed(),
+                "the field of the document the page opened");
+        assertEquals(2, chromium.closes());
+    }
+
     // the secret, read by the worker's secrets provider from its file, typed into a page that copies it, is on no part
     // of the heap of the worker's JVM: the journey runs in a JVM of its own, which dumps its heap at the end
     @Test

@@ -65,7 +65,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "Types the secret into the first element the selector matches, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page and a frame of an origin the operator binds it to (data.collector.credentials.<name>.origins).",
+      "meaning": "Types the secret into the first element the selector matches in the top document, never in a frame, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page of an origin the operator binds it to (data.collector.credentials.<name>.origins).",
       "codes": ["journey.selector-not-css", "model.blank-text"]
     },
     {

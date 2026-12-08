@@ -13,7 +13,10 @@ import io.descoped.dc.test.heap.HeapCanary;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -51,8 +54,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * the browser reaches it ({@code http://egress:3128}, {@code src/test/egress/squid.conf}), which the session puts its
  * browser context behind. The browser is started with {@code restart: always} and its port published at a fixed
  * number: each session ends its browser, and the next waits for the fresh one.
+ * <p>
+ * Each session ends its browser, and Docker starts the next one after a delay that doubles with each restart that
+ * comes within ten seconds of the last (100 ms, 200 ms, ... a minute and more). The test that waits for the browser to
+ * be started again runs first, while the delay is short; the others wait for a fresh browser as long as a session's
+ * opening does.
  */
 @Timeout(300)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ChromiumTest {
 
     private static final String ENDPOINT = System.getenv("DC_CHROMIUM_ENDPOINT");
@@ -120,6 +129,21 @@ class ChromiumTest {
                           }, 300);
                         </script></body></html>
                         """))
+                // a field that hands the focus to another as soon as it takes it, in a microtask: after the session's
+                // function has returned, before anything else comes
+                .answer("/moves-focus", Site.Answer.html("""
+                        <html><body><form>
+                          <input id="pw" type="password"><input id="other" name="other">
+                        </form>
+                        <script>
+                          const pw = document.getElementById('pw');
+                          const other = document.getElementById('other');
+                          pw.addEventListener('focus', () => queueMicrotask(() => other.focus()));
+                          other.addEventListener('input', () => {
+                            fetch('/beacon', {method: 'POST', body: 'other ' + other.value.length}).catch(() => {});
+                          });
+                        </script></body></html>
+                        """))
                 .answer("/beacon", Site.Answer.of("text/plain", new byte[0]))
                 .answer("/pixel", Site.Answer.of("image/gif", new byte[0]))
                 .answer("/posts-away", Site.Answer.html("""
@@ -171,6 +195,7 @@ class ChromiumTest {
     }
 
     @Test
+    @Order(1)
     void thatALoginByAChoiceAndAClickEndsWithItsPageAndItsCookies() throws Exception {
         Session session = open(site.url("/login"));
         String before = browserWebSocket();
@@ -240,7 +265,7 @@ class ChromiumTest {
                  NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
                 walk(session, secret);
                 assertEquals(2, secret.reads(), "the secret is read once each time it is typed");
-                assertEquals(4, secret.asked(), "the secret is asked of the field's origin and the top document's");
+                assertEquals(2, secret.asked(), "the secret is asked of the top document's origin each time");
                 assertTrue(new String(session.page().bytes().orElseThrow(), StandardCharsets.UTF_8)
                         .contains("class=\"account\""), "the page the login ends on is read");
                 assertEquals(1, session.cookies(List.of(URI.create(site.origin()))).size());
@@ -329,8 +354,8 @@ class ChromiumTest {
         }
     }
 
-    // a secret goes only to the origins it may go to: asked of the field's and the top document's, and not read when
-    // one is not; a field that is none is not typed into, and neither failure names the selector
+    // a secret goes only to the origins it may go to: asked of the top document's, and not read when it is not one; a
+    // field that is none is not typed into, and neither failure names the selector
     @Test
     void thatASecretIsTypedOnlyWhereItMayGo() throws Exception {
         try (NativeSecret elsewhere = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8),
@@ -351,6 +376,28 @@ class ChromiumTest {
             assertFalse(none.reason().contains("secret-name"), none::reason);
             assertEquals(0, secret.reads(), "the secret is not read");
             assertTrue(received("/beacon").stream().noneMatch(request -> request.body().contains(CANARY)));
+        }
+    }
+
+    // a page that moves the focus between the check and the typing gets the secret in the other field, as the browser
+    // types into what has the focus: the check after the typing finds it and fails the step, and the page is not read
+    @Test
+    void thatAPageThatMovesTheFocusWhileASecretIsTypedFailsTheStep() throws Exception {
+        try (NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+            Session session = open(site.url("/moves-focus"));
+            FetchFailedException changed = assertThrows(FetchFailedException.class, () -> session.type("#pw", secret));
+            assertTrue(changed.reason().contains("changed while a secret was typed"), changed::reason);
+            assertFalse(changed.reason().contains(CANARY));
+            assertEquals(1, secret.reads());
+            assertThrows(FetchFailedException.class, session::page, "the session has stopped");
+            session.close();
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (received("/beacon").stream().noneMatch(request -> request.body().equals("other " + CANARY.length()))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            assertTrue(received("/beacon").stream().anyMatch(request -> request.body().equals("other "
+                    + CANARY.length())), "the secret went to the field the page moved the focus to");
         }
     }
 

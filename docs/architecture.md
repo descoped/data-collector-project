@@ -1105,16 +1105,19 @@ heap on its way there. End to end:
 1. **Read.** The worker's secrets provider reads the secret into guarded memory (secrets-client: locked, guard pages,
    left out of core dumps); `mounted` reads its file straight into it. dc makes no `String`, `char[]` or `byte[]` of
    it.
-2. **Where it may go.** The session runs a function of its own in its isolated world that chooses the field (an
-   `input`, a `textarea` or an editable element, neither disabled nor read-only), focuses it, selects what it held,
-   and gives back the origin of the field's document, the origin of the top document and the time the document began
-   (`performance.timeOrigin`). The secret must be bound to both origins (`SecretInput.mayGoTo`, from
-   `data.collector.credentials.<name>.origins`), or nothing is typed and the step fails without reading it.
-3. **Typed over a connection of its own.** The JDK's WebSocket copies a text into heap buffers it reuses and never
-   wipes, and encodes it on a thread of its own after the callback has returned, so the secret does not go over the
-   session's connection. The session opens a second, short connection, to the page's own WebSocket
-   (`/devtools/page/<target>`, `TypingConnection`): an RFC 6455 handshake over a blocking `SocketChannel`, then the one
-   message that carries the secret, `Input.insertText`, which the browser types into the focused field. It does not
+2. **A connection of its own.** The JDK's WebSocket copies a text into heap buffers it reuses and never wipes, and
+   encodes it on a thread of its own after the callback has returned, so the secret does not go over the session's
+   connection. The session first opens a second, short connection, to the page's own WebSocket
+   (`/devtools/page/<target>`, `TypingConnection`): an RFC 6455 handshake over a blocking `SocketChannel`.
+3. **Where it may go.** With that connection open, the session runs a function of its own in its isolated world that
+   chooses the field in the top document (an `input`, a `textarea` or an editable element, neither disabled nor
+   read-only; the top document's `querySelector` does not look into a frame, so a field in a frame, of the same
+   origin or another, is never typed into), focuses it, keeps it in the world, selects what it held, and gives back
+   the origin of the document and the time the document began (`performance.timeOrigin`). The secret must be bound to
+   that origin (`SecretInput.mayGoTo`, from `data.collector.credentials.<name>.origins`), or nothing is typed and the
+   step fails without reading it.
+4. **Typed.** Then the one message that carries the secret, `Input.insertText`, which the browser types into the
+   focused field: it is the only thing between the check and the typing. It does not
    attach to the page from the browser's WebSocket: `Target.attachToTarget` is answered with the page's title and URL
    (`Target.attachedToTarget`), which a script may have filled with what was typed before (a second `type` on the same
    page; `ChromiumTest` saw it). Inside `SecretInput.withSegment` the message is built in a workspace of guarded memory: a text frame's
@@ -1122,9 +1125,17 @@ heap on its way there. End to end:
    a backslash and a control character escaped). The frame is written from the workspace as a direct buffer, which
    NIO writes in place, without a copy on the heap; the workspace is wiped, and secrets-client wipes and frees it and
    the secret's copy after the callback. The browser's answer carries nothing of what it typed; the connection closes.
-4. **In the browser.** From there the secret is in the kernel's socket buffer and in Chromium, whose page scripts read
+5. **Checked after.** A second function checks, in one call, that the document (its `timeOrigin`), its origin and
+   the focused element are still the ones checked. When one is not, the step fails, and with it the run, and the
+   document the browser is on now is not read either. This check finds out, it does not prevent: the browser types
+   into whatever has the focus when the message comes, so a page that moves the focus to another field, or leaves its
+   document for another, in the moment between the check and the message has the secret before the check after runs.
+   The window is one message long, and what can take the secret in it is a page of an origin the secret is bound to,
+   or a page that page opened; the proxy holds where that page can send it. The run fails, so nothing of that page is
+   stored.
+6. **In the browser.** From there the secret is in the kernel's socket buffer and in Chromium, whose page scripts read
    it and send it to the site. The egress proxy limits where it can go; the browser ends with the session.
-5. **Never read back.** A script of the page may copy what was typed into the page, its title, its URL or storage. So
+7. **Never read back.** A script of the page may copy what was typed into the page, its title, its URL or storage. So
    once a step has typed into a document, the session gives neither the page nor the cookies while the top document
    is that document, even after a wait on it matched: the page's function gets the times the documents typed into
    began and gives nothing of one of them, so the check and the reading are one call in the browser; the cookies are

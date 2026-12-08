@@ -113,9 +113,9 @@ public final class JourneyFeature {
                         .follows(slot(QUERY, A_SELECTOR + ": the field, its first match"), keyword("from"),
                                 keyword("secret"), slot("raw", "the name of the secret in the worker's secrets"
                                         + " provider"))
-                        .means("Types the secret into the first element the selector matches, as a person types"
-                                + " it; never a literal, a parameter, a setting or a call. The secret goes only to a"
-                                + " page and a frame of an origin the operator binds it to"
+                        .means("Types the secret into the first element the selector matches in the top document,"
+                                + " never in a frame, as a person types it; never a literal, a parameter, a setting"
+                                + " or a call. The secret goes only to a page of an origin the operator binds it to"
                                 + " (data.collector.credentials.<name>.origins).")
                         .codes(SELECTOR_NOT_CSS, "model.blank-text").build(),
                 word(CLICK, JOURNEY, BROWSER_STEP, 1)

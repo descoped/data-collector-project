@@ -44,7 +44,8 @@ import java.util.regex.Pattern;
  * whose next start is fresh, as an orchestrator starts it again: no browser context, no cookie, a new WebSocket. A
  * connection to the page's own WebSocket ({@code /devtools/page/<target>}) types ({@code Input.insertText}) into the
  * field a session focused, as a journey's typing connection does; a page that leaks what is typed copies it into its
- * HTML, as a script of a login page may. A command it does not know is refused. It keeps every command it was sent
+ * HTML, as a script of a login page may, and one may move the focus or open another page as soon as a field takes it
+ * ({@link Page#movesFocusTo}, {@link Page#opensOnFocus}). A command it does not know is refused. It keeps every command it was sent
  * ({@link #commands()}), the URLs it opened, what was clicked, chosen and typed, and the proxy and the
  * {@code User-Agent} a session set.
  */
@@ -65,6 +66,8 @@ public final class ScriptedChromium implements AutoCloseable {
     private static final Pattern SELECTOR = Pattern.compile("([a-zA-Z][a-zA-Z0-9-]*)?(?:#([A-Za-z0-9_-]+))?"
             + "(?:\\.([A-Za-z0-9_-]+))?(?:\\[([a-zA-Z_:][a-zA-Z0-9_:.-]*)=[\"']?([^\"'\\]]*)[\"']?])?");
     private static final Pattern OPTION = Pattern.compile("<option\\s[^>]*value=\"([^\"]*)\"");
+    // the first field of a page with an id
+    private static final Pattern FIRST_FIELD = Pattern.compile("<(?:input|textarea)\\s[^>]*id=\"([A-Za-z0-9_-]+)\"");
 
     private final Undertow server;
     private final int port;
@@ -94,9 +97,11 @@ public final class ScriptedChromium implements AutoCloseable {
      * @param after   the URL the page moves to by itself, or {@code null}
      * @param delay   how long after it loads it moves there
      * @param leaks   whether it copies what is typed into its HTML, as a script of a login page may
+     * @param focus   what the page does at once when a field takes the focus: nothing, open a URL, or move the focus
+     *                to another field
      */
     public record Page(String url, int status, String html, List<Cookie> cookies, Map<String, String> clicks,
-                       String after, Duration delay, boolean leaks) {
+                       String after, Duration delay, boolean leaks, OnFocus focus) {
 
         /**
          * Checks the page, and copies its lists.
@@ -106,6 +111,7 @@ public final class ScriptedChromium implements AutoCloseable {
             Objects.requireNonNull(html, "html");
             cookies = List.copyOf(cookies);
             clicks = Collections.unmodifiableMap(new LinkedHashMap<>(clicks));
+            Objects.requireNonNull(focus, "focus");
         }
 
         /**
@@ -116,7 +122,7 @@ public final class ScriptedChromium implements AutoCloseable {
          * @return the page
          */
         public static Page of(String url, String html) {
-            return new Page(url, 200, html, List.of(), Map.of(), null, Duration.ZERO, false);
+            return new Page(url, 200, html, List.of(), Map.of(), null, Duration.ZERO, false, OnFocus.NOTHING);
         }
 
         /**
@@ -128,7 +134,7 @@ public final class ScriptedChromium implements AutoCloseable {
         public Page cookie(Cookie cookie) {
             List<Cookie> more = new ArrayList<>(cookies);
             more.add(cookie);
-            return new Page(url, status, html, more, clicks, after, delay, leaks);
+            return new Page(url, status, html, more, clicks, after, delay, leaks, focus);
         }
 
         /**
@@ -141,7 +147,7 @@ public final class ScriptedChromium implements AutoCloseable {
         public Page onClick(String selector, String target) {
             Map<String, String> more = new LinkedHashMap<>(clicks);
             more.put(selector, target);
-            return new Page(url, status, html, cookies, more, after, delay, leaks);
+            return new Page(url, status, html, cookies, more, after, delay, leaks, focus);
         }
 
         /**
@@ -152,7 +158,7 @@ public final class ScriptedChromium implements AutoCloseable {
          * @return the page
          */
         public Page movesAfter(Duration wait, String target) {
-            return new Page(url, status, html, cookies, clicks, target, wait, leaks);
+            return new Page(url, status, html, cookies, clicks, target, wait, leaks, focus);
         }
 
         /**
@@ -162,8 +168,43 @@ public final class ScriptedChromium implements AutoCloseable {
          * @return the page
          */
         public Page leaksWhatIsTyped() {
-            return new Page(url, status, html, cookies, clicks, after, delay, true);
+            return new Page(url, status, html, cookies, clicks, after, delay, true, focus);
         }
+
+        /**
+         * The page that opens a URL as soon as a field takes the focus, before what is typed comes: the page it opens
+         * has its first field focused, as a field with {@code autofocus} is.
+         *
+         * @param target the URL, absolute or relative to the page's
+         * @return the page
+         */
+        public Page opensOnFocus(String target) {
+            return new Page(url, status, html, cookies, clicks, after, delay, leaks, new OnFocus(target, null));
+        }
+
+        /**
+         * The page that moves the focus to another field as soon as a field takes it, before what is typed comes.
+         *
+         * @param selector the other field, as a session would select it
+         * @return the page
+         */
+        public Page movesFocusTo(String selector) {
+            return new Page(url, status, html, cookies, clicks, after, delay, leaks, new OnFocus(null, selector));
+        }
+    }
+
+    /**
+     * What a page does when a field takes the focus: nothing, open a URL, or move the focus to another field.
+     *
+     * @param opens   the URL it opens, or {@code null}
+     * @param movesTo the field it moves the focus to, or {@code null}
+     */
+    public record OnFocus(String opens, String movesTo) {
+
+        /**
+         * Nothing.
+         */
+        public static final OnFocus NOTHING = new OnFocus(null, null);
     }
 
     /**
@@ -351,6 +392,12 @@ public final class ScriptedChromium implements AutoCloseable {
         return userAgent;
     }
 
+    // the origin of a URL, as a page's location gives it
+    private static String origin(String url) {
+        URI at = URI.create(url);
+        return at.getScheme() + "://" + at.getRawAuthority();
+    }
+
     /**
      * Whether a selector matches an element of the HTML: a tag, an {@code #id}, a {@code .class} and one
      * {@code [attribute=value]}, each optional and in that order, matched against the start tags; nothing more.
@@ -406,6 +453,10 @@ public final class ScriptedChromium implements AutoCloseable {
         private final Map<Integer, Integer> worlds = new LinkedHashMap<>();
         private String located;
         private String focused;
+        // the field a session's function focused, kept in the session's world of the document
+        private String marked;
+        // whether the page being opened was opened by a field taking the focus, and has its first field focused
+        private boolean opensFocused;
 
         Browser(int start) {
             this.start = start;
@@ -419,6 +470,7 @@ public final class ScriptedChromium implements AutoCloseable {
             document++;
             located = null;
             focused = null;
+            marked = null;
             if (page == null) {
                 status = 404;
                 html = "<html><head></head><body>Not Found</body></html>";
@@ -426,6 +478,10 @@ public final class ScriptedChromium implements AutoCloseable {
             }
             status = page.status();
             html = page.html();
+            Matcher field = FIRST_FIELD.matcher(html);
+            if (opensFocused && field.find()) {
+                focused = "#" + field.group(1);
+            }
             page.cookies().forEach(cookie -> cookies.put(cookie.name() + " " + cookie.domain() + " " + cookie.path(),
                     cookie));
             if (page.after() != null) {
@@ -598,9 +654,25 @@ public final class ScriptedChromium implements AutoCloseable {
                     return JSON.getNodeFactory().textNode("none");
                 }
                 now.focused = arguments.getFirst();
-                URI at = URI.create(now.url);
-                String origin = at.getScheme() + "://" + at.getRawAuthority();
-                return JSON.createArrayNode().add(origin).add(origin).add((double) now.document);
+                now.marked = arguments.getFirst();
+                ArrayNode focused = JSON.createArrayNode().add(origin(now.url)).add((double) now.document);
+                // what the page does once the field has the focus, before anything else comes
+                Page page = site.get(now.url);
+                OnFocus focus = page == null ? OnFocus.NOTHING : page.focus();
+                if (focus.movesTo() != null) {
+                    now.focused = focus.movesTo();
+                } else if (focus.opens() != null) {
+                    now.opensFocused = true;
+                    now.open(URI.create(now.url).resolve(focus.opens()).toString());
+                    now.opensFocused = false;
+                }
+                return focused;
+            }
+            if (declaration.contains("typedField")) {
+                String field = now.marked;
+                now.marked = null;
+                return JSON.createArrayNode().add(origin(now.url)).add((double) now.document)
+                        .add(field != null && field.equals(now.focused));
             }
             if (declaration.contains("readyState")) {
                 return JSON.createArrayNode().add("complete").add(now.status).add(false).add((double) now.document);
