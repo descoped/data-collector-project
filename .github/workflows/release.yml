@@ -99,7 +99,6 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        if: steps.published.outputs.yes != 'true'
         with:
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
           # The whole history, for the checks below that the tag is on master
@@ -107,18 +106,17 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        if: steps.published.outputs.yes != 'true'
         with:
           java-version: '27'
           distribution: temurin
           # No Maven cache: the signing key and the Portal token are in this job, so its plugins come fresh from
           # Maven Central, never from a cache another workflow wrote
 
-      # Before anything is signed or uploaded. Only what is on master is released: the tag's commit must be in master's
+      # Before anything is signed, uploaded or pushed, also when the version is on Central already and only the images
+      # are made. Only what is on master is released: the tag's commit must be in master's
       # history, and be release:prepare's commit, which changes the versions in the POMs and nothing else, on a commit
       # CI passed on. A dry run checks master's commit itself.
       - name: Check what is released
-        if: steps.published.outputs.yes != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
