@@ -1,13 +1,14 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Observer;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -101,7 +102,7 @@ class DefectPinsTest {
     void thatAFeedWithoutReadAheadReadsOnePageAtATime() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(DefectPinsTest::pages);
-            assertEquals(Status.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
             assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
             assertEquals(List.of("1001", "1002", "1003"), engineCase.positions("c3"));
             assertEquals(List.of("0", "1"), engineCase.pages("c3"));
@@ -136,14 +137,14 @@ class DefectPinsTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), "the run reports COMPLETED");
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the run reports COMPLETED");
             assertNull(ending.failure());
             List<String> requests = engineCase.source().lines();
             assertEquals(LIST_REQUEST, requests.getFirst());
             assertEquals(List.of(LIST_REQUEST, "GET /part/a", "GET /part/c"), requests.stream().sorted().toList(),
                     "the part of 1003 is fetched, once");
-            List<EngineCase.Message> messages = engineCase.messages("c5");
-            assertEquals(List.of("1001", "1003"), messages.stream().map(EngineCase.Message::position).toList(),
+            List<Message> messages = engineCase.messages("c5");
+            assertEquals(List.of("1001", "1003"), messages.stream().map(Message::position).toList(),
                     "1002 has no content");
             assertEquals(PART, messages.getFirst().text("part"));
         }
@@ -173,7 +174,7 @@ class DefectPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals(2, chain.size(), chain::toString);
             assertTrue(chain.get(0).startsWith("IllegalStateException: No response received"), chain::toString);
@@ -225,7 +226,7 @@ class DefectPinsTest {
                     }, status -> events.add("second finish " + status)));
             Ending ending = engineCase.run(ONE_REQUEST.formatted(C10));
 
-            assertEquals(Status.FAILED, ending.status(), "the case's observer hears the end");
+            assertEquals(WorkerStatus.FAILED, ending.status(), "the case's observer hears the end");
             assertEquals(List.of("IllegalStateException: the second start observer fails"), ending.causes());
             assertEquals(List.of(FIRST_START, "first finish FAILED"), events,
                     "the observer that started hears the end, the one that threw does not");
@@ -251,7 +252,7 @@ class DefectPinsTest {
                     }));
             Ending ending = engineCase.run(ONE_REQUEST.formatted("C10-ERROR"));
 
-            assertEquals(Status.COMPLETED, ending.status(), "the case's observer hears the end");
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the case's observer hears the end");
             assertEquals(List.of("LinkageError: the second finish observer fails"), ending.causes());
             assertEquals(List.of(FIRST_START, "second start", "first finish COMPLETED"), events,
                     "the first observer hears the end");

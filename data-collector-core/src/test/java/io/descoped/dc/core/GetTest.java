@@ -1,14 +1,14 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.TestProcessors.ReturnNextPagePosition;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -137,7 +137,7 @@ class GetTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals(List.of("GET /events?position=1&pageSize=10&json", "GET /next?position=11"), engineCase.source().lines());
         }
     }
@@ -166,10 +166,10 @@ class GetTest {
             engineCase.settings().processor(ReturnNextPagePosition.class);
 
             Ending missing = engineCase.run(text.formatted(" yields missing"));
-            assertEquals(Status.FAILED, missing.status());
+            assertEquals(WorkerStatus.FAILED, missing.status());
             assertEquals("IllegalStateException", outermost(missing), missing.causes()::toString);
-            assertEquals(Status.FAILED, engineCase.run(text.formatted(" yields nextPosition, missing")).status());
-            assertEquals(Status.COMPLETED, engineCase.run(text.formatted("")).status());
+            assertEquals(WorkerStatus.FAILED, engineCase.run(text.formatted(" yields nextPosition, missing")).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(text.formatted("")).status());
             assertEquals(List.of(LIST, LIST, LIST, "GET /next"), engineCase.source().lines());
         }
     }
@@ -201,7 +201,7 @@ class GetTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(range(1, 10), messages.stream().map(Message::position).toList());
             for (Message message : messages) {
@@ -244,7 +244,7 @@ class GetTest {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1);
 
-            assertEquals(Status.COMPLETED, engineCase.run(EMPTY_FEED).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(EMPTY_FEED).status());
             assertEquals(List.of("GET /events?position=1&pageSize=0"), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC));
@@ -263,7 +263,7 @@ class GetTest {
 
             Ending ending = engineCase.run(EMPTY_FEED);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals("CompletionException", outermost(ending), ending.causes()::toString);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("TimeoutException")), ending.causes()::toString);
             // an attempt that timed out may or may not have reached the source before the run ended; at most three did
@@ -303,7 +303,7 @@ class GetTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(range(1, 10), messages.stream().map(Message::position).toList());
             assertTrue(messages.stream().allMatch(message -> NOT_FOUND.equals(message.text("event-doc-error"))));
@@ -334,7 +334,7 @@ class GetTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             String page = "GET /events?position=1&pageSize=10&retries=2";
             assertEquals(List.of(page, page, page), engineCase.source().lines());
             assertEquals(range(1, 10), engineCase.positions(TOPIC));
@@ -350,12 +350,12 @@ class GetTest {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().readAhead(5).stopAtNumberOfIterations(5);
 
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
             assertEquals(range(1, 5), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC), "the cut page is not kept");
 
             engineCase.settings().stopAtNumberOfIterations(null);
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(10)).status());
             assertEquals(range(1, 30), engineCase.positions(TOPIC));
             assertEquals(List.of("1", "11", "21"), engineCase.pages(TOPIC));
             List<Message> messages = engineCase.messages(TOPIC);
@@ -373,7 +373,7 @@ class GetTest {
             engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "5").readAhead(15)
                     .stopAtNumberOfIterations(100);
 
-            assertEquals(Status.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(20)).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(20)).status());
             assertEquals(range(1, 96), engineCase.positions(TOPIC));
             assertEquals(List.of("1", "21", "41", "61"), engineCase.pages(TOPIC));
         }

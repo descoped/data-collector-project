@@ -2,11 +2,14 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.core.crawl.CrawlEntry;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -80,7 +83,7 @@ class CrawlLinksTest {
         Map<String, JsonNode> read = records.get(crawl);
         if (read == null) {
             read = new LinkedHashMap<>();
-            for (EngineCase.Message message : crawl.messages("site")) {
+            for (Message message : crawl.messages("site")) {
                 JsonNode record = CrawlRunTest.json(message.text("crawl"));
                 read.put(record.get("url").asText().replace(SITE, ""), record);
             }
@@ -107,10 +110,10 @@ class CrawlLinksTest {
                 .serve(SITE + "/d", html(links("/f")))
                 .serve(SITE + "/e", html(""));
         try (EngineCase crawl = crawlCase()) {
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 2"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/a stored +document", "/b stored +document",
                     "/c stored +document", "/d stored +document", "/e stored +document"),
                     CrawlRunTest.stream(crawl));
@@ -141,10 +144,10 @@ class CrawlLinksTest {
                 .serve(SITE + "/a", html("<main></main>"))
                 .serve(SITE + "/b", html("nothing to match"));
         try (EngineCase crawl = crawlCase()) {
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links in css 'main' to depth 3"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/a followed", "/b followed"), fates(record(crawl, "/")));
             assertEquals(0, record(crawl, "/b").get("links").get("total").asInt(), "no region, no links");
             assertFalse(site().requests().contains("GET " + SITE + "/menu"));
@@ -170,10 +173,10 @@ class CrawlLinksTest {
                 .serve(SITE + "/q1", html(""))
                 .serve(SITE + "/o1", html(""));
         try (EngineCase crawl = crawlCase()) {
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 2"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/quiet noindex", "/closed noindex", "/doc.pdf noindex",
                     "/tagged stored +document", "/theirs stored +document", "/rel stored +document",
                     "/q1 stored +document", "/o1 stored +document"), CrawlRunTest.stream(crawl));
@@ -202,11 +205,11 @@ class CrawlLinksTest {
                 .serve(SITE + "/own/rel", html(""));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.robots-override-hosts", "www.site.test");
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 2
                     robots allow "/own/\""""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/own/page stored +document", "/public/page noindex",
                     "/own/next stored +document", "/own/rel stored +document"), CrawlRunTest.stream(crawl));
             JsonNode own = record(crawl, "/own/page");
@@ -225,11 +228,11 @@ class CrawlLinksTest {
                 .serve(SITE + "/", html(links(many.toArray(String[]::new))));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.max-pages", "5000");
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 1
                     pages at most 5000"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             JsonNode start = record(crawl, "/");
             assertEquals(4100, start.get("links").get("total").asInt());
             List<String> fates = fates(start);
@@ -243,11 +246,11 @@ class CrawlLinksTest {
                 .serve(SITE + "/", html(links("/a", "/b", "/c")))
                 .serve(SITE + "/a", html(links("/d")));
         try (EngineCase crawl = crawlCase()) {
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 3
                     pages at most 2"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/a followed", "/b cut", "/c cut"), fates(record(crawl, "/")));
             assertEquals(List.of("/d cut"), fates(record(crawl, "/a")));
             assertEquals(List.of("GET " + SITE + "/robots.txt", "GET " + SITE + "/", "GET " + SITE + "/a"),
@@ -266,10 +269,10 @@ class CrawlLinksTest {
                 .serve(SITE + "/landing", html(links("/later")))
                 .serve(SITE + "/later", html(links("/landing")));
         try (EngineCase crawl = crawlCase()) {
-            EngineCase.Ending ending = crawl.run(text("""
+            Ending ending = crawl.run(text("""
                     within "/"
                     follow links to depth 3"""));
-            assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/hop redirect crawl.disallowed", "/moved stored +document",
                     "/later stored +document"), CrawlRunTest.stream(crawl));
             assertEquals(List.of("/later followed"), fates(record(crawl, "/moved")), "the base is the final URL");

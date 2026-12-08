@@ -12,6 +12,11 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The test kit** (`data-collector-testkit`, [The SDK](docs/sdk.md#the-test-kit)): whoever writes a specification or
+  a plug-in tests it against dc. `SpecificationCase` runs the text against a scripted or recorded source, tries a page
+  as a dry run, and reads what the run did: how it ended, the stream, its pages and the requests; `assertResumes`
+  interrupts a run, resumes it and checks the guarantees of the stream. It is stable, as are the types of
+  `data-collector-testutils` it gives; dc's own engine tests are written with it.
 - **A person's login by the authorization code grant.** An `oauth` login of `auth` takes `grant authorization code
   through name`, with `redirect "..."` (the client's redirect URI, required) and `level "..."` (asked as `acr_values`
   and required as the ID token's `acr`): a person logs in at the issuer in the browser of the journey of the name,

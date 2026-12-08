@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Timeout;
@@ -83,7 +83,7 @@ class XmlEntityReferencesTest {
 
             Ending ending = engineCase.run(PAGE.formatted(items));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1", "2", "3"), engineCase.positions("entities"));
             String stored = new String(engineCase.messages("entities").getFirst().contents().get("entry"),
                     StandardCharsets.UTF_8);
@@ -101,7 +101,7 @@ class XmlEntityReferencesTest {
 
             Ending ending = engineCase.run(PAGE.formatted(items));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of(), engineCase.positions("entities"));
         }
     }

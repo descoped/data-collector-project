@@ -43,6 +43,9 @@ import java.util.function.Predicate;
  * <p>
  * The state is shared by every test in the JVM, which is safe while test classes run one at a time: a test calls
  * {@link #reset()} before it scripts the source.
+ * <p>
+ * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * adds to it.
  */
 public final class ScriptedSource implements SimulatedSource {
 

@@ -2,13 +2,13 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -102,7 +102,7 @@ class SigningPinsTest {
                 default -> Answer.json("{}");
             });
             Ending ending = engineCase.run(SPECIFICATION);
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of("GET /.well-known/oauth-authorization-server", TOKEN, "GET /page"),
                     requests.stream().map(Received::line).toList());

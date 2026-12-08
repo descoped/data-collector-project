@@ -3,15 +3,15 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.HostStatus;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.core.limits.MemoryHostStateStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.CapacityModel;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,7 +60,7 @@ class HostStateFromTextTest {
             });
             engineCase.source().answerHeaders(request -> "/docs/4".equals(request.path())
                     ? Map.of("cf-mitigated", "challenge") : Map.of());
-            assertEquals(Status.FAILED, engineCase.run(documents("kept-first", "", "/docs/${id}")).status());
+            assertEquals(WorkerStatus.FAILED, engineCase.run(documents("kept-first", "", "/docs/${id}")).status());
             StoredHost kept = store.load("source.test").orElseThrow();
             assertEquals("a cf-mitigated header", kept.block().reason());
 
@@ -72,7 +72,7 @@ class HostStateFromTextTest {
             int sent = engineCase.source().requests().size();
             Ending refused = engineCase.run(documents("kept-second", "", "/docs/${id}"));
 
-            assertEquals(Status.FAILED, refused.status());
+            assertEquals(WorkerStatus.FAILED, refused.status());
             assertTrue(refused.causes().stream().anyMatch(cause -> cause.matches("HostBlockedException: The host"
                     + " source\\.test blocked dc \\(a cf-mitigated header\\): its requests are not sent while the"
                     + " block holds, until \\d{4}-.*Z")), refused.causes()::toString);
@@ -91,7 +91,7 @@ class HostStateFromTextTest {
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(10))
                     : Answer.json("{}"));
             Ending probed = engineCase.run(documents("kept-third", "", "/docs/${id}"));
-            assertEquals(Status.COMPLETED, probed.status(), probed.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, probed.status(), probed.causes()::toString);
             assertEquals(positions(10), engineCase.positions("kept-third"));
         } finally {
             HostLimits.releaseStore(store);
@@ -110,7 +110,7 @@ class HostStateFromTextTest {
 
             Ending ending = engineCase.run(documents("failing-store", "", "/docs/${id}"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(positions(20), engineCase.positions("failing-store"));
             assertTrue(HostLimits.store().failures() > before, "each failure is counted, and logged at WARN");
             assertEquals("failing", HostLimits.store().store());

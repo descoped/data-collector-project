@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -98,7 +98,7 @@ class UpdatesQueryPinsTest {
     void thatTheLastUpdateOfAPageIsTheNextPosition(String nextQuery) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, updates(100), FIRST_UPDATE, GUARDED_ITEMS, nextQuery);
-            assertEquals(Status.COMPLETED, ending.status(), () -> ending.causes().toString());
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), () -> ending.causes().toString());
             assertEquals(List.of(GET + FIRST, GET + FROM_100, GET + FROM_105), engineCase.source().lines());
             assertEquals(List.of("100", "101", "105"), engineCase.positions(TOPIC));
         }
@@ -111,7 +111,7 @@ class UpdatesQueryPinsTest {
     void thatItemsWithoutTheGuardFailOnAPageWithoutUpdates() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, updates(100), FIRST_UPDATE, "._embedded | .oppdaterteEnheter[]", LAST_UPDATE);
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals("QueryException: JsonQueryException => Error with query: \"._embedded | .oppdaterteEnheter[]\" on data: OBJECT of 2 elements", ending.causes().getLast());
             assertEquals(List.of(GET + FIRST, GET + FROM_100, GET + FROM_105), engineCase.source().lines());
             assertEquals(List.of("100", "101", "105"), engineCase.positions(TOPIC));
@@ -126,7 +126,7 @@ class UpdatesQueryPinsTest {
     void thatAFirstPageWithoutUpdatesGivesNoFirstPosition() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, updates(), FIRST_UPDATE, GUARDED_ITEMS, LAST_UPDATE);
-            assertEquals(Status.COMPLETED, ending.status(), () -> ending.causes().toString());
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), () -> ending.causes().toString());
             assertEquals(List.of(GET + FIRST), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }

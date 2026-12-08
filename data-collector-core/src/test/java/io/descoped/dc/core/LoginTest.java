@@ -4,10 +4,9 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.dsl.model.SpecificationReader;
@@ -17,6 +16,9 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -162,7 +164,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
             Received token = lines(engineCase, TOKEN_LINE).getFirst();
             assertEquals("grant_type=password&password=" + SECRET, token.bodyText());
@@ -191,7 +193,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification(""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
             List<Received> details = lines(engineCase, "GET /detail/");
             for (String id : List.of("1", "2", "3", "4", "5", "6")) {
@@ -218,7 +220,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(2, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
             assertEquals(List.of("Bearer tok-1", "Bearer tok-2"), lines(engineCase, "GET /detail/").stream()
                     .map(detail -> detail.header("X-Session")).toList());
@@ -244,7 +246,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /page", TOKEN_LINE, "GET /detail/1", TOKEN_LINE, "GET /detail/2", TOKEN_LINE,
                     "GET /detail/3"), engineCase.source().lines());
             assertEquals(List.of("Bearer tok-1", "Bearer tok-2", "Bearer tok-3"), lines(engineCase, "GET /detail/")
@@ -270,7 +272,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /page", TOKEN_LINE, "GET /detail/1", TOKEN_LINE, "GET /detail/2"),
                     engineCase.source().lines());
             assertEquals(List.of("Bearer tok-1", "Bearer tok-2"), lines(engineCase, "GET /detail/").stream()
@@ -292,7 +294,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
         }
     }
@@ -312,7 +314,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification("expires after jq '.expires_in' seconds"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, lines(engineCase, TOKEN_LINE).size(), engineCase.source().lines()::toString);
         }
     }
@@ -341,7 +343,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(text);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals("tok-9", lines(engineCase, "GET /exchange").getFirst().header("X-Exchange"), "it is sent");
             String failure = CommonUtils.captureStackTrace(ending.failure()) + ending.causes();
             assertTrue(failure.contains("X-Exchange"), failure);
@@ -363,7 +365,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(specification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of(), lines(engineCase, "GET /detail/"));
             String causes = ending.causes().toString();
             assertTrue(causes.contains("The login 'api' failed"), causes);
@@ -390,7 +392,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(OAUTH);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), ClosedSources.maskinporten().refusals());
             assertEquals(1, ClosedSources.maskinporten().grants().size());
             MaskinportenSimulator.Grant grant = ClosedSources.maskinporten().grants().getFirst();
@@ -429,7 +431,7 @@ class LoginTest {
             Ending ending = engineCase.run(OAUTH.replace("issuer \"https://test.maskinporten.no/\"",
                     "issuer \"https://test.maskinporten.no\""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("names another issuer"), causes);
             assertEquals(List.of(), ClosedSources.maskinporten().grants());
@@ -561,15 +563,15 @@ class LoginTest {
                 default -> Answer.json("{}");
             });
 
-            EngineCase.Run run = engineCase.start(specification(""));
+            Run run = engineCase.start(specification(""));
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("Bearer tok-7", lines(engineCase, "GET /detail/").getFirst().header("X-Session"), "it is sent");
             String health = WorkerHealthPinTest.rendered(engineCase.health(run)).toString();
             assertFalse(health.contains("tok-7"), health);
             assertFalse(health.contains(SECRET), health);
-            List<EngineCase.Message> messages = engineCase.messages("login");
+            List<Message> messages = engineCase.messages("login");
             assertEquals(1, messages.size());
             for (String key : messages.getFirst().contents().keySet()) {
                 String content = messages.getFirst().text(key);
@@ -661,14 +663,14 @@ class LoginTest {
 
             Ending ending = engineCase.run(COOKIES);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertNull(lines(engineCase, "POST /login").getFirst().header("Cookie"));
             assertEquals("session=s1", lines(engineCase, "GET /login/check").getFirst().header("Cookie"));
             assertEquals("api=a1; session=s1", lines(engineCase, "GET /api/page").getFirst().header("Cookie"));
             List<Received> details = lines(engineCase, "GET /detail/");
             assertEquals(2, details.size());
             details.forEach(detail -> assertEquals("session=s1", detail.header("Cookie"), detail::toString));
-            for (EngineCase.Message message : engineCase.messages("cookies")) {
+            for (Message message : engineCase.messages("cookies")) {
                 message.contents().values().forEach(content -> assertFalse(new String(content,
                         StandardCharsets.UTF_8).contains("s1"), message::toString));
             }
@@ -696,7 +698,7 @@ class LoginTest {
 
             Ending ending = engineCase.run(COOKIES);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2, lines(engineCase, "POST /login").size(), engineCase.source().lines()::toString);
             assertEquals("session=s1", lines(engineCase, "GET /api/page").getFirst().header("Cookie"));
             assertEquals("session=s2", lines(engineCase, "GET /detail/").getFirst().header("Cookie"));

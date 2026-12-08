@@ -1,11 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,7 +88,7 @@ class LimitPinsTest {
             // four threads: the first item is published while the second's document is held on another
             engineCase.settings().configure("data.collector.worker.threads", "4");
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/2");
-            EngineCase.Run run = engineCase.start(SPECIFICATION);
+            Run run = engineCase.start(SPECIFICATION);
             try {
                 EngineCase.await(() -> "1".equals(engineCase.store().lastPosition(TOPIC)), "the first item is published");
             } finally {
@@ -96,10 +97,10 @@ class LimitPinsTest {
             Ending ending = run.awaitEnd();
 
             if (bytes == 0) {
-                assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
                 assertEquals(List.of("1", longKey, "3"), engineCase.positions(TOPIC));
             } else {
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 List<String> causes = ending.causes();
                 assertEquals("IllegalArgumentException: A position is at most 2000 bytes in UTF-8 ('rawdata.limits.max-position-bytes'): " + bytes,
                         causes.getLast());
@@ -120,7 +121,7 @@ class LimitPinsTest {
             // four threads: items 2 to 5 run beside the first, whose document is held
             engineCase.settings().configure("data.collector.worker.threads", "4");
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/1");
-            EngineCase.Run run = engineCase.start(SPECIFICATION);
+            Run run = engineCase.start(SPECIFICATION);
             try {
                 EngineCase.await(() -> IntStream.rangeClosed(2, 5).allMatch(item -> !engineCase.store().contentKeys(TOPIC, String.valueOf(item)).isEmpty()),
                         "items 2 to 5 are buffered");
@@ -131,7 +132,7 @@ class LimitPinsTest {
                 hold.release();
             }
 
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(List.of("1", "2", "3", "4", "5"), engineCase.positions(TOPIC));
             assertTrue(IntStream.rangeClosed(1, 5).allMatch(item -> engineCase.store().contentKeys(TOPIC, String.valueOf(item)).isEmpty()),
                     "nothing stays buffered");

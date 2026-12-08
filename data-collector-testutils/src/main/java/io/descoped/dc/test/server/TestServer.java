@@ -23,6 +23,9 @@ import java.util.stream.Stream;
  * {@code target/test-server} ({@code target/test-server/lmdb/_host-limits}, where the configuration of the tests puts
  * it) is removed, so no block or learned limit of an earlier build holds. The servers after it in the JVM share what
  * it keeps; a test of what outlives a restart gives its servers a directory of its own.
+ * <p>
+ * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * adds to it.
  */
 public class TestServer implements TestUriResolver {
 

@@ -80,7 +80,7 @@ class TaskDefaultsTest {
             engineCase.settings().configure(Worker.WorkerBuilder.TASK_DEBUG, "on");
 
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> engineCase.buildOnly(TEXT));
+                    () -> engineCase.build(TEXT));
             assertEquals("The configuration key data.collector.task.debug takes true or false", refused.getMessage());
         }
     }
@@ -91,12 +91,12 @@ class TaskDefaultsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().stopAtNumberOfIterations(0);
             assertEquals("The limit is less than 1",
-                    assertThrows(IllegalArgumentException.class, () -> engineCase.buildOnly(TEXT)).getMessage());
+                    assertThrows(IllegalArgumentException.class, () -> engineCase.build(TEXT)).getMessage());
         }
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().readAhead(-1);
             assertEquals("The read-ahead is less than 0",
-                    assertThrows(IllegalArgumentException.class, () -> engineCase.buildOnly(TEXT)).getMessage());
+                    assertThrows(IllegalArgumentException.class, () -> engineCase.build(TEXT)).getMessage());
         }
     }
 }

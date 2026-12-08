@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Made-up cases ({@link CaseGenerator}), each run on the engine: every case keeps the guarantees of the stream
- * ({@link StreamGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
+ * ({@link CaseGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
  * failure shows its seed and number, the text of its specification, the script of its source and its outcome;
  * {@code -Dcomparison.seed=... -Dcomparison.case=...} runs it again alone.
  * <p>
@@ -47,24 +47,24 @@ class GeneratedCasesTest {
             GeneratedCase generated = CaseGenerator.generate(CaseGenerator.seed(), number);
             coverage.count(generated);
             CaseOutcome outcome = runner.run(generated);
-            List<String> guarantees = StreamGuarantees.broken(generated, outcome);
+            List<String> guarantees = CaseGuarantees.broken(generated, outcome);
             if (!guarantees.isEmpty()) {
                 broken.add(number);
                 if (first == null) {
                     first = generated;
-                    firstMessage = StreamGuarantees.message(generated, guarantees, outcome);
+                    firstMessage = CaseGuarantees.message(generated, guarantees, outcome);
                 }
             }
         }
         if (first != null) {
             GeneratedCase smallest = CaseShrinker.shrink(first, candidate -> breaks(runner, candidate));
             CaseOutcome outcome = runner.run(smallest);
-            List<String> guarantees = StreamGuarantees.broken(smallest, outcome);
+            List<String> guarantees = CaseGuarantees.broken(smallest, outcome);
             // a case that breaks by timing may not break again: then what it broke the first time is all there is
             fail(broken.size() + " cases break the guarantees: " + broken + "\nthe first, made smaller:\n"
                     + (guarantees.isEmpty()
                     ? "it did not break again (it depends on timing); as it broke the first time:\n" + firstMessage
-                    : StreamGuarantees.message(smallest, guarantees, outcome)));
+                    : CaseGuarantees.message(smallest, guarantees, outcome)));
         }
         if (CaseGenerator.coversTheDefault()) {
             assertEquals(List.of(), coverage.missing(), "the cases cover every shape and every kind of fault: " + coverage.counts());
@@ -83,24 +83,24 @@ class GeneratedCasesTest {
             GeneratedCrawl generated = CaseGenerator.crawl(CaseGenerator.seed(), number);
             coverage.count(generated);
             CrawlRunner.CrawlOutcome outcome = runner.run(generated);
-            List<String> guarantees = StreamGuarantees.broken(generated, outcome);
+            List<String> guarantees = CaseGuarantees.broken(generated, outcome);
             if (!guarantees.isEmpty()) {
                 broken.add(number);
                 if (first == null) {
                     first = generated;
-                    firstMessage = StreamGuarantees.message(generated, guarantees, outcome);
+                    firstMessage = CaseGuarantees.message(generated, guarantees, outcome);
                 }
             }
         }
         if (first != null) {
             GeneratedCrawl smallest = CaseShrinker.shrink(first, candidate -> breaks(runner, candidate));
             CrawlRunner.CrawlOutcome outcome = runner.run(smallest);
-            List<String> guarantees = StreamGuarantees.broken(smallest, outcome);
+            List<String> guarantees = CaseGuarantees.broken(smallest, outcome);
             // a crawl that breaks by timing may not break again: then what it broke the first time is all there is
             fail(broken.size() + " crawls break the guarantees: " + broken + "\nthe first, made smaller:\n"
                     + (guarantees.isEmpty()
                     ? "it did not break again (it depends on timing); as it broke the first time:\n" + firstMessage
-                    : StreamGuarantees.message(smallest, guarantees, outcome)));
+                    : CaseGuarantees.message(smallest, guarantees, outcome)));
         }
         if (CaseGenerator.coversTheDefaultCrawls()) {
             assertEquals(List.of(), coverage.missing(), "the crawls cover every line, outcome, fate, sitemap and"
@@ -140,7 +140,7 @@ class GeneratedCasesTest {
 
     private static boolean breaks(CrawlRunner runner, GeneratedCrawl generated) {
         try {
-            return !StreamGuarantees.broken(generated, runner.run(generated)).isEmpty();
+            return !CaseGuarantees.broken(generated, runner.run(generated)).isEmpty();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
@@ -149,7 +149,7 @@ class GeneratedCasesTest {
 
     private static boolean breaks(CaseRunner runner, GeneratedCase generated) {
         try {
-            return !StreamGuarantees.broken(generated, runner.run(generated)).isEmpty();
+            return !CaseGuarantees.broken(generated, runner.run(generated)).isEmpty();
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;

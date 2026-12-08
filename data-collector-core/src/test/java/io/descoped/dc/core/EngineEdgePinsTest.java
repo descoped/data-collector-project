@@ -1,13 +1,14 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -131,7 +132,7 @@ class EngineEdgePinsTest {
     void thatARefusedEntryInTheMiddleOfAPageFailsTheRunAndTheResumeFetchesTheWholePageAgain() throws Exception {
         try (EngineCase engineCase = pagesCase(3)) {
             ScriptedSource.Hold hold = engineCase.source().hold(GET, DOC_1002_TARGET);
-            EngineCase.Run run = engineCase.start(SPECIFICATION);
+            Run run = engineCase.start(SPECIFICATION);
             try {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "1002 asks for its document");
                 EngineCase.await(() -> FIRST.equals(engineCase.store().lastPosition(TOPIC)) && requested(engineCase, "/doc/1003"),
@@ -141,7 +142,7 @@ class EngineEdgePinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals(3, chain.size(), chain::toString);
             assertTrue(chain.get(0).startsWith("CompletionException: java.lang.IllegalStateException: No response received"), chain::toString);
@@ -153,7 +154,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not committed");
 
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, failed), "the resume starts at the failed page's first entry");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
@@ -168,7 +169,7 @@ class EngineEdgePinsTest {
     // or as its cause (whether it is wrapped depends on which thread sees the stop first).
     static void stopWhileHeld(EngineCase engineCase, String heldTarget, BooleanSupplier readyToStop) throws InterruptedException {
         ScriptedSource.Hold hold = engineCase.source().hold(GET, heldTarget);
-        EngineCase.Run run = engineCase.start(SPECIFICATION);
+        Run run = engineCase.start(SPECIFICATION);
         try {
             assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);
             EngineCase.await(readyToStop, "the run is where the test stops it");
@@ -178,7 +179,7 @@ class EngineEdgePinsTest {
             hold.release();
         }
         Ending ending = run.awaitEnd();
-        assertEquals(Status.CANCELED, ending.status());
+        assertEquals(WorkerStatus.CANCELED, ending.status());
         assertTrue(ending.isStopped(), () -> "the run is stopped: " + ending.causes());
     }
 
@@ -192,7 +193,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()));
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
@@ -211,7 +212,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST, SECOND, "1003"), engineCase.positions(TOPIC));
             assertEquals(List.of("0"), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(List.of("GET /doc/1004", SECOND_PAGE_REQUEST, "GET /items?page=2"),
                     requestsFrom(engineCase, stopped.size()), "the resume starts at the page after the last complete page");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
@@ -232,7 +233,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()), "the resume fetches the stopped page again, 1001 too");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
@@ -253,7 +254,7 @@ class EngineEdgePinsTest {
                     {"items": [{"id": "1001", "name": "a"}, {"id": "1002", "name": "b"}, {"id": "1001", "name": "c"}]}"""
                     : DOC));
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/c");
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification EDGES "a position twice" {
                       uses api 1, jq 1
                       topic "edges"
@@ -275,7 +276,7 @@ class EngineEdgePinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
 
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of(FIRST, SECOND, FIRST), messages.stream().map(Message::position).toList());

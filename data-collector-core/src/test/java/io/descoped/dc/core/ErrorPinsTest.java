@@ -2,13 +2,14 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -127,14 +128,14 @@ class ErrorPinsTest {
     void thatAFailedItemCancelsTheRequestOfAnItemBeforeIt() throws Exception {
         try (EngineCase engineCase = feedCase(PAGES, 4)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
-            EngineCase.Run run = engineCase.start(FEED.formatted(1));
+            Run run = engineCase.start(FEED.formatted(1));
             assertAFailureCancelsTheRequestsInFlight(engineCase, run, first);
         }
     }
 
     // the run ends while 1001 is held, and in a window after the end (bounded, as ConcurrencyPinsTest's) the source
     // gets no request
-    static void assertNothingIsSentAfterAFailure(EngineCase engineCase, EngineCase.Run run, ScriptedSource.Hold first,
+    static void assertNothingIsSentAfterAFailure(EngineCase engineCase, Run run, ScriptedSource.Hold first,
                                                  ScriptedSource.Hold readAhead) throws InterruptedException {
         Ending ending;
         try {
@@ -147,7 +148,7 @@ class ErrorPinsTest {
             first.release();
             readAhead.release();
         }
-        assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+        assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
         assertEquals(3, count(engineCase, DOC_1002));
         assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
         assertEquals(List.of(), engineCase.pages(TOPIC));
@@ -155,7 +156,7 @@ class ErrorPinsTest {
 
     // 1002 is refused three times while 1001 is held, and the run ends without the release; 1003 may have asked for its
     // document before the failure, once at most
-    static void assertAFailureCancelsTheRequestsInFlight(EngineCase engineCase, EngineCase.Run run, ScriptedSource.Hold first)
+    static void assertAFailureCancelsTheRequestsInFlight(EngineCase engineCase, Run run, ScriptedSource.Hold first)
             throws InterruptedException {
         Ending ending;
         try {
@@ -164,7 +165,7 @@ class ErrorPinsTest {
         } finally {
             first.release();
         }
-        assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+        assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
         assertEquals(List.of(), engineCase.positions(TOPIC), "nothing is published");
         assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not kept");
         assertEquals(3, count(engineCase, DOC_1002));
@@ -183,7 +184,7 @@ class ErrorPinsTest {
         try (EngineCase engineCase = feedCase(fivePages, 1)) {
             Ending ending = engineCase.run(FEED.formatted(1));
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(PAGE_0, DOC_1001, DOC_1002, DOC_1002, DOC_1002), engineCase.source().lines(),
                     "1003, 1004 and 1005 ask for nothing");
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
@@ -199,7 +200,7 @@ class ErrorPinsTest {
         try (EngineCase engineCase = feedCase(PAGES, 2)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
             ScriptedSource.Hold readAhead = engineCase.source().hold(GET, DOC_2001);
-            EngineCase.Run run = engineCase.start(FEED.formatted(10));
+            Run run = engineCase.start(FEED.formatted(10));
             assertNothingIsSentAfterAFailure(engineCase, run, first, readAhead);
         }
     }
@@ -235,7 +236,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get("/list", "/part/a", PART_B, PART_B, PART_B), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
@@ -259,7 +260,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(List.of(), engineCase.source().lines(), "no request");
             assertEquals(List.of("IllegalArgumentException", "URISyntaxException"), ending.kinds(), ending.causes()::toString);
         }
@@ -284,7 +285,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(MISSING, MISSING, MISSING), engineCase.source().lines(), "three attempts");
             assertEquals(List.of("IllegalStateException", "QueryException"), ending.kinds(),
                     "the last attempt's parse error is the cause, without the parser's: " + ending.causes());
@@ -317,7 +318,7 @@ class ErrorPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
             String text = PASSES_TOKEN.formatted("");
-            PlanException refused = assertThrows(PlanException.class, () -> engineCase.buildOnly(text));
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.build(text));
 
             assertEquals(1, refused.diagnostics().size(), refused::getMessage);
             Diagnostic diagnostic = refused.diagnostics().getFirst();
@@ -339,7 +340,7 @@ class ErrorPinsTest {
             Ending ending = engineCase.run(PASSES_TOKEN.formatted("process \""
                     + TestProcessors.Registered.class.getName() + "\""));
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get(START), engineCase.source().lines());
             assertEquals("QueryException: The value token is not set", ending.causes().getLast(),
                     ending.causes()::toString);
@@ -367,7 +368,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), "the token is null, and given");
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the token is null, and given");
             assertEquals(get(START, "/next"), engineCase.source().lines());
         }
     }
@@ -399,7 +400,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get("/feed", "/part"), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -426,7 +427,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of("QueryException: A jq query reads a JSON object at the top of a document: 26 bytes, application/json is array"), ending.causes());
         }
@@ -456,7 +457,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(get("/feed?page=0"), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
@@ -500,7 +501,7 @@ class ErrorPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertTrue(ending.failure() instanceof RuntimeException, ending.causes()::toString);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("No response received")),
                     ending.causes()::toString);

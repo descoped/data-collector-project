@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.engine.PageMark;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -122,7 +122,7 @@ class PageMarkPinsTest {
     static List<String> run(EngineCase engineCase, String text) throws InterruptedException {
         int before = engineCase.source().lines().size();
         Ending ending = engineCase.run(text);
-        assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         List<String> lines = engineCase.source().lines();
         return lines.subList(before, lines.size()).stream()
                 .map(line -> line.replaceAll("&key=[^ ]*", ""))
@@ -276,7 +276,7 @@ class PageMarkPinsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("The page mark of the feed 'files' is "), causes);
             assertTrue(causes.contains("a position of the content store is at most 2000 bytes"), causes);

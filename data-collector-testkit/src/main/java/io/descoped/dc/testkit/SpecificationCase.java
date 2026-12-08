@@ -1,0 +1,579 @@
+package io.descoped.dc.testkit;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerObserver;
+import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.dsl.model.ReadResult;
+import io.descoped.dc.dsl.model.SpecificationReader;
+import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.test.recorded.RecordedSource;
+import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.test.simulator.Simulator;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * One case of a test of a specification, or of a plug-in a specification uses: the text of a specification, a source
+ * the test answers for, and a content store the test reads back. A test asserts what a caller of dc can see: the
+ * stream and its pages, the requests the source got, and how each run ended.
+ * <pre>{@code
+ * @ExtendWith(TestServerExtension.class)
+ * class EventsTest {
+ *
+ *     @Inject
+ *     TestServer testServer;
+ *
+ *     @Test
+ *     void thatEveryEventIsCollected() throws InterruptedException {
+ *         try (SpecificationCase events = SpecificationCase.of(testServer)) {
+ *             events.scripted("https://api.example.com");
+ *             events.source().script(request -> Answer.json("""
+ *                     {"entries": [{"id": "a"}], "next": null}"""));
+ *             events.run(text).assertCompleted();
+ *             assertEquals(List.of("a"), events.positions("events"));
+ *             assertEquals(List.of("GET /events?page=1"), events.source().lines());
+ *         }
+ *     }
+ * }
+ * }</pre>
+ * <p>
+ * The source is the scripted source of the test server ({@link #source()}), a recording
+ * ({@link #recorded(String, String)}), or any URL the test names ({@link #map(String)}). A request goes there when its
+ * origin is mapped: {@link #ORIGIN} is mapped to the scripted source from the start, and every other origin a text
+ * names is mapped with {@link #scripted(String)}, {@link #recorded(String, String)} or {@link #map(String)}.
+ * <strong>An origin that is not mapped is the real one</strong>: the run sends its requests there.
+ * <p>
+ * The store is a {@code rawdata} store in memory, opened with the case and closed with it. Every run of the case writes
+ * to it, so a second run resumes where the first left off. Each worker has host limits of its own.
+ * <p>
+ * Nothing waits without a bound: a run is awaited for at most 30 seconds, and {@link #await} for at most 20. Closing
+ * the case stops the runs that have not ended and answers every held request.
+ * <p>
+ * The scripted source is one in the JVM, so test classes that use it run one at a time; a new case resets it.
+ * <p>
+ * A run needs the flags of the JVM dc needs: {@code --enable-preview}, and native access for a secrets client where a
+ * text reads a secret.
+ */
+public class SpecificationCase implements AutoCloseable {
+
+    /**
+     * An origin that is mapped to the scripted source from the start, for a text written for a test. Its name never
+     * resolves.
+     */
+    public static final String ORIGIN = "https://source.test";
+
+    private static final String HOST_MAPPING = "data.collector.http.hostMapping";
+    private static final long RUN_SECONDS = 30;
+    private static final long AWAIT_SECONDS = 20;
+    // how long close waits for a run once it has interrupted the run's thread
+    private static final long INTERRUPTED_SECONDS = 10;
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
+    private final TestUriResolver testServer;
+    private final Map<String, String> configuration = new LinkedHashMap<>();
+    private final List<String> mappings = new ArrayList<>();
+    private final List<Consumer<Worker.WorkerBuilder>> customizations = new ArrayList<>();
+    private final ContentStore store;
+    // each worker the case built, with the status its observer hears; held until the case closes, as a server holds a
+    // task it has not started
+    private final Map<Worker, AtomicReference<WorkerStatus>> built = new IdentityHashMap<>();
+    private final List<Run> runs = new ArrayList<>();
+
+    /**
+     * Creates a case: the scripted source is reset and a store is opened. A test uses {@link #of(TestUriResolver)}; a
+     * subclass may add to what a case does.
+     *
+     * @param testServer the test server
+     */
+    protected SpecificationCase(TestUriResolver testServer) {
+        this.testServer = Objects.requireNonNull(testServer, "testServer");
+        Simulator.scripted().reset();
+        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("rawdata.client.provider", "memory");
+        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
+        configuration.put(HOST_MAPPING, Simulator.hostMapping(testServer, ORIGIN, ScriptedSource.NAME));
+        store = ContentStoreInitializer.open("rawdata", configuration);
+    }
+
+    /**
+     * Starts a case.
+     *
+     * @param testServer the test server, which {@code TestServerExtension} gives a test
+     * @return the case
+     */
+    public static SpecificationCase of(TestUriResolver testServer) {
+        return new SpecificationCase(testServer);
+    }
+
+    /**
+     * The scripted source, to script and to read the requests it got.
+     *
+     * @return the source
+     */
+    public ScriptedSource source() {
+        return Simulator.scripted();
+    }
+
+    /**
+     * The store every run of the case writes to.
+     *
+     * @return the store
+     */
+    public ContentStore store() {
+        return store;
+    }
+
+    /**
+     * Sends the requests for one more origin to the scripted source.
+     *
+     * @param origin the origin a text names, such as {@code https://api.example.com}
+     * @return this case
+     */
+    public SpecificationCase scripted(String origin) {
+        return map(Simulator.hostMapping(testServer, origin, ScriptedSource.NAME));
+    }
+
+    /**
+     * Sends the requests for an origin to a recording ({@link RecordedSource}), the folder
+     * {@code recorded/<recording>/} on the test's class path, which starts from its first answers.
+     * {@link RecordedSource#requests} gives the requests it got.
+     *
+     * @param origin    the origin a text names
+     * @param recording the recording's name
+     * @return this case
+     */
+    public SpecificationCase recorded(String origin, String recording) {
+        RecordedSource.reset(recording);
+        return map(RecordedSource.hostMapping(testServer, origin, recording));
+    }
+
+    /**
+     * Adds pairs of the setting {@code data.collector.http.hostMapping}, as they are given: {@code origin=URL}, several
+     * joined with {@code ;}.
+     *
+     * @param pairs the pairs
+     * @return this case
+     */
+    public SpecificationCase map(String pairs) {
+        mappings.add(Objects.requireNonNull(pairs, "pairs"));
+        return this;
+    }
+
+    /**
+     * Sets a key of configuration for the workers built from now on, such as {@code data.collector.worker.threads}, or
+     * {@code spec.token}, which a text reads as {@code setting 'token'}.
+     *
+     * @param key   the key
+     * @param value its value
+     * @return this case
+     */
+    public SpecificationCase configure(String key, String value) {
+        configuration.put(key, value);
+        return this;
+    }
+
+    /**
+     * Gives the builder of every worker built from now on what a caller gives a worker beside the text, such as a
+     * parameter, a header, a topic, a processor or a limit on the stream:
+     * {@code worker(builder -> builder.parameter("year", "2026"))}.
+     *
+     * @param customization what it does with the builder
+     * @return this case
+     */
+    public SpecificationCase worker(Consumer<Worker.WorkerBuilder> customization) {
+        customizations.add(Objects.requireNonNull(customization, "customization"));
+        return this;
+    }
+
+    /**
+     * Gives the workers a secrets provider ({@code safe-configuration}) that holds the secrets, written to a file of
+     * the directory, one line each. The test's JVM allows the secrets client its native access.
+     *
+     * @param directory where the file of secrets is written, such as a JUnit temporary directory
+     * @param secrets   each secret's name and value
+     * @return this case
+     */
+    public SpecificationCase secrets(Path directory, Map<String, String> secrets) {
+        StringBuilder text = new StringBuilder();
+        secrets.forEach((name, value) -> {
+            if (value.contains("\n")) {
+                throw new IllegalArgumentException("A secret of the file is one line: " + name);
+            }
+            text.append(name).append('=').append(value).append('\n');
+        });
+        Path file = directory.resolve("dc.secrets");
+        try {
+            Files.writeString(file, text, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        configure("data.collector.secrets.provider", "safe-configuration");
+        return configure("data.collector.secrets.property-resource-path", file.toString());
+    }
+
+    /**
+     * Binds a secret a text reads as a value ({@code secret 'name'}), or a signer's key, to the origins of the requests
+     * it may go into, as an operator does ({@code data.collector.credentials.<name>.origins}).
+     *
+     * @param secret  the name of the secret
+     * @param origins the origins
+     * @return this case
+     */
+    public SpecificationCase bindOrigins(String secret, String... origins) {
+        return configure("data.collector.credentials." + secret + ".origins", String.join(",", origins));
+    }
+
+    /**
+     * Binds a credential of an {@code oauth} login to the issuers it may go to, as an operator does
+     * ({@code data.collector.credentials.<name>.issuers}).
+     *
+     * @param credential the name of the credential: a certificate bundle, a key or a client secret
+     * @param issuers    the issuers
+     * @return this case
+     */
+    public SpecificationCase bindIssuers(String credential, String... issuers) {
+        return configure("data.collector.credentials." + credential + ".issuers", String.join(",", issuers));
+    }
+
+    /**
+     * The model of a text; a text with a diagnostic fails the test with it.
+     *
+     * @param text the text of a specification
+     * @return the model
+     */
+    public static Specification read(String text) {
+        ReadResult read = SpecificationReader.read("case.dc", text);
+        if (read.hasErrors()) {
+            fail("the text has diagnostics: " + read.diagnostics());
+        }
+        return read.specification();
+    }
+
+    /**
+     * Tries one page of a request function or a feed against an answer, as {@link DryRun} does: nothing is sent and
+     * nothing stored. The dry run reads the case's configuration.
+     *
+     * @param text     the text of the specification
+     * @param function the id of the function
+     * @param answer   what the function's request is answered with, such as {@code Answer.json(page)}
+     * @return what the page would do
+     */
+    public DryRun.Result dryRun(String text, String function, ScriptedSource.Answer answer) {
+        return dryRun(text, function, answer, Map.of(), Map.of());
+    }
+
+    /**
+     * Tries one page against an answer, with values for the specification's parameters and the function's.
+     *
+     * @param text       the text of the specification
+     * @param function   the id of the function
+     * @param answer     what the function's request is answered with
+     * @param parameters the values of the specification's parameters, as a task gives them
+     * @param arguments  the values of the function's parameters, as a call gives them
+     * @return what the page would do
+     */
+    public DryRun.Result dryRun(String text, String function, ScriptedSource.Answer answer,
+                                Map<String, String> parameters, Map<String, ?> arguments) {
+        Map<String, List<String>> headers = answer.contentType() == null
+                ? Map.of() : Map.of("Content-Type", List.of(answer.contentType()));
+        return DryRun.run(read(text), function, new DryRun.SavedResponse(answer.status(), headers, answer.body()),
+                parameters, arguments, configuration());
+    }
+
+    /**
+     * Builds the worker of a text on the case's store, with what the case gives a worker, and does not run it: for
+     * what a build alone does or refuses.
+     *
+     * @param text the text of the specification
+     * @return the worker, which {@link #start(Worker)} runs
+     */
+    public Worker build(String text) {
+        return build(read(text), store);
+    }
+
+    /**
+     * Builds a worker of a model on a store, with what the case gives a worker, and does not run it.
+     *
+     * @param model the model of a specification, such as {@link #read(String)} gives
+     * @param store the store the worker writes to
+     * @return the worker
+     */
+    public Worker build(Specification model, ContentStore store) {
+        AtomicReference<WorkerStatus> status = new AtomicReference<>();
+        Worker.WorkerBuilder builder = Worker.newBuilder()
+                .specification(model)
+                .configuration(configuration())
+                .contentStore(store)
+                .keepContentStoreOpenOnWorkerCompletion(true)
+                .workerObserver(new WorkerObserver(observable -> {
+                }, (observable, outcome) -> status.set(outcome)));
+        customize(builder, store);
+        Worker worker = builder.build();
+        built.put(worker, status);
+        return worker;
+    }
+
+    /**
+     * Gives a builder what {@link #worker(Consumer)} says, after the case's own settings and before the worker is
+     * built. A subclass may give it more.
+     *
+     * @param builder the builder
+     * @param store   the store the worker writes to
+     */
+    protected void customize(Worker.WorkerBuilder builder, ContentStore store) {
+        customizations.forEach(customization -> customization.accept(builder));
+    }
+
+    /**
+     * Starts a worker the case built, on a thread of its own.
+     *
+     * @param worker the worker
+     * @return the run
+     */
+    public Run start(Worker worker) {
+        AtomicReference<WorkerStatus> status = built.get(worker);
+        if (status == null) {
+            throw new IllegalArgumentException("The case did not build this worker, or is closed");
+        }
+        Run run = Run.start(worker, status);
+        runs.add(run);
+        return run;
+    }
+
+    /**
+     * Starts a run of a specification on its own thread, on the case's store.
+     *
+     * @param text the text of the specification
+     * @return the run
+     */
+    public Run start(String text) {
+        return start(build(read(text), store));
+    }
+
+    /**
+     * Starts a run of a specification on its own thread, on a given store.
+     *
+     * @param text  the text of the specification
+     * @param store the store the run writes to, such as the case's store wrapped
+     * @return the run
+     */
+    public Run start(String text, ContentStore store) {
+        return start(build(read(text), store));
+    }
+
+    /**
+     * Starts a run of a model on its own thread, on the case's store: one model the test keeps can run more than once,
+     * and in more than one run at once.
+     *
+     * @param model the model of a specification
+     * @return the run
+     */
+    public Run start(Specification model) {
+        return start(build(model, store));
+    }
+
+    /**
+     * Runs a specification on the case's store until it ends.
+     *
+     * @param text the text of the specification
+     * @return how it ended
+     * @throws InterruptedException when the test is interrupted
+     */
+    public Ending run(String text) throws InterruptedException {
+        return start(text).awaitEnd();
+    }
+
+    /**
+     * Runs a specification on a given store until it ends.
+     *
+     * @param text  the text of the specification
+     * @param store the store the run writes to
+     * @return how it ended
+     * @throws InterruptedException when the test is interrupted
+     */
+    public Ending run(String text, ContentStore store) throws InterruptedException {
+        return start(text, store).awaitEnd();
+    }
+
+    /**
+     * The messages of a topic of the case's store, in stream order: what is there once the case's runs have ended, and
+     * while one runs, what comes until none does within a second.
+     *
+     * @param topic the topic
+     * @return the messages
+     * @throws InterruptedException when the test is interrupted
+     */
+    public List<Message> messages(String topic) throws InterruptedException {
+        boolean running = runs.stream().anyMatch(run -> run.thread().isAlive());
+        return Message.read(store, topic, running ? Duration.ofSeconds(1) : Duration.ZERO);
+    }
+
+    /**
+     * The positions of a topic of the case's store, in stream order.
+     *
+     * @param topic the topic
+     * @return the positions
+     * @throws InterruptedException when the test is interrupted
+     */
+    public List<String> positions(String topic) throws InterruptedException {
+        return messages(topic).stream().map(Message::position).toList();
+    }
+
+    /**
+     * The paging values of the pages a feed completed, which dc keeps in {@code <topic>-pages}, in stream order, each as
+     * its text.
+     *
+     * @param topic the topic of the entries
+     * @return the paging values
+     * @throws InterruptedException when the test is interrupted
+     */
+    public List<String> pages(String topic) throws InterruptedException {
+        return positions(topic + "-pages").stream().map(SpecificationCase::page).toList();
+    }
+
+    // the paging value of a page mark, the position of a page: {"feed":..,"values":..,"page":..,"next":..}
+    private static String page(String position) {
+        try {
+            JsonNode page = MAPPER.readTree(position).path("page");
+            assertTrue(page.isValueNode() && !page.isNull(), () -> "not the mark of a page of a feed: " + position);
+            return page.asText();
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("not the mark of a page of a feed: " + position, e);
+        }
+    }
+
+    /**
+     * Interrupts a run of a specification at a position and resumes it, and asserts that the stream keeps dc's
+     * guarantees. The specification runs three times: undisturbed, on a store of its own; on the case's store, which
+     * refuses the publish of the position, so the run fails there; and again on the case's store, which resumes it.
+     * Then {@link StreamGuarantees#broken} finds nothing, nothing at or after the refused position was written by the
+     * run that was refused, and no page is kept twice. The source answers each run as it answered the first.
+     * <p>
+     * A {@code store} inside an entry's {@code each} that stores the page stores the page the entry came on, which a
+     * resume may ask for differently: such a text does not resume to the same contents.
+     *
+     * @param text     the text of the specification
+     * @param topic    the topic it writes to, empty on the case's store
+     * @param position the position the store refuses, one the specification writes
+     * @throws InterruptedException when the test is interrupted
+     */
+    public void assertResumes(String text, String topic, String position) throws InterruptedException {
+        assertEquals(List.of(), positions(topic), "the topic " + topic + " is empty before the first run");
+        List<Message> reference;
+        try (ContentStore own = ContentStoreInitializer.open("rawdata", configuration())) {
+            run(text, own).assertCompleted();
+            reference = Message.read(own, topic, Duration.ZERO);
+        }
+        assertTrue(reference.stream().anyMatch(message -> message.position().equals(position)),
+                () -> "the specification writes the position " + position + " to " + topic);
+
+        Ending refused = run(text, RefusingContentStore.refusingFrom(store, topic, position));
+        assertEquals(WorkerStatus.FAILED, refused.status(), "the run fails where the store refuses the publish");
+        List<Message> interrupted = Message.read(store, topic, Duration.ZERO);
+        assertFalse(interrupted.stream().anyMatch(message -> message.position().equals(position)),
+                "nothing at or after a refused publish is written");
+
+        run(text).assertCompleted();
+        assertEquals(List.of(),
+                StreamGuarantees.broken(reference, interrupted, Message.read(store, topic, Duration.ZERO)));
+
+        Set<String> kept = new HashSet<>();
+        List<String> twice = Message.read(store, topic + "-pages", Duration.ZERO).stream().map(Message::position)
+                .filter(mark -> !kept.add(mark)).toList();
+        assertEquals(List.of(), twice, "no page is kept twice");
+    }
+
+    /**
+     * Waits, at most 20 seconds, for a state the test can see, and fails when it does not come.
+     *
+     * @param condition the state
+     * @param what      what the test waits for
+     */
+    public static void await(BooleanSupplier condition, String what) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AWAIT_SECONDS);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        }
+        assertTrue(condition.getAsBoolean(), what);
+    }
+
+    /**
+     * The runs the case started, in order.
+     *
+     * @return the runs
+     */
+    protected List<Run> runs() {
+        return List.copyOf(runs);
+    }
+
+    /**
+     * Stops the runs that have not ended and waits for them, answers every held request, resets the source and closes
+     * the store. A run that a stop does not end within its wait (a feed that waits for a page nobody asks for) has its
+     * thread interrupted and is waited for a little more, so a failed test leaves no thread behind. An interrupt of
+     * the closing thread ends the wait, and is kept.
+     */
+    @Override
+    public void close() {
+        try {
+            source().releaseAll();
+            for (Run run : runs) {
+                if (run.thread().isAlive()) {
+                    run.stop();
+                    run.thread().join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
+                }
+                if (run.thread().isAlive()) {
+                    run.thread().interrupt();
+                    run.thread().join(TimeUnit.SECONDS.toMillis(INTERRUPTED_SECONDS));
+                }
+            }
+            source().reset();
+            built.clear();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        } finally {
+            store.close();
+        }
+    }
+
+    // the configuration of a worker built now: the keys, and the pairs of the host mapping joined
+    private Map<String, String> configuration() {
+        Map<String, String> all = new LinkedHashMap<>(configuration);
+        for (String pairs : mappings) {
+            all.merge(HOST_MAPPING, pairs, (mapping, more) -> mapping + ";" + more);
+        }
+        return all;
+    }
+}

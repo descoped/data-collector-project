@@ -1,12 +1,13 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -62,7 +63,7 @@ class StopPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, "/second");
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "a chain" {
                       uses api 1
                       topic "stop"
@@ -87,7 +88,7 @@ class StopPinsTest {
             } finally {
                 second.release();
             }
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
             assertEquals(get("/first", "/second"), engineCase.source().lines());
         }
@@ -105,7 +106,7 @@ class StopPinsTest {
             engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
                     {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}""" : DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "items" {
                       uses api 1, jq 1
                       topic "stop"
@@ -131,7 +132,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertTrue(ending.isStopped(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -150,7 +151,7 @@ class StopPinsTest {
         for (int round = 1; round <= 10; round++) {
             try (EngineCase engineCase = EngineCase.of(testServer)) {
                 engineCase.configure(THREADS, "8");
-                CompletableFuture<EngineCase.Run> started = new CompletableFuture<>();
+                CompletableFuture<Run> started = new CompletableFuture<>();
                 engineCase.source().script(request -> {
                     if ("/doc/1".equals(request.path())) {
                         EngineCase.await(() -> engineCase.source().requests().size() >= 200, "the items are under way");
@@ -158,7 +159,7 @@ class StopPinsTest {
                     }
                     return Answer.json("/list".equals(request.path()) ? list : DOC);
                 });
-                EngineCase.Run run = engineCase.start("""
+                Run run = engineCase.start("""
                         specification STOP "items" {
                           uses api 1, jq 1
                           topic "stop"
@@ -178,7 +179,7 @@ class StopPinsTest {
                 Ending ending = run.awaitEnd();
 
                 String message = "round " + round + ": " + ending.causes();
-                assertEquals(Status.CANCELED, ending.status(), message);
+                assertEquals(WorkerStatus.CANCELED, ending.status(), message);
                 assertTrue(ending.isStopped(), message);
                 assertEquals(List.of(), engineCase.positions(TOPIC), message);
             }
@@ -193,7 +194,7 @@ class StopPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.http.request.timeout.seconds", "1")) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold slow = engineCase.source().hold(GET, SLOW);
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "retries" {
                       uses api 1
                       topic "stop"
@@ -211,7 +212,7 @@ class StopPinsTest {
                 slow.release();
             }
 
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
             assertEquals(get(SLOW), engineCase.source().lines());
         }
@@ -225,7 +226,7 @@ class StopPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json(404, """
                     {"status": "not yet"}"""));
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "retry while" {
                       uses api 1
                       topic "stop"
@@ -238,7 +239,7 @@ class StopPinsTest {
             EngineCase.await(() -> count(engineCase, POLL) >= 2, "the loop runs");
             run.stop();
             Ending ending = run.awaitEnd();
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
         }
     }
@@ -282,7 +283,7 @@ class StopPinsTest {
         EngineCase engineCase = EngineCase.of(testServer);
         engineCase.source().script(StopPinsTest::pagesOfTen);
         engineCase.settings().stopAtNumberOfIterations(limit);
-        assertEquals(Status.COMPLETED, engineCase.run(LIMITED).status());
+        assertEquals(WorkerStatus.COMPLETED, engineCase.run(LIMITED).status());
         return engineCase;
     }
 
@@ -340,7 +341,7 @@ class StopPinsTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals(positions(1, 5), engineCase.positions(TOPIC));
         }
     }
@@ -360,7 +361,7 @@ class StopPinsTest {
                     [{"id": "1"}, {"id": "2"}]"""
                     : DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, DOC_2);
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "json-items" {
                       uses api 1, jq 1
                       topic "stop"
@@ -388,7 +389,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertEquals(List.of(COMPLETION, TERMINATION), ending.kinds());
         }
     }
@@ -401,7 +402,7 @@ class StopPinsTest {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}], "next": "1"}"""));
             ScriptedSource.Hold page = engineCase.source().hold(GET, PAGE_0);
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification STOP "a feed in a call" {
                       uses api 1, jq 1
                       topic "stop"
@@ -428,7 +429,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertEquals(List.of(COMPLETION, TERMINATION), ending.kinds());
         }
     }

@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -98,12 +98,12 @@ class QueryPinsTest {
     // the run sent the value as the body, [value], or failed before it with the failure given
     static void assertValue(EngineCase engineCase, Ending ending, String body, String failure) {
         if (failure == null) {
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of(PAGE, SEND), engineCase.source().lines());
             assertEquals("[" + body + "]", requests.get(1).bodyText());
         } else {
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().getFirst().startsWith(failure), ending.causes()::toString);
             assertEquals(List.of(PAGE), engineCase.source().lines());
         }
@@ -195,11 +195,11 @@ class QueryPinsTest {
             Ending ending = engineCase.run(JSON_SPECIFICATION.formatted(key, "jq '.id'"));
 
             if (position == null) {
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 assertEquals(List.of("NullPointerException: position"), ending.causes());
                 assertEquals(List.of(), engineCase.positions(TOPIC));
             } else {
-                assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
                 assertEquals(List.of(position), engineCase.positions(TOPIC));
             }
         }
@@ -214,7 +214,7 @@ class QueryPinsTest {
                 {"items": [1, "two", 2.50]}"""))) {
             Ending ending = engineCase.run(JSON_SPECIFICATION.formatted("jq '.'", "jq '.'"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("1", "two", "2.5"), messages.stream().map(Message::position).toList());
             assertEquals(List.of("1", "\"two\"", "2.5"), messages.stream().map(message -> message.text("item")).toList());

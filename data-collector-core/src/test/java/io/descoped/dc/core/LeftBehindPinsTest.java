@@ -1,11 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -110,12 +111,12 @@ class LeftBehindPinsTest {
             engineCase.settings().configure("data.collector.worker.threads", "4");
             engineCase.source().script(request -> page(request, end));
             ScriptedSource.Hold hold = engineCase.source().hold("GET", DOC_2);
-            EngineCase.Run run = engineCase.start(JQ);
+            Run run = engineCase.start(JQ);
             try {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "item 2 asks for its document");
                 EngineCase.await(() -> "1".equals(engineCase.store().lastPosition(TOPIC))
                         && !engineCase.store().contentKeys(TOPIC, "3").isEmpty(), "item 1 is published and item 3 is buffered");
-                assertEquals(Set.of("HttpClient-N-Worker-N", "engine-case-run"), started(before));
+                assertEquals(Set.of("HttpClient-N-Worker-N", "specification-case-run"), started(before));
                 if (end == Ends.STOPPED) {
                     run.stop();
                 }
@@ -125,9 +126,9 @@ class LeftBehindPinsTest {
             Ending ending = run.awaitEnd();
 
             assertEquals(switch (end) {
-                case COMPLETED -> Status.COMPLETED;
-                case FAILED -> Status.FAILED;
-                case STOPPED -> Status.CANCELED;
+                case COMPLETED -> WorkerStatus.COMPLETED;
+                case FAILED -> WorkerStatus.FAILED;
+                case STOPPED -> WorkerStatus.CANCELED;
             }, ending.status(), ending.causes()::toString);
             EngineCase.await(() -> started(before).isEmpty(), "every thread the run started has ended");
             assertEquals(Set.of(), engineCase.store().contentKeys(TOPIC, "3"), "nothing stays buffered");
@@ -143,7 +144,7 @@ class LeftBehindPinsTest {
     void thatAWorkerBuiltAndNotRunStartsNoThread() {
         Set<Thread> before = Thread.getAllStackTraces().keySet();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.buildOnly(JQ);
+            engineCase.build(JQ);
 
             assertEquals(Set.of(), started(before));
             assertEquals(List.of(), engineCase.source().lines());
@@ -165,7 +166,7 @@ class LeftBehindPinsTest {
             Ending ending = engineCase.run(SPECIFICATION.formatted("xml-items", "xpath '/entry/id'", "xpath '/entry/id'"));
             left = LeftBehindFiles.holding(before, body);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);
@@ -185,7 +186,7 @@ class LeftBehindPinsTest {
             engineCase.source().script(request -> ITEMS_PATH.equals(request.path())
                     ? new Answer(200, "application/json", body, Duration.ZERO) : Answer.json(EMPTY));
             ScriptedSource.Hold hold = engineCase.source().hold("GET", DOC_2);
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted("json-items", ID, ID));
+            Run run = engineCase.start(SPECIFICATION.formatted("json-items", ID, ID));
             try {
                 assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "item 2 asks for its document");
                 run.stop();
@@ -195,7 +196,7 @@ class LeftBehindPinsTest {
             Ending ending = run.awaitEnd();
             left = LeftBehindFiles.holding(before, body);
 
-            assertEquals(Status.CANCELED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.CANCELED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);

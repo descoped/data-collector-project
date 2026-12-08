@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -65,7 +65,8 @@ class WorkerPageTopicTest {
             engineCase.source().script(request -> Answer.json("[]"));
             engineCase.settings().closeTopicsAtEnd();
             List<String> calls = new CopyOnWriteArrayList<>();
-            assertEquals(Status.FAILED, engineCase.run(SPECIFICATION.formatted(step), recording(engineCase.store(), calls)).status());
+            assertEquals(WorkerStatus.FAILED,
+                    engineCase.run(SPECIFICATION.formatted(step), recording(engineCase.store(), calls)).status());
             String start = "GET /events?position=1&pageSize=1";
             assertEquals(List.of(start, start, start), engineCase.source().lines(), "a status not accepted is tried three times");
             return calls;

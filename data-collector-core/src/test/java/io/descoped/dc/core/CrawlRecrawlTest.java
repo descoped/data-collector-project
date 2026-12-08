@@ -4,11 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.executor.ParameterException;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,7 +73,7 @@ class CrawlRecrawlTest {
     }
 
     // runs the text into a topic, compared with an earlier one, or with none; the site forgets the requests before
-    private static EngineCase.Ending crawl(EngineCase crawl, String text, String topic, String previous)
+    private static Ending crawl(EngineCase crawl, String text, String topic, String previous)
             throws InterruptedException {
         site().forgetRequests();
         crawl.settings().topic(topic).previous(previous);
@@ -79,8 +82,8 @@ class CrawlRecrawlTest {
 
     private static void completes(EngineCase crawl, String text, String topic, String previous)
             throws InterruptedException {
-        EngineCase.Ending ending = crawl(crawl, text, topic, previous);
-        assertEquals(EngineCase.Status.COMPLETED, ending.status(), ending.causes()::toString);
+        Ending ending = crawl(crawl, text, topic, previous);
+        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
     private static Page html(String body) {
@@ -110,7 +113,7 @@ class CrawlRecrawlTest {
 
     private static Map<String, JsonNode> records(EngineCase crawl, String topic) throws InterruptedException {
         Map<String, JsonNode> records = new LinkedHashMap<>();
-        for (EngineCase.Message message : crawl.messages(topic)) {
+        for (Message message : crawl.messages(topic)) {
             records.put(json(message.text("crawl")).get("url").asText().replace(SITE, ""), json(message.text("crawl")));
         }
         return records;
@@ -119,7 +122,7 @@ class CrawlRecrawlTest {
     // each message as its path, its outcome and status, then +document, or the topic that holds the document
     private static List<String> stream(EngineCase crawl, String topic) throws InterruptedException {
         List<String> lines = new ArrayList<>();
-        for (EngineCase.Message message : crawl.messages(topic)) {
+        for (Message message : crawl.messages(topic)) {
             JsonNode record = json(message.text("crawl"));
             if (record.has("document")) {
                 assertEquals(message.position(), record.get("document").get("position").asText());
@@ -172,7 +175,7 @@ class CrawlRecrawlTest {
             assertEquals("\"a1\"", a.get("etag").asText());
             assertEquals(DATE, a.get("last-modified").asText());
             assertEquals("html", a.get("kind").asText());
-            EngineCase.Message stored = crawl.messages("one").get(1);
+            Message stored = crawl.messages("one").get(1);
             assertTrue(stored.text("manifest.json").contains("\"sha-256\":\"" + a.get("sha-256").asText() + "\""));
             assertFalse(a.has("requested"), "no revisit after, no time");
 
@@ -443,9 +446,9 @@ class CrawlRecrawlTest {
             site().serve(SITE + "/", Page.status(500));
             dated(lastmods);
             at(crawl, 1);
-            EngineCase.Ending ending = crawl(crawl, text(lines), "two", "one");
+            Ending ending = crawl(crawl, text(lines), "two", "one");
             // / and /x1 failed, /rests says nothing, /x2 is the third
-            assertEquals(EngineCase.Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of("/ failed", "/x1 failed", "/rests unchanged in one"), stream(crawl, "two"));
         }
     }
@@ -453,11 +456,11 @@ class CrawlRecrawlTest {
     // the records and the commits of a topic, as JSON text
     private static List<String> written(EngineCase crawl, String topic) throws InterruptedException {
         List<String> written = new ArrayList<>();
-        for (EngineCase.Message message : crawl.messages(topic)) {
+        for (Message message : crawl.messages(topic)) {
             written.add(message.position() + " " + message.text("crawl")
                     + (message.contents().containsKey("document") ? " " + message.text("document") : ""));
         }
-        for (EngineCase.Message message : crawl.messages(topic + "-pages")) {
+        for (Message message : crawl.messages(topic + "-pages")) {
             written.add(message.text("commit"));
         }
         return written;
@@ -541,14 +544,14 @@ class CrawlRecrawlTest {
     // the earlier crawl's topics copied to others, each record as it is but for the time it says it was asked for
     private static void copy(EngineCase crawl, String from, String to, String requested)
             throws InterruptedException {
-        for (EngineCase.Message message : crawl.messages(from)) {
+        for (Message message : crawl.messages(from)) {
             String record = message.text("crawl");
             crawl.store().bufferDocument(to, message.position(), "crawl", record.replaceFirst(
                     "\"requested\":\"[^\"]*\"", "\"requested\":\"" + requested + "\"")
                     .getBytes(StandardCharsets.UTF_8), null);
             crawl.store().publish(to, message.position());
         }
-        for (EngineCase.Message message : crawl.messages(from + "-pages")) {
+        for (Message message : crawl.messages(from + "-pages")) {
             crawl.store().addPaginationDocument(to, message.position(), "commit",
                     message.text("commit").getBytes(StandardCharsets.UTF_8), null);
         }
@@ -574,8 +577,8 @@ class CrawlRecrawlTest {
 
     private static void fails(EngineCase crawl, String text, String topic, String previous, String why)
             throws InterruptedException {
-        EngineCase.Ending ending = crawl(crawl, text, topic, previous);
-        assertEquals(EngineCase.Status.FAILED, ending.status(), ending.causes()::toString);
+        Ending ending = crawl(crawl, text, topic, previous);
+        assertEquals(WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
         assertTrue(ending.causes().toString().contains(why), ending.causes()::toString);
         assertEquals(List.of(), site().requests(), "nothing is sent");
     }
@@ -584,11 +587,11 @@ class CrawlRecrawlTest {
     void aSettingPreviousThatCannotBeIsRefusedWhenTheWorkerIsBuilt() {
         try (EngineCase crawl = crawlCase()) {
             crawl.settings().topic("one").previous("one");
-            assertThrows(ParameterException.class, () -> crawl.buildOnly(text(FOLLOWING)));
+            assertThrows(ParameterException.class, () -> crawl.build(text(FOLLOWING)));
             crawl.settings().previous("not a topic");
-            assertThrows(ParameterException.class, () -> crawl.buildOnly(text(FOLLOWING)));
+            assertThrows(ParameterException.class, () -> crawl.build(text(FOLLOWING)));
             crawl.settings().previous("two");
-            assertThrows(ParameterException.class, () -> crawl.buildOnly("""
+            assertThrows(ParameterException.class, () -> crawl.build("""
                     specification S "s" {
                       uses api 1
                       topic "list"

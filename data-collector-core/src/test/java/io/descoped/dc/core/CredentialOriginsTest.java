@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -134,7 +134,7 @@ class CredentialOriginsTest {
                     header Authorization = "Bearer ${token}"
                         header x-source = "the source\"""", ""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received source = first(engineCase, "/items");
             assertEquals("Bearer " + SECRET, source.header("Authorization"));
             assertEquals("the source", source.header("x-source"));
@@ -154,7 +154,7 @@ class CredentialOriginsTest {
             engineCase.settings().header("x-worker", "the worker");
             Ending ending = engineCase.run(NEXT_LINK.formatted("", ""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("the worker", first(engineCase, "/items").header("x-worker"));
             assertNull(first(engineCase, "/elsewhere/items").header("x-worker"));
         }
@@ -168,7 +168,7 @@ class CredentialOriginsTest {
         try (EngineCase engineCase = engineCase()) {
             Ending ending = engineCase.run(NEXT_LINK.formatted("", "auth api"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.endsWith(
                     "The login api is not for the host of this request")), ending.causes()::toString);
             assertFalse(ending.causes().toString().contains("other.test"), ending.causes()::toString);
@@ -187,7 +187,7 @@ class CredentialOriginsTest {
         try (EngineCase engineCase = engineCase()) {
             Ending ending = engineCase.run(SECOND_ORIGIN.formatted(FILES));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received page = first(engineCase, "/items");
             assertEquals("Bearer tok-1", page.header(SESSION));
             assertEquals("the source", page.header("x-source"));
@@ -208,7 +208,7 @@ class CredentialOriginsTest {
         try (EngineCase engineCase = engineCase()) {
             Ending ending = engineCase.run(SECOND_ORIGIN.formatted(FILES + "/secret-path"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(
                     "The origin 1 the login api lists is not an origin")), ending.causes()::toString);
             assertFalse(ending.causes().toString().contains("secret-path"), ending.causes()::toString);

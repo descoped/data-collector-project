@@ -6,8 +6,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.content.ContentStreamBuffer;
-import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
@@ -19,10 +17,10 @@ import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Message;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -296,19 +294,12 @@ final class CaseRunner {
      * @return the messages
      */
     static List<StreamMessage> read(ContentStore store, String topic) throws InterruptedException {
-        List<StreamMessage> messages = new ArrayList<>();
-        try (ContentStreamConsumer consumer = store.contentStream().consumer(topic)) {
-            ContentStreamBuffer buffer;
-            while ((buffer = consumer.receive(0, TimeUnit.MILLISECONDS)) != null) {
-                List<String> contents = new ArrayList<>();
-                for (String key : buffer.keys()) {
-                    byte[] content = buffer.get(key);
-                    contents.add(key + "=" + (MANIFEST.equals(key) ? manifest(content) : new String(content, StandardCharsets.UTF_8)));
-                }
-                messages.add(new StreamMessage(buffer.position(), contents));
-            }
-        }
-        return messages;
+        return Message.read(store, topic, Duration.ZERO).stream()
+                .map(message -> new StreamMessage(message.position(), message.contents().keySet().stream()
+                        .map(key -> key + "=" + (MANIFEST.equals(key)
+                                ? manifest(message.contents().get(key)) : message.text(key)))
+                        .toList()))
+                .toList();
     }
 
     // the manifest without the values that differ between two runs of one engine

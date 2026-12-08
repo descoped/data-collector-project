@@ -4,7 +4,8 @@ dc is an SDK as well as a server: a core that runs specifications, and plug-ins 
 domain needs. A plug-in is a module of its own that implements a service interface of the **plug-in API**
 (`data-collector-api`, module `io.descoped.dc.api`) and needs nothing else of dc. It is added to the server by putting
 it in a folder ([Installing a plug-in](#installing-a-plug-in)), without building dc or its image. A Java application
-can also use dc without the server ([Embedding dc](#embedding-dc)).
+can also use dc without the server ([Embedding dc](#embedding-dc)). Whoever writes a specification or a plug-in tests
+it against dc with [the test kit](#the-test-kit).
 
 ## The artifacts
 
@@ -12,7 +13,8 @@ can also use dc without the server ([Embedding dc](#embedding-dc)).
 |---|---|---|
 | `data-collector-bom` | one version for all of them | - |
 | `data-collector-api`, the plug-in API | every plug-in | the stable packages below: semver from the first SDK release |
-| `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)), the test server and the simulated sources | semver for the contracts; the rest may change |
+| `data-collector-testkit` | the tests of a specification or a plug-in: run a text against a source the test answers for, try a page, and assert on what a run did ([The test kit](#the-test-kit)) | stable: semver from the first SDK release |
+| `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)), the test server and the simulated sources | semver for the contracts and for the types [the test kit](#the-test-kit) gives; the rest may change |
 | `data-collector-dsl`, `data-collector-dsl-model` | tools that read or print the text of a specification (editors, linters, generators) | what they accept follows the language's features and their versions ([language](language/README.md)); their Java API semver |
 | `data-collector-core` | embedding dc in an application: `SpecificationReader` (dsl-model) reads a text, `SpecificationCheck` checks it, `Worker.newBuilder()` runs it with a content store, `DryRun` tries one page | the embedding API ([Embedding dc](#embedding-dc)): semver from the first SDK release; nothing else of it is an API |
 | `data-collector-server-base`, `data-collector-server` | the server | not stable in 4.x |
@@ -64,7 +66,8 @@ stores, the plug-in interfaces and their contracts.
 
 A domain-specific feature is a plug-in on those interfaces, in a module of its own: a browser engine, a vault, a
 vendor's or a bank's signer or protocol, an agency's function provider, a customer's fetcher. It depends on the plug-in
-API alone (and on `data-collector-testutils` in its tests), never on core, and it names no word of the core.
+API alone (and on `data-collector-testutils` and [the test kit](#the-test-kit) in its tests), never on core, and it names
+no word of the core.
 
 The direction is one way: core never depends on a plug-in, never names one, and knows no domain. When it is unclear
 where a thing goes: if a second, unrelated source would use it as it is, it is the SDK's; if it exists for one
@@ -102,8 +105,8 @@ module com.example.dc.css {
 ```
 
 Its POM depends on `data-collector-api` (with the version of the BOM), on its own libraries, and, in test scope, on
-`data-collector-testutils`. The service is registered both ways: with `provides` in `module-info.java` for the module
-path, and in `src/main/resources/META-INF/services/<the interface's name>` for the class path. Its class is public,
+`data-collector-testutils` (and on [the test kit](#the-test-kit) to run a specification with it). The service is
+registered both ways: with `provides` in `module-info.java` for the module path, and in `src/main/resources/META-INF/services/<the interface's name>` for the class path. Its class is public,
 with a public constructor without parameters that is cheap and does no I/O; it does not need to be exported. A
 **processor** is the exception: dc makes the processor's own class (`ProcessorProvider.processorClass()`) for each
 `process` step, so that class is public and its package exported or open to dc.
@@ -331,6 +334,92 @@ in the plug-in's `module-info` what its libraries need.
 **A plug-in is code that runs with the server's rights.** It can read what the server reads, its configuration and its
 secrets included, reach what the server reaches, and write what it writes. dc checks no signature of a plug-in. Install
 only plug-ins you trust, and mount them read-only.
+
+## The test kit
+
+`data-collector-testkit` is how a specification, or a plug-in a specification uses, is tested against dc itself,
+without knowing what is inside it. A test names the text of a specification, answers for its source, runs it, and
+asserts what a caller of dc can see: the stream and its pages, the requests the source got, and how the run ended.
+The kit is a library for a test's class path (JUnit 6), and its POM brings core, the reader of a text, testutils and
+the `rawdata` content store, which a case keeps in memory:
+
+```xml
+<dependency>
+    <groupId>io.descoped.dc</groupId>
+    <artifactId>data-collector-testkit</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+The test's JVM has the flags of every JVM that runs dc ([The flags of the JVM](#the-flags-of-the-jvm)). A plug-in
+under test is on the test's class path, registered in `META-INF/services`, as a deployment's is.
+
+```java
+@ExtendWith(TestServerExtension.class)
+class EventsTest {
+
+    @Inject
+    TestServer testServer;
+
+    @Test
+    void thatEveryEventIsCollected() throws InterruptedException {
+        try (SpecificationCase events = SpecificationCase.of(testServer)) {
+            events.scripted("https://api.example.com"); // the origin the text names goes to the scripted source
+            events.source().script(request -> Answer.json("1".equals(request.query("page"))
+                    ? """
+                      {"entries": [{"id": "a"}, {"id": "b"}], "next": 2}"""
+                    : """
+                      {"entries": [{"id": "c"}], "next": null}"""));
+
+            // one page, with nothing sent and nothing stored
+            DryRun.Result page = events.dryRun(text, "events", Answer.json("""
+                    {"entries": [{"id": "a"}], "next": 2}"""));
+            assertEquals(List.of("a"), page.items().stream().map(DryRun.Item::position).toList());
+
+            // a run, a run interrupted at "c", and its resume: the same stream, each entry once
+            events.assertResumes(text, "events", "c");
+
+            assertEquals(List.of("a", "b", "c"), events.positions("events"));
+            assertEquals(List.of("1", "2"), events.pages("events"));
+        }
+    }
+}
+```
+
+**Map every origin the text names.** A request goes to the test's source when its origin is mapped; one that is not
+mapped is sent to the real host.
+
+| What | How |
+|---|---|
+| a source the test scripts | `scripted(origin)`, then `source()`: `script`, `hold`, `answerHeaders`, and `requests()` and `lines()`, what it got. `SpecificationCase.ORIGIN` (`https://source.test`) is mapped from the start |
+| a recorded source | `recorded(origin, name)`: the folder `recorded/<name>/` on the class path (`RecordedSource` says its form); `RecordedSource.requests(name)` is what it got |
+| another URL | `map("origin=URL")`, the setting `data.collector.http.hostMapping` |
+| what a caller gives a worker | `configure(key, value)`, and `worker(builder -> ...)` for a parameter, a header, a topic, a processor or a limit |
+| secrets | `secrets(directory, values)`, and `bindOrigins` and `bindIssuers`, which an operator's configuration says in a deployment |
+| the check of a text | `SpecificationCase.read(text)` fails on a diagnostic; `build(text)` builds the worker and does not run it |
+| a run | `run(text)` until it ends; `start(text)` gives a `Run` to stop while the source holds a request (`SpecificationCase.await` waits for a state the test sees) |
+| how it ended | `Ending`: `assertCompleted()`, `assertFailed(inMessage)`, `status()`, `causes()`, `isStopped()` |
+| what it wrote | `positions(topic)`, `messages(topic)` (each `Message`'s position and contents), `pages(topic)`, the paging values of the pages a feed completed; `store()` |
+| one page without a run | `dryRun(text, function, answer)`, with values of parameters and arguments |
+| the guarantees of the stream | `assertResumes(text, topic, position)`: the store refuses the publish of the position, and the run that resumes must give the stream of a run nothing disturbed. `StreamGuarantees.broken` checks three streams a test made its own way |
+| a store that fails | `run(text, RefusingContentStore.refusingFrom(store, topic, position))` |
+
+A plug-in's test also extends the contract of its kind ([below](#the-contracts-of-the-plug-ins)): the contract holds
+what every plug-in of the kind does, and a case of the kit holds what a specification does with it.
+[`data-collector-samples/embedding`](../data-collector-samples/embedding) tests its specification with the kit, and
+the sample query language `lines` of the enhetsregisteret sample (`QueryLanguageProviderTest`) is run by a case.
+
+**What is stable.** From the first SDK release a minor version only adds to these, and a removal or a change needs a
+major:
+
+| Module | Stable |
+|---|---|
+| `data-collector-testkit` | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees`. `TestKitApiTest` holds that no class of the engine is in a signature |
+| `data-collector-testutils` | what the kit's signatures and the table above name: `ScriptedSource` with its `Answer`, `Received` and `Hold` (`io.descoped.dc.test.simulator`), `RecordedSource` (`.recorded`), `RefusingContentStore` (`.content`), `TestServer`, `TestServerExtension` and `TestUriResolver` (`.server`); and the contracts (`.contract`) |
+
+The rest of testutils may change in any version: it is what dc's own tests need, the simulated site, OAuth provider and
+browsers among it. The kit's own signatures take types of the plug-in API and of the embedding API, so they are held
+as those are.
 
 ## The contracts of the plug-ins
 

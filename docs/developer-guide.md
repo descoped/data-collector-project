@@ -179,7 +179,8 @@ jq -c 'select(.event == "window") | [.limit, .next, .p50Ms, .p90Ms, .baselineMs,
 
 `data-collector-testutils` is a class path library (no `module-info.java`). It starts an `UndertowApplication` from
 `data-collector-server-base` as a test server, with the controllers, services and components found on the test class
-path.
+path. A test of a specification, or of a plug-in a specification uses, is written with the test kit on top of it
+(`data-collector-testkit`, [The test kit](sdk.md#the-test-kit)).
 
 | Class | Package | Role |
 |---|---|---|
@@ -485,11 +486,13 @@ the specification matches its source. As with a recording, the specification is 
 **An engine test is written against the text of a specification and what a caller can see**, never against the
 engine's classes: a test written as text holds what dc does, however the engine does it.
 
-`EngineCase` (data-collector-core's tests) is the harness of such a test, a case:
+`EngineCase` (data-collector-core's tests) is the harness of such a test, a case. It is the case of the test kit
+(`SpecificationCase`, [The test kit](sdk.md#the-test-kit)) with what only dc's own tests ask of the engine; core cannot
+depend on the kit, which depends on core, so core's POM compiles the kit's sources into core's test classes.
 
 - The specification is text, in the test as a text block. The case reads it with `SpecificationReader` and gives the
   model to `Worker.newBuilder().specification(model)`; a text with a diagnostic fails the test. One method,
-  `EngineCase.worker`, builds every worker, and every run of a case asserts that the engine found every text and
+  `SpecificationCase.build`, builds every worker, and every run of a case asserts that the engine found every text and
   query it evaluated in the compiled tables.
 - The source is the scripted source, at `https://source.test` in the text (`EngineCase.ORIGIN`); the worker is sent
   there by `data.collector.http.hostMapping`.
@@ -501,14 +504,13 @@ engine's classes: a test written as text holds what dc does, however the engine 
 - `start(text)` runs on a thread of its own; `Run.stop()` stops it as the server stops a task, at a moment the test
   chooses (once the stream holds n entries, while the source holds a request). Nothing waits without a bound:
   `awaitEnd()` waits at most 30 seconds, `EngineCase.await(condition, what)` at most 20, and no test sleeps to wait
-  for a state. A run that hangs is shown with a bounded wait, `Run.endsWithin(duration)`, and the test then frees it
-  (answers what the source holds, or interrupts the run's thread). A test that shows that something does **not**
+  for a state. A run that hangs is shown with a bounded wait on its thread (`Run.thread()`), and the test then frees
+  it (answers what the source holds, or interrupts the thread). A test that shows that something does **not**
   happen (no further request while the read-ahead holds the pages back) looks for a fixed, short time and says so
   in its comment (`ConcurrencyPinsTest.window`); that is not a wait for a state.
 - `configure(key, value)` sets a configuration key for the runs a case starts after it, such as the number of worker
-  threads or the request timeout (the short form of `settings().configure(key, value)`, which gives the case back).
-- `buildOnly(text)` builds a worker with the case's settings and does not run it, for what a build alone does or
-  refuses.
+  threads or the request timeout (also `settings().configure(key, value)`, which gives the settings back).
+- `build(text)` builds a worker with the case's settings and does not run it, for what a build alone does or refuses.
 - Every run of a case shares the JVM's host limiters, as the server's tasks do (`WorkerBuilder.shareHostLimits()`):
   two runs of a case on one host press it together. A case starts them from nothing (`HostLimiters.shared().clear()`),
   and asserts when it closes that every place a run took at a host was given back. A test whose runs must not share
@@ -567,7 +569,7 @@ void thatAPageIsPublishedInOrder() throws Exception {
                   }
                 }
                 """);
-        assertEquals(Status.COMPLETED, ending.status());
+        assertEquals(WorkerStatus.COMPLETED, ending.status());
         assertEquals(List.of("1", "2"), engineCase.positions("example"));
         assertEquals(List.of("GET /items"), engineCase.source().lines());
     }
@@ -577,7 +579,8 @@ void thatAPageIsPublishedInOrder() throws Exception {
 ### Made-up cases
 
 `GeneratedCasesTest` (data-collector-core) runs made-up cases on the engine and requires that each keeps the
-guarantees of the stream (`StreamGuarantees`): a run without a fault completes and its stream holds every entry of the
+guarantees of the stream (`CaseGuarantees`, which takes what holds of any specification from the test kit's
+`StreamGuarantees`): a run without a fault completes and its stream holds every entry of the
 feed once, in the source's order; the stream of a run with a fault is a prefix of the stream without it (one message
 per position, in order, no position twice, nothing at or after a refused publish); a page is in `<topic>-pages` once,
 in order, and only when every entry of it is in the stream; and the resume completes the stream.
@@ -620,7 +623,7 @@ resumed on the same topic, on the site without the fault.
 
 The reference (`CrawlOracle`) computes on one thread, from the site and the text alone, what the stream and the page
 topic must hold by the rules of `crawl 1`: F, each entry's record with the fates of its links, its document, and each
-commit record. `StreamGuarantees` requires each run to give the reference's stream and page topic, message for
+commit record. `CaseGuarantees` requires each run to give the reference's stream and page topic, message for
 message (a prefix of them after a stop or a block), with each commit record at its mark, in order, every entry of a
 committed batch in the stream and the stream at most one batch past the last commit, and the resume to complete both
 as the reference does. A crawl that breaks a guarantee is made smaller and printed with its seed, number, text, site

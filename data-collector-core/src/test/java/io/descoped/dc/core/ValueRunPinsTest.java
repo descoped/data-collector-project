@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,7 +72,7 @@ class ValueRunPinsTest {
         try (EngineCase engineCase = engineCase()) {
             Ending ending = engineCase.run(SPECIFICATION.formatted(value));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("[" + text + "]", engineCase.source().requests().get(1).bodyText());
         }
     }

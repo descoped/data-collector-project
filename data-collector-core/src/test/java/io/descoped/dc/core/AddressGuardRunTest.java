@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -86,7 +86,7 @@ class AddressGuardRunTest {
             engineCase.settings().resolve("intranet.test", "10.1.2.3").resolve("sneaky.test", "169.254.169.254");
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of("GET /items"), engineCase.source().lines());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("address.refused") && causes.contains(kind), causes);
@@ -103,7 +103,7 @@ class AddressGuardRunTest {
             engineCase.settings().resolve("localhost", "192.0.2.10");
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /items", "GET /landing"), engineCase.source().lines());
         }
     }
@@ -123,7 +123,7 @@ class AddressGuardRunTest {
                         }
                       }"""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /items", "GET /landing"), engineCase.source().lines());
         }
     }
@@ -133,13 +133,13 @@ class AddressGuardRunTest {
     @ParameterizedTest
     @CsvSource({"'', FAILED", "127.0.0.0/8, COMPLETED", "'10.0.0.0/8, 127.0.0.1', COMPLETED"})
     @Timeout(60)
-    void thatTheAllowListLetsALinkToAPrivateAddressPass(String allowed, Status status) throws Exception {
+    void thatTheAllowListLetsALinkToAPrivateAddressPass(String allowed, WorkerStatus status) throws Exception {
         try (EngineCase engineCase = engineCase(landing("127.0.0.1"))) {
             engineCase.settings().configure("data.collector.http.allowed-addresses", allowed);
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
             assertEquals(status, ending.status(), ending.causes()::toString);
-            if (status == Status.COMPLETED) {
+            if (status == WorkerStatus.COMPLETED) {
                 assertEquals(List.of("GET /items", "GET /landing"), engineCase.source().lines());
             } else {
                 assertEquals(List.of("GET /items"), engineCase.source().lines());
@@ -167,7 +167,7 @@ class AddressGuardRunTest {
                     }
                     """.formatted(landing("127.0.0.1")));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /landing"), engineCase.source().lines());
         }
     }

@@ -1,11 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -113,7 +114,7 @@ class RequestStatusPinsTest {
             engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(times(PAGE_REQUEST, 3), engineCase.source().lines());
             List<String> causes = ending.causes();
             assertEquals(2, causes.size(), causes::toString);
@@ -136,7 +137,7 @@ class RequestStatusPinsTest {
                     ? Map.of("Location", "/elsewhere") : Map.of());
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST, "GET /elsewhere"), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -151,7 +152,7 @@ class RequestStatusPinsTest {
             engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
             Ending ending = engineCase.run(SPECIFICATION.formatted("accept 200, 302"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -168,7 +169,7 @@ class RequestStatusPinsTest {
             engineCase.source().script(request -> page(500, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(times(PAGE_REQUEST, retryCount), engineCase.source().lines());
             assertEquals(NO_RESPONSE, ending.causes().getFirst());
         }
@@ -183,7 +184,7 @@ class RequestStatusPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().configure(NAP, "150");
             engineCase.source().script(request -> page(500, "A"));
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(""));
+            Run run = engineCase.start(SPECIFICATION.formatted(""));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             while (!run.hasEnded() && System.nanoTime() < deadline) {
                 LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
@@ -191,7 +192,7 @@ class RequestStatusPinsTest {
             Instant ended = Instant.now();
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             List<Received> requests = engineCase.source().requests();
             assertEquals(3, requests.size());
             assertTrue(Duration.between(requests.get(0).at(), requests.get(1).at()).toMillis() >= 150, requests::toString);
@@ -228,7 +229,7 @@ class RequestStatusPinsTest {
             engineCase.source().script(request -> page(status, code));
             Ending ending = engineCase.run(SPECIFICATION.formatted(accept));
 
-            assertEquals(accepted ? Status.COMPLETED : Status.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(accepted ? WorkerStatus.COMPLETED : WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
             assertEquals(times(PAGE_REQUEST, accepted ? 1 : 3), engineCase.source().lines());
             assertEquals(accepted ? List.of("1") : List.of(), engineCase.positions(TOPIC));
         }
@@ -243,7 +244,7 @@ class RequestStatusPinsTest {
             engineCase.source().script(request -> xmlPage(404, code));
             Ending ending = engineCase.run(XML_SPECIFICATION.formatted("accept 404 when xpath '/page/code' is \"A\""));
 
-            assertEquals(accepted ? Status.COMPLETED : Status.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(accepted ? WorkerStatus.COMPLETED : WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
             assertEquals(times(PAGE_REQUEST, accepted ? 1 : 3), engineCase.source().lines());
         }
     }
@@ -258,7 +259,7 @@ class RequestStatusPinsTest {
             engineCase.source().script(request -> page(request.repeat() < 10 ? 404 : 200, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted("retry while 404 every 1ms"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(times(PAGE_REQUEST, 11), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -283,7 +284,7 @@ class RequestStatusPinsTest {
                 EngineCase.await(() -> engineCase.source().inFlight() == 0, "the source has answered every attempt");
             }
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of(NO_RESPONSE, "ExecutionException: java.util.concurrent.TimeoutException", "TimeoutException: null"),
                     ending.causes());
             List<Received> requests = engineCase.source().requests();

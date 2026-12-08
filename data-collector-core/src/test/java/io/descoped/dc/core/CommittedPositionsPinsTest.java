@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -75,7 +75,7 @@ class CommittedPositionsPinsTest {
         AtomicReference<Answer> answer = new AtomicReference<>(list(ids));
         engineCase.source().script(request -> answer.get());
         List<String> calls = new CopyOnWriteArrayList<>();
-        assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION, recording(engineCase.store(), calls)).status());
+        assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION, recording(engineCase.store(), calls)).status());
         return calls;
     }
 
