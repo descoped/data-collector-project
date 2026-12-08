@@ -98,6 +98,9 @@ final class TypingConnection implements AutoCloseable {
         }
         URI page = URI.create("ws://" + webSocket.getRawAuthority() + PAGE_PATH + target);
         String host = webSocket.getHost();
+        if (host == null || webSocket.getPort() < 0) {
+            throw new FetchFailedException("The browser named a WebSocket without a host and a port");
+        }
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }

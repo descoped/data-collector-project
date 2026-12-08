@@ -97,6 +97,7 @@ final class BrowserFetcher implements Fetcher {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("The session was stopped before it opened");
         }
+        // what the browser says is heard only by a test: in a run the consumer does nothing, and nothing keeps it
         return ChromiumSession.open(chromium, settings.egress(), client, request, context, _ -> {
         });
     }
