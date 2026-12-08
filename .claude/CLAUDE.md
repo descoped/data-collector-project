@@ -96,7 +96,12 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   official image pinned by digest (Renovate keeps the pin), telemetry off, with `--block-private-networks` (the check
   against DNS rebinding) and its DevTools port never published beyond loopback or a private network. A crawl's stream holds each URL
   once, in the frontier's order, which with the batches depends on the text and the site and never on threads or timing,
-  and at most one batch past the last commit record. dc stores what a source gives,
+  and at most one batch past the last commit record.
+- **Journeys** (the browser-login design, 7.31 in the owner's notes; decided on the owner's delegation, 2026-12-08):
+  `journey 1` runs a login in a real browser; dc still never poses as one in a crawl. In a session the browser follows
+  its own redirects, so the address guard is held two ways: dc asks it for every URL it opens itself, and the browser
+  runs behind the operator's egress filter (private, link-local and metadata addresses refused, listed hosts only),
+  without which no session opens. Requests are not intercepted, which would report a typed secret back. dc stores what a source gives,
   raw, converts nothing, and never poses as a browser.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides, for 2.x, for 3.0.0 or for an earlier state of 4.0.0. What a change replaces is removed in the same pull

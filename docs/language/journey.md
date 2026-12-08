@@ -55,7 +55,7 @@ specification BANK "Balances" {
   auth bank from login
 
   journey login "/logg-inn" {
-    fetch with browser(engine = 'chromium')
+    fetch with browser()
     type css '#ssn' from secret 'bank.ssn'
     click css 'button[type=submit]'
     wait for url "/oversikt" up to 2m // the person approves in the BankID app
@@ -162,8 +162,10 @@ steps on the page are under the journey as a request's are (`login[0]`). A login
 The steps run one at a time, in the order written, each under dc's deadline. A selector that matches nothing fails the
 step, and the run. Past the bound of a `wait for` the run fails. dc never automates an approval (a
 BankID, a one-time code, a CAPTCHA): it waits for the person, at most the bound. In a journey the browser follows its
-own redirects (a bank's login, BankID, OpenID Connect and SAML go through many); what it may reach is the operator's
-allow-list, not dc's hop by hop, as in a crawl.
+own redirects (a bank's login, BankID, OpenID Connect and SAML go through many), not hop by hop by dc as in a crawl.
+It still reaches no loopback, private or metadata address: dc checks every URL the journey opens, and the browser runs
+behind the operator's egress filter, which refuses those addresses and allows only listed hosts; without one, no session
+opens.
 
 ## A login from a journey
 
@@ -254,7 +256,7 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
 <!-- generated takes -->
 | Word | Of | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|---|
-| `fetch` | `api` | `journey`, the fetcher | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | required; once | The fetcher whose browser session the journey runs in, with its options: one that offers sessions. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects. A journey through it has no login and no signer. |
+| `fetch` | `api` | `journey`, the fetcher | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | required; once | The fetcher whose browser session the journey runs in, with its options: one that offers sessions. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects, behind the operator's egress filter. A journey through it has no login and no signer. |
 | `call` | `api` | `journey`, the steps on the page | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `api` | `journey`, the steps on the page | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
 | `each` | `api` | `journey`, the steps on the page | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |

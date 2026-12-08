@@ -4,7 +4,8 @@ import java.util.List;
 
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
- * model ({@link #CYCLE}, {@link #NOT_A_JOURNEY}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
+ * model ({@link #CYCLE}, {@link #NOT_A_JOURNEY}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link
+ * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
  * the checks of the profile {@code fapi 2} ({@link #FAPI_GRANT}, {@link #FAPI_CLIENT_PROOF}, {@link #FAPI_UNBOUND}),
  * and {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
  * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,

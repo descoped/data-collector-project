@@ -152,7 +152,7 @@ public final class JourneyFeature {
         taken.add(new Feature.Taken(ApiFeature.NAME, ApiFeature.fetchWith(JOURNEY, "fetcher", 0).required()
                 .means("The fetcher whose browser session the journey runs in, with its options: one that offers"
                         + " sessions. It is given the journey's URL and its steps, one at a time; the browser follows"
-                        + " its own redirects. A journey through it has no login and no signer.")
+                        + " its own redirects, behind the operator's egress filter. A journey through it has no login and no signer.")
                 .codes("fetch.unknown", "fetch.options", NO_SESSIONS, "model.duplicate-argument").build()));
         for (Word step : ApiFeature.steps(JOURNEY, 2)) {
             taken.add(new Feature.Taken(ApiFeature.NAME, step));

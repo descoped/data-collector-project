@@ -9,9 +9,15 @@ import java.util.List;
 /**
  * A browser session a {@link Fetcher} opened for a journey ({@link Fetcher#session(SessionRequest)}): dc gives it the
  * journey's steps one at a time, in order, from one thread, each under dc's deadline, and reads the page and the
- * cookies when the steps in the browser end. In a session the browser follows its own redirects; what it may reach is
- * the operator's to limit, around the engine. A selector is a CSS selector, which the browser evaluates against the
+ * cookies when the steps in the browser end. A selector is a CSS selector, which the browser evaluates against the
  * page as it stands; a step acts on the first element it matches, and fails when it matches none.
+ * <p>
+ * A session reaches no address dc's guard refuses (loopback, private, link-local, shared or metadata). It asks
+ * {@link FetcherContext#mayReach} before every URL it opens itself (the start and {@link #go}). In a session the
+ * browser follows its own redirects and loads what a page asks for: those are held by an egress filter the operator
+ * puts around the browser, which refuses those addresses and allows only listed hosts, and a provider opens no session
+ * when the operator has given none. They are not intercepted, because the browser's reports of its traffic would carry
+ * what was typed.
  * <p>
  * Nothing of a session is recorded: a session never logs, nor puts in a message, a URL, a selector, a value, the
  * content of a page, a cookie, or what the browser reports of its traffic and its console, which would carry what was

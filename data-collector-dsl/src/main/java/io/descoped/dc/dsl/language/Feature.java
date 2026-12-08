@@ -8,7 +8,8 @@ import java.util.Objects;
  * the kinds of slot it defines, the functions or the signers it gives or the options its fetcher takes, and the codes
  * of the diagnostics it can give. A text names the features it uses on its {@code uses} line, all but the core, which
  * every text is. The parser reads the words of the core, of {@code api}, of {@code crawl}, of {@code journey} and of
- * {@code auth}; the feature of a query language, of a provider of functions, of a provider of signers or of a fetcher describes what it
+ * {@code auth}; the feature of a query language, of a provider of functions, of a provider of signers or of a fetcher
+ * describes what it
  * gives.
  * <p>
  * A feature may build on another ({@code auth} builds on {@code api}): it may add lines to the blocks of the feature it
