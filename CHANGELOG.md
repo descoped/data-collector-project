@@ -189,6 +189,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A specification is read as UTF-8.
 - Integrity check and recovery: a check runs to the topic's last message, takes long positions and is read after a
   restart; a failed recovery says `FAILED`.
+- Before the first integrity check, `GET /check-integrity` and `GET /recovery` list nothing (they answered `500` and
+  `400`).
+- `build-and-run.sh` starts the server with the arguments of the image (`docker/java.args`) and, unless the
+  environment names one, the token of the examples, `examples/.dc-secrets/bearer-token`.
 
 ### Security
 
@@ -196,6 +200,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   the server does not start without its token: a secret of at least 32 bytes, named by
   `http.authentication.bearer.secret` and read with the secrets client, never a value of the configuration ([token]).
   CORS is off unless `http.cors.allow.origin` is set.
+- The example setups in `examples/` publish their ports on `127.0.0.1` only.
 - **A specification runs no code** beyond its queries, and the functions and plug-ins the deployment installs. It
   reads no configuration outside `spec.`.
 - **Credentials go only where they are for** ([credentials]). The source's headers go to the source's origin; a

@@ -9,6 +9,6 @@ scrape_configs:
 
 - job_name: data-collector
   authorization:
-    credentials_file: /etc/prometheus/dc-token
+    credentials_file: /run/secrets/dc-token
   static_configs:
   - targets: ['data-collector-postgres:9990']

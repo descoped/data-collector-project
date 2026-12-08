@@ -14,7 +14,7 @@ default: | help
 
 .PHONY: help
 help:
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-40s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-40s\033[0m %s\n", $$1, $$2}'
 
 #
 # docker-compose postgres
@@ -50,7 +50,7 @@ remove-postgres: ## Remove postgres
 
 .PHONY: open-postgres-adminer
 open-postgres-adminer: ## Open a web based DB admin tool in your browser
-	@open http://localhost:8980/?pgsql=172.17.0.1:15432&username=rdc&db=rdc
+	@open 'http://localhost:8980/?pgsql=dc-postgres-db&username=rdc&db=rdc'
 
 #
 # docker-compose gcs
@@ -79,10 +79,6 @@ stop-gcs-clean: ## Stop gcs and remove anonymous volumes
 .PHONY: remove-gcs
 remove-gcs: ## Remove gcs
 	@WORKDIR=$(PWD) PROFILE=gcs DC_IMAGE=${DC_RELEASE_IMAGE} docker compose -f docker-compose-gcs.yml rm
-
-.PHONY: open-gcs-adminer
-open-gcs-adminer: ## Open a web based DB admin tool in your browser
-	@open http://localhost:8980/?pgsql=172.17.0.1:15432&username=rdc&db=rdc
 
 #
 # docker-compose s3

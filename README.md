@@ -6,10 +6,12 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 Data Collector (dc) is a specification-driven HTTP crawler. A specification describes how to page through an API:
-which requests to make, how to split each response into entries (XPath, jq, regular expressions), how to find the next
-page, and what to publish. dc runs the specification and publishes each entry as a position on a content stream, which
-the rawdata connector writes to [rawdata-client](https://github.com/descoped/rawdata-client-project) topics (PostgreSQL,
-filesystem or Google Cloud Storage), optionally encrypted.
+which requests to make, how to split each response into entries (XPath, jq, regular expressions, CSS selectors), how
+to find the next page, and what to publish. A specification can also log in to the source (OAuth 2.0 among other
+ways), crawl a web site, or log in through a browser. dc runs the specification and publishes each entry as a position
+on a content stream, which the rawdata connector writes to
+[rawdata-client](https://github.com/descoped/rawdata-client-project) topics (PostgreSQL, filesystem, Google Cloud
+Storage or Amazon S3), optionally encrypted.
 
 You can use dc in two ways:
 - **As a server:** an HTTP server runs specifications as tasks (`PUT /tasks`). It also indexes a topic and reports its
@@ -27,12 +29,17 @@ You need JDK 27 and Docker with Compose v2.
 cd data-collector-server && ./build-dev.sh
 
 # Start it with the filesystem profile; content is written under examples/target. Every endpoint requires the
-# bearer token, a secret file that make makes in examples/.dc-secrets
+# bearer token, a secret file that make makes in examples/.dc-secrets. On Linux, make examples/target writable for
+# the container's user first: mkdir -p ../examples/target && sudo chown 10001 ../examples/target
 cd ../examples && make start-filesystem-dev
 export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
 
-# Run a specification: the public Enhetsregisteret API (data.brreg.no)
-curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
+# Wait until the server answers
+curl --silent --retry 30 --retry-delay 1 --retry-all-errors -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health/ready
+
+# Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
+# without it, the task fails after 10 000 organisations, where the API stops paging
+curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?limit=499' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/tasks
 curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health
 
@@ -46,7 +53,7 @@ make stop-filesystem-dev
 | Guide | Contents |
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
-| [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
+| [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
 | [Crawling a site](docs/crawl-guide.md) | Write and run a crawl, through a browser when a site needs one |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
@@ -72,6 +79,7 @@ Import `data-collector-bom` to align their versions.
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-query-css](data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |
+| [data-collector-limits-postgres](data-collector-limits-postgres) | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: several instances of dc share each host's limits; not in the image ([Administration](docs/administration.md#several-instances-of-dc-on-one-host)) |
 | [data-collector-fetcher-browser](data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |

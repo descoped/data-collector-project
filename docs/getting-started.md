@@ -50,11 +50,16 @@ cd data-collector-server
 ./build-and-run.sh
 ```
 
+The server requires a bearer token here too. The script gives it the secret file `examples/.dc-secrets/bearer-token`,
+which it makes the first time, as the `examples/` Makefile does, unless the environment names one
+(`DC_http.authentication.bearer.secret`). Send the `curl` commands of sections 3 and 4 from `examples/` in another
+shell, after `export DC_TOKEN="$(cat .dc-secrets/bearer-token)"`.
+
 No `/conf` directory is read on a typical workstation, so the server runs with the defaults on its class path:
 `content.stream.connector=rawdata` and `rawdata.client.provider=memory`. The memory provider keeps topics in memory
 only; they are gone when the server stops. The log goes to the console and to `data-collector-server/application.log`,
 and the integrity check index to `data-collector-server/lmdb`. The steps in sections 3 and 4 work the same way against
-this server.
+this server, except that no files are written under `examples/target`.
 
 ## 2. Start the server
 
@@ -87,21 +92,22 @@ Every endpoint requires a bearer token. The token is a secret, never a value of 
 the first time as the file `examples/.dc-secrets/bearer-token`, which git ignores, and the Compose files mount that
 directory on `/dc-secrets`, where the server reads it with the secrets provider `mounted`
 (`http.authentication.bearer.secret=bearer-token`, see [the server's token](administration.md#the-servers-token)).
-The `curl` commands below send it from `DC_TOKEN`:
+The file is readable by every user of the machine, as the container's user must read it, so on a shared machine
+write a token of your own elsewhere and mount that. The `curl` commands below send it from `DC_TOKEN`:
 
 ```sh
 export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
 ```
 
 `make start-filesystem-dev` runs `docker compose -f docker-compose-filesystem.yml up -d` with `DC_IMAGE=data-collector:dev`
-and `PROFILE=filesystem`. The Compose file publishes ports 9990 (HTTP) and 9992 (JMX) and mounts
+and `PROFILE=filesystem`. The Compose file publishes ports 9990 (HTTP) and 9992 (JMX) on 127.0.0.1 only, and mounts
 `.dc-secrets` on `/dc-secrets`, `profile/filesystem/conf` on `/conf`, `certs` on `/certs` and `target` on `/target`.
 
 The same with plain `docker run`:
 
 ```sh
 cd examples
-docker run --rm -p 9990:9990 \
+docker run --rm -p 127.0.0.1:9990:9990 \
   -e DC_http.authentication.secrets.provider=mounted \
   -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
   -e DC_http.authentication.bearer.secret=bearer-token \
@@ -193,19 +199,20 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/check-integrity/enhetsr
   "topic" : "enhetsregister",
   "status" : "CLOSED",
   "started" : "2026-11-20T09:20:11.204Z",
-  "ended" : "2026-11-20T09:20:14.870Z",
+  "ended" : "2026-11-20T09:20:11.236Z",
   "since" : "0 days, 0 hours, 0 minutes, 9 seconds, 112 millis",
-  "firstPosition" : "810034882",
-  "lastPosition" : "999999999",
-  "currentPosition" : "999999999",
-  "checkedPositions" : 9980,
-  "averageCheckedPositionsPerSecond" : 1108.89,
+  "firstPosition" : "916627939",
+  "lastPosition" : "933741958",
+  "currentPosition" : "933741958",
+  "checkedPositions" : 476,
+  "averageCheckedPositionsPerSecond" : 52.89,
   "duplicatePositions" : 0,
   "affectedPositions" : 0
 }
 ```
 
-`status` is `RUNNING` while the check reads the topic and `CLOSED` when it is done. `GET
+The positions are what the source gives, so yours differ. `status` is `RUNNING` while the check reads the topic and
+`CLOSED` when it is done. `GET
 /check-integrity/enhetsregister/full` returns the summary with the list of duplicate positions and their message ids.
 See [REST API: integrity check](rest-api.md#integrity-check) and
 [Administration: integrity check and recovery](administration.md#integrity-check-and-recovery).

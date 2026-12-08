@@ -9,6 +9,7 @@ import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +69,26 @@ class IntegrityCheckServiceTest {
             service.stop();
             // S7: the store is closed after the services have stopped, so stop waits for the job it stops
             assertFalse(service.isJobRunning("empty-topic"), "stop returns when the job has ended");
+        } finally {
+            contentStoreComponent.close();
+        }
+    }
+
+    // with a store of host state elsewhere (postgres), nothing makes the directory of the indexes before the first
+    // check: GET /check-integrity then answered 500, and GET /recovery 400
+    @Test
+    void thatThereIsNoJobBeforeTheDirectoryOfTheIndexesExists(@TempDir Path directory) throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("content.stream.connector", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrityCheck.database.location", directory.resolve("none").toString())
+                .build();
+        ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
+        try {
+            IntegrityCheckService service = new IntegrityCheckService(configuration, contentStoreComponent);
+            assertEquals(List.of(), service.getJobs());
+            assertFalse(service.hasJob("never-checked"));
+            assertEquals(List.of(), SequenceDbHelper.topicDirectories(directory.resolve("none")));
         } finally {
             contentStoreComponent.close();
         }
