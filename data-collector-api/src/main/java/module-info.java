@@ -4,7 +4,7 @@
  * the plain values they take and give, among them the model of a specification and the checks of a model with their
  * diagnostics ({@code plan}). Each of these packages is stable:
  * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module
- * and its own libraries only (see {@code docs/sdk.md}).
+ * and its own libraries only (see {@code docs/developer/sdk.md}).
  */
 // module: the qualified export names dc's modules that are built after this one
 @SuppressWarnings("module")

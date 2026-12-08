@@ -1,3 +1,9 @@
+---
+title: "css 1"
+description: "CSS selectors on HTML documents: what a query reads and gives, attributes with ::attr, and its codes."
+order: 9
+---
+
 # css 1: CSS selectors on HTML
 
 <!-- generated about -->
@@ -10,10 +16,15 @@
 | JSON document | [`css-1.json`](css-1.json) |
 <!-- end generated about -->
 
-`css` is the query language of HTML: a CSS selector, as [jsoup](https://jsoup.org/cookbook/extracting-data/selector-syntax)
-reads it, that reads the HTML document at hand. It is a provider of its own, data-collector-query-css, which the
-server image ships. A text that writes a CSS query names it: `uses api 1, css 1`. How a query is used, in a pipeline,
-as a split or as a value, is [`api`'s](api.md#queries).
+This document is the reference of `css 1`, the query language of HTML. It tells how dc parses the page a query
+reads, what a selector gives as a split and as a value, how an attribute is read, and which mistakes dc reports. It
+is for people who write specifications that read web pages, and for crawls whose links are found with a selector.
+
+A query in `css` is a CSS selector, as [jsoup](https://jsoup.org/cookbook/extracting-data/selector-syntax) reads it,
+on the HTML document at hand. The language is a [plug-in](../glossary.md#plug-in) that the server image ships. A
+text that writes a CSS query names it on its `uses` line, as in `uses api 1, css 1`. How a query is used in a
+pipeline, as a split or as a value, is in [`api 1`](api.md#queries). A crawl's `follow links in css '...'` takes a
+selector of this language too ([crawl 1](crawl.md)).
 
 ## Grammar
 
@@ -23,23 +34,33 @@ A term of a query ([api 1](api.md#grammar)):
 term       = "css" raw ;
 ```
 
+The raw literal is the selector, which may end with `::attr(name)`. A `'` in it is written `''`, as in every raw
+literal ([Raw literals](core.md#raw-literals)), so `css 'a[title=''next'']'` holds the selector `a[title='next']`.
+Double quotes need no escape: `css 'a[title="next"]'`.
+
 ## What a query reads and gives
 
-- **It reads** the document at hand as HTML, parsed as a browser parses it, in the charset its bytes or its `<meta>`
-  name (UTF-8 if none); nothing in it is run or fetched.
-- **As a split** each element found becomes an item of its own, so a query on an item reads the element itself and
-  what is in it (`css 'li::attr(data-id)'` on an item `<li data-id="b1">`), and the item is stored as the element's
-  HTML, as it was in the page.
-- **As a value** text: `css 'h2'` gives the text of the first element found, its white space joined as a browser
-  shows it, and a selector that ends in `::attr(name)` gives that element's attribute: `css 'a[rel=next]::attr(href)'`
-  is the link of the next page. An element or an attribute that is not there gives `null`, so a feed whose last page
-  has no next link ends there: its `next` gives `null`.
-- **A query that gives an attribute splits nothing**, and as the split of `items` or `each` refuses the specification
-  (`query.not-a-split`).
-- **Its text is never a template**: a `${` in it refuses the specification (`query.template`). It takes no binding
+- **It reads** the document at hand as HTML: the response, an item, or the element of an `each`. jsoup parses it as
+  a browser parses it, in the charset its bytes or its `<meta>` name, or UTF-8 when they name none. Nothing in the
+  page is run or fetched: no script runs, no linked resource is read, and no relative link is made absolute.
+- **As a split** each element the selector finds becomes an item of its own, in the order of the page. A query on an
+  item reads the element itself and what is in it, so `css 'li::attr(data-id)'` on the item `<li data-id="b1">`
+  gives `b1`. The item is stored as the element's HTML, as it was in the page, in UTF-8, with the content type
+  `text/html`.
+- **As a value** the query gives text. `css 'h2'` gives the text of the first element found, with its white space
+  joined as a browser shows it. A selector that ends in `::attr(name)` gives that attribute of the first element
+  found, so `css 'a[rel=next]::attr(href)'` is the link to the next page, as the page writes it. An element or an
+  attribute that is not there gives nothing. A feed whose last page has no next link therefore ends there, because
+  its `next` gives nothing.
+- **A query that gives an attribute splits nothing.** As the split of `items` or `each` it refuses the
+  specification (`query.not-a-split`).
+- **Its text is never a template.** A `${` in it refuses the specification (`query.template`). It takes no binding
   (`lower.bindings-not-taken`).
-- **A query that does not compile** is `query.syntax`. jsoup does not say where, so the diagnostic has no offsets,
-  except for the name in `::attr( )`.
+- **A page that cannot be parsed** fails the step. The message gives the size of the page and the class of the
+  failure, never its content.
+
+When CSS queries are all that read a response, dc sends `Accept: text/html, application/xhtml+xml;q=0.9` with the
+request, unless the text sets that header itself ([api 1](api.md#the-headers-dc-adds)).
 
 <!-- generated queries -->
 | | |
@@ -50,21 +71,66 @@ term       = "css" raw ;
 | Splits | yes: it can be the split of `items` and `each` |
 <!-- end generated queries -->
 
+## A query that does not compile
+
+A selector jsoup cannot read is `query.syntax`. jsoup does not say where the fault is, so the diagnostic has no
+offsets, except when `::attr( )` names no attribute, where it points at the parentheses. An empty selector is
+`query.syntax` too. For `css 'a[href'` the message is:
+
+```
+The CSS query "a[href" does not compile: Did not find balanced marker at 'href'
+```
+
+A CSS query after another query in a pipeline is `lower.input-not-taken`, because it reads the document at hand and
+takes no input.
+
 ## Examples
 
-From [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc):
+This specification reads a list of books, page by page. Each `li.book` is an item, keyed by its `data-id`. The title
+is the text of its `h2`, and a [regular expression](regex.md) takes the year out of the text of `span.year`. The next
+page is the `href` of the link marked `rel=next`:
 
-```
-items css 'ul.books > li.book' key css 'li::attr(data-id)' {
-  var title = css 'h2'
-  var year = css 'span.year' | regex '[0-9]{4}'
-  store book with {
-    title = "${title}"
-    year = "${year}"
+```text
+specification HTML-LIST "Collect the books of an HTML list" {
+  uses api 1, regex 1, css 1
+  topic "books"
+
+  source "https://books.example.test" {
+    header accept = "text/html"
+
+    limits {
+      at most 2 at once
+      at most 10 per second
+    }
+  }
+
+  feed books "${page}" {
+    start page = "/books?page=1"
+    items css 'ul.books > li.book' key css 'li::attr(data-id)' {
+      var title = css 'h2'
+      var year = css 'span.year' | regex '[0-9]{4}'
+      store book with {
+        title = "${title}"
+        year = "${year}"
+      }
+    }
+    next page = css 'a[rel=next]::attr(href)'
   }
 }
-next page = css 'a[rel=next]::attr(href)'
 ```
+
+On this part of a page the first item has the position `b1`, the title `The first book` and the year `1998`, and the
+next page is `/books?page=2`:
+
+```html
+<ul class="books">
+  <li class="book" data-id="b1"><h2>  The   first
+  book </h2><span class="year">Published 1998</span></li>
+</ul>
+<a rel="next" href="/books?page=2">Next</a>
+```
+
+The specification is [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) of the examples.
 
 ## Words
 

@@ -1,3 +1,9 @@
+---
+title: "auth 1"
+description: "The feature auth: logins by requests, OAuth 2.0 logins and logins from a journey, word by word."
+order: 5
+---
+
 # auth 1: logins
 
 <!-- generated about -->
@@ -11,46 +17,37 @@
 | JSON document | [`auth-1.json`](auth-1.json) |
 <!-- end generated about -->
 
-`auth` is the feature of logins: what gives a request the credentials a source asks for. A login is either **by
-requests**, a block of requests the text writes that get a token, and the headers the token gives; or **`oauth`**, a
-standard OAuth 2.0 login whose token dc gets itself and sends as `Authorization: Bearer`, or bound to a key of dc's
-as `Authorization: DPoP`. A request or a feed of [`api`](api.md), and a crawl of [`crawl`](crawl.md), names the
-login it uses with `auth name`. A text with a login names the feature: `uses api 1, auth 1, ...`.
+This document is the reference of `auth 1`, the [feature](../glossary.md#feature) of
+[logins](../glossary.md#login). It covers every block and word of `auth` and its rules: logins by requests, `oauth`
+logins with their discovery, client proofs, grants, bound tokens and the FAPI 2.0 profile, logins from a journey, when
+dc runs a login and renews it, where a login's session may go, what stays secret, and every code. It is for people who
+write specifications. The guide [Logins](../user/logins.md) shows how the words are used, with worked examples, and
+what the operator must set up.
 
-`auth` builds on `api` and `crawl`: the block of a login by requests takes `api`'s request words (`get`, `post`,
-`header`, `body`, `next` and the others), which stay `api`'s, so a text with such a login names `api` too
-([Words a feature takes](README.md#words-a-feature-takes)); and `auth` adds its own line `auth name` to the block of a
-crawl. A crawl's login sends its session to the same origins as a request's: the origin of the source's URL and those
-the login lists with `for`.
+A login gives a request the credentials its source asks for. A specification declares each login once, by a name, as
+a header line. A request or a feed of [`api`](api.md), or a crawl of [`crawl`](crawl.md), names the login it uses
+with the line `auth name`. There are three kinds of login.
 
-- [An example](#an-example)
-- [Grammar](#grammar)
-- [The rules of a text](#the-rules-of-a-text)
-- [Logins by requests](#logins-by-requests)
-- [OAuth logins](#oauth-logins): [discovery](#discovery), [the client](#the-client),
-  [credentials bound to issuers](#credentials-bound-to-issuers), [the client credentials
-  grant](#the-client-credentials-grant), [the JWT bearer grant](#the-jwt-bearer-grant), [the refresh token
-  grant](#the-refresh-token-grant), [the authorization code grant](#the-authorization-code-grant), [signed
-  JWTs](#signed-jwts), [the token request](#the-token-request),
-  [attempts](#attempts), [the token](#the-token), [DPoP](#dpop), [certificate-bound tokens](#certificate-bound-tokens),
-  [profile fapi 2](#profile-fapi-2), [the issuer's clock](#the-issuers-clock)
-- [A login that uses another](#a-login-that-uses-another)
-- [When a login runs, and renewal](#when-a-login-runs-and-renewal)
-- [What a login sees, and its secrets](#what-a-login-sees-and-its-secrets)
-- [Where its session goes](#where-its-session-goes)
-- [Checks on the model](#checks-on-the-model)
-- [Blocks and words](#blocks-and-words)
-- [Codes](#codes)
+| Kind | Written | What gives its session |
+|---|---|---|
+| By requests | `auth name { ... }` | Requests the text writes, and the headers built from their answers, with the cookies those answers set. |
+| OAuth 2.0 | `auth name oauth { ... }` | dc itself, by the standard requests to an [issuer](../glossary.md#issuer). The session is `Authorization: Bearer` or `Authorization: DPoP`. |
+| From a journey | `auth name from journey` | The cookies a journey's browser holds when its steps in the browser end ([journey 1](journey.md)). |
+
+`auth` builds on `api` and `crawl`. The block of a login by requests takes `api`'s request words (`get`, `post`,
+`put`, `delete`, `header`, `signed by`, `body`, `part`, `retry`, `accept`, `next`), which stay `api`'s, so a text with
+such a login names `api` too. `auth` adds its line `auth name` to the block of a request, a feed and a crawl. A text
+with a login names the feature on its [`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
 
 ## An example
 
-Altinn 3's instances: Maskinporten gives a token by the JWT bearer grant, Altinn exchanges it for a token of its own,
-and every request to Altinn carries that one.
+The Altinn 3 example of `examples/specs`, `altinn3-test-spec.dc`. Maskinporten gives a token by the JWT bearer grant,
+Altinn exchanges it for a token of its own, and every request to Altinn carries that one.
 
-```
-specification ALTINN3-TEST "Collect Altinn 3 test" {
+```text
+specification ALTINN-TEST "Altinn 3" {
   uses api 1, auth 1, jq 1, regex 1
-  topic "altinn3-test"
+  topic "altinn-test"
   parameter appId = setting 'ssb.altinn.appId'
 
   source "https://platform.tt02.altinn.no"
@@ -73,12 +70,36 @@ specification ALTINN3-TEST "Collect Altinn 3 test" {
     header Authorization = "Bearer ${altinnToken}"
   }
 
-  feed pages "/storage/api/v1/instances?org=ssb&appId=${appId}&continuationToken=${token}" {
+  get page "/storage/api/v1/instances?org=ssb&appId=${appId}" {
     auth altinn
-    ...
+    items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
+      var ownerPartyId = jq '.instanceOwner.partyId'
+      store entry with {
+        ownerPartyId = "${ownerPartyId}"
+        instanceGuid = "${key}"
+        ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
+      }
+      each jq '.data[]' {
+        call download(
+          ownerPartyId,
+          instanceGuid = jq '.instanceGuid',
+          dataId = jq '.id'
+        )
+      }
+    }
+  }
+
+  get download(ownerPartyId, instanceGuid, dataId) "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
+    auth altinn
+    header Accept = "application/xml"
+    accept 200, 404, 500
+    store "file-${dataId}"
   }
 }
 ```
+
+The request of `altinn` names `auth maskinporten`, so `maskinporten` runs first and its token goes with the exchange.
+Both requests of the specification name `auth altinn`.
 
 ## Grammar
 
@@ -113,550 +134,710 @@ oauth-line = "issuer" value
 ```
 
 `method`, `request-line`, `next`, `query` and `value` are `api`'s and the core's. In a request of a login, the
-`request-line` is `api`'s (`header`, `signed by`, `body` or `part`, `retry`, `accept`) and `auth name`, the login it
-uses; it has no `fetch with`. After `from` stands the id of a journey of [`journey`](journey.md): the login's session
-is the cookies the journey's browser holds when its steps in the browser end
-([A login from a journey](journey.md#a-login-from-a-journey)); its block, which it has only when it lists origins,
-holds its `for` lines. After `through` stands the id of a journey too, in whose browser a person logs in
-([The authorization code grant](#the-authorization-code-grant)).
+`request-line` is one of `api`'s (`header`, `signed by`, `body` or `part`, `retry`, `accept`) or `auth name`, the
+login it uses. A request of a login has no `fetch with`. After `from` stands the name of a journey of
+[`journey`](journey.md), and after `through` too.
 
 ## The rules of a text
 
-The order of the grammar is a rule: the requests of a login by requests before its headers, its headers before its
-`for` lines, and a request's lines before its `next` and `expires` lines; in an `oauth` login, `issuer` and the
-`client` lines first, then `grant`, then `redirect`, `scope`, `level`, `resource` and `claim`, then `bind` and
-`profile`, then `for` (`syntax.out-of-order`, read all the same).
+- **The order of the lines.** In a login by requests the requests come first, then the headers, then the `for` lines,
+  and in each request its lines come before its `next` and `expires` lines. In an `oauth` login `issuer` and the
+  `client` lines come first, then `grant`, then `redirect`, `scope`, `level`, `resource` and `claim`, then `bind` and
+  `profile`, then `for`. A line out of order is reported as `syntax.out-of-order`, and the reading goes on.
+- **A login by requests** has at least one request and at least one `header` (`syntax.missing`). A request of a login
+  has at most one `auth` and at most one `expires`.
+- **An `oauth` login** has one `issuer` and one `grant` (`syntax.missing`, `syntax.repeated`), one `client id`
+  (`auth.missing-line`), and exactly one line of how its client proves itself: `client certificate`, `client key`,
+  `client secret` or `client tls` (`auth.client-proof`). It has at most one `redirect`, `scope`, `level`, `bind` and
+  `profile`, and each `claim` name once (`auth.duplicate-claim`). `resource` and `for` may repeat.
+- **What belongs to a grant.** A login of the authorization code grant has a `redirect`, and only such a login has a
+  `redirect` or a `level` (`auth.not-for-grant`). Only a login of the JWT bearer grant has `claim` lines
+  (`auth.claim-not-here`).
+- **The version of FAPI** after `profile fapi` is `2`. Another number is `syntax.expected`.
+- **Naming a login.** A request, a feed, a crawl and a request of a login name at most one login, with `auth name`. In
+  a crawl it is the first line of the block. The name is a login of the specification (`check.unknown-auth`). A
+  function that a request calls uses a login only when it names one itself.
+- **Method words in a login.** In a login by requests, a method word followed by a value starts a request of the
+  login, which has no name: `post "/token" {`.
+- **Conformance.** A word of `auth` needs `auth 1` on the `uses` line, and a login by requests needs `api` there too
+  (`spec.not-in-uses`, at the first such word).
 
-**What a block must have, and what stands once.** A login by requests has at least one request and one `header`; a
-request of a login at most one `auth` and one `expires`. An `oauth` login has its `issuer` and its `grant` once each
-(`syntax.missing`, `syntax.repeated`), one `client id` (`auth.missing-line`) and one line of how its client proves
-itself, `client certificate`, `client key`, `client secret` or `client tls` (`auth.client-proof`), at most one
-`redirect`, one `scope`, one `level`, one `bind` and one `profile`, and each `claim` name once
-(`auth.duplicate-claim`). A login of the authorization code grant has its `redirect`, and only it has a `redirect`
-or a `level` (`auth.not-for-grant`). The version after
-`profile fapi` is `2`, the one FAPI dc has (`syntax.unexpected` at another). A request, a feed or a crawl
-has at most one `auth`, and in a crawl it is the first line. The [table of words](#words) says it for each word.
-
-**The method words in a login.** In a login by requests, a method word that a value follows starts a request of the
-login, which has no name: `post "/token" {`; it also closes a request of the login before it that misses its `}`.
-
-**Conformance.** A word of `auth` needs `auth` on the `uses` line; a login by requests also needs `api`, whose words
-its block takes (`spec.not-in-uses`, at the first such word). A specification with a login, or a request, a feed or a
-crawl that names one, whose `uses` does not name `auth` is refused when dc checks it.
+The [table of words](#words) gives, for each word, where it stands and how often.
 
 ## Logins by requests
 
-A login by requests says how a source lets a run in when it has no standard grant: the requests that get a token, and
-the headers the token gives. A request that needs it names it with one line, `auth name`, and carries no token header
-or parameter of its own.
+A login by requests is for a source that has no standard grant. Its block holds the requests that get a token, then
+the headers the token gives, then the origins besides the source's that those headers may go to.
 
-```
-parameter username = setting 'moveIt.server.username'
-parameter password = secret 'moveIt.server.password'
+```text
+specification MOVEIT "Files behind a login by requests" {
+  uses api 1, auth 1, jq 1
+  topic "moveit"
+  parameter username = setting 'moveIt.server.username'
+  parameter password = secret 'moveIt.server.password'
 
-auth moveit {
-  post "/api/v1/token" {
-    body text "grant_type=password&username=${username}&password=${password}"
-    next token = jq '.access_token'
-    expires after jq '.expires_in' seconds
+  source "https://moveit.example.org"
+
+  auth moveit {
+    post "/api/v1/token" {
+      body text "grant_type=password&username=${username}&password=${password}"
+      next token = jq '.access_token'
+      expires after jq '.expires_in' seconds
+    }
+    header Authorization = "Bearer ${token}"
   }
-  header Authorization = "Bearer ${token}"
-}
 
-feed files(folderId) "/api/v1/folders/${folderId}/files?page=${page}" {
-  auth moveit
-  ...
+  get folders "/api/v1/folders" {
+    auth moveit
+    items jq '.items[]' key jq '.id' {
+      store folder
+    }
+  }
 }
 ```
 
-- **What it is.** `auth name { ... }` is a header line of the specification. It has one or more requests, each a
-  method and a URL without a name, with the lines a request function has (`header`, `signed by`, `body` or `part`,
-  `retry`, `accept`) and the login it uses, if any (`auth`), then its `next` lines and at most one `expires`; then one
-  or more `header` lines, which are what the login gives; then any number of `for` lines, the origins besides the
-  source's that those headers may go to. A request names the login it uses with `auth name`, at most once; a function
-  it calls uses a login only when it names one itself.
-- **Its requests** run in order, each sent as a request function's is, with its attempts and its `accept`, and each
-  goes where its URL says, the token endpoint often another host, and a secret it reads only to an origin the
-  secret is bound to ([the core](core.md#values)), as a secret a header of the login reads goes only with the
-  requests to such an origin: it carries its own lines alone (its headers, its
-  body, its own `signed by`) and the session of the login it names, never the source's headers, the worker's or the
-  source's signer. Where it sets none, dc adds its `User-Agent`, an `Accept` from what its `next`, `expires` and
-  `accept ... when` read, and the deployment's `Accept-Language` ([The headers dc adds](api.md#the-headers-dc-adds)).
-- **Expiry.** `expires after query seconds` reads, from the response of its request, how many seconds the login's
-  headers hold, a whole or a decimal number, counted from the start of the login; of several, the earliest wins.
-  Without `expires`, or with a time too long to count in milliseconds, the headers hold for the run, or until a `401`.
-- **Cookies.** A `Set-Cookie` of an answer to one of the login's own requests, from one of the login's origins (the
-  source's and its `for` lines), becomes part of its session: its later requests, and every request that uses the
-  login, carry it in `Cookie`. A cookie goes where both its own rules (RFC 6265) and the login's origins allow, the
-  stricter of the two: only to one of the login's origins; to the host that set it alone when it has no `Domain`, and
-  else to the hosts of its `Domain` (a `Domain` the host that set it is not in drops it); only where its `Path`
-  matches (without one, the directory of the request that set it); a `Secure` cookie only over `https`; never once it
-  has ended (`Max-Age`, or `Expires`). A cookie of the same name, domain and path replaces the one before, and one that
-  ends at once removes it. The earliest end of a cookie is an end of the session, as an `expires` is: the login runs
-  again before it. The cookies are kept in memory for the run only, never stored and never logged: `Cookie` and
-  `Set-Cookie` are masked wherever a run masks a secret header. A request that does not use the login carries none of
-  its cookies, and dc keeps no cookie of any other answer. A redirect dc follows for one of the login's own requests
-  ([Redirects](api.md#redirects)) keeps the `Set-Cookie` of each hop by the same rules, and each hop carries the
-  cookies that go to its URL; a redirect of a request that uses the login carries its session only to the login's
-  origins.
+- **Its requests** run in order. Each is sent as a request function's is, with its own attempts and its `accept`, to
+  the URL it names, which may be another host, such as a token endpoint. A request of a login carries only its own
+  lines (its headers, its body, its `signed by`) and the session of the login it names with `auth`. It never carries the
+  source's headers or the source's signer. Where it sets none, dc adds its `User-Agent`, an `Accept` from what its
+  `next`, `expires` and `accept ... when` lines read, and the deployment's `Accept-Language`.
+- **Its `next` values** are read from the answer of each request. The later requests of the login and its headers see
+  them. No function of the specification sees them. Two `next` lines of one login with the same name are
+  `model.duplicate-next`.
+- **Its headers** are filled from the `next` values and the specification's parameters when the login has run. They
+  are the login's session, and every request that names the login carries them.
+- **`expires after query seconds`** reads from the answer of its request how many seconds the headers hold, a whole or
+  a decimal number, counted from the start of the login. Of several, the earliest wins. Without one, or with a time too
+  long to count in milliseconds, the headers hold for the run, or until a `401`.
+- **A secret it reads** goes only to an origin the secret is bound to
+  (`data.collector.credentials.<name>.origins`, see [Security](../user/security.md#secrets-in-a-specification)), in a
+  request of the login or in one of its headers. The password above is such a secret.
+
+### Its cookies
+
+A `Set-Cookie` in an answer to one of the login's own requests, from one of the login's origins (the source's and its
+`for` lines), joins the session. The later requests of the login, and every request that uses it, carry it in
+`Cookie`, where both the cookie's own rules (RFC 6265) and the login's origins allow:
+
+- only to one of the login's origins;
+- to the host that set it alone when it has no `Domain`, else to the hosts of its `Domain`, and a `Domain` that the
+  host which set it is not in drops the cookie;
+- only where its `Path` matches, or, without one, under the directory of the request that set it;
+- a `Secure` cookie only over `https`;
+- never once it has ended, by `Max-Age` or `Expires`.
+
+A cookie of the same name, domain and path replaces the one before, and one that ends at once removes it. The
+earliest end of a cookie ends the session, as an `expires` does, and the login runs again before it. The cookies stay
+in memory for the run. They are never stored and never logged. A request that does not use the login carries none of
+them, and dc keeps no cookie of any other answer. When dc follows a redirect of one of the login's own requests, it
+keeps the `Set-Cookie` of each hop by the same rules, and each hop carries the cookies that go to its URL.
 
 ## OAuth logins
 
-`auth name oauth { ... }` is a standard OAuth 2.0 login: the text names the authorization server, the client and how
-the client proves itself, and dc makes the requests the standards say. `auth 1` has four grants: the client
-credentials grant (RFC 6749 4.4), with any of the client's proofs, the JWT bearer grant (RFC 7523), as Maskinporten
-takes it, the refresh token grant (RFC 6749 6), whose refresh token a person's approval gave earlier, and the
-authorization code grant (RFC 6749 4.1), a person's login at the issuer in the browser of a journey. A token may be
-bound to a key dc holds, by DPoP (RFC 9449) or by the client's certificate (RFC 8705), and a login may hold to the
-FAPI 2.0 security profile:
+`auth name oauth { ... }` is a standard OAuth 2.0 login. The text names the issuer, the client, how the client proves
+itself and the grant, and dc makes the requests the standards describe. `auth 1` has four grants:
 
+- the client credentials grant (RFC 6749 4.4), with any of the client's proofs;
+- the JWT bearer grant (RFC 7523), the grant Maskinporten takes;
+- the refresh token grant (RFC 6749 6), with a refresh token that a person's approval gave earlier;
+- the authorization code grant (RFC 6749 4.1), a person's login at the issuer in the browser of a journey.
+
+A token may be bound to a key dc holds, by DPoP (RFC 9449) or by the client's certificate (RFC 8705), and a login may
+hold to the FAPI 2.0 Security Profile.
+
+```text
+specification RECORDS "Records by the client credentials grant" {
+  uses api 1, auth 1, jq 1
+  topic "records"
+
+  source "https://api.example.org"
+
+  auth api oauth {
+    issuer "https://login.example.org/tenant"
+    client id "dc-collector"
+    client key "example-signing-key"
+    grant client credentials
+    scope "records:read"
+    resource "https://api.example.org/"
+  }
+
+  get records "/records" {
+    auth api
+    items jq '.records[]' key jq '.id' {
+      store record
+    }
+  }
+}
 ```
-auth maskinporten oauth {
-  issuer "https://test.maskinporten.no/"
-  client id setting 'ssb.ske.freg.clientId'
-  client certificate "ssb-test-certs"
-  grant jwt bearer
-  scope "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
-}
 
-auth api oauth {
-  issuer "https://login.example.org/tenant"
-  client id "dc-collector"
-  client key "example-signing-key"
-  grant client credentials
-  scope "read"
-}
-
-auth helseid oauth {
-  issuer "https://helseid-sts.test.nhn.no"
-  client id setting 'helseid.clientId'
-  client key "helseid-signing-key"
-  grant client credentials
-  scope "nhn:example/read"
-  bind dpop
-  profile fapi 2
-}
-```
-
-| Line | What it is |
+| Line | What it says |
 |---|---|
-| `issuer value` | The authorization server's issuer identifier: `https://`, a host, an optional port and path, no query and no fragment (`auth.not-an-issuer` when the text writes it whole and it is not one). Required. |
-| `client id value` | The client's id. Required, once. Not a secret. |
+| `issuer value` | The authorization server's issuer identifier: `https://`, a host, an optional port and path, no query and no fragment. Required, once. A text that writes it whole and wrong is `auth.not-an-issuer`. |
+| `client id value` | The client's id. Required, once. It is not a secret. |
 | `client certificate "bundle"` | The client proves itself with a certificate bundle: its key signs, and its certificates go with what it signs (`x5c`). |
-| `client key "name"` | The client proves itself with a private key in the worker's secrets provider: it signs, and its key id goes with what it signs (`kid`). |
-| `client secret "name"` | The client proves itself with a shared secret in the worker's secrets provider, sent as HTTP Basic to the token endpoint, and nowhere else. Not with `grant jwt bearer`. |
+| `client key "name"` | The client proves itself with a private key in the server's secrets provider: it signs, and its key id goes with what it signs (`kid`). |
+| `client secret "name"` | The client proves itself with a shared secret in the secrets provider, sent as HTTP Basic to the token endpoint, and nowhere else. Not with `grant jwt bearer`. |
 | `client tls "bundle"` | The client proves itself with a certificate bundle in mutual TLS (RFC 8705 `tls_client_auth`). Not with `grant jwt bearer`. |
-| `grant client credentials` | The client credentials grant of RFC 6749 4.4. |
-| `grant jwt bearer` | The JWT bearer grant of RFC 7523, signed with a `client certificate` or a `client key`. |
-| `grant refresh token "name"` | The refresh token grant of RFC 6749 6, with the refresh token in the worker's secrets provider under the name; one the issuer rotates is written back there ([The refresh token grant](#the-refresh-token-grant)). |
-| `grant authorization code through name` | The authorization code grant of RFC 6749 4.1, with PAR and PKCE: a person logs in at the issuer in the browser of the journey of the name ([The authorization code grant](#the-authorization-code-grant)). |
-| `redirect value` | The client's redirect URI, of the authorization code grant alone, which it requires: `https://`, or `http://` to a loopback host, no fragment (`auth.not-a-redirect`), and no `state`, `code`, `iss` or `error` in its query (`auth.redirect-query`). dc catches the navigation there in the browser; it serves nothing there. |
-| `scope value` | The scope the token is asked for, its values separated by spaces. With `openid`, an authorization code grant requires an ID token. |
-| `level value` | The level of the person's login, of the authorization code grant alone: dc asks for it (`acr_values`) and requires it in the ID token's `acr`, exactly. |
+| `grant client credentials` | The client credentials grant. |
+| `grant jwt bearer` | The JWT bearer grant, signed with the `client certificate` or the `client key`. |
+| `grant refresh token "name"` | The refresh token grant, with the refresh token the secrets provider holds under the name. |
+| `grant authorization code through name` | The authorization code grant, with a pushed authorization request and PKCE: a person logs in at the issuer in the browser of the journey of the name. |
+| `redirect value` | The client's registered redirect URI, of the authorization code grant only, which requires it: `https://`, or `http://` to a loopback host, with a host and no fragment (`auth.not-a-redirect`), and no `state`, `code`, `iss` or `error` in its query (`auth.redirect-query`). |
+| `scope value` | The scope the token is asked for, its values separated by spaces. In a JWT bearer grant it is the `scope` claim, in the other grants the `scope` parameter. |
+| `level value` | The level of the person's login, of the authorization code grant only. dc asks for it (`acr_values`) and requires it in the ID token's `acr`, exactly. |
 | `resource value` | A resource the token is for (RFC 8707). Any number. |
-| `claim name = value` | A further claim of a JWT bearer grant, such as `consumer_org`. Never `iss`, `aud`, `iat`, `exp`, `jti`, `scope` or `resource` (`auth.reserved-claim`); never in a login of another grant (`auth.claim-not-here`). |
-| `bind dpop` | The token is bound to a key dc makes for the run, and every request carries a proof of it ([DPoP](#dpop)). |
-| `bind tls` | The token is bound to the certificate of `client tls`, which the source's `certificate` offers ([Certificate-bound tokens](#certificate-bound-tokens)). |
-| `profile fapi 2` | The login holds to the FAPI 2.0 security profile ([Profile fapi 2](#profile-fapi-2)). |
+| `claim name = value` | A further claim of a JWT bearer grant, such as `consumer_org`. Never `iss`, `aud`, `iat`, `exp`, `jti`, `scope` or `resource` (`auth.reserved-claim`). |
+| `bind dpop` | Binds the token to a key dc makes for the run, and every request carries a proof of it ([DPoP](#dpop)). |
+| `bind tls` | Binds the token to the certificate of `client tls`, which the source's `certificate` offers too ([Certificate-bound tokens](#certificate-bound-tokens)). |
+| `profile fapi 2` | Holds the login to the FAPI 2.0 Security Profile ([Profile fapi 2](#profile-fapi-2)). |
 | `for value` | An origin besides the source's that the session may go to. |
 
-One `client` line of the four says how the client proves itself, required and once; a JWT bearer grant is signed, so
-its line is `client certificate` or `client key` (`auth.client-proof`). The name of a key, a secret or a bundle is not
-a secret: what it names is, and the text never holds it.
+The name of a key, a secret or a bundle is not a secret. What it names is, and the text never holds it.
 
 ### Discovery
 
-dc reads the issuer's metadata once for the run, before the first token request: RFC 8414's
-`/.well-known/oauth-authorization-server`, which goes between the host and the path of the issuer
-(`https://example.no/tenant` has it at `https://example.no/.well-known/oauth-authorization-server/tenant`); when that
-is not there, answered `404` or `410`, OpenID Connect's `/.well-known/openid-configuration` after the issuer. Any
-other failure of the first, after its attempts ([Attempts](#attempts)), a redirect among them, is the login's failure:
-an issuer whose metadata could not be read is not taken for one without it.
-The metadata's `issuer` must be the text's exactly, its trailing `/` too, or the login fails ("names another
-issuer"). From it dc takes:
+dc reads the issuer's metadata once for the run, before the first token request. It asks first for RFC 8414's
+`/.well-known/oauth-authorization-server`, which goes between the host and the path of the issuer: the issuer
+`https://login.example.org/tenant` has it at `https://login.example.org/.well-known/oauth-authorization-server/tenant`.
+Only when that answer is `404` or `410` does dc ask for OpenID Connect's `/.well-known/openid-configuration` after the
+issuer. Any other failure of the first request, after its [attempts](#the-token-request-and-its-attempts), fails the
+login. A redirect is such a failure, since dc follows no redirect of an issuer.
 
-- `token_endpoint`, an `https` URL, where the token request goes; the text never names it, and it may be at
-  another origin than the issuer: an assertion's `aud` binds it to the issuer, so an endpoint of another issuer cannot
-  use it, and the session never goes to the token endpoint's origin unless the login lists it with `for`
-  ([Where its session goes](#where-its-session-goes));
+The `issuer` of the metadata must be the text's exactly, a trailing `/` included, or the login fails. From the metadata
+dc takes:
+
+- `token_endpoint`, an `https` URL, where the token request goes. The text never names it, and it may be at another
+  origin than the issuer.
 - `mtls_endpoint_aliases.token_endpoint` (RFC 8705), an `https` URL, where the token request of `client tls` goes when
-  the metadata has one;
+  the metadata has one.
 - `token_endpoint_auth_signing_alg_values_supported`, the algorithms the issuer takes for what dc signs
-  ([Signed JWTs](#signed-jwts));
-- `dpop_signing_alg_values_supported`, the algorithms the issuer takes for a DPoP proof ([DPoP](#dpop));
-- `tls_client_certificate_bound_access_tokens`, whether the issuer binds tokens to certificates
-  ([Certificate-bound tokens](#certificate-bound-tokens)).
+  ([Signed JWTs](#signed-jwts)).
+- `dpop_signing_alg_values_supported`, the algorithms the issuer takes for a DPoP proof ([DPoP](#dpop)).
+- `tls_client_certificate_bound_access_tokens`, whether the issuer binds tokens to certificates.
+- for the authorization code grant, `authorization_endpoint`, `pushed_authorization_request_endpoint`,
+  `code_challenge_methods_supported`, `authorization_response_iss_parameter_supported`,
+  `id_token_signing_alg_values_supported` and `jwks_uri`.
 
-The token endpoint, and its mTLS alias, are the metadata's, not the text's: on a host other than the issuer's they
-pass dc's [address guard](../administration.md#redirects-and-the-address-guard) as any host the text does not write.
-One on a private, loopback or link-local address (an issuer inside the deployment's network) is refused
-(`address.refused`) unless the operator allows its address with `data.collector.http.allowed-addresses`; the
-metadata request to the issuer's own host, which the text writes, passes.
+The token endpoint and its mTLS alias come from the metadata, so on a host other than the issuer's they pass dc's
+[address guard](../glossary.md#address-guard) as any host the text does not write. One on a private, loopback or
+link-local address, such as an issuer inside the deployment's network, is refused (`address.refused`) unless the
+operator allows its address with `data.collector.http.allowed-addresses`
+([Security](../user/security.md#the-address-guard)). The metadata request goes to the issuer's own host, which the text
+writes, and passes.
 
 ### The client
 
-- **`client certificate "bundle"`** names a certificate bundle the worker loaded (`data.collector.sslBundle.*` or its
-  certificate directory, as a [business certificate](../administration.md)). Its private key signs; its certificates
-  go with what it signs as `x5c`, each checked for validity.
-- **`client key "name"`** names a private key in the worker's secrets provider (`data.collector.secrets.*`): a JWK
-  (`RSA`, `EC` on P-256 or `OKP` Ed25519, with its private part; a shared key, `oct`, is refused) or PKCS#8, as PEM
-  (`-----BEGIN PRIVATE KEY-----`) or DER. The key id that goes with what it signs (`kid`) is the JWK's `kid`, or else
-  the key's JWK thumbprint (RFC 7638, SHA-256). An RSA key has 2048 bits or more. The key is read into guarded memory
-  when it signs, and closed when the signature is made; dc never holds it in its heap longer.
-- **`client secret "name"`** names a shared secret in the worker's secrets provider. It goes as
-  `Authorization: Basic` (the client id and the secret, each form-encoded, RFC 6749 2.3.1) to the token endpoint, and
-  nowhere else: never in the form (`client_secret_post`), never to the metadata, never to the source.
-- **`client tls "bundle"`** names a certificate bundle the worker loaded; the token request goes through a client of
+- **`client certificate "bundle"`** names a certificate bundle the server loaded (`data.collector.sslBundle.*`, or its
+  folder of certificates; see [Security](../user/security.md#client-certificates)). Its private key signs, and its
+  certificates go with what it signs as `x5c`, each checked for validity.
+- **`client key "name"`** names a private key in the server's secrets provider (`data.collector.secrets.*`): a JWK of
+  type `RSA`, `EC` on P-256 or `OKP` Ed25519, with its private part, or PKCS#8 as PEM (`-----BEGIN PRIVATE KEY-----`)
+  or DER. A shared key (a JWK of type `oct`) is refused, and so is an RSA key of fewer than 2048 bits. The key id that
+  goes with what it signs (`kid`) is the JWK's `kid`, or else the key's JWK thumbprint (RFC 7638, SHA-256). The key is
+  read into guarded memory when it signs and closed when the signature is made.
+- **`client secret "name"`** names a shared secret in the secrets provider. It goes as `Authorization: Basic`, the
+  client id and the secret each form-encoded (RFC 6749 2.3.1), to the token endpoint and nowhere else: never in the
+  form, never to the metadata, never to the source.
+- **`client tls "bundle"`** names a certificate bundle the server loaded. The token request goes through a client of
   the login's own that offers the bundle in the TLS handshake, to the issuer's mTLS alias when the metadata names one,
-  with `client_id` in the form. The bundle's trust anchors are the ones the issuer's certificate is checked with.
+  with `client_id` in the form. The bundle's trust anchors are the ones the issuer's certificate is checked against.
 
 ### Credentials bound to issuers
 
 The operator binds each credential, by the name the text gives it, to the issuers it may go to:
 `data.collector.credentials.<name>.issuers`, the issuers separated by commas or spaces, each written as the login
-writes it. At the start of a run, before anything is sent, every `oauth` login's credential, and its refresh token,
-must be bound to its issuer; a login whose issuer is not among those of its credential, or whose credential has no binding at all, fails
-the run ("is not bound to its issuer"), naming the login and the credential and never the issuer. So a text cannot
-send a bundle, a key or a secret to an issuer the operator did not name, whatever it says.
+writes it. At the start of a run, before anything is sent, the credential of every `oauth` login, and its refresh
+token, must be bound to the login's issuer. A login whose issuer is not among those of its credential, or whose
+credential has no binding, fails the run with a message that names the login and the credential, never the issuer. A
+text therefore cannot send a bundle, a key or a secret to an issuer the operator did not name.
 
-```
-data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
+```properties
 data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
 ```
 
-A login's credential is never a value: a name bound to issuers only cannot be read with `secret 'name'`. A secret a
-text reads as a value, a password a login by requests sends among them, is bound to the origins of the requests it
-may go into, `data.collector.credentials.<name>.origins` ([the core](core.md#values)):
-
-```
-data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
-```
+A login's credential is never a value: a name bound to issuers only cannot be read with `secret 'name'`.
+[Security](../user/security.md#a-logins-credentials-and-their-issuers) describes the bindings.
 
 ### The client credentials grant
 
-The token request is a form of `grant_type=client_credentials`, the `scope` (when there is one) and each `resource`,
-and the client's proof:
+The token request is a form of `grant_type=client_credentials`, the `scope` when there is one, each `resource`, and the
+client's proof:
 
 | Proof | What the request carries |
 |---|---|
 | `client certificate`, `client key` | `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and `client_assertion`, a [signed JWT](#signed-jwts) (`private_key_jwt`, RFC 7523 2.2) |
-| `client secret` | `Authorization: Basic`, nothing in the form |
+| `client secret` | `Authorization: Basic`, nothing of the client in the form |
 | `client tls` | `client_id`, over mutual TLS with the bundle |
 
 ### The JWT bearer grant
 
-The token request is a form of `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, a [signed
-JWT](#signed-jwts) of `typ` `JWT` that holds the claims Digdir lists for Maskinporten, and no other:
+The token request is a form of `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, a
+[signed JWT](#signed-jwts) of `typ` `JWT` that holds the claims Digdir lists for Maskinporten, and no other:
 
 | Claim | Value |
 |---|---|
 | `aud` | the issuer, one value |
 | `iss` | the client id |
 | `iat` | now |
-| `exp` | 60 seconds after `iat`, within Maskinporten's 120 |
-| `jti` | a random UUID |
+| `exp` | 60 seconds after `iat` |
+| `jti` | a new random UUID |
 | `scope` | the `scope` line, when there is one |
-| `resource` | the `resource` lines: one a string, more an array |
+| `resource` | the `resource` lines: one as a string, more as an array |
 | each `claim` | its value, as text |
 
-The grant is the proof of the client: the request carries no other client authentication.
+The grant is the client's proof, and the request carries no other client authentication. The grant is signed, so the
+client line is `client certificate` or `client key` (`auth.client-proof`).
+
+```text
+  auth maskinporten oauth {
+    issuer "https://test.maskinporten.no/"
+    client id setting 'maskinporten.clientId'
+    client certificate "example-certs"
+    grant jwt bearer
+    scope "example:parties.read"
+    claim consumer_org = "999999999"
+  }
+```
 
 ### The refresh token grant
 
-`grant refresh token "name"` names a refresh token in the worker's secrets provider, which a person's approval gave
-the client earlier (an authorization code flow outside dc). It is a credential as a key is: bound to the issuers it may
-go to ([Credentials bound to issuers](#credentials-bound-to-issuers)), never a value, never in the text.
+`grant refresh token "name"` names a refresh token in the server's secrets provider, which a person's approval gave the
+client earlier, outside dc. It is a credential, as a key is: bound to the issuers it may go to
+([Credentials bound to issuers](#credentials-bound-to-issuers)), never a value, never in the text.
 
-- **The request.** A form of `grant_type=refresh_token`, `refresh_token`, the `scope` (when there is one) and each
-  `resource`, and the client's proof as for the client credentials grant: a client assertion, Basic, or mutual TLS. A
-  refresh token always goes with the client's proof, never without (a client without a proof cannot be written).
-- **Rotation.** An issuer that rotates refresh tokens (RFC 9700 4.14) answers with a new `refresh_token` and takes the
-  old one never again; one that sees a used refresh token again revokes the grant. So, as soon as the token endpoint
-  answers `2xx` with JSON, before anything else of the answer is checked, dc writes a `refresh_token` that differs
-  from the one it sent to the worker's secrets provider, as a new version of the secret (`addVersion`), and a later
-  renewal, of this run or another, reads it from there. Then the rest is checked: an answer that fails a check (a
-  `token_type` the login does not ask for, no `access_token`, a bad `expires_in`) fails the login, its access token
-  goes nowhere, and the new refresh token is kept. A write that fails fails the login and the run, and the new access
-  token goes nowhere: the message says that the secret holds a used refresh token, which the issuer may refuse, and
-  names the secret, never a value. The operator then gives the client a new refresh token.
-- **Tried again only when it was not taken.** A refresh grant is sent again only after a `429` or a `503`, which a
-  server gives before it processes a request, and waits at most 15 seconds between attempts; a `Retry-After` that asks
-  for longer fails the login. No answer (a timeout, a connection that broke) or another `5xx` fails the login at once,
-  since the issuer may have used the refresh token: the message says so and names the secret, never a value. When the
-  issuer did rotate it, the secret holds a used refresh token, and the operator gives the client a new one.
-- **A provider that can write.** Before anything is sent, the first run of a server that holds a refresh token reads
-  it and writes it back as a new version, which proves that the provider can write it; a provider that cannot
-  (`mounted`) refuses the run. It is proved once a server start for each provider and name: a later run writes no
-  version. `safe-configuration` writes its file, `google-secret-manager` and `aws-secrets-manager` add a version; the
-  role dc runs under needs the right to add one.
-- **One renewal at a time.** A run holds its refresh tokens for as long as it runs: a task whose refresh token another
-  running task of the server uses is refused at its start, before it sends anything. Several instances of dc that
-  share a store of host state ([Several instances of dc on one host](../administration.md#several-instances-of-dc-on-one-host)) renew one refresh token one at a time:
-  each renewal takes a lock in the store before it reads the refresh token, and gives it back once the rotated one is
-  written. The lock is a record of its own, under a key of its own (`refresh-token ` and the SHA-256 of the secret's
-  name), which holds no part of the token and is no host; its lease ends two minutes after it was last renewed, and
-  the holder renews it every 40 seconds while its renewal runs, so an instance that stops holds it no longer than two
-  minutes. Before each attempt at the token endpoint the renewal checks that it still holds the lock: one whose lease
-  could not be renewed, or that another instance took, stops the renewal before it sends again, and fails the login.
-  A renewal that cannot take its lock, the store failing or another instance holding it for three minutes, fails the
-  login: it never goes ahead without it. On a store that is not shared, the hold of the run is the lock.
+```text
+  auth api oauth {
+    issuer "https://login.example.org/"
+    client id "dc-collector"
+    client key "example-signing-key"
+    grant refresh token "example-refresh-token"
+    scope "accounts:read"
+    bind dpop
+    profile fapi 2
+  }
+```
+
+- **The request.** A form of `grant_type=refresh_token`, `refresh_token`, the `scope` when there is one and each
+  `resource`, with the client's proof as for the client credentials grant. A refresh token always goes with the client's
+  proof.
+- **Rotation.** An issuer that rotates refresh tokens (RFC 9700 4.14) answers with a new `refresh_token` and never
+  takes the old one again, and one that sees a used refresh token again may revoke the grant. So as soon as the token
+  endpoint answers `2xx` with JSON, before anything else of the answer is checked, dc writes a `refresh_token` that
+  differs from the one it sent to the secrets provider, as a new version of the secret. A later renewal, in this run or
+  another, reads it from there. Then the rest of the answer is checked. An answer that fails a check fails the login,
+  its access token goes nowhere, and the new refresh token is kept.
+- **A write that fails** fails the login and the run, and the new access token goes nowhere. The message says that the
+  secret holds a used refresh token, which the issuer may refuse, and names the secret, never a value. The operator then
+  gives the client a new refresh token.
+- **Sent again only when it was not taken.** A refresh grant is sent again only after a `429` or a `503`, which a
+  server gives before it processes a request, and waits at most 15 seconds between attempts. A `Retry-After` that asks
+  for longer fails the login. No answer (a timeout, a broken connection) or another `5xx` fails the login at once,
+  since the issuer may have used the refresh token.
+- **A provider that can write.** Before anything is sent, the first run of a server process that holds a refresh token
+  reads it and writes it back as a new version, which proves that the provider can write it. A provider that cannot,
+  such as `mounted`, refuses the run. dc does this once in a server process for each provider and name.
+- **One renewal at a time.** A run holds its refresh tokens for as long as it runs, and a task whose refresh token
+  another running task of the server holds is refused at its start, before it sends anything. Instances of dc that share
+  a [store of host state](../glossary.md#store-of-host-state) renew one refresh token one at a time. Each renewal takes
+  a lock in the store before it reads the refresh token, and gives it back once the rotated one is written. The lock's
+  lease ends two minutes after it was last renewed, and the holder renews it every 40 seconds, so an instance that stops
+  holds it no longer than two minutes. Before each attempt at the token endpoint the renewal checks that it still holds
+  the lock, and fails the login when it does not. A renewal that cannot take the lock within three minutes, or cannot
+  reach the store, fails the login.
 
 ### The authorization code grant
 
-`grant authorization code through name` is a person's login at the issuer (RFC 6749 4.1), in the browser of the journey
-of the name ([`journey`](journey.md#a-login-through-a-journey)), with a pushed authorization request (RFC 9126) and
-PKCE (RFC 7636), and its `redirect`, the client's registered redirect URI, which dc catches in the browser:
+`grant authorization code through name` is a person's login at the issuer (RFC 6749 4.1) in the browser of the journey
+of the name, with a pushed authorization request (RFC 9126), PKCE (RFC 7636) and the client's `redirect`, which dc
+catches in the browser. [A login through a journey](journey.md#a-login-through-a-journey) gives the rules of that
+journey.
 
-```
-auth person oauth {
-  issuer "https://helseid-sts.test.nhn.no"
-  client id setting 'helseid.clientId'
-  client key "helseid-signing-key"
-  grant authorization code through login
-  redirect "https://dc.example.org/callback"
-  scope "openid nhn:example/read"
-  level "idporten-loa-high"
-  bind dpop
-  profile fapi 2
-}
+```text
+specification PERSON "Records a person logs in to" {
+  uses api 1, journey 1, auth 1, jq 1, browser 1
+  topic "person-records"
 
-journey login {
-  fetch with browser(engine = 'chromium')
-  wait for redirect up to 5m
-  call records()
+  source "https://api.example.org"
+
+  auth person oauth {
+    issuer "https://login.example.org/tenant"
+    client id "dc-collector"
+    client key "example-signing-key"
+    grant authorization code through login
+    redirect "https://dc.example.org/callback"
+    scope "openid records:read"
+    level "high"
+    bind dpop
+    profile fapi 2
+  }
+
+  journey login {
+    fetch with browser(engine = 'chromium')
+    wait for redirect up to 5m
+    call records()
+  }
+
+  get records "/records" {
+    auth person
+    items jq '.records[]' key jq '.id' {
+      store record
+    }
+  }
 }
 ```
 
 - **What the issuer must offer.** Its metadata names an `authorization_endpoint` and a
-  `pushed_authorization_request_endpoint` (dc never puts its request in the browser), and its
-  `code_challenge_methods_supported` lists `S256`; under `profile fapi 2` its
-  `authorization_response_iss_parameter_supported` is `true`. An issuer that does not is refused before anything is
-  sent to it, and so is one whose authorization endpoint is at an origin the operator does not allow the journey's
-  browser (`data.collector.journey.allowed-origins`, `journey.origin-not-allowed`): the request is never pushed.
-- **The pushed request.** dc makes a new state, nonce and PKCE verifier for the login (32 random bytes each, base64url)
-  and posts `response_type=code`, the `client_id`, the `redirect_uri`, the `scope` (filled in once, here: it is what
-  the ID token is required by, and the token requests after it do not repeat it), the `state`, the `nonce`, the
-  `code_challenge` and `code_challenge_method=S256`, `acr_values` for a `level`, and each `resource` to the pushed
-  authorization request endpoint (its `mtls_endpoint_aliases` for `client tls`), with the client's proof as for the
-  client credentials grant and, under `bind dpop`, a DPoP proof, which binds the code to dc's key (RFC 9449 10). The
-  answer must be `201` with a `request_uri` and an `expires_in`.
+  `pushed_authorization_request_endpoint`, and its `code_challenge_methods_supported` lists `S256`. Under
+  `profile fapi 2` its `authorization_response_iss_parameter_supported` is `true`. An issuer that does not offer these
+  is refused before anything is sent to it. So is one whose authorization endpoint has an origin that
+  `data.collector.journey.allowed-origins` does not list (`journey.origin-not-allowed`): the request is never pushed.
+- **The pushed request.** dc makes a new state, nonce and PKCE verifier for the login, 32 random bytes each in
+  base64url. It posts `response_type=code`, the `client_id`, the `redirect_uri`, the `scope`, the `state`, the
+  `nonce`, the `code_challenge` and `code_challenge_method=S256`, `acr_values` for a `level`, and each `resource` to
+  the pushed authorization request endpoint (its mTLS alias for `client tls`), with the client's proof as for the client
+  credentials grant, and under `bind dpop` a DPoP proof, which binds the code to dc's key (RFC 9449 10). The answer
+  must be `201` with a `request_uri` and an `expires_in`.
 - **The browser.** The journey opens the issuer's `authorization_endpoint` with the `client_id` and the `request_uri`
-  alone, where the person logs in; its last step in the browser, `wait for redirect`, waits until the issuer sends the
-  browser to the redirect URI with the request's state, which the session catches before the request leaves the
-  browser ([The session](journey.md#a-login-through-a-journey)). The journey's topic is encrypted.
-- **The redirect.** Its `state` must be the request's, its `iss` (RFC 9207) the issuer exactly (required when the
-  metadata says the issuer sends it, and under `profile fapi 2`), and it holds one `code` and no `error`; an `error`
-  fails the login with its code, never its description.
+  only, and the person logs in there. Its last step, `wait for redirect`, waits until the issuer sends the browser to
+  the redirect URI with the request's state, which the session catches before the request leaves the browser.
+- **The redirect.** Its `state` must be the request's. Its `iss` (RFC 9207) must be the issuer exactly, and it is
+  required when the metadata says the issuer sends it and under `profile fapi 2`. It holds one `code` and no `error`.
+  An `error` fails the login with its code, never its description.
 - **The token request.** `grant_type=authorization_code`, the `code`, the `redirect_uri` and the `code_verifier`, with
-  the client's proof and the DPoP proof, sent once: it is tried again only after a `429` or a `503`, as a code may have
-  been used. The answer is checked as every token is ([The token](#the-token)).
+  the client's proof and the DPoP proof. It is sent again only after a `429` or a `503`, since a code may have been
+  used. The answer is checked as every token is ([The token](#the-token)).
 - **The ID token.** With `openid` in the scope, or a `level`, the answer must have an `id_token`, and one it has is
-  checked as OpenID Connect Core 3.1.3.7 and RFC 8725 say: a JWS signed with `RS256`, `RS384`, `RS512`, `PS256`,
-  `PS384`, `PS512`, `ES256`, `ES384`, `ES512` or `EdDSA` (under `profile fapi 2` only `PS256`, `ES256` or `EdDSA`), one
-  the metadata's `id_token_signing_alg_values_supported` lists when it lists some, never `none` or an HMAC; by a key of
-  the issuer's `jwks_uri` that its `kid` names, read once again when none does, as the issuer may have changed its
-  keys (a `jwk`, `jku`, `x5u` or `x5c` in the token is never read); `iss` the
-  issuer, `aud` holding the client id, `azp` the client id when there are several audiences or it has one; `exp` not
-  past and `iat` not ahead, within 10 seconds; `nonce` the request's; `acr` the `level`; a `sub`; and `at_hash`, when
-  it has one, the access token's. A failure names the check, never a claim.
-- **Once in a run.** A person was needed, and is not here again: the login is never run again in the run. A
-  `refresh_token` the issuer gives is held in guarded memory for the run alone, never written anywhere, and renews the
-  token when it ends or a request is answered `401` (a refresh grant, tried again only after a `429` or a `503`; one
-  the issuer rotates replaces the one held); without one, the login fails with `login.expired` when its token ends,
-  and a later run resumes from the pages this run committed.
+  checked as OpenID Connect Core 3.1.3.7 and RFC 8725 say. It is a JWS signed with `RS256`, `RS384`, `RS512`, `PS256`,
+  `PS384`, `PS512`, `ES256`, `ES384`, `ES512` or `EdDSA`, under `profile fapi 2` only `PS256`, `ES256` or `EdDSA`, and
+  one that the metadata's `id_token_signing_alg_values_supported` lists when it lists some; never `none` or an HMAC. Its
+  key is the key of the issuer's `jwks_uri` that its `kid` names, read once again when none does. A `jwk`, `jku`, `x5u`
+  or `x5c` in the token is never read. `iss` is the issuer, `aud` holds the client id, `azp` is the client id when there
+  are several audiences or it has one, `exp` is not past and `iat` not ahead, each within 10 seconds, `nonce` is the
+  request's, `acr` is the `level`, a `sub` is there, and `at_hash`, when it is there, is the access token's. A failure
+  names the check, never a claim.
+- **Once in a run.** A person was needed and is not there again, so the login never runs again in the run. A
+  `refresh_token` the issuer gives is held in guarded memory for the run alone and never written anywhere. It renews
+  the token when the token ends or a request is answered `401`, by a refresh grant that is sent again only after a
+  `429` or a `503`, and a refresh token the issuer rotates replaces the one held. Without one, the login fails with
+  `login.expired` when its token ends, and a later run [resumes](../glossary.md#resume) from the pages this run
+  committed.
 
 ### Signed JWTs
 
-What dc signs, a JWT bearer grant or a client assertion, holds `iat` now, `exp` 60 seconds after it and `jti` a new
-random UUID, so none is ever sent twice; a client assertion (`typ` `client-authentication+jwt`) holds `iss` and `sub`
-the client id and `aud` the issuer, one value. Its header holds `alg`, `typ`, and `x5c` for a `client certificate` or
-`kid` for a `client key`. Each value is filled in over the parameters of the specification, as every value is.
+What dc signs, a JWT bearer grant or a client assertion, holds `iat` now, `exp` 60 seconds after it, and `jti` a new
+random UUID, so none is ever sent twice. A client assertion (`typ` `client-authentication+jwt`) holds `iss` and `sub`,
+both the client id, and `aud`, the issuer, one value. Its header holds `alg`, `typ`, and `x5c` for a
+`client certificate` or `kid` for a `client key`. Each value is filled in from the specification's parameters, as every
+value is.
 
-The algorithm is the key's, never `none` and never an HMAC: an RSA key signs with `PS256`, `RS256`, `RS384` or
-`RS512`, an EC key on P-256 with `ES256`, an Ed25519 key with `EdDSA`; a JWK that names its `alg` signs with that
-one only. Of those, dc takes the first, in that order, that the issuer's
-`token_endpoint_auth_signing_alg_values_supported` lists. **When the issuer's metadata names no
-`token_endpoint_auth_signing_alg_values_supported`, an RSA key signs with `RS256`**, which every issuer takes, never
-`PS256`, though `PS256` comes first when the issuer lists both; a key of another kind signs with its one algorithm.
-An issuer that takes none of the key's fails the login before anything is signed.
+The algorithm is the key's, never `none` and never an HMAC. An RSA key signs with `PS256`, `RS256`, `RS384` or
+`RS512`, an EC key on P-256 with `ES256`, and an Ed25519 key with `EdDSA`. A JWK that names its `alg` signs with that
+one only. Of these, dc takes the first, in that order, that the issuer's
+`token_endpoint_auth_signing_alg_values_supported` lists. When the metadata names no such list, an RSA key signs with
+`RS256`, which every issuer takes, and a key of another kind with its one algorithm. An issuer that takes none of the
+key's algorithms fails the login before anything is signed.
 
-### The token request
+### The token request and its attempts
 
-The form is encoded strictly, as `application/x-www-form-urlencoded` says, each name and value URL-encoded (a `:` as
-`%3A`): `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=<the JWT>` for the JWT bearer
-grant. An answer that is not tried again ([Attempts](#attempts)) is final:
+The form is encoded strictly as `application/x-www-form-urlencoded`, each name and value URL-encoded, a `:` as `%3A`.
+The token request, and the request of the metadata, are tried at most 3 times. One is tried again only after a `429`,
+a `5xx` other than `501`, or a failure without an answer, such as a timeout or a refused connection. It waits for the
+`Retry-After` or the host's back-off, and needs the host's retry budget, as every request to a busy host does (see
+[Limits per host](../user/concepts.md#limits-per-host)). Each attempt at the token endpoint signs its own grant or
+client assertion, with a new `jti` and `iat`. The refresh grant and the code of the authorization code grant are sent
+again only after a `429` or a `503`.
 
-- **A redirect** (`3xx`) fails the login: dc follows none, and sends the request nowhere else.
-- **An error** (`4xx`) fails the login with its status and its OAuth `error` code ("refused it: 400 invalid_grant").
-  dc logs the status, the code and the `error_description`, with every value the request sent masked out of it (the
-  grant, the assertion, the client secret and its Basic header, each as `****`); the description never reaches the
-  run's failure.
+Any other answer is final:
 
-### Attempts
+- **A redirect** (`3xx`) fails the login. dc follows none and sends the request nowhere else.
+- **An error** (`4xx`) fails the login with its status and its OAuth `error` code, such as
+  `refused it: 400 invalid_grant`. dc logs the status, the code and the `error_description`, with every value the
+  request sent masked as `****`. The description never reaches the run's failure.
 
-dc's own requests of an `oauth` login, to the metadata and to the token endpoint, are tried at most 3 times. One is
-tried again only after a `429`, a `5xx` other than `501`, or a failure without an answer (a timeout, a refused
-connection); it waits as every request to a busy host does, its `Retry-After` or else the back-off
-([Limits](api.md#limits)), and needs the host's retry budget. Any other answer fails it at once: a refused grant (a
-`400`) is final. A refresh grant is tried again only after a `429` or a `503` ([The refresh token
-grant](#the-refresh-token-grant)). Each attempt at the token endpoint signs a grant or a client assertion of its own, with a new `jti`
-and `iat`, so a token endpoint never gets the same one twice. When the attempts are spent the login has failed, for
-the rest of the run.
-
-Besides what the grant needs, these requests send `Accept: application/json`, dc's `User-Agent` and, when the
-deployment names languages, `Accept-Language` ([The headers dc adds](api.md#the-headers-dc-adds)).
+When the attempts are spent the login has failed, for the rest of the run. Besides what the grant needs, these
+requests send `Accept: application/json`, dc's `User-Agent`, and `Accept-Language` when the deployment names languages.
 
 ### The token
 
-The answer must be a JSON object whose `token_type` is `Bearer` (in any case), or `DPoP` under `bind dpop`, and
-whose `access_token` is not empty; `expires_in`, when it is there, is how many seconds the token holds from the start
-of the login. The session of the login is one header, `Authorization: Bearer <the token>`, or `Authorization: DPoP
-<the token>` and a proof under `bind dpop`, which dc sets: the text writes no header for it. dc never decodes the
-token. A token whose type is not the one the login asks for fails the login: under `bind dpop`, a `Bearer` token is
-one the issuer did not bind, and goes nowhere.
+The answer is a JSON object whose `token_type` is `Bearer` (in any case), or `DPoP` under `bind dpop`, and whose
+`access_token` is not empty. `expires_in`, when it is there, is how many seconds the token holds from the start of the
+login. The session of the login is one header that dc sets, `Authorization: Bearer <the token>`, or
+`Authorization: DPoP <the token>` with a proof under `bind dpop`. The text writes no header for it, and dc never
+decodes the token. A token of another type than the login asks for fails the login: under `bind dpop`, a `Bearer`
+token is one the issuer did not bind, and it goes nowhere.
 
 ### DPoP
 
 `bind dpop` binds the token to a key dc holds (RFC 9449), so a token that leaks is of no use without the key.
 
-- **The key.** An EC key on P-256, made in memory at the login's first run, for the run, and used for the run's
-  every renewal; never exported, written, stored or logged. A proof is signed with `ES256`. Under `profile fapi 2`, or
-  when the issuer's metadata lists `dpop_signing_alg_values_supported`, the issuer must take `ES256`, or the login
-  fails before anything is sent.
-- **A proof for every request and every attempt.** Each request the login's session goes with, and each token request,
-  carries a new proof in the `DPoP` header: a JWT of `typ` `dpop+jwt`, its header holding the public key (`jwk`), its
-  claims a new random `jti`, `iat` now, `htm` the method, `htu` the URL without its query and fragment, `ath` the
+- **The key.** An EC key on P-256, made in memory at the login's first run and used for every renewal of the run. It is
+  never exported, written, stored or logged. A proof is signed with `ES256`. Under `profile fapi 2`, or when the
+  metadata lists `dpop_signing_alg_values_supported`, the issuer must take `ES256`, or the login fails before anything
+  is sent.
+- **A proof for every request and every attempt.** Each request the session goes with, and each token request, carries
+  a new proof in the `DPoP` header: a JWT of `typ` `dpop+jwt`, whose header holds the public key (`jwk`) and whose
+  claims are a new random `jti`, `iat` now, `htm` the method, `htu` the URL without its query and fragment, `ath` the
   SHA-256 of the access token for a request to a resource, and `nonce` when the origin gave one. A request sent again,
-  after a `503` or a `401`, carries a new proof; none is cached or sent twice.
-- **Nonces.** A server may ask for a nonce of its own in the proofs (RFC 9449 8 and 9): the token endpoint answers
-  `400` with `error` `use_dpop_nonce` and the nonce in `DPoP-Nonce`, a resource `401` with `use_dpop_nonce` in
-  `WWW-Authenticate` and the nonce. dc keeps the nonce for that origin and sends the request again once, with a new
-  proof that carries it; that is no renewal of the login and no attempt. A `DPoP-Nonce` on any other answer replaces
-  the nonce of its origin.
-- **Where it goes.** `Authorization: DPoP <the token>` and the proof go only where the session goes
-  ([Where its session goes](#where-its-session-goes)), and the token request's proof to the token endpoint.
-- **Never shown.** `DPoP` is masked wherever a run masks a secret header, as `Authorization` is; a dry run shows
-  `DPoP: ****` and makes no proof.
+  after a `503` or a `401`, carries a new proof.
+- **Nonces.** A server may ask for a nonce of its own in the proofs (RFC 9449 8 and 9). The token endpoint answers
+  `400` with `error` `use_dpop_nonce` and the nonce in `DPoP-Nonce`, and a resource answers `401` with
+  `use_dpop_nonce` in `WWW-Authenticate` and the nonce. dc keeps the nonce for that origin and sends the request again
+  once, with a new proof that carries it. That is neither a renewal of the login nor an attempt. A `DPoP-Nonce` on any
+  other answer replaces the nonce of its origin.
+- **Where it goes.** The token and its proof go only where the session goes, and the token request's proof only to the
+  token endpoint.
 
 ### Certificate-bound tokens
 
-`bind tls` binds the token to the client's certificate (RFC 8705 3): the token request goes with `client tls`, so the
-login's line of its client is `client tls "bundle"`, and the requests that use the token offer the same certificate in
-the TLS handshake, so the source's `certificate` names the same bundle (`auth.tls-bundle` otherwise). The issuer's
-metadata must say `tls_client_certificate_bound_access_tokens` `true`, or the login fails before the token request: an
-issuer that does not bind the token would give one that works without the certificate. The token is `Bearer`; the
-resource server checks the certificate of the connection against the token.
+`bind tls` binds the token to the client's certificate (RFC 8705 3). The login's client line is `client tls "bundle"`,
+and the source offers the same bundle with `certificate`, so that the resource server sees the certificate the token is
+bound to. A text that does not is refused with `auth.tls-bundle`. The issuer's metadata must say
+`tls_client_certificate_bound_access_tokens` is `true`, or the login fails before the token request, since an issuer
+that does not bind the token would give one that works without the certificate. The token is `Bearer`.
+
+```text
+specification LEDGER "A ledger behind certificate-bound tokens" {
+  uses api 1, auth 1, jq 1
+  topic "ledger"
+
+  source "https://api.example.org" {
+    certificate "example-client-certs"
+  }
+
+  auth api oauth {
+    issuer "https://login.example.org/"
+    client id "dc-collector"
+    client tls "example-client-certs"
+    grant client credentials
+    scope "ledger:read"
+    bind tls
+    for "https://files.example.org"
+  }
+
+  get entries "/entries" {
+    auth api
+    items jq '.entries[]' key jq '.id' {
+      store entry
+    }
+  }
+}
+```
 
 ### Profile fapi 2
 
-`profile fapi 2` holds the login to the FAPI 2.0 Security Profile, for the client credentials, the refresh token and
-the authorization code grants. dc checks it in three places:
+`profile fapi 2` holds the login to the FAPI 2.0 Security Profile. dc checks it in three places.
 
-- **Before the run**, on the model: the grant is `client credentials`, `refresh token` or `authorization code`, never
-  `jwt bearer`
-  (`auth.fapi-grant`); the client proves itself with a key (`client key`, `client certificate`) or mutual TLS
-  (`client tls`), never a shared secret (`auth.fapi-client-proof`); the token is bound, `bind dpop` or `bind tls`
-  (`auth.fapi-unbound`); the issuer is an issuer identifier (`auth.not-an-issuer`).
-- **At the start of the run**, before anything is signed or sent: the issuer's metadata came over TLS 1.2 or 1.3; the
-  client's key is an RSA key of 2048 bits or more, an EC key of 224 bits or more, or Ed25519 (dc takes only P-256 and
-  RSA of 2048 bits anyway); what dc signs is signed with `PS256`, `ES256` or `EdDSA`, one the issuer's
-  `token_endpoint_auth_signing_alg_values_supported` lists (never `RS256`, and never by default); under `bind dpop`
-  the issuer's `dpop_signing_alg_values_supported` lists `ES256`; under `bind tls` the metadata says it binds tokens to
-  certificates; for the authorization code grant the issuer offers PAR, PKCE with `S256` and the `iss` of RFC 9207.
-- **On every answer** of the issuer, the metadata, the pushed authorization request endpoint, the token endpoint and
-  the `jwks_uri`: it came over TLS 1.2 or 1.3; an ID token is signed with `PS256`, `ES256` or `EdDSA`.
+1. **When the text is checked.** The grant is `client credentials`, `refresh token` or `authorization code`, never
+   `jwt bearer` (`auth.fapi-grant`). The client proves itself with `client key`, `client certificate` or `client tls`,
+   never a client secret (`auth.fapi-client-proof`). The token is bound with `bind dpop` or `bind tls`
+   (`auth.fapi-unbound`).
+2. **At the start of the run**, before anything is signed or sent. The metadata came over TLS 1.2 or 1.3. The client's
+   key is an RSA key of 2048 bits or more, an EC key, or Ed25519. What dc signs is signed with `PS256`, `ES256` or
+   `EdDSA`, one the issuer's `token_endpoint_auth_signing_alg_values_supported` lists, and never `RS256`. Under
+   `bind dpop` the issuer takes `ES256` for proofs, and under `bind tls` it binds tokens to certificates. For the
+   authorization code grant the issuer offers pushed authorization requests, PKCE with `S256` and the `iss` of RFC
+   9207.
+3. **On every answer of the issuer**: the metadata, the pushed authorization request endpoint, the token endpoint and
+   the `jwks_uri`. Each came over TLS 1.2 or 1.3, and an ID token is signed with `PS256`, `ES256` or `EdDSA`.
 
-**Which issuers pass.** The shape of HelseID (Norsk helsenett) passes: `client key` (`private_key_jwt`, signed with
-`PS256` or `ES256`), `grant client credentials`, `bind dpop`, its server's DPoP nonce, over TLS 1.2 or 1.3. The shapes
-dc's examples use for Maskinporten are refused: a JWT bearer grant (`auth.fapi-grant`) whose token is not bound
-(`auth.fapi-unbound`); and so is the shape of an ID-porten or other client with a client secret
-(`auth.fapi-client-proof`) and a token that is not bound. Such a login is written without `profile fapi 2`; the
-profile is a promise a text makes, which dc holds it to, and not a judgement of the issuer.
+The shape of HelseID passes: `client key`, `grant client credentials`, `bind dpop`, its server's DPoP nonce, over TLS
+1.2 or 1.3. Maskinporten's JWT bearer grant with an unbound token does not, and nor does a client with a client secret
+and an unbound token. Such a login is written without `profile fapi 2`. The profile states what the text promises, and
+says nothing of the issuer.
 
 ### The issuer's clock
 
 What dc signs holds `iat` and `exp` from dc's clock, and an issuer refuses a grant from a clock too far from its own.
-When the `Date` of an answer of the issuer, its metadata or its token endpoint, is more than 10 seconds off dc's clock
-(Maskinporten's limit), dc warns once a run, naming the login and how many seconds; the login goes on.
+When the `Date` of an answer of the issuer's metadata or its token endpoint is more than 10 seconds off dc's clock,
+dc logs a warning once a run, naming the login and how many seconds. The login goes on.
+
+## Logins from a journey
+
+`auth name from journey` takes its session from the browser of a journey: the cookies the browser holds for the
+source's origin, and for the origins the login lists with `for`, when the journey's steps in the browser end. Its block
+is optional and holds only `for` lines. [A login from a journey](journey.md#a-login-from-a-journey) gives its rules: it
+runs once, is never run again in the run, needs an encrypted topic, and fails the run with `journey.no-session` when the
+browser holds no cookie for its origins.
 
 ## A login that uses another
 
-A request of a login by requests may name another login with `auth`: it is sent with that login's session, which runs
-first. The Altinn exchange above sends Maskinporten's token to Altinn. A login may use another, never one that uses it:
-logins that use each other in a ring, or a login that uses itself, are refused (`auth.cycle`).
+A request of a login may name another login with `auth`. It is then sent with that login's session, and that login runs
+first. In [the example](#an-example), the exchange of `altinn` sends Maskinporten's token to Altinn. A login may use
+another, never one that uses it: logins that use each other in a ring, a login that uses itself among them, are refused
+with `auth.cycle`, at the first of them. [Logins](../user/logins.md#a-login-that-uses-another) shows the diagnostic.
 
 ## When a login runs, and renewal
 
-- **Before the first request that uses it**, once for the run; every request that uses it is sent with its session.
-  Several requests that need it at once wait for one login: a login runs one at a time, never twice at once. A run
-  that resumes runs its logins again.
+- **Before the first request that uses it**, once for the run. Every request that uses it is sent with its session.
+  When many requests need a login at once, one of them runs it and the others wait for that one login. A login never
+  runs twice at the same time. A run that resumes runs its logins again.
 - **Before its session ends.** A login runs again before the next request that uses it when less of its time is left
-  than a tenth of it or 30 seconds, whichever is less, so that no request goes out with a token that ends on the way: a
-  token of an hour is renewed after 59 minutes 30 seconds, one of 3 seconds after 2.7.
-- **When a cookie ends.** The earliest end of a cookie of a login by requests ends its session as an `expires` does.
+  than a tenth of it or 30 seconds, whichever is less. A token of an hour is renewed after 59 minutes 30 seconds, and a
+  token of 3 seconds after 2.7 seconds. The time comes from `expires`, from `expires_in`, or from the earliest end of a
+  login's cookie.
+- **Again on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
+  `retry while` takes and which asks for no DPoP nonce, runs the login again and is sent once more with the new session.
+  That is not one of its attempts. The requests that got a `401` with the same session wait for the one new login. A
+  second `401` fails the request at once.
 - **A person's login runs once.** A login of the authorization code grant runs when its journey ends its steps in the
-  browser, and never again: its renewal is a refresh grant with the refresh token the run holds, or `login.expired`
-  ([The authorization code grant](#the-authorization-code-grant)).
-- **On a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its `retry while`
-  takes, and is no request for a DPoP nonce ([DPoP](#dpop)), runs the login again and is sent again once with the new session; that is not one of its attempts. The
-  requests that got the `401` with the same session wait for one new login. A second `401` is the request's failure,
-  at once, with no more attempts.
-- **A login that fails fails the run**: its requests failed (after their attempts), the metadata could not be read
-  (after its attempts) or named another issuer, its credential was not bound to its issuer, the token endpoint refused the token request, redirected it or
-  failed every attempt, the token was not of the type the login asks for, a rotated refresh token could not be
-  written, a check of `bind` or `profile fapi 2` failed, a query or a header of it failed, or a renewal failed.
-  The run's failure is "The login 'name' failed" with the cause; the request that needed it is not sent.
+  browser, and a login from a journey takes its session then. Neither runs again: the first renews by its refresh
+  token, and both end with `login.expired`.
+- **A login that fails fails the run.** It fails when its requests fail after their attempts, the metadata cannot be
+  read or names another issuer, its credential is not bound to its issuer, the token endpoint refuses, redirects or
+  fails every attempt, the token is not of the type the login asks for, a rotated refresh token cannot be written, a
+  check of `bind` or `profile fapi 2` fails, a query or a header of it fails, or a renewal fails. The run fails with
+  `The login 'name' failed` and the cause, and the request that needed the login is not sent. Every later request that
+  needs it fails with the same cause, without running it again.
 
 ## What a login sees, and its secrets
 
-- **What it sees.** The parameters of the specification only, never a name of the request that uses it. A request of
-  a login by requests sees the `next` values of the requests before it, a `next` and an `expires` those of its own
-  request before it too, and the headers all of them. A `next` of a login is set only inside it: no function sees it.
-  The [variable check](api.md#a-variable-that-is-not-set) checks a login's reads in that scope.
-- **Its values are secret.** The `next` values of a login, the grant, the client assertion, the client secret, the
-  refresh token, the DPoP key and its proofs, the cookies, the token and the headers a login gives never
-  reach a log, an exception message, the health output, a manifest or a dry run's answer: every header a login gives
-  (`Authorization` of an `oauth` login, and `DPoP` under `bind dpop`), `Cookie` and `Set-Cookie`, and every header its
-  own requests fill in (a string with a `${...}`, a
-  setting, a secret or a call), is masked wherever a run masks a secret header, whatever its name
-  ([Masking](../administration.md#secrets-in-logs-messages-and-health)). A login writes nothing to the stream.
-- **In a dry run** no login runs: a request that uses one is made with each header of its login as `****`, and names
-  its login.
+- **What it sees.** A login sees the specification's parameters, never a name of the request that uses it. A request of
+  a login by requests sees the `next` values of the requests before it, a `next` and an `expires` see those of its own
+  request before them, and the headers see all of them. A `next` of a login is set only inside it.
+- **Its values are secret.** A login's `next` values, the grant, the client assertion, the client secret, the refresh
+  token, the DPoP key and its proofs, the cookies, the token and the headers a login gives never reach a log, an
+  exception message, the health output, a manifest or a dry run's answer. Every header a login gives (`Authorization`
+  of an `oauth` login, `DPoP` under `bind dpop`), `Cookie`, `Set-Cookie`, and every header its own requests fill from a
+  template, a setting, a secret or a call, is masked as `****` wherever a run shows a header, whatever its name
+  ([Security](../user/security.md#what-never-reaches-a-log-or-an-answer)). A login writes nothing to the stream.
+- **In a [dry run](../glossary.md#dry-run)** no login runs. A request that uses one is shown with each header of its
+  login as `****`, and names its login, and `DPoP` is shown as `DPoP: ****` with no proof made.
 
 ## Where its session goes
 
-A login's session goes to the origin of the source's URL and to each origin its `for` lines name, no further: a
-request that names the login and goes elsewhere fails before it is sent ([Where credentials go](api.md#where-credentials-go)).
-An `oauth` login's own requests go where the issuer's own metadata says, which must be `https`: the metadata
-request to the issuer's host with nothing of the client's, and the token request, with the grant or the client's
-proof, to the token endpoint the metadata names, which may be at another origin; an assertion's `aud` binds it to the
-issuer. The session goes to the token endpoint's origin only when the login lists it with `for`. A credential goes
-only to an issuer the operator bound it to ([Credentials bound to issuers](#credentials-bound-to-issuers)).
+A login's session goes to the origin of the source's URL and to each origin its `for` lines name, and nowhere else. A
+request that names the login and goes to another origin fails before it is sent, and when its text writes the URL
+whole, the check refuses it with `check.not-for-host`. A crawl's login goes to the same origins, for every request of
+the crawl, `robots.txt` and sitemaps included.
+
+```text
+specification INTRANET "A site behind a login" {
+  uses api 1, crawl 1, auth 1
+  topic "intranet"
+
+  source "https://intranet.example.org"
+
+  auth site oauth {
+    issuer "https://login.example.org/"
+    client id "dc-crawler"
+    client secret "example-client-secret"
+    grant client credentials
+  }
+
+  crawl pages "/" {
+    auth site
+    within "/"
+    follow links to depth 2
+    keep html
+  }
+}
+```
+
+An `oauth` login's own requests go where the issuer's metadata says, which must be `https`. The metadata request goes
+to the issuer's host with nothing of the client's. The token request, with the grant or the client's proof, goes to the
+token endpoint the metadata names, which may be at another origin, and an assertion's `aud` binds it to the issuer. The
+session goes to the token endpoint's origin only when the login lists it with `for`. A credential goes only to an issuer
+the operator bound it to ([Credentials bound to issuers](#credentials-bound-to-issuers)), and a redirect carries the
+session only to the login's origins ([Security](../user/security.md#redirects-and-credentials)).
 
 ## Checks on the model
 
-Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a login as a request function's:
+dc checks the logins of a text with the checks of [`api`](api.md), which check a request of a login as a request
+function's, and these:
 
-- a request, a feed or a request of a login that names a login the specification does not have
-  (`check.unknown-auth`), or whose URL, as its text says, goes to an origin its login is not for
+- a request, a feed, a crawl or a request of a login that names a login the specification does not have
+  (`check.unknown-auth`), or whose URL, as its text writes it, goes to an origin its login is not for
   (`check.not-for-host`);
 - a `for` line written whole that is not an origin (`check.not-an-origin`);
 - logins that use each other in a ring (`auth.cycle`, at the first of them);
-- a login from or through a name that is not a journey of the specification (`auth.not-a-journey`), and a journey a
-  login of the authorization code grant goes through that another login goes through or is from
+- a login from or through a name that is not a journey of the specification (`auth.not-a-journey`), and a journey that
+  a login of the authorization code grant goes through and that another login goes through or is from
   (`auth.journey-taken`);
-- a `redirect` or a `level` in a login whose grant is not `authorization code`, or a login of that grant without its
-  `redirect` (`auth.not-for-grant`), a redirect URI written whole that dc cannot catch (`auth.not-a-redirect`), and
-  one whose query names `state`, `code`, `iss` or `error`, which the issuer's answer adds (`auth.redirect-query`);
-- a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`), or a `claim` in a login whose
-  grant is not `jwt bearer` (`auth.claim-not-here`);
-- a JWT bearer grant whose client line is `client secret` or `client tls`, which cannot sign it
-  (`auth.client-proof`);
+- a redirect URI written whole that dc cannot catch (`auth.not-a-redirect`), and one whose query names `state`,
+  `code`, `iss` or `error`, which the issuer's answer adds (`auth.redirect-query`);
+- a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`);
+- a JWT bearer grant whose client line is `client secret` or `client tls`, which cannot sign it (`auth.client-proof`);
 - an issuer written whole that is not an issuer identifier (`auth.not-an-issuer`);
 - `bind tls` whose client line is not `client tls`, or whose bundle the source's `certificate` does not name
   (`auth.tls-bundle`);
 - under `profile fapi 2`, a grant FAPI 2.0 does not take (`auth.fapi-grant`), a client secret
   (`auth.fapi-client-proof`), or no `bind` (`auth.fapi-unbound`).
+
+The reading of the text reports what the model cannot hold, before these checks: `auth.missing-line`,
+`auth.client-proof` for no proof or two, `auth.duplicate-claim` and `auth.not-for-grant`.
+
+This text signs a JWT bearer grant with a client secret, sets the claim `iss` itself, and sends its login to a host
+that is not the source's:
+
+```text
+specification WRONG "Mistakes of an oauth login" {
+  uses api 1, auth 1, jq 1
+  topic "wrong"
+
+  source "https://api.example.org"
+
+  auth api oauth {
+    issuer "https://login.example.org/"
+    client id "dc-collector"
+    client secret "example-client-secret"
+    grant jwt bearer
+    claim iss = "someone"
+  }
+
+  get records "https://other.example.org/records" {
+    auth api
+    items jq '.[]' key jq '.id' {
+      store record
+    }
+  }
+}
+```
+
+`POST /specifications/validate` answers:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "valid": false,
+  "diagnostics": [
+    {
+      "severity": "ERROR",
+      "code": "check.not-for-host",
+      "address": "records",
+      "field": "url",
+      "range": null,
+      "line": 15,
+      "column": 15,
+      "message": "The login api is not for the host of the request records: a login's headers go to the origin of the source's URL and to the origins it lists with for, and this URL goes to another"
+    },
+    {
+      "severity": "ERROR",
+      "code": "auth.reserved-claim",
+      "address": "auth api:claims[iss]",
+      "field": null,
+      "range": null,
+      "line": 12,
+      "column": 5,
+      "message": "The login api has the claim iss, which dc sets itself in the grant it signs"
+    },
+    {
+      "severity": "ERROR",
+      "code": "auth.client-proof",
+      "address": "auth api:client",
+      "field": null,
+      "range": null,
+      "line": 10,
+      "column": 5,
+      "message": "The login api has the JWT bearer grant, which is signed, and its client proves itself with secret: a JWT bearer grant needs client certificate or client key"
+    }
+  ]
+}
+```
+
+A login's diagnostics have the address `auth name`, with a part after `:` for a line of it: `auth api:client`,
+`auth api:claims[iss]`, `auth site:origins[0]` for its first `for` line.
 
 ## Blocks and words
 
@@ -718,6 +899,8 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 
 ## Codes
 
+The codes dc gives when it checks a text:
+
 <!-- generated codes -->
 | Code | What is wrong |
 |---|---|
@@ -743,3 +926,14 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth.redirect-query` | A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's. |
 | `auth.journey-taken` | A journey that a login of the authorization code grant goes through, and that another login goes through or is from: it gives one login its session. |
 <!-- end generated codes -->
+
+A run fails at its start or while it runs when a login cannot be made. Its message is `The login 'name' failed` with
+the cause, and these causes have codes of their own:
+
+| Code | What happened |
+|---|---|
+| `address.refused` | The token endpoint or another endpoint of the metadata is on a loopback, private or link-local address that the operator does not allow. |
+| `login.expired` | A login from a journey, or of the authorization code grant, has come to the end of its session, and it is never run again in the run. |
+| `journey.origin-not-allowed` | The authorization endpoint of a login of the authorization code grant has an origin that `data.collector.journey.allowed-origins` does not list. |
+| `journey.not-encrypted` | A login from or through a journey runs to a topic that is not encrypted. |
+| `journey.no-session` | A journey ended its steps in the browser and left a login from it no cookie for its origins. |

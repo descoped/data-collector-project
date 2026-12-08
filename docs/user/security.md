@@ -1,0 +1,576 @@
+---
+title: "Security"
+description: "What dc protects and what the operator sets: the token, secrets, credentials, the address guard."
+order: 9
+section: Operate
+---
+
+# Security
+
+This document tells what Data Collector (dc) protects and what the operator of a deployment sets for it: the token
+every endpoint of the server requires, the secret stores dc reads its secrets from, the origins and issuers each
+credential is bound to, what a redirect carries to another origin, the guard against private and metadata addresses,
+what never reaches a log or an answer, the encryption of what dc stores, client certificates, and the network of a
+journey's browser. It is for people who run dc and answer for a deployment. Each key is given its meaning here;
+[Configuration](configuration.md) has its default and how a key is set.
+
+## About what is shown
+
+The commands were run against the image `data-collector:dev`, the debug variant built from the repository, on a port
+of their own. The addresses are written here with the server's port, 9990; nothing else differs. A line of a log or
+of an exception is shown without its colours, and a long line is broken here.
+
+## What dc protects
+
+dc reads from sources on the internet with credentials an operator gives it, and stores what it reads. Each of these
+is held by dc itself, whatever a [specification](../glossary.md#specification) says:
+
+- Only a client with the server's token can use the server.
+- A secret is never a value of dc's configuration. dc reads it from a secret store when it needs it, and the operator
+  says where each one may go.
+- A credential goes only to the origins or the [issuers](../glossary.md#issuer) the operator binds it to. A
+  specification that names a credential with no binding is refused before anything is sent.
+- dc reaches no loopback, private, link-local, shared or metadata address unless the text of the specification writes
+  that host or the operator allows the address ([the address guard](#the-address-guard)).
+- No secret and no value of the configuration reaches a log, an exception message, `/health`, a manifest or the answer
+  of a [dry run](../glossary.md#dry-run).
+- What dc stores can be encrypted, and once encryption is configured nothing is ever written in clear.
+
+An **origin** is the scheme, host and port of a URL. `https://api.example.no/v1` and `https://api.example.no:443/v2`
+are one origin; `http://api.example.no` and `https://files.example.no` are two others. A binding names origins in that
+form, such as `https://api.example.no` or `https://api.example.no:8443`, with no path.
+
+## The server's token
+
+Every endpoint of the server requires authentication, `/ping`, `/health` and `/metrics` too. A request is let through
+when its `Authorization` header is `Bearer` and the server's token; any other request is answered
+`401 Unauthorized` with `WWW-Authenticate: Bearer realm="data-collector"`. [REST API](rest-api.md) lists the
+endpoints.
+
+The token is a secret, so it is never a value of dc's configuration. The configuration names the secret, and the
+server reads it at start with the secrets client ([Secret stores](#secret-stores)):
+
+- `http.authentication.bearer.secret` is the name of the secret that holds the token.
+- `http.authentication.secrets.provider` names the secret store the token is read from, and every other key under
+  `http.authentication.secrets.` is given to that store with `http.authentication.` taken off:
+  `http.authentication.secrets.mounted.directory` is the store's `secrets.mounted.directory`.
+- `http.authentication.safe.*` configures the guarded memory the token is read into
+  ([Secrets in guarded memory](#secrets-in-guarded-memory)).
+- `http.authentication.provider` names the authenticator. The server has one, `bearer`, which is the default.
+
+The server keeps only the SHA-256 digest of the token, made in guarded memory, and closes the secret at once. A
+request's token is compared by its digest, in constant time. One final line break after the token, which a file often
+ends with, is left out. The server does not start when no secret is named, when no secret store has the name the
+configuration gives, when the secret is not found, or when the token is shorter than 32 bytes. The message names the
+key and the secret, never the token. Without a token the image stops at once:
+
+```text
+Exception in thread "main" java.lang.IllegalStateException: http.authentication.bearer.secret is not set:
+  every endpoint requires authentication, by a token the secrets client reads
+```
+
+With a folder of secret files, as a Kubernetes or Docker secret or a bind mount gives it, make a token once and give
+the server the folder. The container's user (10001) must be able to read the file:
+
+```sh
+mkdir -p dc-secrets && openssl rand -hex 32 > dc-secrets/bearer-token
+chmod 755 dc-secrets && chmod 644 dc-secrets/bearer-token
+docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/dc-secrets:/dc-secrets:ro" \
+  -e DC_http.authentication.secrets.provider=mounted \
+  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_http.authentication.bearer.secret=bearer-token \
+  data-collector:dev
+```
+
+A client sends the content of the file:
+
+```console
+$ curl -si http://127.0.0.1:9990/ping
+HTTP/1.1 401 Unauthorized
+Connection: keep-alive
+WWW-Authenticate: Bearer realm="data-collector"
+Content-Length: 0
+
+$ curl -si -H "Authorization: Bearer $(cat dc-secrets/bearer-token)" http://127.0.0.1:9990/ping
+HTTP/1.1 200 OK
+Connection: keep-alive
+Content-Length: 0
+```
+
+To change the token, write the new one to the secret and restart the server. It reads the token at start only.
+
+## CORS and JMX
+
+CORS is off. A browser on another origin cannot read the server's answers until `http.cors.allow.origin` is set. That
+key is a list of regular expressions separated by commas, and an `Origin` that one of them matches in full is allowed.
+`http.cors.allow.methods` and `http.cors.allow.header` are the methods and headers a preflight may ask for,
+`http.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`, and
+`http.cors.allow.max-age` is how many seconds a browser may keep a preflight's answer. A preflight (`OPTIONS` with an
+`Origin`) is answered without the token; every other request still needs it.
+
+JMX is off in every image. Only the debug image has the parts of Java that remote JMX needs, and nothing turns them on
+but options the operator gives the JVM in `JAVA_TOOL_OPTIONS`. Remote JMX with no password and no TLS lets anyone who
+reaches its port control the JVM, so publish that port on the machine's loopback address only. [Running
+dc](operations.md) shows how.
+
+## Secret stores
+
+dc reads every secret with the secrets client, which keeps a secret's value, and the credentials that reach a store,
+in guarded native memory outside the Java heap. A secret store is chosen by a provider name. The image has four:
+
+| Provider | Where the secrets are | Credentials of the process |
+|---|---|---|
+| `mounted` | Files the platform mounts in a folder: a Kubernetes or Cloud Run secret volume, the Secrets Store CSI driver, a Docker bind mount. The name of a secret is its path under the folder (`secrets.mounted.directory`). The store is read-only. | None. |
+| `google-secret-manager` | Google Secret Manager (`secrets.project-id`, `secrets.credentials`). | The metadata server on Google Cloud (`secrets.credentials=metadata`), or for development the file `gcloud auth application-default login` writes. A service account's key file is refused. |
+| `aws-secrets-manager` | AWS Secrets Manager (`secrets.region`, `secrets.credentials`). | The role of an ECS task or EKS Pod Identity (`container`), the metadata of an EC2 instance (`instance`) or a shared credentials file (`profile`). Keys in environment variables only with `secrets.credentials=environment`. |
+| `safe-configuration` | A local file of `key=value` lines (`secrets.property-resource-path`), for development and tests. | None. |
+
+The keys of each provider are in the secrets client's documentation
+([secrets-client](https://github.com/descoped/secrets-client-project)). Where the platform mounts secrets as files,
+`mounted` is the strongest choice: the process holds no credential and has no network code for its secrets.
+
+dc opens a secret store in five places, each configured by keys of its own. Every key under the prefix is given to the
+store with the prefix's first part taken off, so `rawdata.encryption.secrets.region` is the store's `secrets.region`:
+
+| What is read | The store's keys | Its guarded memory |
+|---|---|---|
+| The server's token | `http.authentication.secrets.*` | `http.authentication.safe.*` |
+| The secrets of specifications: `secret '...'`, a login's client key, client secret and refresh token, a signer's key, a secret a journey types | `data.collector.secrets.*` | `data.collector.safe.*` |
+| The keys that encrypt content | `rawdata.encryption.secrets.*` | `rawdata.encryption.safe.*` |
+| A certificate bundle | `data.collector.sslBundle.secrets.*` | `data.collector.sslBundle.safe.*` |
+| The password of the store of host state `postgres`, a plug-in | `data.collector.limits.postgres.secrets.*` | |
+
+`data.collector.secrets.provider` names the store of a specification's secrets. Without it, a specification that reads
+a secret fails when it reads it, with "the worker has no secrets provider". The store is opened at a run's first read
+and closed when the run ends. `mounted` gives a secret exactly as the file holds it, a PEM key with its line breaks
+too; `safe-configuration` holds one line for each secret, so a key there is a JWK or a PEM on one line.
+
+Never give a secret to the server in an environment variable or a configuration file of dc. The JVM keeps both as
+text on its heap, and every worker and plug-in is given the configuration.
+
+Not finished: the `postgres` provider of the rawdata client, which stores content in PostgreSQL, reads its password
+from the configuration key `postgres.driver.password`, and the server's own defaults set it to `rdc`. A deployment that
+stores content in PostgreSQL gives that password as a configuration value until the provider reads it from a secret
+store.
+
+## Secrets in guarded memory
+
+A secret is read into memory outside the Java heap, which the secrets client locks so that it is never swapped to
+disk, and dc uses it there and closes it, which wipes it. What must pass the heap, the text of a request that carries a
+secret, is copied as late as it can be and wiped when it is sent, where dc owns the copy. This needs three things of
+the platform. The server needs native access, which the image gives `java`. A secret store reached over the network
+(`google-secret-manager`, `aws-secrets-manager`) needs OpenSSL 3, which every variant of the image has. The process
+must be allowed to lock a little memory: a container whose limit of locked memory is too small fails with
+`Cannot lock`. Raise the limit (`docker run --ulimit memlock=8388608`, `ulimits: memlock:` in a compose file), or set
+`safe.memory.lock=preferred` under the prefix of the store's guarded memory, such as
+`data.collector.safe.memory.lock=preferred`, which uses memory that is not locked when it must, and accepts that it may
+be swapped. [Architecture](../developer/architecture.md) lists where each secret is on the heap.
+
+## Secrets in a specification
+
+A specification reads a secret with `secret 'name'`: as the default of a parameter, in a header, a URL or a body, or
+as an argument of a function or a signer ([The core of the language](../language/core.md)). The operator binds each
+such secret to the origins of the requests it may go into:
+
+```properties
+data.collector.credentials.moveit.password.origins=https://moveit.example.no
+```
+
+`data.collector.credentials.<name>.origins` lists origins separated by commas or spaces. An entry that is not an
+origin (an `http` or `https` URL with a host and an optional port, and nothing more) fails each task when its worker is
+made, and the message names the key, never its value.
+
+dc holds a secret to its binding in two steps:
+
+- **Before the run sends anything**, every `secret '...'` of the specification must be bound to origins. A secret
+  bound to no origin refuses the run, with a message that names where the secret is in the text and its name.
+- **Before each request is sent**, every secret the request reads, directly, through a name that holds one or through
+  the argument of a call, must be bound to the request's origin. A request to another origin fails before it is sent,
+  with "The secret name may not go to https://host", never a value. A login's own requests, and the headers a login
+  gives, are checked the same way.
+
+A secret stays secret wherever it goes. A parameter whose default reads one, and a header or an argument that reads
+one, is secret whatever its name. A secret is never written to what dc stores, a [page mark](../glossary.md#page-mark),
+a query, a topic's name or the source's URL, and a dry run shows `****` in its place and reads no secret.
+
+A name bound to issuers only ([below](#a-logins-credentials-and-their-issuers)) is a login's credential, and
+`secret 'name'` cannot read it.
+
+## A login's credentials and their issuers
+
+An `oauth` [login](../glossary.md#login) proves itself to its issuer with a credential the text names: a certificate
+bundle (`client certificate "bundle"`, `client tls "bundle"`), a private key (`client key "name"`), a shared secret
+(`client secret "name"`) or a refresh token (`grant refresh token "name"`). The key, the client secret and the refresh
+token are read from the store of the specification's secrets. The operator binds each credential, by the name the
+text gives it, to the issuers it may go to:
+
+```properties
+data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
+data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
+```
+
+`data.collector.credentials.<name>.issuers` lists issuers separated by commas or spaces, each written exactly as the
+login writes it. At the start of a run, before anything is sent, the credential of every `oauth` login must be bound to
+its issuer. A login whose issuer is not listed for its credential, or whose credential has no binding, fails the run,
+and the message names the login and the credential, never the issuer. So a text cannot send a bundle, a key or a secret
+to an issuer the operator did not name.
+
+What goes where:
+
+- The grant and the client's proof go only to the `https` token endpoint that the issuer's own metadata names.
+- A client secret goes only as `Authorization: Basic` to that token endpoint, never in a form, to the metadata or to
+  the source.
+- A private key is read into guarded memory when it signs, and closed when the signature is made.
+- The session the login gets, its `Authorization` header and DPoP proofs, goes only to the origin of the source's URL
+  and the origins the login lists with `for`. A request with the login to any other origin fails before it is sent.
+
+A refresh token that the issuer rotates is written back to the secret store as a new version, as soon as the issuer's
+answer is read and before the new access token is used. A failed write fails the run. A login with a refresh token
+therefore needs a store that can write (`safe-configuration`, `google-secret-manager`, `aws-secrets-manager`, with the
+right to add a version); `mounted` is read-only and refuses it. To prove that the store can write, dc writes the
+version it holds back once for each store and name in the life of the server, at the first run that holds the token.
+
+A login by requests, which posts a password or a key to a source, reads it with `secret '...'`, and that secret is bound
+to origins as [above](#secrets-in-a-specification). [Logins](logins.md) tells how each login is written and run.
+
+## A signer's key
+
+A signer adds the headers that sign a request, and is a [plug-in](../glossary.md#plug-in) of the deployment. An
+argument of a signer of the type `key` names a private key in the store of the specification's secrets. The signer gets
+something that signs with the key and never the key itself. The same key `.origins` binds the key to the origins of
+the requests it may sign:
+
+```properties
+data.collector.credentials.api-signing-key.origins=https://api.example.no
+```
+
+A key bound to no origin, or to issuers only (a login's client key), refuses the run before anything is sent. A request
+to another origin fails before it is signed, with "The key name may not sign a request to https://host". So a text
+cannot have a stored key sign for an origin of its own choosing. [api 1](../language/api.md) has the words of a signer.
+
+## Where credentials go
+
+Besides the bindings the operator sets, each credential of a specification goes only where it belongs:
+
+| What | Goes to |
+|---|---|
+| The source's headers, or the worker's headers in their place, and the source's signer | Requests to the origin of the source's URL. |
+| A login's headers, its session and its cookies | Requests that name the login and go to the origin of the source's URL or to one the login lists with `for`; a cookie only where its own `Domain`, `Path` and `Secure` allow too. |
+| A request's own headers | That request; but a secret one reads only to an origin the secret is bound to. |
+| A secret (`secret '...'`) | Requests to the origins its `.origins` lists. |
+| A signer's key | Signs requests to the origins its `.origins` lists. |
+| A login's grant and client proof | The issuer's `https` token endpoint, for an issuer its `.issuers` lists. |
+| The headers dc adds: `User-Agent`, `Accept`, `Accept-Language` | Every request. |
+
+The client certificate of a bundle is not bound. Java's HTTP client offers it to any server that asks for one in a TLS
+handshake. It is not a secret: its private key never leaves dc, and a server that is sent the certificate learns who dc
+is and nothing it could sign with.
+
+## Redirects and credentials
+
+dc follows each redirect itself (301, 302, 303, 307, 308), one hop at a time and at most
+`data.collector.http.redirects.max` hops for a request. It never follows a redirect from `https` to `http`, a loop, or
+one hop past the most. Each hop goes through [the address guard](#the-address-guard) and carries only what may go to
+its origin:
+
+- The source's headers, the worker's headers and the signer go only to the request's own origin.
+- A login's session goes only to the origins of the login, and only when every secret it read may go there.
+- A header of the request's own that is secret by its name goes only to the request's own origin, and a header that
+  reads a secret only to an origin the secret is bound to.
+
+What a hop leaves out is logged at `INFO` by its name and the origin, never a value. A body or a URL cannot be left out,
+so a redirect fails the request before the hop is sent (`redirect.secret`) when:
+
+- a 307 or 308 keeps a body that reads a secret not bound to the hop's origin;
+- the hop repeats the request's path and query, which read a secret not bound to the hop's origin;
+- the request goes through a fetcher whose options read a secret not bound to the hop's origin.
+
+[api 1](../language/api.md) has the rules of redirects as a writer of specifications meets them.
+
+## The address guard
+
+Before each hop of every request is sent, the first included, dc resolves the host and checks its addresses. A host
+the text of the specification does not write is refused when one of its addresses is one of these:
+
+| Kind | Addresses |
+|---|---|
+| loopback | `127.0.0.0/8`, `::1` |
+| link-local | `169.254.0.0/16`, `fe80::/10` |
+| private | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` |
+| shared | `100.64.0.0/10` |
+| unspecified | `0.0.0.0/8`, `::` |
+| multicast or broadcast | `224.0.0.0/4`, `ff00::/8`, `255.255.255.255` |
+| a cloud's metadata service | `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name |
+
+A host the text does not write is one that a value, a setting or a call fills in (a link in a source's answer, for
+example), and one a redirect leads to. An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, or behind the NAT64
+prefix `64:ff9b::/96`) is read as the IPv4 address. The refusal (`address.refused`) names the origin and the kind of
+address, never the address, and the request is not tried again. A host whose name cannot be resolved is refused too
+(`address.unresolved`), since its addresses cannot be checked; that fails the attempt, and a later attempt may
+succeed.
+
+**A host the text writes** is the author's choice and passes, so a deployment's own private service that a
+specification names needs no entry. These are written hosts: the host of the source's URL, of a `limits for` block,
+of an origin a login lists, of an `oauth` login's issuer, of a crawl's URL and its scope, and the host of a request's
+URL whose scheme and host come before its first `${`. `https://api.example.no/v1/${id}` writes `api.example.no`;
+`${link}` and `https://${host}/v1` write none. A metadata service is refused for a written host too, by its name, its
+address and what its name resolves to.
+
+**A host that is a number** but not an IPv4 address in its one canonical form (four decimal parts from 0 to 255,
+without a leading zero) is refused on every request, a written one too. `2852039166`, `169.254.43518`,
+`0xa9.0xfe.0xa9.0xfe` and `0251.0376.0251.0376` are each `169.254.169.254` to a browser or the C library, which a
+fetcher of a plug-in may use.
+
+**An `oauth` login's token endpoint** comes from the issuer's metadata, not from the text. On a host other than the
+issuer's, the token endpoint gets the whole guard, so an issuer inside the deployment's network needs its address in
+the allow list.
+
+**The allow list.** `data.collector.http.allowed-addresses` lets a deployment reach its own private services through a
+host the text does not write, or through a redirect. It lists blocks of addresses (`10.20.0.0/16`), single addresses
+and host names, separated by commas or spaces, and is empty by default. A host whose every address is in a listed
+block passes, and so does a host listed by its name, a metadata service too. An entry that is none of these fails each
+task when its worker is made, and the message names the key and the entry's number, never its value.
+
+**The host mapping.** An origin that `data.collector.http.hostMapping` sends to another address passes the guard: dc
+never connects to the addresses of its name, and where the mapping sends it is the operator's choice.
+
+**What the guard does not remove.** dc checks the addresses its resolver gives just before a hop is sent, and Java's
+HTTP client resolves the name again when it connects. A name whose answer changes between the two, with a short time
+to live of its own (DNS rebinding), can lead a request to an address the guard would refuse. Where that matters, run
+dc where its network cannot reach what it must not, behind an egress firewall or a network policy that blocks the
+private and metadata ranges. That also covers what a fetcher of a plug-in sends. The browser of a crawl reaches only
+the page's origin or what the guard allows ([Crawling](crawling.md)).
+
+## What never reaches a log or an answer
+
+dc keeps secrets out of its logs, its exception messages, `/health`, the manifests it stores with each message, and the
+answer of a dry run:
+
+- **Secret headers** keep their names, and their values become `****`. A header is secret when it is `Authorization`,
+  `Proxy-Authorization`, `Cookie` or `Set-Cookie`, when its name contains `key`, `token`, `secret`, `signature` or
+  `password` in any case, when `data.collector.secret-headers` names it (a list separated by commas, for a service
+  whose security scheme uses a header of its own), when a login gives it, or when a signer adds it.
+- **URLs** in logs and messages keep the scheme, host, path and the names of query parameters. Query values and user
+  information become `****`, and the fragment is left out. What a secret, a setting or a call wrote into a URL, its
+  path too, is `****` there. A manifest keeps the URL as it was sent, with `****` for what reads a secret.
+- **Bodies and documents** are told by their length and content type, never their content: a failed status, a failed
+  query, a retry. The body of a failed status is logged at `DEBUG` by one logger, which is off unless the operator
+  turns it on. A token endpoint's error body can echo the credentials it was sent, so turn that logger on only where
+  such a log may hold them.
+- **A failed query** gives the class of the parser's failure and its line and column, never the parser's message,
+  which can quote the document.
+- **A token endpoint's error** is logged at `WARN` with its status, its `error` and its `error_description`, with every
+  value the token request sent masked out of the description. The run's failure holds the status and the code only.
+- **A login** keeps its `next` values to itself, and the headers it gives are secret headers.
+- **A signer's** arguments and the names they read are secret everywhere. A signer that fails is told by its name and
+  the class of what it threw, never its message.
+- **A value that fails** is told by its field and its name, setting or function, never a value. A value a task gives a
+  parameter (`PUT /tasks?name=value`) is not logged.
+- **The configuration**: `/health?config` gives every key with the value `****`.
+- **A dry run** (`POST /specifications/dry-run`) reads none of the server's configuration as a setting, reads no
+  secret, runs no login and calls no signer. It shows each secret header, each header of a login and each header a
+  signer adds as `****`, and in a request's URL each secret name, each setting and each call as `****`. It logs
+  nothing of its body.
+
+The exceptions are the headers the operator sets for every host: the `User-Agent` with its contact, and
+`Accept-Language`.
+
+A run of the image with the token of [above](#the-servers-token) gave these keys under `configuration` on
+`/health?config`:
+
+```json
+{
+  "http.port": "****",
+  "http.host": "****",
+  "http.authentication.secrets.provider": "****",
+  "http.authentication.bearer.secret": "****",
+  "http.authentication.secrets.mounted.directory": "****"
+}
+```
+
+## Encryption of content
+
+The `rawdata` [content store](../glossary.md#content-store) can encrypt the content of every message it writes, its
+manifest too. Each content is encrypted with XAES-256-GCM through OpenSSL: a random nonce of 192 bits, from which each
+content gets a key of its own, so one key can encrypt as much as dc will ever write. Each ciphertext names the key that
+made it, and is bound to its place: the [topic](../glossary.md#topic), the position and the content's name. A
+ciphertext moved to another place, or changed, does not decrypt, and the read fails. A message removed whole is not
+detected.
+
+The keys are random 256-bit keys that the operator makes and keeps in a secret store:
+
+- `rawdata.encryption.secrets.provider` names the store, and the other keys under `rawdata.encryption.secrets.` are
+  given to it with `rawdata.encryption.` taken off.
+- `rawdata.encryption.keys` names the secrets that hold the keys, newest first, separated by commas. The first
+  encrypts everything dc writes; each one decrypts what names it. A secret's name is the key's id in each ciphertext,
+  1 to 64 bytes.
+- `rawdata.encryption.safe.*` configures the guarded memory the keys are held in.
+
+A key is 32 bytes as they are, or 44 characters of Base64 for a store that holds only text; one final line break after
+the Base64 is left out. The keys go from the store's guarded memory into the content store's, never onto the Java
+heap, and stay there while the server runs. Make a key once:
+
+```sh
+openssl rand 32 > content-key           # 32 bytes, for a mounted file or a binary secret
+openssl rand -base64 32 > content-key   # 44 characters and a line break, for a store of text
+```
+
+With files the platform mounts:
+
+```properties
+rawdata.encryption.secrets.provider=mounted
+rawdata.encryption.secrets.mounted.directory=/secrets
+rawdata.encryption.keys=content-key
+```
+
+The server logs at start whether content is encrypted, how many keys there are and which one writes. This run mounted
+one key:
+
+```text
+INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: true
+INFO  RawdataClientContentStoreInitializer - Rawdata encryption: 1 key(s) from the secrets provider mounted,
+  writing with content-key
+```
+
+**Encryption fails closed.** Without any `rawdata.encryption.*` key, content is not encrypted. Once any of them is set,
+the server starts only with encryption. No store named, a store name no provider has, a store that cannot start, no
+key named, an empty name or a name given twice, a key that is not found, or a key that is not 32 bytes (or Base64 of
+32 bytes) stops it. The message names the key or the secret's name, never a key. Content is never written in clear
+instead. A run of the image with only `rawdata.encryption.keys` set stopped with:
+
+```text
+Exception in thread "main" java.lang.IllegalStateException: Rawdata encryption is configured,
+  but rawdata.encryption.secrets.provider is not set
+```
+
+**Changing the key.** Add a new secret and put its name first: `rawdata.encryption.keys=dc-2027-01,dc-2026-06`. What
+is written from then on uses the new key, and what the older keys wrote is still read. Keep every key for as long as
+anything it encrypted is kept: a key that is lost is data that is lost. A ciphertext that names a key the list does not
+have fails the read, naming the key, and no other key is tried. A recovery (`/recovery`) decrypts each content where it
+was stored and encrypts it again with the newest key for the topic it is copied to, so a key must stay listed for as
+long as a topic it encrypted may be recovered.
+
+## Client certificates
+
+A specification that calls a service with a client certificate names a certificate bundle: the source's `certificate`,
+or an `oauth` login's `client certificate` or `client tls`. The server loads its bundles each time a
+[task](../glossary.md#task) starts, in one of two ways. A server with neither refuses a specification that names a
+bundle. A server's TLS chain is always verified up to a trust anchor, never trusted by comparing certificates.
+
+### From a folder
+
+Without `data.collector.sslBundle.secrets.provider`, the server looks for bundles in the folder
+`data.collector.certs.directory` and the folders under it. Each folder with a file `secret.properties` is a bundle,
+named after the folder:
+
+```text
+/certs
+├── ske-test-certs
+│   ├── secret.properties
+│   ├── testauth-key.pem
+│   └── testauth-public.pem
+└── ssb-test-certs
+    ├── secret.properties
+    └── ssb-test.p12
+```
+
+`secret.properties` is read with the `safe-configuration` store, into guarded memory: one `key=value` on each line,
+the value as written. The file names it gives are relative to the bundle's folder.
+
+| Bundle | Keys |
+|---|---|
+| PEM | `private.key` (the key's file), `public.certificate` (the certificate's file), `secret.passphrase` |
+| PKCS#12 | `archive.certificate` (the archive's file), `secret.passphrase` |
+| either, optional | `trust.certificates`: a PEM file of CA certificates, added to Java's own to verify the servers the bundle is used with |
+
+```properties
+secret.passphrase=changeit
+private.key=testauth-key.pem
+public.certificate=testauth-public.pem
+```
+
+The image declares `/certs` as a volume; set `data.collector.certs.directory=/certs`. A bundle that lacks
+`secret.passphrase` or one of its files, a `secret.properties` that names neither a PEM key and certificate nor an
+archive, or a second bundle of the same name is logged as a warning and skipped, and the search stops there: bundles it
+had not reached are not loaded either.
+
+### From a secret store
+
+With `data.collector.sslBundle.secrets.provider`, the server reads one bundle from that secret store instead. The other
+keys under `data.collector.sslBundle.secrets.` are given to the store with `data.collector.sslBundle.` taken off, and
+`data.collector.sslBundle.safe.*` configures its guarded memory. The bundle is described by these keys:
+
+- `data.collector.sslBundle.name` is the bundle's name, by which a specification names it.
+- `data.collector.sslBundle.type` is `pem` (in any case) for a PEM bundle; any other value means a PKCS#12 archive.
+- `data.collector.sslBundle.publicCertificate` and `data.collector.sslBundle.privateCertificate` name the secrets of a
+  PEM bundle's certificate and key.
+- `data.collector.sslBundle.archiveCertificate` names the secret of a PKCS#12 archive.
+- `data.collector.sslBundle.passphrase` names the secret of the passphrase.
+- `data.collector.sslBundle.trustCertificates` names the secret of the bundle's CA certificates in PEM. Once the key is
+  set, a missing or empty secret stops the bundle from being made.
+
+```properties
+data.collector.sslBundle.secrets.provider=google-secret-manager
+data.collector.sslBundle.secrets.project-id=my-project
+data.collector.sslBundle.secrets.credentials=metadata
+data.collector.sslBundle.type=p12
+data.collector.sslBundle.name=ssb-test-certs
+data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
+data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
+```
+
+With `mounted`, each secret is a file in the folder, PEM files and a PKCS#12 archive as they are.
+
+Java's TLS takes a bundle's secrets only as arrays on the heap. dc copies them there from guarded memory and wipes the
+copies once the bundle's TLS context is made; the private key then lives on the heap inside that context, as Java's TLS
+needs it.
+
+## A journey's network
+
+A [journey](../glossary.md#journey) runs a login in a real browser, Chromium, which dc drives through the site's own
+login pages as the journey's steps say. The browser follows its own redirects, so dc cannot guard each address
+itself. The deployment holds the guard in three ways, and dc refuses a journey without them:
+
+- **The egress proxy.** The browser's only way out is a proxy that allows the hosts the journeys go to (the site and
+  its identity providers) and refuses loopback, private, link-local, shared and metadata addresses whatever name leads
+  there. `data.collector.browser.chromium.egress-proxy` is that proxy's `http` URL as the browser reaches it, and dc
+  sets it on each session. Without it no session opens. `data.collector.browser.chromium.endpoints` lists the
+  browsers' DevTools servers. Anyone who reaches a browser's DevTools port drives the browser, so put the browser on a
+  network of its own that reaches only the proxy, and publish its port nowhere.
+- **The allowed origins.** `data.collector.journey.allowed-origins` lists the origins a journey's browser may open: the
+  sites and their identity providers, as the proxy lists their hosts. Before anything is sent, every URL the journey
+  opens or waits for, and the authorization endpoint of a login it runs, must have one of these origins. One that does
+  not, or a list that is not set, refuses the run (`journey.origin-not-allowed`).
+- **An encrypted topic.** A journey that gives a login its session (`auth name from journey`), or types a secret, runs
+  only to a topic that is encrypted. Without `rawdata.encryption.keys` the run is refused (`journey.not-encrypted`).
+
+A secret a journey types (`type ... from secret 'name'`) is read from the store of the specification's secrets and
+bound by `data.collector.credentials.<name>.origins` to the origins of the pages it may be typed into. A secret bound to
+none refuses the run before anything is sent, and dc checks the page's origin before it types and again after. The
+compose setup `examples/compose/journey` shows the whole network: dc, Chromium on an internal network, Squid as the
+egress proxy, and a site to log in to. Its configuration has the keys of this section:
+
+```properties
+data.collector.browser.chromium.endpoints=http://chromium:9222
+data.collector.browser.chromium.egress-proxy=http://egress:3128
+rawdata.encryption.secrets.provider=mounted
+rawdata.encryption.secrets.mounted.directory=/secrets
+rawdata.encryption.keys=content-key
+data.collector.secrets.provider=mounted
+data.collector.secrets.mounted.directory=/secrets
+data.collector.credentials.demo.password.origins=http://site
+data.collector.journey.allowed-origins=http://site
+```
+
+[Logins](logins.md) tells how a journey is written, and [Running dc](operations.md) how the browsers are deployed.
+
+## What to keep safe
+
+- The server's token, the content keys, the certificate bundles and the secrets of specifications, in a secret store
+  and nowhere else. A content key must be kept for as long as anything it encrypted is kept.
+- The bindings under `data.collector.credentials.`. They say where each credential may go, and a binding that is too
+  wide lets a specification send a credential there.
+- The folder of plug-ins. A [plug-in](../glossary.md#plug-in) is code with the server's rights, and everything under
+  `/opt/dc` in the image belongs to root so that the server cannot change what it runs. [Running dc](operations.md)
+  tells how plug-ins are added.
+- The ports of the browsers and of remote JMX, which have no authentication.

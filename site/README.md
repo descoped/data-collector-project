@@ -1,0 +1,56 @@
+# The site of Data Collector
+
+The site that GitHub Pages is to serve: a landing page, and the documentation in `../docs` as pages. It is a static
+site made with [krantho](https://krantho.com) and Next.js; nothing of it runs on a server.
+
+```sh
+cd site
+pnpm install
+pnpm dev           # http://localhost:3000, read again when a file changes
+pnpm build         # the whole site, as static files in out/
+pnpm check-links   # after a build: every link and #anchor of out/ leads somewhere
+```
+
+The build reads the Markdown files as they are in the working tree. `.github/workflows/pages.yml` builds the site and
+checks its links when `docs/`, `site/` or the workflow changes on `master`, and publishes it once the repository
+variable `PAGES_ENABLED` is `true`.
+
+## Where the pages come from
+
+| Address | From |
+|---|---|
+| `/` | `content/landing/home.md`: the hero is its front matter, and each `##` section of the body is a row of the page, in the order the collection's section contract gives (`krantho.collections.ts`); the `###` headings of a section are its columns. The first section, "A whole specification", is not a row: its code is shown beside the hero |
+| `/docs/` | `../docs/README.md` |
+| `/docs/<name>/` | `../docs/<name>.md` (What's new, the roadmap, the glossary) |
+| `/docs/user/<name>/` | `../docs/user/<name>.md`, for those who run dc and write specifications |
+| `/docs/language/` | `../docs/language/README.md` |
+| `/docs/language/<name>/` | `../docs/language/<name>.md`, the reference of each feature of the language |
+| `/docs/developer/<name>/` | `../docs/developer/<name>.md`, for those who build on dc or change it |
+
+Each folder of `docs/` is a collection of its own, because a collection reads one folder. The sidebar shows them in
+the order of `docCollections` in `lib/krantho.ts`, under the headings "Start here", "Using dc", "The specification
+language" and "Developing with dc". Every page in `docs/` starts with front matter: `title` (the name in the sidebar
+and the browser tab), `description` (the page's description for search engines, `llms.txt` and the sitemap), `order`
+(its place in the sidebar's group) and, in the folders, `section` (the subgroup of the sidebar it is indented under).
+The `# Title` of the file is the heading of the page.
+
+## What the site adds to the Markdown
+
+- A link to another file of `docs/` (`../glossary.md#page-mark`) becomes that page's address, under the path the site
+  is served under. krantho does this.
+- Every heading gets the id GitHub gives it (`lib/html.ts`, with `github-slugger`), so a link to a section leads to
+  the same place on the site as on GitHub. The `##` and `###` headings are the page's contents, beside it.
+- A ` ```mermaid ` block is drawn in the browser by Mermaid, which only a page with a figure loads
+  (`components/mermaid.tsx`), in the theme the page is in.
+- Every other code block is coloured by its language when the site is built, with Shiki in GitHub's light and dark
+  themes (`lib/html.ts`), so the page sends no script for it. A bar above the block names the language (a block
+  without one, and a specification, is "Text"), and holds a button that copies the code (`components/code-copy.tsx`).
+- As the reader scrolls, the address follows the heading in view, and "On this page" marks that heading
+  (`components/section-hash.tsx`). The address is replaced, never added, so Back leaves the page.
+
+## Look
+
+The tokens of colour, type and space are in `app/globals.css`, once for light and once for dark. The theme follows
+the system until the reader picks light or dark with the button in the header; the choice is kept in the browser and
+set before the page is painted. The mark in the header and the tab icon (`app/icon.svg`) is Descoped's, `|>o|`,
+drawn as shapes in `components/brand.tsx`.

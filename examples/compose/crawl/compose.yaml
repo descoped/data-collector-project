@@ -1,5 +1,5 @@
 # A crawl through a browser: dc, two browsers (Lightpanda) of 5 pages each, and a small site to crawl. How to run it is
-# in ../../README.md, how to write a crawl in ../../../docs/crawl-guide.md.
+# in ../../README.md, how to write a crawl in ../../../docs/user/crawling.md.
 #
 # No browser publishes a port: whoever reaches the CDP port of a browser drives it. dc's port is published on this
 # machine's loopback address only.

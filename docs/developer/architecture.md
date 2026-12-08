@@ -1,0 +1,561 @@
+---
+title: "Architecture"
+description: >-
+  The map of the code: the modules, the path of a specification from text to stream, the server, the ideas that hold
+  the code together and the rules a change keeps.
+order: 0
+section: Overview
+---
+
+# The architecture of Data Collector
+
+This document is the map of the code of Data Collector (dc): the modules and how they depend on each other, the path
+a specification takes from its text to a topic, the server around it, the ideas that hold the code together, the
+rules a change keeps, the odd behaviours the engine keeps on purpose, the content store connectors, and where each
+secret is in memory. It is for a developer who builds a plug-in, embeds dc in an application, or changes dc itself.
+It does not hold the detail: each part has a document of its own, listed at the end.
+
+## What dc is
+
+dc is a specification driven HTTP crawler. A [specification](../glossary.md#specification) is a text that says how
+to page through a source: its [functions](../glossary.md#function), each a request and its
+[steps](../glossary.md#step) (`items`, `each`, `call`, `store`, `process`), its
+[queries](../glossary.md#query-language) in jq, XPath, regular expressions or CSS selectors, and its
+[logins](../glossary.md#login). Its [`uses` line](../glossary.md#uses-line) names the
+[features](../glossary.md#feature) of the language it is written in, each with its version (`uses api 1, jq 1`). dc
+runs the text and publishes each entry it finds as a [position](../glossary.md#position) on a
+[topic](../glossary.md#topic) of the [content stream](../glossary.md#content-stream). A
+[content store](../glossary.md#content-store) writes the stream; the `rawdata` store writes it to rawdata-client
+topics. A source is one of three kinds: an API (`api 1`), a [crawl](../glossary.md#crawl) of a web site (`crawl 1`),
+or a [journey](../glossary.md#journey) through a login in a real browser (`journey 1`).
+
+dc is a server and a set of libraries. The server runs specifications as [tasks](../glossary.md#task) over HTTP. An
+application can embed the same engine without the server ([Embedding dc](embedding.md)), and a
+[plug-in](../glossary.md#plug-in) adds a query language, functions, a signer, a [fetcher](../glossary.md#fetcher), a
+content store, a [store of host state](../glossary.md#store-of-host-state) or an engine observer
+([The SDK](sdk.md)). These words are explained for a user in [the concepts](../user/concepts.md).
+
+The code has some words of its own:
+
+| In the code | Means |
+|---|---|
+| model | The records of `io.descoped.dc.api.model` that a text is read into: `Specification`, its functions, requests, steps, values, logins, crawls and journeys. The engine runs the model, never the text. |
+| `Worker` | One run of one model against one topic, built with `Worker.newBuilder()`. A task of the server is a worker. |
+| compile | `CompiledModel.compile`: the checks of a model and the queries it runs, done once when a worker is built. |
+| `Diagnostic` | One finding of the reader or the compile, with a code (`check.store-outside-items`), a severity and an address in the model (`StepAddress`). |
+| slot | The place of one item in the stream (`Slot`). The one writer releases the slots in the source's order. |
+| [page mark](../glossary.md#page-mark) | The key a complete page of a feed is kept under in `<topic>-pages` (`PageMark`), from which a later run resumes. |
+| commit record | What a crawl writes to `<topic>-pages` when a batch of 16 entries is complete (`CrawlMark`). |
+| [frontier](../glossary.md#frontier) | The URLs a crawl has seen and will fetch, in order (`Frontier`). |
+| [gate](../glossary.md#gate), place | The host limiter's door for one host (`Gate`); every attempt of a request takes a place at the gate of its host and gives it back. |
+| provider | A class that implements a service of the plug-in API, found through `Providers`. |
+
+## The modules
+
+dc is one Maven reactor with the group `io.descoped.dc` and one version, which every module has. Every module with
+main code is a named JPMS module, except the three test libraries, which run on the class path. The samples other
+than `embedding` have tests only.
+
+| Maven module | JPMS module | What it is for |
+|---|---|---|
+| `data-collector-project` (root) | none | The parent and aggregator. Holds every dependency version as a property. |
+| `data-collector-bom` | none | Manages the versions of the published dc modules, and nothing else. |
+| `data-collector-api` | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements and the plain values they take and give, the model of a specification (`model`), and the checks of a model (`plan`: `ModelChecks`, `Diagnostic`, `PlanException`). `internal.Providers` is exported to core and the server only. |
+| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language, standing alone: the lexer and parser (`SpecificationParser`), the syntax tree (`syntax`), the formatter (`SpecificationFormatter`), and the tables of the language's features (`language`). It depends on the JDK alone. |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `SourceMap` back to the text) and a model printed as text (`SpecificationPrinter`). |
+| `data-collector-core` | `io.descoped.dc.core` | The engine and what an application embeds: `executor` (`Worker`, `SpecificationCheck`, `DryRun`, `DestinationCheck`) and `certificate`. Behind them, not exported: the compile, the engine, the crawl, the logins and credentials, the values, the query languages `jq`, `xpath` and `regex`, the HTTP client, the host limiter. |
+| `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
+| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.stream.connector`. |
+| `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
+| `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is not in the image. |
+| `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
+| `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
+| `data-collector-testutils` | none (class path) | The test harness: the embedded test server, the scripted, recorded and simulated sources, and the contracts of the plug-ins (`io.descoped.dc.test.contract`). |
+| `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)). |
+| `data-collector-simulators` | none (class path) | The closed sources the examples read, simulated for dc's own tests. Not published. |
+| `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
+
+### How the modules depend on each other
+
+Solid arrows are `requires` in `module-info.java`, the label `transitive` where it is `requires transitive`. Dashed
+arrows are the server's and the test kit's `runtime` dependencies in the POM, which no module requires: dc finds those
+providers through the `uses` of the API module. The test libraries and the samples are drawn by their POM
+dependencies.
+
+```mermaid
+flowchart BT
+    api["api<br/>io.descoped.dc.api"]
+    dsl["dsl<br/>io.descoped.dc.dsl"]
+    dslmodel["dsl-model<br/>io.descoped.dc.dsl.model"]
+    core["core<br/>io.descoped.dc.core"]
+    rawdata["rawdata<br/>io.descoped.dc.content.rawdata"]
+    discarding["discarding<br/>io.descoped.dc.content.discarding"]
+    css["query-css<br/>io.descoped.dc.query.css"]
+    browser["fetcher-browser<br/>io.descoped.dc.fetcher.browser"]
+    postgres["limits-postgres<br/>io.descoped.dc.limits.postgres"]
+    base["server-base<br/>io.descoped.dc.application"]
+    server["server<br/>io.descoped.dc.server"]
+    testutils["testutils (class path)"]
+    simulators["simulators (class path)"]
+    testkit["testkit (class path)"]
+    samples["samples"]
+    dslmodel -->|transitive| api
+    dslmodel --> dsl
+    core -->|transitive| api
+    core --> dsl
+    rawdata -->|transitive| api
+    discarding -->|transitive| api
+    css --> api
+    browser --> api
+    postgres --> api
+    base -->|transitive| api
+    server -->|transitive| core
+    server -->|transitive| base
+    server --> dslmodel
+    server -.->|runtime| rawdata
+    server -.->|runtime| css
+    server -.->|runtime| browser
+    testutils --> base
+    simulators --> testutils
+    testkit --> core
+    testkit --> dslmodel
+    testkit --> testutils
+    testkit -.->|runtime| rawdata
+    samples --> server
+    samples --> testkit
+    style core fill:#dbeafe,stroke:#2563eb,color:#0f172a
+    style api fill:#dcfce7,stroke:#16a34a,color:#0f172a
+    linkStyle default stroke:#64748b,stroke-width:2px
+```
+
+- The plug-in API depends on no dc module. It uses SLF4J and Jackson's databind inside itself, and no type of either
+  is in an exported signature (`PluginApiTest`).
+- The language, `data-collector-dsl`, requires nothing but `java.base`. `data-collector-dsl-model` joins it to the
+  model: it requires the language and, transitively, the API.
+- Core requires the API transitively and the language plainly, for the tables of the features
+  (`LanguageFeatures`). It provides the query languages `jq`, `xpath` and `regex` and the Prometheus engine observer.
+  Its exported packages are `executor` and `certificate` (stable, held by `EmbeddingApiTest`); `health`, `http`,
+  `language`, `observer`, `security` and `util` are exported to the server only.
+- Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`) requires the API and no other dc module. The
+  two content stores export their provider's package; `css`, `browser` and `postgres` export nothing. Each one's tests
+  depend on `data-collector-testutils` for the contract of its kind.
+- The server requires core, the application, the language and `dsl-model`. The content store `rawdata`, the query
+  language `css` and the fetcher `browser` are on its module path at run time, with the rawdata providers
+  (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,
+  `google-secret-manager`, `aws-secrets-manager`). The store of host state `postgres` is not; an operator adds it as
+  a plug-in.
+- Core's tests use `testutils`, `simulators`, both connectors, `dsl-model` and `css`. Core compiles the test kit's
+  sources into its own test classes, so the kit can only use what core's tests have.
+- `data-collector-samples` is built last. Its module `enhetsregisteret-worker` has every module of the reactor on its
+  test path, for `SdkBoundaryTest`.
+
+The Descoped libraries the modules require are service-provider-api (`io.descoped.service.provider.api`: core,
+`rawdata`, the application), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, the
+application), safe-buffers (`io.descoped.safe`, guarded memory: core, `rawdata`, `postgres`, the application),
+rawdata-client (`io.descoped.rawdata.api`: `rawdata`, the server), encryption-util (`rawdata`) and
+dynamic-configuration (`io.descoped.dynamic.config`: the application and the server, transitively).
+
+## The path of a specification
+
+This is the way a text takes from the body of `PUT /tasks` to messages on a topic. The same path, without the
+server, is what an application runs when it embeds dc.
+
+```mermaid
+flowchart TB
+    text[["the text of a specification"]]
+    subgraph read["data-collector-dsl and dsl-model"]
+        direction TB
+        parse["SpecificationParser<br/>syntax tree, syntax.*"]
+        reader["SpecificationReader<br/>the model, model.*, SourceMap"]
+        parse --> reader
+    end
+    subgraph compile["data-collector-core: the compile"]
+        direction TB
+        spec["ModelFeatures<br/>the uses line, spec.*"]
+        checks["ModelChecks, CrawlChecks, JourneyChecks<br/>check.*, auth.*, limits.*, crawl.*, journey.*"]
+        limits["ModelLimits<br/>lower.*"]
+        texts["ModelTexts<br/>queries, calls, signers, fetchers"]
+        vars["ModelVariables<br/>variable.*"]
+        spec --> checks --> limits --> texts --> vars
+    end
+    subgraph run["data-collector-core: the run"]
+        direction TB
+        worker["Worker.run<br/>opens the topics, reads what is committed"]
+        engine["ModelEngine<br/>FeedLoop, CrawlLoop, JourneyRun"]
+        worker --> engine
+        engine --> sender["RequestSender<br/>login, signer, gate of the host, address guard"]
+        sender --> fetcher["http or a plug-in fetcher"]
+        engine --> writer["StreamWriter<br/>the one writer, slots in the source's order"]
+    end
+    store["ContentStore<br/>rawdata or discarding"]
+    topic[("topic<br/>one message per position")]
+    pages[("topic-pages<br/>page marks, commit records")]
+    text --> parse
+    reader --> spec
+    vars --> worker
+    writer --> store
+    store --> topic
+    store --> pages
+    style text fill:#fef9c3,stroke:#ca8a04,color:#0f172a
+    linkStyle default stroke:#64748b,stroke-width:2px
+```
+
+1. **The text is parsed.** `SpecificationParser.parse(file, text)` reads the text with a hand-written lexer and a
+   recursive descent parser into a syntax tree that keeps the comments and blank lines. The parser reads the core of
+   the language and hands each line to the grammar of the feature that owns its word (`ApiGrammar`, `CrawlGrammar`,
+   `JourneyGrammar`, `AuthGrammar`). A mistake is a `SyntaxDiagnostic` with a `syntax.*` code.
+2. **The tree becomes the model.** `SpecificationReader.read(file, text)` parses the text and turns the tree into the
+   records of `io.descoped.dc.api.model`. The first function is the start function. What the model cannot hold is a
+   `Diagnostic` with a `model.*` code. The `SourceMap` it gives finds the place in the text of each function, login,
+   step and field, by its `StepAddress`.
+3. **The model is compiled.** `SpecificationCheck.of(model, parameters)` runs `CompiledModel.compile`, which has five
+   steps. A step runs only when the steps before it found no error, so an early error hides what a later step would
+   find:
+   1. conformance to the `uses` line (`ModelFeatures`, `spec.*`): each feature is one dc has, in a version it reads;
+   2. the checks of the model (`ModelChecks`, `check.*`, `auth.*` and `limits.*`), of a crawl (`CrawlChecks`,
+      `crawl.*`) and of a journey (`JourneyChecks`, `journey.*`);
+   3. the limits of dc (`ModelLimits`, `lower.*`);
+   4. the queries a run evaluates, each compiled by its language, and the calls of functions, the signers and the
+      fetchers, each checked against the providers (`ModelTexts`, `query.*`, `function.*`, `signer.*`, `fetch.*`);
+   5. the names each value reads, each where it is read (`ModelVariables`, `variable.*`).
+
+   The compile is a pure function of the model and the providers dc has. It loads nothing by a name the text gives.
+4. **The worker is built.** `Worker.newBuilder().specification(model)...build()` runs the same check and refuses a
+   model with an error, so a model `SpecificationCheck` accepts is never refused by `build()` for a diagnostic. It
+   also resolves what the check does not: a processor, a certificate bundle, the values of the parameters, the
+   content store and the topic.
+5. **The worker runs.** `Worker.run()` (or `runAsync()`, on a thread of its own) opens the producers of the topic,
+   then reads what an earlier run committed (`CommittedPositions`), then runs `ModelEngine`. The engine runs the start
+   function: a request, a feed in `FeedLoop`, a crawl in `CrawlLoop`, or a journey in `JourneyRun`. Each request goes
+   through `RequestSender`: its login, its signer, its place at the gate of its host, the address guard on every hop,
+   and the fetcher (`http`, or the plug-in fetcher `fetch with` names).
+6. **The stream is written.** Every item gets a slot in `StreamWriter`, in the order its page gives the items. What
+   an item stores is buffered in the content store at its position at once. A slot is released when it and every
+   slot before it are done, and the released slots go to the store in one `publish`. A feed's complete page goes to
+   `<topic>-pages` under its page mark; a crawl's complete batch under its commit record.
+7. **The run ends.** When the engine returns, nothing of the run still runs. The worker tells the observers the
+   outcome, closes the HTTP client and the credentials, discards what was buffered and not published, and closes the
+   topics.
+
+The check can be run on its own. The image has a command that reads a file and runs steps 1 to 3, with no server and
+no topic. A text whose URL reads a name it does not have:
+
+```text
+specification broken "a mistake" {
+  uses api 1, jq 1
+  topic "broken"
+
+  get page "https://example.test/${missing}" {
+    items jq '.[]' key jq '.id' {
+      store item
+    }
+  }
+}
+```
+
+This uses the image built from the repository, tagged `data-collector:dev` ([The build](build.md)):
+
+```console
+$ docker run --rm -v "$PWD/broken.dc:/spec.dc:ro" --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc
+/spec.dc: ERROR variable.unset page (url) at /spec.dc:5:12: The variable missing is read by the URL of the request page: a function sees the parameters of the specification and its own, its paging value in a feed, and the key and the variables of an item; nothing of its caller
+```
+
+The command ends with exit code 1. Without the `items` block the same text gives `check.store-outside-items`
+instead, from step 2, and the variable is never checked. [The engine](engine.md) has the compile, the engine, feeds,
+crawls, logins, the host limiter and the HTTP client in detail; [the language in code](language.md) has the parser,
+the reader and the printer.
+
+## The server around it
+
+The server is the engine behind HTTP. `Server.main` builds the configuration (the class path's
+`application-defaults.properties`, then `/conf/application-defaults.properties`, `/conf/application.properties`,
+`/conf/application-override.properties`, environment variables with the prefix `DC_`, and system properties), loads
+the plug-ins (`Plugins.load(configuration).install()`) before anything looks a provider up, and starts the
+`UndertowApplication`.
+
+`UndertowApplication` (data-collector-server-base) reads the files `META-INF/services/<interface>` of three
+extension points, `Component`, `Service` and `Controller`, and makes each class it finds with the first public
+constructor whose parameters it has (`InjectionParameters`). It chooses the authenticator `bearer`
+(`BearerTokenAuthenticator`); every endpoint requires it. `DispatchController` gives a request to the controller of
+its first path segment, and answers `/ping` itself.
+
+| Kind | Classes of the server |
+|---|---|
+| Component | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
+| Service | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
+| Controller | `TaskController` (`/tasks`), `SpecificationController` (`/specifications`), `LanguageController` (`/language`), `LimitsController` (`/limits`), `IntegrityCheckController` (`/check-integrity`), `RecoveryController` (`/recovery`) |
+
+server-base adds `HealthController` (`/health`) and `MetricsController` (`/metrics`). A task takes the path above:
+`TaskController` reads the body off the I/O thread, `SpecificationBody` reads and checks it and gives each
+diagnostic its place in the text, and `WorkerService` builds the worker and runs it with `runAsync()`. One topic has
+one task at a time. The server's tasks share one content store and one host limiter, whose state is kept in the store
+of host state (`local`, in LMDB, unless `data.collector.limits.store` names a provider).
+
+[The server](server.md) has the application, its components and controllers, the plug-in layers and the image; every
+endpoint is in [the REST API](../user/rest-api.md).
+
+## The ideas that hold the code together
+
+### A specification is a value, checked before it runs
+
+The text is read into records, and the records are checked and compiled before anything is sent. A run never meets
+a word it does not know, a query that does not compile or a name that is not set. Every finding is a `Diagnostic`
+with a code and an address in the model, which the server turns into a place in the text. The engine runs the model
+and nothing else: there is no expression language, no class named in a text is loaded, and nothing in a text runs
+code but the query languages and the functions of the providers a deployment installs.
+
+### A core and versioned features, as data
+
+The language is a core (`core 1`) and features (`api 1`, `crawl 1`, `journey 1`, `auth 1`, and one for each query
+language and each provider of functions, signers or a fetcher). Every word is declared as data in the tables of
+`io.descoped.dc.dsl.language` (`CoreFeature`, `ApiFeature`, `CrawlFeature`, `JourneyFeature`, `AuthFeature`). The
+parser, the conformance check and the documents of the language all read the same tables: each feature's JSON
+document in `docs/language/<name>-<version>.json` and the tables of its Markdown document are written from them, and
+`LanguageDocumentsTest` holds them to it. A feature may build on another and take its words into its blocks (`auth`
+takes `api`'s request words); the word stays its owner's. [The language in code](language.md) has the detail.
+
+### One writer of the stream
+
+The stream has guarantees that no plug-in, thread or timing can break: one message per position, in the source's
+order, each position once, also after a resume, and nothing after a refused publish. `StreamWriter` is the one
+writer: nothing else of the engine calls a method of the content store that writes. A feed keeps a page in
+`<topic>-pages` only when it is complete, and no entry of a page is published before the page mark of the page before
+it, so the topic is never more than one page past its last mark. A later run of the same feed starts from the mark
+(`CommittedPositions`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
+resume and the crawl's frontier; [the concepts](../user/concepts.md) have the guarantees as a user meets them.
+
+### Structured concurrency on virtual threads
+
+A run is a tree of task groups. The start function runs in one, and every page and item runs on a virtual thread of
+a group under it (`TaskGroup`, over `StructuredTaskScope`). A stop or a failure cancels everything the run started,
+and when `ModelEngine.run()` returns, nothing of the run still runs. How many items work at once is
+`data.collector.worker.threads` (by default the processors plus two). Long work and work that waits never runs on the
+JVM's common pool; main code that uses `CompletableFuture.supplyAsync` or `runAsync` names its executor
+(`OwnThread`).
+
+### Every request through the gate of its host
+
+Every attempt of every request takes a place at the `Gate` of its host, and gives it back. The host's `Controller`
+decides how many attempts run at once, their spacing, a pause and a block, from each answer's `Outcome`. A text can
+set caps and signals for a host in its `limits` blocks, and the runs on one host share its budget. What the limiter
+learns is kept in a `HostStateStore`, and instances that share a store share each host's budget by leases. dc
+follows redirects itself, one hop at a time, each at its own host's gate, through the address guard, with only the
+credentials bound to the hop's origin. [The engine](engine.md) has the gates, controllers, leases and redirects.
+
+### Providers in one place
+
+dc finds every provider of its plug-in API through `io.descoped.dc.api.internal.Providers`: its own, in the boot
+layer and on the class path, and those of the plug-ins the server loads from `data.collector.plugins.dir`, each folder
+in a module layer of its own. The API module declares `uses` for the eight services (`ProcessorProvider`,
+`ContentStoreInitializer`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreInitializer`, `EngineObserver`,
+`QueryLanguage`, `SignerProvider`). The server makes and checks every provider of every plug-in before it installs
+any, so it starts with all of them or none. A provider found by its name (a content store, a store of host state) has
+a cheap constructor and `name()`, and one that fails to load stops the choice. [The SDK](sdk.md) and
+[plug-ins](plugins.md) have the detail.
+
+### Secrets stay in guarded memory
+
+A secret is read with secrets-client into guarded native memory, used inside a callback and closed. It never goes
+into the configuration, a variable of the run, the stream, a page mark, a query, a log or a dry run's answer. A value
+that reads a secret is kept unfilled (`SecretText`) until a request is made, and the request is checked against the
+origins the secret is bound to. Where a secret must pass the heap, dc copies it as late as it can and wipes the
+arrays it owns ([Secrets in memory](#secrets-in-memory)).
+
+## The rules a change keeps
+
+These are the rules of dc. New and changed code meets them.
+
+- **JDK 27, and its preview APIs in one class.** dc is built for, tested on and runs on JDK 27 only
+  (`maven.compiler.release` 27). Preview features are on everywhere (`--enable-preview` for javac, Javadoc, every
+  test JVM, the server and the image) for structured concurrency. A preview API is used only in
+  `io.descoped.dc.core.engine.TaskGroup`, which names `StructuredTaskScope` by its full name with
+  `@SuppressWarnings("preview")` (an import of a preview API cannot carry the suppression). The secrets client needs
+  `--enable-native-access=io.descoped.safe`.
+- **JPMS.** Every module with main code but the test libraries is a named module. A module whose exported API
+  exposes another module's types `requires transitive` it; the plug-in API has no `requires transitive` and no type
+  of Jackson or service-provider-api in an exported signature. No `requires` a module does not use, except one that
+  only puts a module in the graph, with the reason beside it. A service is registered with `provides` in
+  `module-info.java` and in `META-INF/services`. The application's components, services and controllers take
+  constructor arguments, which `provides` does not allow, so they are listed in `META-INF/services` only.
+- **Providers through `Providers` only.** No code of dc calls `ServiceLoader` for a service of the plug-in API
+  anywhere else.
+- **The SDK boundary.** A plug-in requires no dc module but `io.descoped.dc.api`. The plug-in API, the language,
+  `dsl-model` and core require no plug-in, name no plug-in's module or package, and name no closed source of the
+  samples. `SdkBoundaryTest` reads this from the built modules' descriptors, classes and resources. Core names the
+  language `css`, which a crawl's `follow links in` takes, and no class or module of it.
+- **Plug-ins behave the same.** Every plug-in's tests extend the contract of its kind in
+  `io.descoped.dc.test.contract` and pass. A plug-in that cannot meet a point says so through the contract's hook,
+  never by skipping a test ([Plug-ins](plugins.md)).
+- **One reactor, one version.** Every module inherits the root POM and is released with it. Modules depend on each
+  other with `${project.version}`. Dependency versions are properties in the root POM, not `dependencyManagement`,
+  so the BOM manages dc's modules only. The Descoped libraries move together: a new major of one moves all of them in
+  one pull request.
+- **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
+  guides. What a change replaces is removed in the same pull request.
+- **What dc collects is held, how it is said is not.** The golden runs (`*GoldenRunTest` in core, their files in
+  `src/test/resources/golden`) run every specification in `examples/specs` and `page-test.dc` from its text and
+  hold what it collects. A pull request that moves a golden file says why. Java names, the words of the language,
+  configuration keys, endpoints and the layout of the stream may change where that makes dc simpler.
+- **Features change with their documents.** A change to a feature's words changes its JSON document and its Markdown
+  tables in the same pull request; both are written from the tables, never by hand.
+- **Ids are UUIDv7** (`io.descoped.dc.api.ids.TimeOrderedIds`), as rawdata-client gives messages, and they are
+  ordered with `TimeOrderedIds.ORDER`, which compares the 16 bytes as unsigned numbers, never with `UUID.compareTo`.
+- **Lint.** `-Xlint:all -Werror` and Javadoc doclint `all` with warnings as errors, except `-classfile` and
+  `-this-escape`. No annotation processor runs (`-proc:none`). A module lists in `lint.exclusions` what it cannot
+  change, with the reason, and nothing is added to the lists ([The build](build.md)).
+- **The latest stable version** of every library, plugin, action, base image and engine, except where a rule holds
+  one back. Old code and configuration are removed, not carried along.
+- **Never to Maven Central.** SNAPSHOTs go to `https://maven.descoped.io/` from CI only, and the POM has no
+  `<distributionManagement>`. A release is the server image on Docker Hub (`descoped/data-collector`), made by hand
+  with the owner's go-ahead ([The build](build.md)).
+- **Nothing from a private code base.** The repository is public; nothing in it names or copies a private one.
+
+The security rules, in summary. [Security](../user/security.md) has what the operator sets.
+
+- **Credentials go only where they are bound.** A source's headers and signer go to the origin of its URL; a login's
+  headers to its origin and the origins it lists with `for`; an `oauth` login's grant and client proof only to the
+  https token endpoint of an issuer the operator bound the credential to; a `secret '...'` and a signer's `key` only
+  to the origins `data.collector.credentials.<name>.origins` binds. A secret bound to no origin refuses the run. A
+  request with a login to another origin fails before it is sent, and a redirect carries a credential only to an
+  origin it is bound to.
+- **The address guard.** dc reaches no loopback, private, link-local, shared or metadata address for a host the text
+  does not write (`AddressGuard`, on every hop), and a written host never reaches a metadata address. The guard's
+  resolver is never public.
+- **Nothing secret is shown.** Secrets, `Authorization` headers, configuration values and what a login gives never
+  reach logs, exception messages, health, manifests or a dry run's answer. A query language's failure carries no
+  parser's message. The diagnostics of the reader and the checks never quote a string of the text.
+- **Secrets in guarded memory.** Secret values are read into guarded memory, used inside a callback and closed. A
+  text that may hold a secret is put together in a `WipedText`, never a `StringBuilder`. A change to the path of a
+  secret changes the table of [Secrets in memory](#secrets-in-memory).
+- **No spliced identifiers.** Topic names and positions are validated and never joined into file paths, SQL or
+  object names.
+- **Fail closed.** Encryption fails closed when a key or a secret is missing; a store of host state or a plug-in
+  that cannot be loaded stops the start. Every server endpoint requires authentication, and CORS and JMX are off by
+  default. TLS chains are verified.
+
+## The odd behaviours the engine keeps
+
+The engine does these on purpose for now. Each is held by a test, tagged `@Tag("odd")` in data-collector-core's tests
+where it is one test. One that is removed goes from this list and gets an entry in `CHANGELOG.md`.
+
+| Behaviour | Held by |
+|---|---|
+| A position that comes twice, in a page or on a later page, is published twice, each with its own item. | `EngineEdgePinsTest.thatAPositionTwiceInAPageIsPublishedTwice`, `StorePinsTest.thatAPositionAgainOnALaterPageIsPublishedAgain` |
+| An entry the source puts before the last committed entry is taken as committed and never written, though no run wrote it. | `CommittedPositionsPinsTest.thatANewEntryBeforeTheEntryMarkIsNeverWritten` |
+| The entry limit (task setting `limit`) counts each item and each page after the first, so a limit of 26 on pages of 10 writes 24 entries and a limit of 30 writes 28. | `StopPinsTest.thatALimitOf26WritesTwentyFourEntries`, `StopPinsTest.thatALimitOf30WritesTwentyEightEntries`, `IterationLimitPinsTest`, `ItemsFanOutTest.thatEachWorkerCountsItsOwnIterations` |
+| What a `store` stores depends on the path to it: an item in `items` stores itself with its state; a `store` under a call stores the function's response and drops the state; a `store` in an `each` without a call stores the page as the source sent it. | `StorePinsTest.thatAStoreUnderACallDropsItsState`, `StorePinsTest.thatAStoreInAnEachWithoutACallStoresThePage`, `EngineShapePinsTest.thatAStoreInAFeedStoresTheItem` |
+| A request under a `get` with `retry while` follows the rule too. | `EngineShapePinsTest.thatAGetUnderAGetWithRetryWhileFollowsTheRuleToo` |
+| `retry while` has no limit: while the source answers its status, the request is sent again. | `RequestStatusPinsTest.thatRetryWhileAsksAgainWithoutALimit` |
+| The wait between attempts also follows the last failed attempt, before the run fails. | `RequestStatusPinsTest.thatTheEngineWaits150MillisecondsAfterEachFailedAttemptTheLastToo` |
+| A filled URL that is not a URI fails the step at once, with no attempt; the failure names the place, not the URL. | `ErrorPinsTest.thatAnInvalidUrlFailsAtOnceWithoutARequest` |
+| jq needs an object at the top of a document: a split of a page that is an array fails. | `ErrorPinsTest.thatAJqSplitOfAnArrayFails` |
+| An XPath query that finds nothing fails, where jq gives null: a `next` in XPath that finds nothing fails the page instead of ending the feed. An XPath value is the text of its first node, and an expression that is not a node set fails. | `ErrorPinsTest.thatAnXPathNextThatFindsNothingFailsThePage`, `QueryPinsTest.thatAnXPathQueryGivesTheTextOfItsFirstNode` |
+| `json-items` in a request that is not a `get` fails the run with `NoSuchElementException`: only a `get` streams its body. | `RequestBodyPinsTest.thatJsonItemsInAPostFailsTheRun` |
+| A form body's filled values are not URL-encoded, so a space, `&` or `=` in a value is sent raw. | `EngineNodeKindPinsTest.thatAFormBodyAndAMultipartBodyAreFilledIn` |
+| A multipart body drops the charset a part names (its text is sent in UTF-8), and a file part has no `Content-Type`. | `RequestPinsTest.thatAMultipartBodyFillsItsPartsAndDropsTheirCharset`, `EngineNodeKindPinsTest.thatAFormBodyAndAMultipartBodyAreFilledIn` |
+| Only a `get` that fails is told as a failed step (`operationFailed`, `dc_client_request_failure`); a `post`, `put` or `delete` is not. | `EngineObserverMetricsTest.thatAFailedPostPutOrDeleteIsNotCountedAsAFailedStep` |
+| A failure inside a feed is wrapped in one `CompletionException`; outside a feed it is not. | `ItemsFanOutTest.thatAFailingEntryFailsThePagination` |
+| A run's status is decided before its topics close: a close that then throws makes the run throw, but the observers and health heard `COMPLETED`. A discard that fails at the end still closes both topics. | `EngineEventsPinTest.thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows`, `EngineEventsPinTest.thatARunWhoseDiscardFailsStillClosesItsTopics` |
+| A worker that is built and not run has made its HTTP client and starts no thread. | `LeftBehindPinsTest.thatAWorkerBuiltAndNotRunStartsNoThread` |
+| A JWT bearer grant holds exactly the claims the issuer lists, and its token request is a form of `grant_type` and the assertion, with no `Authorization` header. | `JwtGrantPinTest.thatTheGrantIsSignedWithTheBundleAndHoldsDigdirsClaimsOnly`, `SigningPinsTest.thatTheTokenRequestIsAFormOfTheGrantTypeAndTheAssertion`, `SigningPinsTest.thatTheGrantHoldsTheLinesOfTheLoginFilledIn` |
+| A crawl's resume counts an entry it fetches again and does not write by its new fetch, so the failed entries in a row count on across the resume. | `GeneratedCasesTest` (the made-up crawls, held to `CrawlOracle`) |
+
+## The content store connectors
+
+A connector is a provider of `ContentStoreInitializer`. Its `name()` is the name `content.stream.connector` chooses
+it by, and `ContentStoreInitializer.open(name, configuration)` finds the one provider with that name, checks the keys
+it requires and initializes it. Both connectors extend `BufferingContentStore` (data-collector-api), which holds what
+stores do the same way: the buffers, the manifest (`manifest.json`, one entry per content), the page topic
+(`<topic>-pages`), the limits (`ContentStoreLimits`: a position of at most `rawdata.limits.max-position-bytes`, 2000
+bytes, and a write of at most `rawdata.limits.max-publish-bytes`, 256 MiB) and the rule of topic names
+(`ContentTopics`). The limits and the topic name rule are rawdata-client's.
+
+Every connector behaves the same from the caller's view. `ContentStoreContract` (data-collector-testutils) is the
+test of it, and each connector's tests extend it. A caller can tell the stores apart only by what the contract's
+hooks let a store say of itself: whether it keeps the content (`keepsContent`), whether its last positions outlive
+the store (`keepsPositionsAfterClose`), and whether it encrypts (`encrypts`). A difference a caller can see is in this
+table or it is a defect; a provider gets no limit or feature of its own.
+
+| | `rawdata` | `discarding` |
+|---|---|---|
+| Content | Written, one message per published position, with every content key buffered for it and its manifest. | Dropped: no last message, and a consumer receives nothing. |
+| Last positions | In the topic, so they outlive the store (with rawdata-client's `memory` provider, for as long as its client lives). | In memory, gone with the store. |
+| Message ids | UUIDv7, as rawdata-client gives them. | None: there is no message. |
+| Encryption | Optional, with the keys `rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
+| Required configuration | `rawdata.client.provider`. | None. |
+| Reading a topic back (`read`) | Gives each message's contents, decrypted. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
+
+The server's image ships `rawdata` only. `discarding` is the default of a `Worker` built without
+`content.stream.connector`, which the tests and the samples use. A record dc writes itself, such as a crawl's commit
+record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
+[Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
+content.
+
+## Secrets in memory
+
+A secret dc reads from a secrets provider is in guarded native memory, outside the Java heap, until dc reads it
+inside a callback. Java's HTTP client and TLS take a header and a URL as a `String` and a body as bytes, so a secret
+that goes into a request is on the heap for a while. dc copies it as late as it can and wipes the arrays that are its
+own once they are used. It cannot wipe the rest. `SecretsWipedTest` (data-collector-core) holds what dc wipes, and
+`JourneyOAuthTest` (data-collector-samples, where a journey runs) what a login of the authorization code grant wipes.
+
+A `String` cannot be overwritten. It is garbage once nothing refers to it, and its characters stay in memory until
+the memory is used again; a copying collector may leave a copy behind too. The JDK and the libraries make copies dc
+cannot reach: `java.net.http` holds the headers and the URL of a request as `String`s and copies a body into buffers
+of its own; TLS encrypts and decrypts through buffers on the heap; a compressed answer is decoded through buffers of
+the decoder; Jackson, which reads a token endpoint's answer and jq's input, makes a `String` of each value and reuses
+its parse buffers without wiping them. A heap dump, `/proc/<pid>/mem` or an out-of-memory dump of a server with a run
+in progress, or soon after one, can therefore hold what the table says is on the heap. A client that proves itself
+with a key (`client key`, `client certificate`, `client tls`) sends no client secret, and a token bound with
+`bind dpop` or `bind tls` is of no use to whoever reads it.
+
+| Secret | Outside the heap | On the heap, wiped by dc | On the heap, not wiped, until it is garbage |
+|---|---|---|---|
+| A secret a journey types (`type ... from secret`) | Read into guarded memory for its step (`TypedSecret`), typed from a workspace of guarded memory over a connection of its own (`TypingConnection`), and closed when the step ends. | | None, unless the login page copies it into a cookie or into the page after the login, which dc reads. |
+| A `secret '...'` value | Read into guarded memory each time a text is filled in, and closed at once. | The array a text is put together in (`WipedText`); the bytes of a body that reads it, when its request is over (every attempt and redirect). | In a URL or a header, `String`s of the request until the request is over; the manifest, the logs and `/health` show the URL with what the secret wrote masked (`Values.fillStored`, `RequestSender.Prepared`). Given to a signer or a function, the plug-in's `String` and what it makes of it. In a multipart body, the publisher's parts. |
+| A client secret (`client secret`) | Opened for each attempt of a token request, held until the login ends, then closed. | The arrays `Authorization: Basic` is made in. | The `Authorization: Basic` header of the token request, a `String`, until the login ends. |
+| A refresh token | Held from the read under the lock until the login ends, then closed; a rotated one goes back through an array that is wiped. | The bytes of the token request's form, when the attempt is over; the bytes of the answer; the array a rotated one is written from. | The rotated one as the answer's JSON gives it, a `String`, until the login ends. |
+| The authorization code of a person's login (`grant authorization code`) | | The bytes of the token request's form, when the attempt is over. | In the browser fetcher's paused event (a `String` of the protocol's message) and the URL the session hands over, which it then drops; the redirect's query parameters and the token request's form values, `String`s, until the code is exchanged. A code is used once, with the PKCE verifier. |
+| The refresh token of a person's login | Held in guarded memory (`HeldToken`, made by `CredentialStore.hold`) from the token endpoint's answer until the run ends, and never written to the secrets provider; a rotated one is held the same way, and the one before closed. | The bytes of the token request's form, when the attempt is over; the bytes of each answer. | As the answer's JSON gives it, a `String`, until the token request is over. |
+| The PKCE verifier, the state and the nonce of a person's login | | The bytes of the pushed request's and the token request's forms, when each attempt is over. | `String`s from the pushed request until the code is exchanged (`Logins.Authorizing`, dropped then); the state also in the pattern of the redirect the browser session holds until it is closed. |
+| The ID token of a person's login | | The bytes of the token endpoint's answer, once it is read. | The `String` of the answer's JSON and its parsed claims, until it is checked. |
+| The access token of an `oauth` login | | The bytes of the token endpoint's answer, once it is read. | The `String`s of the answer's JSON, until the login ends; the `Authorization` header of the session, until the login is renewed or the run ends (of a DPoP login the session keeps the header and the token's hash). |
+| What a login by requests gets: tokens, `next` values | | The bytes of each answer, once its `next` values and `expires` are read; the bytes of its requests' bodies, when each is over. | The `next` values, until the login ends; the session's headers, until the login is renewed or the run ends. |
+| Login cookies, session cookies | | The bytes of the answers, as above. | The cookies of the session and its `Cookie` headers, `String`s, until the login is renewed or the run ends; never written anywhere. |
+| Signed grants, client assertions, DPoP proofs | | The bytes of the token request's form. | `String`s, until the login or the request is over; a grant and an assertion hold for 60 seconds. |
+| A signing key (`client key`, a signer's `key`) | Read into guarded memory for each signature, and closed. | The copy secrets-client hands over. | The key parsed for the signature (a `String` of a JWK or of a PEM, its DER, the key objects of the JDK), until the signature is made. |
+| The DPoP key (`Dpop`) | | | Made on the heap, there for the run. |
+| A certificate bundle: key, passphrase | Read into guarded memory when the bundle is loaded, and closed: the passphrase, and from a secrets provider the whole bundle (the files of a scanned directory are read straight into arrays). | The passphrase, PEM and PKCS#12 arrays, once the `SSLContext` is built. | The private key in the `SSLContext` and its bundle, for as long as the worker. |
+| The content encryption keys (`rawdata.encryption.keys`) | Read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (`ContentKeys`) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes. | | |
+| The password of the store of host state `postgres` | Held for as long as the store. | | A `String` while a connection opens, as the JDBC driver takes one (the driver wipes the arrays it makes of it, not the `String`). |
+| The server's API token (`http.authentication.bearer.secret`) | Read into guarded memory at start, its SHA-256 made there (safe-buffers' `Sha256`), and closed. | | The digest, for as long as the server; a request's token is a `String` of the request, compared by its SHA-256 in constant time. |
+
+What a secrets provider does to fetch a secret before it is in guarded memory is secrets-client's own. Values from
+`setting '...'` and the configuration are not secrets in this sense: they are `String`s of the configuration for as
+long as the server.
+
+## Where to read next
+
+- [The SDK](sdk.md):
+  The artifacts, the plug-in API and its stable packages, the boundary between dc and a plug-in, and what a plug-in
+  must know when the server loads it.
+- [Plug-ins](plugins.md):
+  How to write each kind of plug-in, how it is registered, and the contract its tests extend.
+- [Embedding dc](embedding.md):
+  dc as a library: reading a text into the model, `SpecificationCheck`, `Worker` and its builder, `DryRun`,
+  `DestinationCheck`, and the JVM flags.
+- [The test kit](testkit.md):
+  `SpecificationCase`, `Run`, `Ending`, `Message` and `StreamGuarantees`, for authors of specifications and plug-ins.
+- [The engine](engine.md):
+  How a run works: the compile, the engine, feeds and read-ahead, page marks and resume, items, the crawl loop, logins
+  and their renewal, the host limiter, redirects and the address guard, the HTTP client and the kinds of documents.
+- [The language in code](language.md):
+  The parser, the syntax tree, the formatter, the tables of the features, the reader, the printer and the source
+  map, the codes, and how a feature changes.
+- [The server](server.md):
+  The Undertow application, its components and controllers, tasks, the plug-in layers, the store of host state and
+  the image.
+- [The build](build.md):
+  The reactor, the Maven wrapper, lint and Javadoc, the tests (golden runs, made-up cases, live tests, few
+  processors), CI, SNAPSHOTs and how a release is made.

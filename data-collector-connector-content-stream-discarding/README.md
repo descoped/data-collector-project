@@ -4,4 +4,4 @@ Content store provider `discarding`, the engine's default. It keeps the last pub
 
 JPMS module: `io.descoped.dc.content.discarding`. Part of [Data Collector](../README.md); built and released with the whole repository.
 
-- [Architecture](../docs/architecture.md)
+- [Architecture](../docs/developer/architecture.md)

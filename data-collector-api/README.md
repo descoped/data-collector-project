@@ -5,4 +5,4 @@ The model of a specification as an author writes it (`io.descoped.dc.api.model`)
 JPMS module: `io.descoped.dc.api`. Part of [Data Collector](../README.md); built and released with the whole repository.
 
 - [Specification language](../docs/language/README.md)
-- [Architecture](../docs/architecture.md)
+- [Architecture](../docs/developer/architecture.md)

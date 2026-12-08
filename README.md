@@ -39,33 +39,37 @@ curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health
 make stop-filesystem-dev
 ```
 
-[Getting started](docs/getting-started.md) walks through this step by step, including the integrity check.
+[Getting started](docs/user/getting-started.md) walks through this step by step, including the integrity check.
 
 ## Documentation
 
 | Guide | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | A first run, end to end |
+| [Getting started](docs/user/getting-started.md) | A first run, end to end |
 | [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
-| [Crawling a site](docs/crawl-guide.md) | Write and run a crawl, through a browser when a site needs one |
-| [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
-| [REST API](docs/rest-api.md) | Every endpoint of the server |
-| [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
-| [Developer guide](docs/developer-guide.md) | Building, testing, using dc as a library, writing connectors |
-| [The SDK](docs/sdk.md) | The plug-in API and its stable packages, and how a plug-in is built |
+| [Crawling a site](docs/user/crawling.md) | Write and run a crawl, through a browser when a site needs one |
+| [Architecture](docs/developer/architecture.md) | Modules, the path of a specification, the server, the rules a change keeps |
+| [REST API](docs/user/rest-api.md) | Every endpoint of the server |
+| [Configuration](docs/user/configuration.md) | Every configuration key |
+| [Running dc](docs/user/operations.md) | The image, plug-ins, the browsers, health, metrics, operations |
+| [Security](docs/user/security.md) | The server's token, secrets and where they may go, the address guard, encryption |
+| [The build](docs/developer/build.md) | Building and testing dc, CI and releases |
+| [Embedding dc](docs/developer/embedding.md) | Running specifications in your own Java application |
+| [The SDK](docs/developer/sdk.md) | The plug-in API and its stable packages |
+| [Writing a plug-in](docs/developer/plugins.md) | Each kind of plug-in and the contract its tests extend |
 | [Examples](examples/README.md) | Compose setups, configuration profiles and real-world specifications |
 | [Changelog](CHANGELOG.md) | What changed in each release |
-| [Roadmap](ROADMAP.md) | What comes next |
+| [Roadmap](docs/roadmap.md) | What comes next |
 
 ## Modules
 
 Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image; the jars are
-published as SNAPSHOTs only, to `https://maven.descoped.io/` (see the [developer guide](docs/developer-guide.md)).
+published as SNAPSHOTs only, to `https://maven.descoped.io/` (see [the SDK](docs/developer/sdk.md)).
 Import `data-collector-bom` to align their versions.
 
 | Module | JPMS module | Role |
 |---|---|---|
-| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements, the model of a specification, and its checks ([The SDK](docs/sdk.md)) |
+| [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements, the model of a specification, and its checks ([The SDK](docs/developer/sdk.md)) |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification, the functions and the request signers a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
@@ -76,7 +80,7 @@ Import `data-collector-bom` to align their versions.
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
 | [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness: embedded test server with mock data, test client, simulated sources, the contracts of the plug-ins |
-| [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/sdk.md#the-test-kit)) |
+| [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
 | [data-collector-simulators](data-collector-simulators) | (class path) | The closed sources the examples read, and the shape of one issuer (HelseID), simulated for dc's tests; not published |
 | [data-collector-samples](data-collector-samples) | (class path) | Example specifications run as tests; not published |
 | [data-collector-bom](data-collector-bom) | | Bill of materials for the published modules |
@@ -89,7 +93,7 @@ Import `data-collector-bom` to align their versions.
 ./mvnw verify -P coverage        # JaCoCo report per module
 ```
 
-The code is Java 27. CI builds and tests on JDK 27. See the [developer guide](docs/developer-guide.md).
+The code is Java 27. CI builds and tests on JDK 27. See [the build](docs/developer/build.md).
 
 ## History
 

@@ -5,7 +5,7 @@ name: Live
 # Weekly, and by hand. It publishes nothing. The bulk download of Enhetsregisteret alone takes over an hour, and its log
 # runs to some 150 MB, so each test's output goes to a file under target/surefire-reports, kept for a week
 # when the run fails. The soak run of the host limiter writes every decision of the limiter to target/limits-soak,
-# kept for 30 days after every run, to be read by hand (docs/developer-guide.md, "The host limiter's soak run").
+# kept for 30 days after every run, to be read by hand (docs/developer/build.md, "The soak run of the host limiter").
 on:
   schedule:
     - cron: '17 5 * * 1'

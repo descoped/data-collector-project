@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * The embedding API of core (docs/sdk.md, "Embedding dc"): what an application that embeds dc reads of this module.
+ * The embedding API of core (docs/developer/embedding.md): what an application that embeds dc reads of this module.
  * Core exports two packages to every module, which hold the types listed here and no other; every other export is for
  * dc's server alone; it requires the plug-in API alone transitively; and no signature of the embedding API has a type
  * of another library, or one of core's own that an application cannot read, so a minor version of dc can change

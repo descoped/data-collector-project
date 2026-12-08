@@ -4,5 +4,5 @@ The engine: `Worker`, the check of a specification (the compile of its model), t
 
 JPMS module: `io.descoped.dc.core`. Part of [Data Collector](../README.md); built and released with the whole repository.
 
-- [Architecture](../docs/architecture.md)
-- [Developer guide](../docs/developer-guide.md)
+- [Architecture](../docs/developer/architecture.md)
+- [The engine](../docs/developer/engine.md)

@@ -1,0 +1,693 @@
+---
+title: "Concepts"
+description: >-
+  The ideas dc is built on: specification, features, functions and steps, values, task, topic and position, the
+  stream and its guarantees, pages and resume, the three kinds of source, logins, limits per host, content stores,
+  plug-ins.
+order: 2
+section: Start
+---
+
+# Concepts
+
+This document explains what Data Collector (dc) is and the ideas it is built on: the specification and its `uses`
+line, functions and steps, values, settings and secrets, the task, the topic, the position and the content stream
+with its guarantees, pages, page marks and resume, the three kinds of source, logins, the limits dc keeps for each
+host, content stores and plug-ins. It is for people who run dc and write specifications, and it is the document to
+read before the guides and the references. A few requests are shown to make an idea concrete. The rules of each word
+of the language are in [the specification language](../language/README.md), every endpoint is in
+[the REST API](rest-api.md), and every configuration key is in [configuration](configuration.md). Each term has one
+meaning, given in [the glossary](../glossary.md).
+
+## What dc is
+
+dc is a server that collects data from sources on the web and keeps it as it came. What to collect, and how, is
+written in a [specification](../glossary.md#specification): a text that says where the source is, which requests to
+send, how to page through the answers, how to split an answer into entries and what to store of each. The server runs
+a specification as a [task](../glossary.md#task), and writes what it collects to a
+[topic](../glossary.md#topic) of a [content store](../glossary.md#content-store). Four ideas make it what it is:
+
+- **A specification is a value.** dc reads the text and checks it before anything is sent. A text that has a mistake
+  is refused with [diagnostics](../glossary.md#diagnostic) that point at the place in the text. Nothing in a
+  specification runs code but its queries and the functions a deployment installs.
+- **A stream with guarantees.** Each entry dc collects is one message under its
+  [position](../glossary.md#position), in the order the source gives the entries, once. A run that stops and starts
+  again goes on where it ended, and writes nothing twice.
+- **Polite to every host.** Every request goes through the [host limiter](../glossary.md#host-limiter), which decides
+  how many requests a host gets at once and how fast. It learns what the host can take, slows down when the host
+  says it is busy, and stops when the host blocks dc.
+- **Plug-ins.** Query languages, functions, signers, fetchers, content stores and more are
+  [plug-ins](../glossary.md#plug-in), found by name. The server ships with some of them, and an operator adds others.
+
+dc stores what a source gives, raw. It converts nothing, and it never poses as a browser to a site it crawls.
+
+Not finished: dc is not released yet. The documents describe the server as it is built from the repository.
+
+## About the examples
+
+The examples were run against the image `data-collector:dev`, built from the repository and started with a bearer
+token and nothing else configured. [Getting started](getting-started.md) tells how to build and start it that way.
+With nothing else configured, the server writes to the `rawdata` content store with its `memory` provider, which
+keeps the topics only as long as the server runs.
+
+In the commands `$DC` stands for the address of the server, and `$DC_TOKEN` for its bearer token, which every
+endpoint requires. Set them first:
+
+```sh
+DC=http://localhost:9990
+DC_TOKEN="$(cat .dc-secrets/bearer-token)"
+```
+
+The server sends JSON indented; here it is shown with two spaces, the fields in the order the server sent them.
+
+## The specification
+
+A specification is a text in dc's specification language. This one pages through the public Enhetsregisteret, the
+Norwegian register of legal entities, and stores each organisation it lists:
+
+```text
+specification Enhetsregisteret "Collect enhetsregiseret" {
+  uses api 1, jq 1
+  topic "enhetsregister"
+
+  source "https://data.brreg.no/enhetsregisteret/api" {
+    header accept = "application/json"
+  }
+
+  feed enheter "/enheter/?page=${page}&size=20" {
+    start page = 0
+    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
+      store enhet
+    }
+    next page = jq '.page.number' + 1
+  }
+}
+```
+
+| Line | What it says |
+|---|---|
+| `specification Enhetsregisteret "..."` | The name of the specification and what it does. |
+| `uses api 1, jq 1` | The features the text uses, each with its version. |
+| `topic "enhetsregister"` | The topic the run writes to. |
+| `source "..." { ... }` | Where the requests go, and the headers they carry. |
+| `feed enheter "..." { ... }` | A function that asks for the source page by page. |
+| `start page = 0` | The paging value of the first page. |
+| `items ... key ... { ... }` | Splits each page into entries, and reads the position of each. |
+| `store enhet` | Stores the entry under its position, with the content key `enhet`. |
+| `next page = ...` | The paging value of the next page, read from this one. |
+
+A text holds one specification. Its first line inside the braces is the `uses` line, then the topic and the other
+headers (parameters, the source, logins), then its functions. The [core](../language/core.md) says how a text is
+written: its names, strings, comments and blocks.
+
+### The uses line, the core and the features
+
+The language is a small core and a set of [features](../glossary.md#feature), each with a name and a version, as a
+standard has parts. The core is what every text is: the `specification` block, the `uses` line, `topic`,
+`parameter` and the values. It knows no HTTP, no paging and no query language. Every other word belongs to a feature,
+and the [`uses` line](../glossary.md#uses-line) names every feature the text uses:
+
+| Feature | Kind | What it gives |
+|---|---|---|
+| [`api 1`](../language/api.md) | domain | Collecting from an API: the source, requests and feeds, the steps, the queries. |
+| [`crawl 1`](../language/crawl.md) | domain | Crawling a web site. Builds on `api`. |
+| [`journey 1`](../language/journey.md) | domain | Steps in a real browser, such as a login a person approves. Builds on `api`. |
+| [`auth 1`](../language/auth.md) | domain | Logins. Builds on `api` and `crawl`. |
+| [`jq 1`](../language/jq.md) | query language | Queries of JSON. |
+| [`xpath 1`](../language/xpath.md) | query language | Queries of XML. |
+| [`regex 1`](../language/regex.md) | query language | Regular expressions on a text. |
+| [`css 1`](../language/css.md) | query language | CSS selectors on HTML. |
+
+A plug-in a deployment installs is a feature too: a query language, a provider of functions, a provider of signers or
+a fetcher. The server's image has the fetcher `browser`. The server lists the features it has, and gives a document of
+each for tools:
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/language"
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "features": [
+    {
+      "feature": "core",
+      "version": "1",
+      "kind": "core",
+      "title": "The core",
+      "document": "/language/core/1"
+    },
+    {
+      "feature": "api",
+      "version": "1",
+      "kind": "domain",
+      "title": "Collecting from an API",
+      "document": "/language/api/1"
+    },
+    ...
+    {
+      "feature": "browser",
+      "version": "1",
+      "kind": "fetcher",
+      "title": "The fetcher browser",
+      "document": "/language/browser/1"
+    }
+  ]
+}
+```
+
+The list in between holds `crawl`, `journey`, `auth`, `css`, `jq`, `regex` and `xpath`, in that order.
+
+A feature may build on another and let its blocks take that one's words. The word stays its owner's, and a text that
+writes it names the owner too: a login by requests uses `api`'s `get` and `header`, so a text with such a login says
+`uses api 1, auth 1`. No feature takes a word of the core or of another feature as its own, and one thing has one way
+to be said.
+
+### Conformance is strict
+
+dc collects data, and a guess is worse than a refusal. A text uses a feature only when its `uses` line names it, in a
+version dc reads. A version is a major and a minor (`1` is `1.0`). A minor version only adds, so dc's `api 1.2` reads
+a text written for `api 1` or `api 1.1`. A major version may change or remove words. dc refuses a text written for a
+version it does not read.
+
+The specification above without `jq` on its `uses` line, checked with `POST /specifications/validate`:
+
+```console
+$ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" \
+    -H 'content-type: text/plain; charset=utf-8' \
+    --data-binary @enheter.dc "$DC/specifications/validate"
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "valid": false,
+  "diagnostics": [
+    {
+      "severity": "ERROR",
+      "code": "spec.not-in-uses",
+      "address": null,
+      "field": null,
+      "range": {"start": 277, "end": 279},
+      "line": 11,
+      "column": 11,
+      "message": "a query in jq is a query of the feature jq, which the uses line does not name: a text names every feature it uses there, such as uses jq 1"
+    }
+  ]
+}
+```
+
+The same text with `uses api 1.1, jq 1` is refused at its `uses` line, with the code `spec.unknown-version` and the
+message `dc has api 1, which does not read api 1.1: a version reads a text of its major, written for its minor or an
+earlier one`.
+
+A diagnostic has a code, a place in the text (line, column and the range of characters) and a message. A message
+never shows the text of a string or a query's quotes, since a specification may hold a secret there.
+[The REST API](rest-api.md) describes the diagnostic object, and the documents of
+[the language](../language/README.md) list every code.
+
+## Functions and steps
+
+A specification is made of [functions](../glossary.md#function). The first function of the text is the start
+function, where a run starts. A function sends a request, or many, and runs its
+[steps](../glossary.md#step) on each answer.
+
+### The kinds of function
+
+| Function | Feature | What it does |
+|---|---|---|
+| `get`, `post`, `put`, `delete` | `api` | Sends one request and runs its steps on the answer. |
+| `feed` | `api` | Asks for a source page by page: a `start` value, the steps of each page, a `next` value, and an optional `stop when`. |
+| `crawl` | `crawl` | Starts at a URL and the sitemaps it names, follows links within a scope, and stores the documents it keeps. |
+| `journey` | `journey` | Opens a session in a browser, goes through pages step by step, and runs `api`'s steps on the page it ends on. |
+
+A request's URL that starts with `/` goes to the source's URL; any other URL is used as it is. A request carries the
+source's headers, its login's headers when it has a login, and its own. Where dc sets no header of its own, it adds a
+`User-Agent` and an `Accept` that fits what reads the answer; [configuration](configuration.md) has the keys that set
+them.
+
+A feed ends at the first page whose `next` gives nothing, at the first page whose `items` step finds no entries, or
+at the first page where its `stop when` holds.
+
+### Steps
+
+| Step | What it does |
+|---|---|
+| `items split key query { ... }` | Splits the answer into entries, and reads the position of each with `key`. The steps in its block run for each entry, many entries at once. |
+| `store name` | Stores content under the position of the entry it is in, with the content key `name`. Directly in `items` it stores the entry itself; in a called function or an `each`, that function's answer. |
+| `call function(name = query, ...)` | Runs another function with the values it takes, read from the document at hand. |
+| `each split { ... }` | Runs its steps for each element of the document, one after the other. |
+| `process "name" yields names` | Runs a processor a deployment gives, on the answer, and gives the names it sets to the later steps. |
+
+A function that reads one entry's details from the source is called from `items`, and what it stores goes under that
+entry's position. So one entry can be one message with several documents in it: the entry from the list, and the
+answer of each request its steps made.
+
+How many entries a run works on at once is the configuration key `data.collector.worker.threads`, whose default is the
+number of processors plus two.
+
+### Queries
+
+A query reads a value or a list from a document. It is written as the name of its
+[query language](../glossary.md#query-language) and the query's text in single quotes: `jq '.page.number'`,
+`xpath '/feed/entry'`, `css 'a::attr(href)'`, `regex '[0-9]+'`. A pipeline `a | b` gives the result of `a` to `b`;
+a regular expression reads the text that the query before it gave. `body` is the whole answer. `json-items` and
+`xml-items` split a large JSON array or XML document as it is read, so the entries are never all in memory.
+
+Each query language is a feature of its own, named on the `uses` line. dc compiles every query when it checks the
+specification, and a query that does not compile is refused then.
+
+## Values, settings and secrets
+
+A [value](../glossary.md#value) is one of these, and nothing in it is run as code:
+
+| Value | What it gives |
+|---|---|
+| `"text ${name}"` | A text, with the values of names and calls filled in. |
+| `20`, `true`, `false` | A whole number, or a boolean. |
+| `setting 'name'` | The configuration key `spec.name` of the server, as text. No other key can be read. |
+| `secret 'name'` | The secret of that name in the server's secrets provider. |
+| `provider.function(...)` | What a function of a provider the deployment installs gives. |
+
+A `parameter name = value` line gives a name a default value, which the rest of the text reads as `${name}`. A task
+can give a parameter another value ([a task](#a-task)), and the topic may read parameters:
+`topic "sirius-person-${event}"` collects to one topic for each value of `event`.
+
+A [setting](../glossary.md#setting) is for what is not secret and differs between deployments, such as an
+application id. It is read from the server's configuration, where every key can be set in a file, as an environment
+variable with the prefix `DC_` or as a system property ([configuration](configuration.md)).
+
+A [secret](../glossary.md#secret) is for a password, a key or a token. It is never in dc's configuration: dc reads it
+from the secrets provider that `data.collector.secrets.provider` names, into guarded memory, only when a request needs
+it. A secret goes only to the origins the operator binds it to, with `data.collector.credentials.<name>.origins`. A run
+that names a secret bound to no origin is refused before anything is sent, and a request to another origin fails before
+it is sent. A secret, and every value that reads one, never reaches the stream, a page mark, a log or a diagnostic.
+[Security](security.md) tells how to set up the secrets provider and the bindings.
+
+## A task
+
+A task is a run of a specification on the server. A client starts it with `PUT /tasks`, the text of the specification
+as the body. The server checks the text as `POST /specifications/validate` does, and answers a text with an error
+`400` with its diagnostics. A text that passes starts a run, and the answer is `201` with no body.
+
+The server runs one task on a topic at a time: a task holds its topic and its page topic while it runs. A second task
+for the same topic is answered `409` and does not start. Two tasks of the specification above, sent one after the
+other:
+
+```console
+$ curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "Authorization: Bearer $DC_TOKEN" \
+    -H 'content-type: text/plain; charset=utf-8' \
+    --data-binary @enheter.dc "$DC/tasks?limit=60"
+201
+$ curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "Authorization: Bearer $DC_TOKEN" \
+    -H 'content-type: text/plain; charset=utf-8' \
+    --data-binary @enheter.dc "$DC/tasks?limit=60"
+409
+```
+
+`GET /tasks` lists the tasks that run, and `DELETE /tasks/<task-id>` stops one:
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/tasks"
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+[
+  {
+    "task-id": "01a257d8-1fe5-7530-8650-c6c22afa3554",
+    "specification-id": "Enhetsregisteret",
+    "description": "Collect enhetsregiseret"
+  }
+]
+```
+
+### Task settings
+
+The query parameters of `PUT /tasks` are the [task settings](../glossary.md#task-settings) and the values of the
+specification's parameters. Four names are settings; every other name gives a value to a parameter of the
+specification (`PUT /tasks?event=fastsatt`). A specification cannot have a parameter with the name of a setting.
+
+| Setting | What it does | When it is not given |
+|---|---|---|
+| `limit` | Ends the stream early, after about that many entries; a whole number from 1. | `data.collector.task.limit` |
+| `read-ahead` | How many positions a feed may read ahead of what is written, so that the next pages are fetched while entries run; a whole number from 0. | `data.collector.task.read-ahead`, 0 by default |
+| `debug` | `true` logs each answer the run fetches, with secret values masked. | `data.collector.task.debug` |
+| `previous` | For a crawl: the topic of an earlier crawl to compare with, a [recrawl](../glossary.md#recrawl). | none |
+
+Not finished: the limit counts one for each `items` step that runs as well as one for each entry, so a run writes
+fewer entries than its limit says. A limit of 26 on pages of 10 entries writes 24.
+
+### How a run ends
+
+A run ends in one of three ways, which the server's log tells when the task is removed from the list:
+
+- **completed**: the source has no more to give (a feed's `next` gave nothing), or the limit was reached;
+- **canceled**: the task was stopped with `DELETE /tasks/<task-id>`;
+- **failed**: a request failed after its attempts, a host blocked dc, a step failed, or the content store refused a
+  write.
+
+Whatever way a run ends, what it collected and had not yet written is dropped, so a later run never writes content of
+an earlier one. A later task of the same specification and topic resumes where the run ended
+([resume](#pages-page-marks-and-resume)).
+
+## Topic, position and the content stream
+
+A **topic** is a named stream of messages in the content store. Its name is 1 to 100 of the characters `A-Z`, `a-z`,
+`0-9`, `_`, `.` and `-`, and starts with a letter or a digit. A topic that has pages has a second topic beside it,
+`<topic>-pages`, so the name of such a topic is at most 94 characters.
+
+A **position** names one entry in the topic: an organisation number, an event id, a sequence number. The `key` of an
+`items` step reads it from the entry. A position is at most `rawdata.limits.max-position-bytes` long, 2,000 bytes of
+UTF-8 by default.
+
+The [content stream](../glossary.md#content-stream) is what a run writes to its topic. Each position is one message.
+The message holds every document stored under the position, each under its content key, and a manifest
+(`manifest.json`): for each document, the request that fetched it, the status and headers of the answer, and the
+document's kind, size and SHA-256. The values of secret headers are masked in it.
+
+### What the stream guarantees
+
+These hold for every run, also one that is stopped, fails or crashes, and one that resumes:
+
+- **One message per position.** What the steps of an entry store under its position is written as one message.
+- **In the source's order.** The entries of a page run at once, and finish in any order, but are written in the order
+  the page gives them, and pages in the order they come. An entry that stored nothing is no message, and holds nothing
+  back.
+- **Each position once, also after a resume.** A position a run wrote is never written again by a later run of the
+  same feed. A resumed run writes only the entries after the topic's last position.
+- **Nothing after a refused publish.** When the content store refuses a write, the run writes nothing more and fails.
+  The topic ends before the refused positions, with no gap, and a run that resumes writes them.
+
+Not finished: a position the source gives twice, on one page or on two, is written twice.
+
+How the engine keeps these guarantees is in [the engine](../developer/engine.md).
+
+## Pages, page marks and resume
+
+A feed keeps each [page](../glossary.md#page) it completes. A page is complete when every entry of it, and of every
+page before it, is written. Its answer is then written to `<topic>-pages`, with the content key `page`, under its
+[page mark](../glossary.md#page-mark): a JSON object that says where the feed is.
+
+```json
+{"feed": "enheter", "values": "eb5f171d84bbe62d", "page": 4, "next": 5}
+```
+
+| Field | What it is |
+|---|---|
+| `feed` | The name of the feed. |
+| `values` | A hash of the values of the feed's own parameters, so the same feed for another folder or account is another feed. A secret value is left out. |
+| `page` | The paging value of the page. |
+| `next` | The paging value of the page after it, or `null` when the feed ended at this page. |
+
+A page in flight, a page that failed, a page without entries and a page the limit cut are not kept. So the last page
+mark is always that of the last complete page, and no entry of a page is written before the mark of the page before
+it. The topic is never more than one page past its last page mark.
+
+To [resume](../glossary.md#resume), a run reads the last page mark and the topic's last position when it starts. A
+feed whose name and values are those of the mark starts from the mark's `next`. A feed that ended at that page starts
+from the page itself, so it asks for its last page again to see whether the source has grown, and writes only the
+entries the page gained. Any other feed starts from its `start`. The specification has no say in where a run resumes,
+and needs nothing to do it.
+
+Only the last page mark of a topic is read: a specification with two feeds resumes the one that wrote the last page,
+and starts the other from its start.
+
+A page mark holds two paging values, so a feed that pages by a continuation token needs a token shorter than about
+half of the longest position. A longer mark fails the feed at that page, with a message that names the feed and the
+limit.
+
+Resume needs a content store that keeps the topic. The `discarding` store keeps nothing, and the `rawdata` store's
+`memory` provider keeps a topic only while the server runs ([content stores](#content-stores-and-encryption)).
+
+## The three kinds of source
+
+A specification reads one of three kinds of source.
+
+### An API
+
+A source that answers requests with documents: JSON, XML, HTML, files. Its functions are requests and feeds, and it
+pages, splits and stores as the sections above say. Most specifications are of this kind, and
+[writing a specification](specifications.md) shows how to write one.
+
+### A crawl
+
+A [crawl](../glossary.md#crawl) reads a web site. It starts at a URL and at the sitemaps it names, follows the links
+of its pages to a depth, and keeps to a [scope](../glossary.md#scope) the text declares (`within` and `except`). It
+obeys each origin's `robots.txt` and each page's `noindex` and `nofollow`, and stores the kinds of document it keeps
+(`keep html, pdf, xlsx`), raw. dc decides the kind of a document from its `Content-Type` and its first bytes, never
+from its URL.
+
+```text
+specification SITE-CRAWL "Crawl a web site and its file server from their sitemaps and links" {
+  uses api 1, crawl 1, css 1
+  topic "site"
+
+  source "https://www.example.test" {
+    limits {
+      at most 2 at once
+      blocked when body under 1 KB
+    }
+    limits for "https://files.example.test" {
+      at most 1 at once
+    }
+  }
+
+  crawl site "/" {
+    within "/" except "/search"
+    within "https://files.example.test/"
+    sitemaps from robots, "/extra-sitemap.txt"
+    follow links in css 'main' to depth 2
+    keep html, pdf, xlsx
+    pages at most 100
+  }
+}
+```
+
+The URLs a crawl will fetch are its [frontier](../glossary.md#frontier), in the order they are found: the start URL,
+then the sitemaps' entries, then the links followed. Each URL is one message, in the frontier's order. Its position is
+the first 128 bits of the SHA-256 of the URL in its canonical form, as 32 hex digits. The message holds a record of
+what came of the URL (`stored`, `not-kept`, `noindex`, `gone`, `refused`, `failed` and others) and, when it was
+stored, the document.
+
+A crawl writes its entries in batches of 16. When every entry of a batch is written, a commit record goes to
+`<topic>-pages`, and plays the part a page mark plays for a feed: a resumed crawl reads the records back, rebuilds the
+frontier, and goes on at the batch after the last commit. The topic is never more than one batch past its last commit
+record. The order of the stream depends on the text and the site alone, never on how many threads run or how fast the
+site answers.
+
+A crawl renders its HTML pages in a browser when it names a fetcher (`fetch with browser()`): Lightpanda, run in a
+container of its own. A later crawl given the earlier one's topic (the task setting `previous`) is a recrawl, which
+stores only what changed and marks the rest `unchanged`. [Crawling a site](crawling.md) is the guide.
+
+### A journey in a browser
+
+A [journey](../glossary.md#journey) runs steps in a real browser: it opens a page, selects, types a secret into a
+field, clicks, and waits for a URL, perhaps while a person approves a login in an app. Then `api`'s steps read the page
+the browser ends on. The browser is Chromium (`fetch with browser(engine = 'chromium')`), in a container of its own
+behind the operator's egress proxy, without which no session opens.
+
+The cookies the browser holds at the end can be a login's session for the requests that follow
+(`auth name from journey`). dc runs a journey only to the origins the operator lists in
+`data.collector.journey.allowed-origins`, and a journey that gives a login its session only to an encrypted topic. A
+login that needed a person never runs again in the same run, and a dry run refuses a journey.
+[Logins](logins.md) tells how to write one, and [operations](operations.md) how to run the browser.
+
+## Logins
+
+A [login](../glossary.md#login) gives a request the credentials a source asks for. A text declares it once, by a name,
+and a request, a feed or a crawl uses it with `auth name`. There are three kinds:
+
+| Login | What it is |
+|---|---|
+| `auth name { ... }` | By requests: requests the text writes that get a token, and the headers the token gives (`header Authorization = "Bearer ${token}"`). |
+| `auth name oauth { ... }` | A standard OAuth 2.0 login, whose token dc gets from the [issuer](../glossary.md#issuer) itself: the client credentials, JWT bearer, refresh token or authorization code grant, with a client certificate, a key, a client secret or mutual TLS. |
+| `auth name from journey` | The cookies a journey's browser holds when its steps end. |
+
+A login runs before the first request that names it, and runs again when the source answers `401` and when its token
+is about to expire. Its headers go only to the origin of the source's URL and the origins it lists with `for`. A
+request with a login to any other origin fails before it is sent. A login may use another login, but no ring of
+logins. The credentials of an `oauth` login go only to the issuers the operator binds them to
+(`data.collector.credentials.<name>.issuers`).
+
+[Logins](logins.md) is the guide, [`auth 1`](../language/auth.md) has the rules, and [security](security.md) tells
+what the operator must bind.
+
+## Limits per host
+
+Every attempt of every request goes through the host limiter of its host before it is sent: from a page, an entry, a
+login, a retry, any fetcher. A host is its name in lower case; the scheme and the port do not make another host. The
+limiter needs no word in the text to work. It starts a host at the run's places, learns how many requests at once the
+host takes, grows while the host answers well and cuts when it does not. Requests to a host are spaced evenly, never
+sent in a burst, and wait in the order they come.
+
+### What a text says of a host
+
+A text says only what is true of its source: what the owner allows, and how the source says "slow down" or "you are
+blocked". `limits` in the source block speaks of the host of the source's URL, and `limits for "origin"` of another
+host the run reaches:
+
+| Line | What it says |
+|---|---|
+| `at most n at once` | The most requests to the host in flight at one time. |
+| `at most n per second`, `at most n per minute` | The most requests started in that time, spaced evenly. |
+| `start with n at once` | Where the limiter starts the host when it knows nothing of it yet. |
+| `busy when status n` | A status the source answers to say it is busy, besides `429` and `503`. |
+| `blocked when status n` | A status that means the source has blocked dc. |
+| `blocked when body under n KB` | A `2xx` answer smaller than that is a block page, not content. |
+
+The caps are never passed, whatever the limiter learns. A text cannot call a `2xx`, a `3xx`, a `401`, a `404` or a
+`410` busy or blocked, since dc reads those itself, and `busy when` does not name `429` or `503`, which are busy
+already.
+
+### When a host is busy
+
+A `429`, a `503` or a status of `busy when` says the host is busy. With a `Retry-After` header the host is paused until
+then: no request of any task starts to it before that time. A wait longer than `data.collector.http.retry-after.max`
+(5 minutes) fails the request at once, and the host is still paused for that maximum. Without a `Retry-After`, the
+request backs off, a random wait that doubles at each attempt, from `data.collector.http.backoff.first` up to
+`data.collector.http.backoff.max`. A busy answer also lowers how many requests go to the host at once.
+
+A failed attempt is tried again only while the host's retry budget allows: about a tenth of the host's answers of the
+last two minutes, plus a few. A retry the budget refuses fails the request at once.
+
+### When a host blocks dc
+
+dc reads these answers as a [block](../glossary.md#block): a `cf-mitigated` header; an HTML page to a request whose
+`Accept`, as the text writes it, takes only JSON or XML; a status of `blocked when`; a `2xx` answer under the size of
+`blocked when body under`; and the third `401` or `403` in a short while from a host that answered before.
+
+A block fails its request, and every later request to the host fails at once until the block's cool-down ends
+(`data.collector.limits.block-cool-down`, 15 minutes), with a message that names the host and why. The run fails;
+requests to other hosts are not held. A run that met two blocks of a host (`data.collector.limits.blocks-per-run`)
+has ended its work there. After a block the host starts again at one request at once, under a ceiling that rises again
+a week after the last block (`data.collector.limits.forget`).
+
+An operator sees a host's state with `GET /limits/<host>` and clears a block in force with `DELETE /limits/<host>`.
+Here the host of the specification above, after its run:
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/limits/data.brreg.no"
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "host": "data.brreg.no",
+  "limit": 14,
+  "inFlight": 0,
+  "waiting": 0,
+  "spacingMillis": 0,
+  "pauseMillis": 0,
+  "block": null,
+  "tasks": 0,
+  "tasksEnded": 0,
+  "ceiling": null,
+  "stored": false,
+  "share": null,
+  "instances": 1,
+  "fallback": false
+}
+```
+
+[The REST API](rest-api.md) says what each field means.
+
+### Many tasks on one host
+
+The tasks of a server share one limiter for each host. The caps combine to the strictest of the tasks that run on the
+host now, and a task that ends takes its caps with it. A text's `busy when` and `blocked when` decide how its own
+answers are read, but what they cause (a cut, a pause, a block) holds for the host, so every task on it slows or stops
+together.
+
+What the limiter learned of a host, and a block, outlive a restart of the server in the
+[store of host state](../glossary.md#store-of-host-state): `local` by default, in the server's data directory. Several
+servers that share one store, `postgres`, divide each host's budget among them. [Operations](operations.md) tells how
+to set that up.
+
+## Content stores and encryption
+
+A content store is where the stream is written. The configuration key `content.stream.connector` chooses it:
+
+| Store | What it does |
+|---|---|
+| `rawdata` | Writes each position as one message to a topic of rawdata-client, whose provider (`filesystem`, `gcs`, `s3`, `postgres`, `memory`) `rawdata.client.provider` chooses. The server's default, with the provider `memory`. |
+| `discarding` | Checks and counts everything as `rawdata` does, and drops the content. For trying a specification and for tests. A crawl cannot resume from it. |
+
+Both stores behave the same to a run: the same topic names, the same limits of a position and of a write, the same
+order. Only `rawdata` keeps what it is given.
+
+The `rawdata` store encrypts the content and the manifest when the `rawdata.encryption.*` keys are set. The keys
+are secrets that the secrets provider gives, never values of the configuration. Each content is encrypted with the
+first key, bound to its topic, position and content key, so a ciphertext moved to another place does not decrypt.
+Encryption fails closed: once a `rawdata.encryption.*` key is set, a missing provider or key stops the store from
+starting. [Security](security.md) tells how to set it up, and [configuration](configuration.md) has the keys.
+
+## Plug-ins
+
+A plug-in adds to what dc can do. Each kind is found by its name, which a specification writes or the configuration
+names:
+
+| Kind | What it gives | Named by |
+|---|---|---|
+| Query language | A language of queries, such as `css`. | The `uses` line and each query. |
+| Provider of functions | Functions a value calls, such as `${sign.hmac(body)}`. | The `uses` line and each call. |
+| Provider of signers | Signers of requests, `signed by name.signer(...)`. | The `uses` line and `signed by`. |
+| Fetcher | Another way to fetch a request, such as the `browser` fetcher. | The `uses` line and `fetch with`. |
+| Processor | A step that works on an answer, `process "name"`. | The `process` step. |
+| Content store | Where the stream is written. | `content.stream.connector` |
+| Store of host state | Where the host limiter keeps what it learned. | `data.collector.limits.store` |
+| Engine observer | What a run tells as it goes, such as metrics. | Found when the server starts. |
+
+The image ships the content store `rawdata`, the query language `css` and the fetcher `browser`, besides `jq`, `xpath`
+and `regex`, which are part of dc. An operator installs another plug-in as a folder in the plug-ins' folder
+(`data.collector.plugins.dir`, `/opt/dc/plugins` in the image), and the server starts with all of its plug-ins or not at
+all. Every plug-in of a kind passes the same tests, so a run sees no difference between two of them.
+[Operations](operations.md) tells how to add one, and [the plug-ins](../developer/plugins.md) how to write one.
+
+## From a specification to a topic
+
+A specification goes this way from its text to the topic:
+
+```mermaid
+flowchart TB
+    text["the text of a specification"] --> read{"read and checked:<br/>uses line, words, queries, names"}
+    read -- "a mistake" --> refused["400 with diagnostics,<br/>nothing is sent"]
+    read -- "no mistake" --> task["a task: one per topic,<br/>with its settings and parameters"]
+    task --> resume["reads the last page mark<br/>and the topic's last position"]
+    resume --> run["the start function runs:<br/>requests, feeds, a crawl or a journey"]
+    run --> limiter["the host limiter of each host:<br/>caps, pauses, blocks"]
+    limiter --> source[("the source")]
+    source --> steps["steps on each answer:<br/>items, call, each, store"]
+    steps --> order["written in the source's order,<br/>each position once"]
+    order --> topic[("the topic")]
+    order --> pages[("topic-pages:<br/>page marks, commit records")]
+    classDef bad fill:#fee2e2,stroke:#dc2626,color:#0f172a
+    class refused bad
+    linkStyle default stroke:#64748b,stroke-width:2px
+```
+
+`POST /specifications/validate` runs the check alone, and `POST /specifications/dry-run` runs one page of a function
+against a saved answer, with nothing sent and nothing stored: a [dry run](../glossary.md#dry-run).
+[Writing a specification](specifications.md) shows both.
+
+Before dc sends a request to a host the text does not write, the [address guard](../glossary.md#address-guard) refuses
+loopback, private and metadata addresses, at every hop of a redirect; [security](security.md) tells more.
+
+## Where to read next
+
+- [Getting started](getting-started.md): build and start the server, and run a first specification.
+- [Writing a specification](specifications.md): a specification for an API, step by step.
+- [Crawling a site](crawling.md): a crawl, its scope, robots.txt, sitemaps and the browser.
+- [Logins](logins.md): logins by requests, OAuth and journeys.
+- [The specification language](../language/README.md): the rules of every word.
+- [The REST API](rest-api.md): every endpoint.
+- [Configuration](configuration.md): every key.
+- [Operations](operations.md) and [security](security.md): running dc, and what it protects.

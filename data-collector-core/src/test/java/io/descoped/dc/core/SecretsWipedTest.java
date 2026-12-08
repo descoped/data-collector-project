@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * token. The test holds the very requests and responses of the run (its HTTP client is wrapped), and reads their arrays
  * again after the run: java.net.http's publisher of a byte array copies the array anew for each subscriber, so it
  * shows what the array holds now. What the JDK and the libraries copy is not dc's to wipe, and is not tested here
- * (docs/architecture.md, Secrets in memory).
+ * (docs/developer/architecture.md, Secrets in memory).
  */
 @ExtendWith(TestServerExtension.class)
 class SecretsWipedTest {

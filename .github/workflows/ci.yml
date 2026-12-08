@@ -17,8 +17,10 @@ on:
       - 'LICENSE'
       - '.claude/**'
       - '.github/workflows/claude.yml'
+      - '.github/workflows/pages.yml'
       - '.github/renovate.json'
       - '.gitignore'
+      - 'site/**'
   pull_request:
     branches: [master]
     paths-ignore:
@@ -26,8 +28,10 @@ on:
       - 'LICENSE'
       - '.claude/**'
       - '.github/workflows/claude.yml'
+      - '.github/workflows/pages.yml'
       - '.github/renovate.json'
       - '.gitignore'
+      - 'site/**'
   # To run it on any branch by hand.
   workflow_dispatch:
 

@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * The signatures of the kit, which is stable (docs/sdk.md, "The test kit"): types of the JDK, of the plug-in API, of
+ * The signatures of the kit, which is stable (docs/developer/testkit.md): types of the JDK, of the plug-in API, of
  * the embedding API of core, of the kit and the types of testutils the kit gives, and no class of the engine.
  */
 class TestKitApiTest {

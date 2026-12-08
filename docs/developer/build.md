@@ -1,0 +1,739 @@
+---
+title: "The build"
+description: "The reactor and its one version, the rules of the build, the tests, CI, Renovate, SNAPSHOTs and releases."
+order: 8
+section: Inside dc
+---
+
+# The build
+
+This document tells how Data Collector (dc) is built: the Maven reactor and its one version, the Maven wrapper, the
+rules the build enforces, how the tests run, the workflows of CI, Renovate, the SNAPSHOTs, how a release is made, and
+the documentation site. It is for developers and maintainers who change a POM, a module descriptor, a workflow or the
+setup of a test.
+
+## What the build is for
+
+The build makes every module of dc from one repository, with one version, on one JDK. It compiles the modules as
+named modules with every compiler warning as an error, runs the tests against embedded servers on localhost, and puts
+together the jars the server image is made of. With `javadoc:javadoc` it also checks the Javadoc.
+
+A build publishes nothing. Two workflows publish. CI publishes the SNAPSHOTs of the modules to Descoped's Maven
+repository, read at <https://maven.descoped.io/> (see [SNAPSHOTs](#snapshots)). A release is published by a workflow
+the owner starts by hand: the images of the server on Docker Hub, a tag and a release on GitHub (see
+[How a release is made](#how-a-release-is-made)). No jar is released, and nothing of dc is published to Maven
+Central. The documentation site is published to GitHub Pages (see [The documentation site](#the-documentation-site)).
+
+## What is needed
+
+| What | For |
+|---|---|
+| JDK 27 | Everything. The enforcer plugin fails the build on an older JDK. |
+| Docker | The server image (see [the server](server.md)), and the services that a few tests need: PostgreSQL, Lightpanda and Chromium behind Squid (see [Tests that need a service](#tests-that-need-a-service)). The rest of the build does not need it. |
+| Node and pnpm | Only the documentation site in `site/`. Maven does not build it. |
+
+Maven comes with the wrapper, `./mvnw` (see [The Maven wrapper](#the-maven-wrapper)). No test calls an outside
+service, except the tests tagged `live` (see [Live tests](#live-tests)), which the default build leaves out.
+
+## Where things are
+
+| File | What it holds |
+|---|---|
+| `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
+| `data-collector-bom/pom.xml` | The BOM. It manages the versions of dc's published modules and nothing else. |
+| `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
+| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit and simulators. |
+| `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
+| `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
+| `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
+| `.github/workflows/live.yml` | The live tests, weekly. |
+| `.github/workflows/claude.yml` | The review of a pull request by Claude, and its answer to an `@claude` mention. |
+| `.github/workflows/release.yml` | The release: the images on Docker Hub, the tag and the release on GitHub. |
+| `.github/workflows/pages.yml` | The build of the documentation site and its publication to GitHub Pages. |
+| `.github/renovate.json` | What Renovate moves, what it merges by itself, and what it groups. |
+| `data-collector-server/Dockerfile`, `data-collector-server/docker/` | The image of the server (see [the server](server.md)). |
+| `site/` | The documentation site. |
+| `.gitattributes` | LF line ends for every text file but `*.cmd` (CRLF), so a checkout on any system builds the same sources jar. |
+
+## The reactor
+
+The root POM is the parent of every module and lists them in `<modules>` in the order of their dependencies:
+
+| Maven module | JPMS module | In the BOM, published as a SNAPSHOT |
+|---|---|---|
+| `data-collector-bom` | none (packaging `pom`) | yes |
+| `data-collector-api` | `io.descoped.dc.api` | yes |
+| `data-collector-dsl` | `io.descoped.dc.dsl` | yes |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | yes |
+| `data-collector-server-base` | `io.descoped.dc.application` | yes |
+| `data-collector-testutils` | none (class path) | yes |
+| `data-collector-simulators` | none (class path) | no |
+| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | yes |
+| `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | yes |
+| `data-collector-query-css` | `io.descoped.dc.query.css` | yes |
+| `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | yes |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | yes |
+| `data-collector-core` | `io.descoped.dc.core` | yes |
+| `data-collector-testkit` | none (class path) | yes |
+| `data-collector-server` | `io.descoped.dc.server` | yes |
+| `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no |
+
+What each module holds and how they depend on each other is in [the architecture](architecture.md).
+
+`data-collector-samples` is an aggregator of six submodules (group `io.descoped.dc.samples`): `embedding`,
+`moveit-test-worker`, `altinn3-test-worker`, `ske-sirius-worker`, `toll-tvinn-worker` and `enhetsregisteret-worker`.
+The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
+nothing more. The samples and the simulators are neither installed nor deployed (`maven.install.skip`,
+`maven.deploy.skip`), and the samples have no Javadoc (`maven.javadoc.skip`). `enhetsregisteret-worker` is built last
+and has every module on its class path, which is why `SdkBoundaryTest` runs there.
+
+### One reactor, one version
+
+Every module takes its version from the root POM, and a module depends on another dc module with
+`${project.version}`, never on a released version. The modules are released together, and `versions:set` sets the
+version of every module at once. The root POM switches off Maven's habit of adding the `artifactId` of a module to the
+inherited `url` and `scm` (`child.project.url.inherit.append.path="false"` and the three `child.scm...` attributes),
+because the modules are folders of one repository.
+
+### Dependency versions are properties
+
+The version of every library is a property in the root POM (`jackson.version`, `undertow.version`,
+`junit.version`, ...), and each module writes `<version>${jackson.version}</version>` where it uses the library. The
+root POM has no `dependencyManagement`. The BOM inherits the root POM, so anything in the root's
+`dependencyManagement` would become part of the BOM, and the BOM manages dc's own modules only.
+
+The Descoped libraries move together: service-provider-api, dynamic-configuration, secrets-client (`secrets-client-api`
+and `secrets-provider`) and rawdata-client on 3.x, encryption-util on 4.x, and safe-buffers on 0.x. safe-buffers is
+the guarded memory of both secrets-client and encryption-util, and `safe-buffers.version` pins it so that both get one
+version. rawdata-client 3 needs service-provider-api 3, so a major of one of them moves all of them in one pull
+request, and Renovate groups their majors (see [Renovate](#renovate)).
+
+The versions of the plugins are in `pluginManagement`. Three plugins have theirs where they are used: the enforcer
+plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar scanner in the profile `sonar`.
+
+### The BOM
+
+`data-collector-bom` manages 13 artifacts, all at `${project.version}`: the API, the DSL, the DSL model, core, the two
+content store connectors, the CSS query language, the PostgreSQL store of host state, the browser fetcher, the server
+base, the server, the test utilities and the test kit. It manages no library of another project. A new module that is
+published is added to `<modules>` of the root POM and to the BOM. How a plug-in or an application uses the BOM is in
+[the SDK](sdk.md).
+
+### Where the build reads from
+
+Release versions come from Maven Central. SNAPSHOTs of the Descoped libraries come from
+<https://maven.descoped.io/>, read without credentials under the id `descoped-snapshots-public`, which reads SNAPSHOTs
+only. The id differs from `descoped-snapshots`, the id of the server CI publishes to, so Maven never sends the
+publishing token to maven.descoped.io.
+
+## The Maven wrapper
+
+`./mvnw` is a script and nothing else (`distributionType=only-script`): no jar of the wrapper is in the repository. On
+first use it downloads the Maven that `.mvn/wrapper/maven-wrapper.properties` names, now 3.10.1, compares the
+download with `distributionSha256Sum`, and unpacks it under `~/.m2/wrapper/dists`. If the checksum differs, the
+script stops: a stale checksum fails the build and never skips the check. CI runs `./mvnw`.
+
+The checksum is the SHA-256 of the zip that `distributionUrl` names:
+
+```console
+$ curl -sS -f -L -o apache-maven-3.10.1-bin.zip \
+    https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.1/apache-maven-3.10.1-bin.zip
+$ shasum -a 256 apache-maven-3.10.1-bin.zip
+9c1ef9174ef250a5009ed0dec97cbe8699acf7479add4e62bf7b0ea791c0adb5  apache-maven-3.10.1-bin.zip
+```
+
+When Maven is raised, by Renovate or by hand, set `distributionSha256Sum` to the SHA-256 of the new
+`apache-maven-<version>-bin.zip`, after comparing that zip with the `.sha512` file Maven publishes next to it
+(`<zip URL>.sha512`). Renovate does not change the checksum; its pull request gets the label `maven-wrapper` and a note
+that says so. The enforcer plugin asks for Maven from 3.6.3 and below 4 (`requireMavenVersion` `[3.6.3,4)`).
+
+Not finished: no rule of `renovate.json` holds Maven at 3. A Maven 4 that Renovate offers fails the enforcer rule.
+
+## What a build does
+
+For each module, in reactor order:
+
+1. `enforcer:enforce` checks the JDK (`requireJavaVersion` `${java.version}`, 27 or newer) and Maven. For the root, the
+   BOM and the samples' aggregator, which have packaging `pom`, this is all.
+2. The resources are copied and the main code is compiled, as a named module where there is a `module-info.java`,
+   with the rules of [Compiling](#compiling).
+3. The test code is compiled into the module (patch mode), with the same rules and two lint categories fewer.
+4. Surefire runs the tests (see [How the tests run](#how-the-tests-run)).
+5. The jar is made. Every entry has the time in `project.build.outputTimestamp` of the root POM, so the same commit
+   builds the same bytes and the same images.
+6. In `data-collector-server`, the phase `package` also copies every library the server runs with (scope `runtime`) to
+   `target/dependency`. That folder and the server's jar are what the `Dockerfile` copies into the image.
+
+What goes out is one jar for each module in its `target`, and `data-collector-server/target/dependency`. The image is
+built from them with `docker build`; the [server](server.md) document says how and what is in it.
+
+These are the commands of the build:
+
+```sh
+./mvnw verify                                  # compile, test
+./mvnw verify javadoc:javadoc                  # also the Javadoc; what CI runs
+./mvnw verify javadoc:javadoc -P coverage      # also a JaCoCo report per module
+./mvnw verify -P live                          # only the live tests
+./mvnw package -DskipTests                     # the jars and target/dependency, for the image
+./mvnw verify -pl data-collector-core -am      # one module and what it needs
+./mvnw test -pl data-collector-core -am -Dtest=RetryWhileTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+With `-pl <module> -am` and `-Dtest`, the modules that the named one needs find no test of that name, and
+`-Dsurefire.failIfNoSpecifiedTests=false` keeps them from failing for it.
+
+## The rules of the build
+
+The rules come from the invariants of the project (see [the architecture](architecture.md)) and from the comments in
+the POMs. Keep them when changing the build.
+
+### JDK 27
+
+dc is built for, tested on and runs on JDK 27 only. `java.version` in the root POM is 27 and gives
+`maven.compiler.release`, so the class files are for Java 27, and the version the enforcer asks for. The number is
+written in these places, and they change together:
+
+| Where | What |
+|---|---|
+| root `pom.xml`, `java.version` | `maven.compiler.release` and the enforcer rule. |
+| `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (both jobs), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
+| `data-collector-server/Dockerfile` | The stage `runtime`, `FROM eclipse-temurin:27_...-jdk-resolute@sha256:...`, whose `jlink` makes the runtime of the image. |
+| `.github/renovate.json` | A rule that switches off `java-jdk` in the workflows, and one that allows `eclipse-temurin` versions of 27 only. |
+| `.claude/CLAUDE.md` | The invariant of the baseline. |
+
+### Preview features and native access
+
+JDK 27's preview features are on everywhere, for the structured concurrency of the engine. The root POM gives
+`--enable-preview` to javac (`<enablePreview>true</enablePreview>`), to Javadoc (`additionalOption`), and to every test
+JVM through the property `preview.argLine`. The server's `docker/java.args` and `docker/check.args`, and
+`data-collector-server/build-and-run.sh`, give it to the server's `java`, and the profile `sonar` sets
+`sonar.java.enablePreview`. The code uses preview APIs only for `StructuredTaskScope` and its types, and only in
+`io.descoped.dc.core.engine.TaskGroup`, each use with `@SuppressWarnings("preview")`. `TaskGroup` names the API by its
+full name, because an import of a preview API cannot carry the suppression. The tests of core compile with
+`-Xlint:-preview` added: javac warns where a test names `TaskGroup`, whose class file uses a preview API, and no
+annotation suppresses that warning.
+
+The secrets client keeps secret values in guarded native memory, which safe-buffers (`io.descoped.safe`) reaches through
+the Foreign Function and Memory API, and the client refuses to start without native access. The property
+`native-access.argLine` is `--enable-native-access=io.descoped.safe` in the root POM and comes after
+`${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
+API, the DSL, the DSL model, the discarding connector, the CSS query language, the browser fetcher, testutils, testkit,
+simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
+set it to `--enable-native-access=ALL-UNNAMED`.
+
+The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine}`. A module that gives
+Surefire an `argLine` of its own starts it the same way. `@{argLine}` is where the profile `coverage` puts the JaCoCo
+agent, late, when the tests start; the root POM defines `argLine` empty for a build without it. A module that leaves
+out `@{argLine}` reports no coverage. The `argLine`s of the modules add what their tests need: `-Xmx1500m` in core,
+testutils, the server and the samples, `--add-modules` and `--add-reads` for `java.net.http` in the server base and
+the server, and in the server the opens and exports that lmdbjava and the plug-in tests need.
+
+### Compiling
+
+The compiler plugin of the root POM gives javac `-Xlint:all,-classfile,-this-escape${lint.exclusions}` and `-Werror`:
+every warning fails the build. Two categories are off for good. `-classfile` is off because the class files of
+dependencies name annotation classes those dependencies do not ship (the SpotBugs annotations of log4j-core).
+`-this-escape` is off because some classes that stay open for subclassing call overridable methods from their
+constructors (`BufferingContentStore`, a few server and test classes).
+
+No annotation processor runs (`<proc>none</proc>`). log4j-core ships one; javac 23 and later run none by default, and
+the setting keeps it so.
+
+A module lists in the property `lint.exclusions` of its POM what it cannot change, each with its reason in a comment.
+Two categories qualify: `requires-automatic` and `requires-transitive-automatic` for a dependency without a
+`module-info` (dropped when an upgrade gives it one), and `opens` for a package of resources only, which javac does
+not see. Anything else a module still breaks is listed until its revision empties the list, and nothing is added.
+
+| Module | `lint.exclusions` | Why |
+|---|---|---|
+| `data-collector-core` | `,-requires-automatic` | jackson-jq and the Prometheus client are automatic modules. |
+| `data-collector-server-base` | `,-requires-automatic,-requires-transitive-automatic` | Undertow and the Prometheus client are automatic modules. |
+| `data-collector-server` | `,-opens,-requires-automatic,-requires-transitive-automatic` | Tika, Undertow and lmdbjava are automatic modules; `worker.config` is a package of resources only. |
+| every other module | empty | The rule of the root POM holds. |
+
+The tests are compiled into their module (patch mode), so the module's lint of exports would reach the test classes.
+The execution `default-testCompile` of the root POM adds `-Xlint:-exports,-missing-explicit-ctor`, because test
+classes are not API. The module descriptors of the API and of core carry `@SuppressWarnings("module")`: their
+qualified exports name dc's modules that are built after them.
+
+### Javadoc
+
+The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarnings` `true`, with
+`--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
+build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
+`javadoc:javadoc` is named, as CI does (`verify javadoc:javadoc`), so a plain `./mvnw verify` does not check it.
+testutils, testkit and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
+
+### JPMS
+
+Every module but testutils, testkit and simulators is a named module, the sample `embedding` too. Which module
+requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in
+[the architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
+`PluginApiTest` (data-collector-api), which holds what the plug-in API may expose; `EmbeddingApiTest`
+(data-collector-core) and `TestKitApiTest` (data-collector-testkit), which hold the embedding API and the test kit; and
+`SdkBoundaryTest` (enhetsregisteret-worker), which reads the descriptor, classes and resources of every module from
+the built reactor and holds the boundary between the SDK and the plug-ins. `SdkBoundaryTest` also checks that every
+module of the repository with a `module-info.java` is on its class path, so a new module is read too.
+
+## The profiles
+
+| Profile | What it does |
+|---|---|
+| `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`. |
+| `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor, and each module reports its own JaCoCo XML (`target/site/jacoco/jacoco.xml`). `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
+| `live` | Runs the tests tagged `live` and only those, with a test timeout of 45 minutes and a fork timeout of an hour (see [Live tests](#live-tests)). |
+
+No profile is active by default. No profile publishes, and the POM has no profile, plugin or setting for Maven Central.
+
+## How the tests run
+
+### JUnit 6, in patch mode
+
+The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
+module and run on the module path, patched into it. testutils, testkit, simulators and the samples other than
+`embedding` are not modules, and their tests run on the class path.
+
+The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from
+`test.timeout`) and a thread dump when it runs out, so a hung test fails with its name and its threads. A test JVM that
+hangs outside a test is ended after 900 seconds (`forkedProcessTimeoutInSeconds`, from `test.fork.timeout`). A test
+that needs longer says so with `@Timeout`, as `GeneratedCasesTest` does.
+
+Most tests run against an embedded server on localhost. A test that needs something it does not have is disabled with
+its reason in `@Disabled("...")`: what it needs (a business certificate, a closed source of the samples) or the root
+cause. A disabled test is never a way to make the build pass. When a change switches on tests that never ran, the
+suite is run about ten times before it is pushed:
+
+```sh
+for n in $(seq 1 10); do ./mvnw -B -q verify || break; done
+```
+
+### The embedded test servers
+
+`data-collector-testutils` starts dc's Undertow application as a test server (`TestServer`), with the controllers,
+services and components the test class path lists in `META-INF/services`. A test class takes it with
+`@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
+the system chooses. Tests without a configuration profile or override share one server, and a test method with one
+gets a server of its own. The servers also serve the sources a test runs against: the scripted source
+(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the scripted OAuth issuer
+(`Simulator.oauth()`), the recorded sources (`RecordedSource`) and the closed sources of the simulators module. What
+each of them does is in [the test kit](testkit.md).
+
+The test servers keep their LMDB under the module's `target/test-server`, the store of host state
+(`lmdb/_host-limits`) among it. The first test server of a JVM removes that store, so no block or learned limit of an
+earlier build holds; the servers after it in the same JVM share it. A test of what outlives a restart gives its
+servers a directory of its own.
+
+### Engine tests are written as text
+
+An engine test is written against the text of a [specification](../glossary.md#specification) and what a caller can
+see: the [stream](../glossary.md#content-stream) and its pages, the requests the source got, and how the run ended. It
+never names a class of the engine. `EngineCase` (data-collector-core's tests) is the test kit's `SpecificationCase` with
+what only dc's own tests ask of the engine: it runs a text against the scripted source, and the kit builds every
+worker from the model of the text. What an author of specifications needs goes in the kit; what names a class of the
+engine stays in `EngineCase`. A test that needs a model takes it from a text too (`TextModels`), and a test reads a
+worker's services through `WorkerInternals`.
+
+core cannot depend on the test kit, since the kit depends on core. The execution `default-testCompile` of core
+compiles the sources of `data-collector-testkit/src/main/java` into core's own test classes, so the kit uses only what
+core's tests have.
+
+Every run of an `EngineCase` shares the [host limiters](../glossary.md#host-limiter) of the JVM, as the server's tasks
+do, and a case clears them when it starts. When it closes, it asserts that every run gave back every place it took at
+a host. A test of an odd behaviour the engine keeps on purpose carries `@Tag("odd")`; the list of them is in
+[the architecture](architecture.md).
+
+### The golden runs
+
+The golden runs hold the feature set: what every example specification in `examples/specs` and the server's
+`worker.config/page-test.dc` collects, dc still collects. Each `*GoldenRunTest` class of data-collector-core starts from
+the example's text, read into the model, runs it with the task settings the example has (`ExampleSettings`: its
+read-ahead and its limit) against recorded or simulated answers, and compares what it published with the files in
+`src/test/resources/golden/<example>/`. Most runs are also made as a stop and a continue on one store, which must
+publish what one run does.
+
+| Test | Examples |
+|---|---|
+| `BrregGoldenRunTest` | the three Enhetsregisteret examples, against answers recorded from the public API |
+| `HtmlListGoldenRunTest` | `html-list-spec.dc`, the example of the query language `css` |
+| `SiteCrawlGoldenRunTest` | `site-crawl-spec.dc`, a crawl |
+| `PageTestGoldenRunTest` | the server's `page-test.dc` |
+| `AltinnGoldenRunTest`, `FregGoldenRunTest`, `SiriusGoldenRunTest`, `TollGoldenRunTest`, `MoveItGoldenRunTest` | the examples of closed sources, against the simulators |
+
+`-Dgolden.update=true` rewrites every golden file a run compares, after a deliberate change. A pull request that moves
+a golden file shows the difference and says why. The answers of Enhetsregisteret are recorded again with
+`python3 data-collector-core/src/test/recording/record-brreg.py`, run from the repository root.
+
+The tests of data-collector-dsl and data-collector-dsl-model read every example too (each module's `DocumentsTest`,
+against its golden syntax tree or model), and core checks every example with no diagnostic
+(`SpecificationCheckTest`), each finding the repository root by `examples/specs`. So a change that breaks an example
+fails the build.
+`LanguageDocumentsTest` (core) checks the JSON documents and the tables of `docs/language` against the tables of the
+language, and `-Dgolden.update=true` writes them (see [the language in code](language.md)).
+
+### The made-up cases
+
+`GeneratedCasesTest` (data-collector-core) runs 400 made-up specifications from `CaseGenerator`, seed 1: each a list
+or a feed paged by position or by page, ending at a null next or a `stop when`, with a read-ahead of 0 to 5. About half
+have a fault, and each of those is [resumed](../glossary.md#resume) after it. Every case must keep the guarantees of
+the stream (`CaseGuarantees`, with the kit's `StreamGuarantees`). It also runs 200 made-up crawls
+(`CaseGenerator.crawl`, from `CrawlGenerator`), half of them with a fault, each held message for message to
+`CrawlOracle`, which works the crawl out on one thread from the site and the text alone. Each crawl that ends is
+recrawled on its unchanged site, and the recrawl is held to the crawl. The same seed and number give the same case on
+every machine.
+
+A case that breaks a guarantee is made smaller (`CaseShrinker`) and printed with its seed and number, its text, the
+script of its source and its outcome. These system properties run other cases:
+
+```sh
+# one case again, alone
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=1 -Dcomparison.case=137
+# one crawl again, alone
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=1 -Dcomparison.crawl=42
+# another seed, and more cases and crawls
+./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
+    -Dcomparison.seed=7 -Dcomparison.cases=2000 -Dcomparison.crawls=1000
+```
+
+The test is never weakened to hide a broken case. Only a run of the whole default set also checks that the cases
+cover every shape and every kind of fault.
+
+### Few processors
+
+An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine does
+not fix: two requests that two items send at the same time are asserted sorted, or as a set and a count. A test whose
+outcome depends on how many items run at once sets `data.collector.worker.threads` itself, because its default is the
+number of processors plus two. Before a new engine test is pushed it is run with 1, 2 and 4 processors:
+
+```sh
+JDK_JAVA_OPTIONS="-XX:ActiveProcessorCount=1" ./mvnw test -pl data-collector-core -am \
+    -Dtest=MyNewTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+`JDK_JAVA_OPTIONS` reaches every JVM the `java` launcher starts, the test JVMs among them. CI runs `GeneratedCasesTest`
+a second time this way, on one processor.
+
+Long work and work that waits never runs on the JVM's common pool, which has one thread on a machine with one or two
+processors: a `CompletableFuture.supplyAsync` or `runAsync` in main code names its executor (`OwnThread`).
+
+### Tests that need a service
+
+Three groups of tests need a service that the build does not start. Each skips (JUnit's `assumeTrue`) when its
+environment variable is not set, so a build without them passes. CI starts all three in the job `build`.
+
+| Test | Service | Environment |
+|---|---|---|
+| `PostgresHostStateStoreTest` (data-collector-limits-postgres) | PostgreSQL 18 | `DC_LIMITS_POSTGRES_HOST` (without it the tests skip), `DC_LIMITS_POSTGRES_PORT`, `DC_LIMITS_POSTGRES_USER`, `DC_LIMITS_POSTGRES_DATABASE`, `DC_LIMITS_POSTGRES_PASSWORD` |
+| `LightpandaTest` (data-collector-fetcher-browser) | Lightpanda, its DevTools endpoint | `DC_BROWSER_ENDPOINT` (`ws://127.0.0.1:9222/`), `DC_BROWSER_SITE_HOST` (the host the browser reaches the test's site by, `host.docker.internal`), `DC_BROWSER_SITE_BIND` (the address the site listens on, `127.0.0.1` by default) |
+| `ChromiumTest` (data-collector-fetcher-browser) | Chromium (`chromedp/headless-shell`) behind a Squid egress proxy | `DC_CHROMIUM_ENDPOINT` (`http://127.0.0.1:9223`), `DC_CHROMIUM_EGRESS` (the proxy as the browser reaches it, `http://egress:3128`), and the two `DC_BROWSER_SITE_*` |
+
+To run them on a workstation, start the services as the steps `Lightpanda` and `Chromium` of `ci.yml` do (the same
+images by digest, the same flags; Squid with `data-collector-fetcher-browser/src/test/egress/squid.conf`), and give the
+same variables. A PostgreSQL 18 on localhost is enough for the first:
+
+```sh
+docker run -d --name dc-postgres -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD=dc \
+    -p 127.0.0.1:5432:5432 postgres:18
+DC_LIMITS_POSTGRES_HOST=localhost DC_LIMITS_POSTGRES_USER=dc DC_LIMITS_POSTGRES_DATABASE=dc \
+    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl data-collector-limits-postgres -am
+```
+
+The plug-ins' tests extend the contracts of their kinds (`FetcherContract`, `HostStateStoreContract`, ...), which
+[the plug-ins](plugins.md) document.
+
+### Live tests
+
+A test tagged `@Tag("live")` calls a real public API, Enhetsregisteret at `data.brreg.no`. The default build leaves
+them out, so an outage at the source never fails a pull request, and `-P live` runs only them. The tag filter is set
+through the properties `surefire.groups` and `surefire.excludedGroups` (`live` by default), which the root POM gives to
+Surefire's `groups` and `excludedGroups`; the profile `live` sets the first to `live` and empties the second.
+`-Dsurefire.excludedGroups=` runs every test, the live ones too.
+
+| Test | Module |
+|---|---|
+| `EnhetsregisteretWorkerTest`, `EnhetsregisteretUpdatesWorkerTest`, `DownloadEnhetregisterWorkerTest` | `data-collector-samples/enhetsregisteret-worker` |
+| `HostLimiterSoakTest` | `data-collector-samples/enhetsregisteret-worker` |
+| `RunPinsTest.thatTheBrregDownloadIsReadWithJsonItems` | `data-collector-core` |
+
+To run one live test, keep `-P live`, or the tag filter leaves it out and the build passes without running it:
+
+```sh
+./mvnw verify -P live -pl data-collector-core -am \
+    -Dtest='RunPinsTest#thatTheBrregDownloadIsReadWithJsonItems' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+The bulk download of Enhetsregisteret alone takes over an hour.
+
+### The soak run of the host limiter
+
+`HostLimiterSoakTest` runs the host limiter against a host dc does not script. Its text is a feed of the units of
+Enhetsregisteret, twenty a page, each unit fetched by its own link, with low caps because the host is a public service:
+
+```text
+limits {
+  at most 4 at once
+  at most 5 per second
+  start with 1 at once
+}
+```
+
+It runs for a bounded time, `-Dsoak.duration` (an ISO-8601 duration, `PT20M` by default and at most `PT30M`), and is
+then stopped. It asserts only what a real host cannot make flaky: the run ends by its stop or completes, no
+[block](../glossary.md#block), the limit never above the caps nor the spacing of the rate, and every place given back.
+It never asserts a latency. Every decision of the limiter is written to `target/limits-soak/<host>.jsonl`, one JSON
+object a line, with numbers and the host only (`LimitsRecord`). A short run:
+
+```sh
+./mvnw verify -P live -pl data-collector-samples/enhetsregisteret-worker -am -Dtest=HostLimiterSoakTest \
+    -Dsurefire.failIfNoSpecifiedTests=false -Dsoak.duration=PT2M
+```
+
+How the limiter decides is in [the engine](engine.md).
+
+## CI
+
+### ci.yml
+
+`.github/workflows/ci.yml` has two jobs: `Build (JDK 27)` (`build`), on `ubuntu-latest` with a limit of 30 minutes,
+and `Publish SNAPSHOTs` (`snapshot`), which runs after it. It runs on:
+
+- a push to `master`;
+- a push of a tag of the form `1.2.3`;
+- a pull request to `master`;
+- a start by hand (`workflow_dispatch`), on any branch.
+
+A push or a pull request that changes only Markdown files, `LICENSE`, `.claude/`, `claude.yml`, `renovate.json` or
+`.gitignore` does not start it. A newer push to the same pull request ends the run in progress. Runs on a branch queue
+instead, so a publication of SNAPSHOTs is never stopped halfway. The workflow has the permission `contents: read`.
+
+The job `build` has a PostgreSQL 18 service (`postgres:18`, by digest) with a password made for each run, and sets the
+`DC_*` variables of [Tests that need a service](#tests-that-need-a-service). Its steps:
+
+| Step | What it does |
+|---|---|
+| checkout, `setup-java` | JDK 27 (Temurin) with the Maven cache. The whole history only when the analysis runs. |
+| `Lightpanda` | Starts Lightpanda from its official image by digest: telemetry off, `--block-private-networks` with the one exception of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only. Waits until `/json/version` answers. |
+| `Chromium` | Starts Squid (`ubuntu/squid`, by digest) with the test's `squid.conf`, which lets through the test's site alone, and Chromium (`chromedp/headless-shell`, by digest) behind it on a network of their own, its DevTools port on 127.0.0.1:9223 only, restarted by Docker each time a session ends it. |
+| `Build, test and Javadoc` | `./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc`, on a pull request and a start by hand. `--update-snapshots` tests a SNAPSHOT dependency at its newest build. |
+| `Build, test, Javadoc and coverage` | The same with `-P coverage`, on a push (to `master` or of a tag). |
+| `Made-up cases on one processor` | `GeneratedCasesTest` again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
+| `Keep the test reports of a failed build` | On a failure or a cancel, uploads every `target/surefire-reports/` for 7 days. |
+| `Images` | Builds the three images (`regular`, `distroless`, `debug`) for the runner's platform, pushes none, and checks each (below). |
+| `SonarCloud` | On a push only, the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`. It has `continue-on-error`, so an outage or a fault of the token does not fail the build. |
+
+A pull request gets neither coverage nor an analysis: its findings would cost a round on every pull request, and the
+analysis of `master` shows the same code after the merge.
+
+The step `Images` checks, for each of the three images, that:
+
+- it has OpenSSL 3 (`libssl.so.3`), which the Google and AWS secret stores need;
+- nothing under `/opt/dc` belongs to another user than root or can be written by group or others;
+- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc` and
+  `data-collector-server/src/test/resources/check/browser.dc` valid and ends with 0, and prints the diagnostic
+  `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each on one line;
+- it starts with the example `examples/profile/filesystem-secrets` (the content key and the bearer token as files in
+  `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`) and answers `/health/ready` within 60
+  seconds.
+
+For the regular image it also compiles a test plug-in, a function provider in
+`data-collector-server/src/test/resources/image-plugin`, against the jars of the build, and mounts it on
+`/opt/dc/plugins`: the check must find its feature, and the started server must list it in `GET /language`. What the
+image holds is in [operations](../user/operations.md) and [the server](server.md).
+
+The job `snapshot` is described in [SNAPSHOTs](#snapshots).
+
+The actions of every workflow are pinned by commit, with the version in a comment. Renovate moves them.
+
+### codeql.yml
+
+`.github/workflows/codeql.yml` is GitHub's code scanning, set up in the repository. GitHub's default setup must stay
+off, or GitHub refuses the upload. It runs on a push to `master` and a pull request to `master`, weekly on Monday at
+04:27 UTC, and by hand. A push or a pull request that changes only Markdown files, `LICENSE`, `.claude/`,
+`renovate.json` or `.gitignore` does not start it; a change of a workflow does, since the analysis of `actions` reads
+the workflows. One job per language:
+
+| Language | Build |
+|---|---|
+| `java-kotlin` | Manual: `./mvnw --batch-mode --no-transfer-progress --update-snapshots test-compile` on JDK 27, so the class path is Maven's and each module is extracted as it compiles, preview features included. |
+| `actions` | None: the workflows. |
+| `python` | None: `data-collector-core/src/test/recording/record-brreg.py`. |
+
+The default setup extracts Java without a build on another JDK, guesses the class path, and scans every source file at
+once, so the `module-info.java` files of the modules clash and only one of each is scanned. That is why the build is
+manual.
+
+### live.yml
+
+`.github/workflows/live.yml` runs the live tests weekly, on Monday at 05:17 UTC, and by hand, with a limit of 180
+minutes:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress verify -P live -Dsurefire.redirectTestOutputToFile=true
+```
+
+Each test's output goes to a file under `target/surefire-reports`, because the log of the bulk download runs to some
+150 MB. On a failure the reports are kept for 7 days (`live-surefire-reports`). After every run the record of the soak
+run, `target/limits-soak/`, is kept for 30 days (`limits-soak`), to be read by hand. It publishes nothing, and two runs
+never overlap.
+
+### claude.yml
+
+`.github/workflows/claude.yml` has two jobs, both with the secret `CLAUDE_CODE_OAUTH_TOKEN`:
+
+- `review` reads a pull request when it is opened or reopened, and posts one review against the invariants of
+  `.claude/CLAUDE.md`. It reviews documentation too: only a pull request that changes nothing but `LICENSE`,
+  `.claude/`, `claude.yml`, `renovate.json` or `.gitignore` is not reviewed, and neither is one that `claude[bot]`
+  opened. Its token cannot write to the repository, and it runs no test. The job fails when the review was not
+  posted, which shows as a box left unticked in the comment it fills in. Reopening a pull request is the way to have it
+  reviewed again.
+- `respond` answers an `@claude` mention from the owner, a member or a collaborator, in a pull request or an issue. It
+  may run `./mvnw --batch-mode --no-transfer-progress verify` or `package` on JDK 27 and push a fix.
+
+Not finished: the instructions of `respond` name a script `src/it/consumer/run.sh` to run after the build, "once it
+exists". There is no such script in the repository.
+
+## Renovate
+
+`.github/renovate.json` extends `config:recommended` and has the dependency dashboard. It leaves out
+`node_modules`, `vendor` and the test folders (`**/test/**`, `**/tests/**`, `**/__tests__/**`, `**/__fixtures__/**`).
+
+| Rule | What it does |
+|---|---|
+| managers `maven` and `github-actions`, minor, patch and digest, version 1.0 or later | Merged by itself when CI passes (`automerge`). |
+| manager `maven`, major | Waits for review. |
+| manager `maven`, version 0.x | Never merged by itself: a 0.x minor may break, as lmdbjava 0.9.3 did when it changed its JPMS module name. |
+| `io.descoped.spi`, `io.descoped.config`, `io.descoped.secrets`, `io.descoped.encryption`, `io.descoped.safe`, `io.descoped.rawdata` | Their majors come in one pull request, `Descoped libraries (major)`. |
+| `java-jdk` in the workflows | Switched off. The JDK of the workflows is raised by hand. |
+| image `eclipse-temurin` | Only versions of 27. |
+| manager `maven-wrapper` | The label `maven-wrapper` and a note to set `distributionSha256Sum` by hand. |
+| custom manager: `lightpanda/browser` | Moves the Lightpanda image, pinned by version and digest, in the workflows and in `docs/*.md`. |
+| custom manager: `chromedp/headless-shell`, `ubuntu/squid` | Moves the Chromium image and its egress proxy the same way. |
+| vulnerability alerts | Label `security`, raised at once, never merged by themselves: they skip the package rules, so automerge there would also merge majors and 0.x versions. |
+
+The images of the `Dockerfile` are named by digest, and Renovate's Docker manager moves those digests. The rule that
+merges by itself names the managers `maven` and `github-actions` only, so those pull requests wait for review.
+
+Two versions are held on purpose. JDK 27 is the baseline and is raised in `java.version`, the workflows, the image and
+`.claude/CLAUDE.md` together. PostgreSQL 18 is the engine dc supports; the owner says when it is raised.
+
+Not finished: no rule of `renovate.json` holds the image `postgres` of the service in `ci.yml` at 18, so Renovate
+offers a later major when there is one.
+
+## SNAPSHOTs
+
+The job `snapshot` of `ci.yml` publishes the SNAPSHOTs of the modules, each jar with its sources jar, to Descoped's
+repository of SNAPSHOTs in AWS CodeArtifact, which is read publicly at <https://maven.descoped.io/>. They are for
+development across repositories: a plug-in or an application built against the SDK before it is released (see
+[the SDK](sdk.md)). The samples and the simulators are not published. Only CI publishes; no developer deploys by hand.
+
+It runs when `build` has passed, and only:
+
+- on a push to `master`, with the version of the POMs (`X.Y.Z-SNAPSHOT`);
+- on a start by hand (`gh workflow run ci.yml --ref <branch>`), on `master` as a push does, and on any other branch
+  with a version of the branch's own, `X.Y.Z-<branch>-SNAPSHOT`, so it never replaces the SNAPSHOT of `master`. Every
+  character of the branch's name but a letter, a digit and `.` becomes `-`.
+
+It never runs on a pull request or a tag, and two runs on one branch never run at the same time, so their uploads of
+`maven-metadata.xml` do not interleave.
+
+The steps: the step `Branch version` sets the branch's version with `versions:set`. The step `Only a SNAPSHOT` fails
+the job when the version is not a SNAPSHOT. The job then takes short-lived AWS credentials by OpenID Connect, for the
+role the organisation secret `CODEARTIFACT_SNAPSHOTS_ROLE_ARN` names, given to the deploy step alone, for at most 15
+minutes. That step looks up the account, a CodeArtifact token and the publishing endpoint, masks each in the log, writes
+a `settings.xml` with the server `descoped-snapshots` bound to the endpoint's origin (`repositoryOrigins`, with
+`-Dmaven.repository.credentialScope=strict`, so the token goes there and nowhere else), and deploys:
+
+```sh
+./mvnw --batch-mode --no-transfer-progress -Dmaven.repository.credentialScope=strict \
+  -DaltSnapshotDeploymentRepository="descoped-snapshots::$url" -DdeployAtEnd=true \
+  -DskipTests -DskipITs source:jar-no-fork deploy
+```
+
+The account and the endpoint are never written in the repository. `-DaltSnapshotDeploymentRepository` names the
+target on the command line and applies to SNAPSHOTs only. **The POM has no `<distributionManagement>`**, in no
+profile, so a release version has no repository to deploy to and fails instead of reaching maven.descoped.io. Never
+add one.
+
+Not finished: the step `Only a SNAPSHOT` ends with an error. The push to `master` that sets a release's version (see
+below) passes `build`, and then its job `snapshot` fails, so that run of CI on `master` shows as failed. The release
+checks only the check run `Build (JDK 27)`, so the release is not held up by it.
+
+## How a release is made
+
+A release, `X.Y.Z`, is three images of the server on Docker Hub (`descoped/data-collector`), each for linux/amd64 and
+linux/arm64, a tag of the version and a release on GitHub with its notes. No jar is released, and nothing is published
+to Maven Central: dc is an application, and its jars reach users only inside the image. A release is made only with
+the owner's go-ahead.
+
+1. A pull request sets the version of every POM to the release, sets `project.build.outputTimestamp` in the root POM to
+   the time of the release, and gives the release's section of `CHANGELOG.md` its date, as `## [X.Y.Z] - YYYY-MM-DD`.
+   `versions:set` sets the version of every module:
+
+   ```sh
+   ./mvnw versions:set -DnewVersion=X.Y.Z -DgenerateBackupPoms=false
+   ```
+
+   CI builds and tests it, and again on `master` when it is merged.
+2. The owner starts the release on `master`:
+
+   ```sh
+   gh workflow run release.yml -f version=X.Y.Z
+   ```
+
+3. A second pull request sets the versions to the next SNAPSHOT.
+
+`.github/workflows/release.yml` runs only on `master`, in the environment `release`, which (as the workflow's comment
+says) waits for the owner's approval and allows `master` only. It logs in to Docker Hub with the secrets
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` of the organisation `descoped`. It checks first, and publishes nothing when a
+check fails:
+
+- the version has the form `1.2.3`, and the POMs on `master` have it;
+- its tag does not exist;
+- `CHANGELOG.md` has the section `## [X.Y.Z] - YYYY-MM-DD`, and the section has at most 125000 characters, which is what
+  GitHub takes for a release's notes;
+- no dependency is a SNAPSHOT (the enforcer rule `requireReleaseDeps`), since a SNAPSHOT from maven.descoped.io would
+  make the release whatever that SNAPSHOT was that day;
+- CI's check run `Build (JDK 27)` passed on the commit.
+
+It then packages the jars without testing them again (`./mvnw -T 1C package -DskipTests`), and builds and pushes the
+three targets of the `Dockerfile` for both platforms, with an SBOM and the provenance of the build (`mode=max`). It
+signs each image by its digest with cosign (keyless, by the identity of the workflow on GitHub), so every tag carries
+the signature. At the end it tags the commit with the version alone, makes the release on GitHub, titled
+`Data Collector X.Y.Z`, from the section of `CHANGELOG.md` without its heading, marked as the latest (`--latest`), and
+writes the digests in the run's summary.
+
+| Image | Tags | Target of the `Dockerfile` |
+|---|---|---|
+| regular, with a shell (busybox) | `X.Y.Z`, `X.Y`, `X`, `latest` | `regular` |
+| distroless, no program but `java` | `X.Y.Z-distroless`, `X.Y-distroless`, `X-distroless`, `distroless` | `distroless` |
+| debug, with the tools of the JDK | `X.Y.Z-debug`, `X.Y-debug`, `X-debug`, `debug` | `debug` |
+
+A run can be repeated until the tag is made. It builds the same commit from the same base images (every base is named
+by its digest), with the time of the commit in every jar (`project.build.outputTimestamp`) and in every file and layer
+of the images (`SOURCE_DATE_EPOCH`, `rewrite-timestamp=true`). The SBOM and the provenance are made again on every run,
+so the digests of the pushed images differ from the run before, and the tags move to the new ones.
+
+The tags `X.Y`, `X` and `latest` move to every release, so a release of an older line moves them backwards.
+
+## The documentation site
+
+The documents in `docs/` are also a web site, with a landing page in front of them. The site is in `site/`, outside the
+reactor: a static site made with krantho and Next.js, which shows each file of `docs/` as it is, front matter and all,
+the same file GitHub shows. Maven does not build it.
+
+```sh
+cd site
+pnpm install
+pnpm dev       # http://localhost:3000, read again when a file changes
+pnpm build     # the whole site, as static files in out/
+```
+
+Each folder of `docs/` is a collection of the site (`site/krantho.collections.ts`): `docs/` itself, `docs/user/`,
+`docs/language/` and `docs/developer/`. Each document starts with front matter that the site reads: `title` (its name in
+the sidebar), `description` (for search engines and the index), `order` (its place in its folder's group) and
+`section` (the group of the sidebar it is indented under). A link to another document is a relative path, and a link
+to a section names the id GitHub gives the heading, so it leads to the same place on the site as on GitHub.
+
+`.github/workflows/pages.yml` builds the site and publishes it to GitHub Pages. It sets `KRANTHO_SITE_BASE_URL` to the
+address Pages serves the site at, whose path every page is served under.
