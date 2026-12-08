@@ -436,35 +436,38 @@ public final class CanonicalUrl {
                 || c == '_' || c == '~';
     }
 
-    // RFC 3986 5.2.4
+    // RFC 3986 5.2.4, reading the path in place: a site writes it, and a copy of what is left of it at each step would
+    // take time with the square of its length
     static String removeDotSegments(String path) {
         if (!path.contains(".")) {
             return path;
         }
         Deque<String> output = new ArrayDeque<>();
-        String input = path;
-        while (!input.isEmpty()) {
-            if (input.startsWith("../")) {
-                input = input.substring(3);
-            } else if (input.startsWith("./")) {
-                input = input.substring(2);
-            } else if (input.startsWith("/./")) {
-                input = input.substring(2);
-            } else if (input.equals("/.")) {
-                input = "/";
-            } else if (input.startsWith("/../")) {
-                input = input.substring(3);
+        int length = path.length();
+        int at = 0;
+        while (at < length) {
+            int left = length - at;
+            if (path.startsWith("../", at)) {
+                at += 3;
+            } else if (path.startsWith("./", at) || path.startsWith("/./", at)) {
+                at += 2;
+            } else if (left == 2 && path.startsWith("/.", at)) {
+                output.addLast("/");
+                at = length;
+            } else if (path.startsWith("/../", at)) {
                 output.pollLast();
-            } else if (input.equals("/..")) {
-                input = "/";
+                at += 3;
+            } else if (left == 3 && path.startsWith("/..", at)) {
                 output.pollLast();
-            } else if (input.equals(".") || input.equals("..")) {
-                input = "";
+                output.addLast("/");
+                at = length;
+            } else if (left == 1 && path.charAt(at) == '.' || left == 2 && path.startsWith("..", at)) {
+                at = length;
             } else {
-                int next = input.indexOf('/', input.startsWith("/") ? 1 : 0);
-                String segment = next < 0 ? input : input.substring(0, next);
-                output.addLast(segment);
-                input = next < 0 ? "" : input.substring(next);
+                int next = path.indexOf('/', path.charAt(at) == '/' ? at + 1 : at);
+                int end = next < 0 ? length : next;
+                output.addLast(path.substring(at, end));
+                at = end;
             }
         }
         return String.join("", output);
