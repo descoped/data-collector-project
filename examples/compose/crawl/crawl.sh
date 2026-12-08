@@ -38,10 +38,12 @@ api --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null http://dc:9
 api --request PUT --header 'content-type: text/plain; charset=utf-8' --data-binary @/crawl/crawl.dc \
     http://dc:9990/tasks
 echo "The crawl has started."
-while [ "$(api http://dc:9990/tasks | tr -d ' \n')" != "[]" ]; do
+# an assignment of its own, so a dc that has gone away stops the script instead of being polled forever
+while tasks=$(api http://dc:9990/tasks) && [ "$(echo "$tasks" | tr -d ' \n')" != "[]" ]; do
     sleep 1
 done
-# the history of the health report has the newest task first
+api --output /dev/null http://dc:9990/tasks
+# the history of the health report has the newest task first, and each task's status first in it
 status=$(api http://dc:9990/health | tr -d ' \n' | sed -n 's/.*"worker-history":\[{"status":"\([A-Z]*\)".*/\1/p')
 echo "The task has ended: $status."
 if [ "$status" != COMPLETED ]; then
