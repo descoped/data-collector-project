@@ -458,10 +458,13 @@ final class RequestSender {
      * {@link Renewals#LONGEST_WAIT}, a {@code Retry-After} that asks for longer fails it, and before each attempt it
      * checks that it still holds the lock of its renewal.
      *
-     * @param secret the name of the refresh token's secret, for a failure
-     * @param lock   the lock of the renewal
+     * The token request of an authorization code, and of a refresh token held in memory, is sent the same way: the
+     * code, or the token, may have been used.
+     *
+     * @param used what the issuer may have used, for a failure: {@code the refresh token 'name'}, never a value
+     * @param lock the lock of the renewal, or {@code null} for a code or a refresh token only this run holds
      */
-    record Refreshing(String secret, Renewals.Held lock) {
+    record Refreshing(String used, Renewals.Held lock) {
     }
 
     /**
@@ -1229,10 +1232,10 @@ final class RequestSender {
         // a request: it fails, and names the secret only
         private ExecutionException mayHaveBeenUsed(Exception cause) {
             noMoreAttempts = true;
-            return new ExecutionException("The token request of the refresh token grant got "
+            return new ExecutionException("The token request got "
                     + (answered < 0 ? "no answer (" + cause.getClass().getSimpleName() + ")" : "the answer " + answered)
-                    + ", and the issuer may have used the refresh token '" + refreshing.secret() + "': it is not sent"
-                    + " again. When the issuer rotated it, the secret holds a used refresh token");
+                    + ", and the issuer may have used " + refreshing.used() + ": it is not sent again. When the issuer"
+                    + " rotated a refresh token, the secret holds a used one");
         }
 
         // whether a request dc makes for an oauth login is tried again after an answer: a refresh grant only after a
@@ -1282,7 +1285,7 @@ final class RequestSender {
             if (refreshing != null && told != null && told.compareTo(Renewals.LONGEST_WAIT) > 0) {
                 noMoreAttempts = true;
                 throw new ExecutionException("The token endpoint answered " + status + " and asks, with Retry-After,"
-                        + " for a longer wait than a renewal of the refresh token '" + refreshing.secret() + "' may"
+                        + " for a longer wait than a renewal of " + refreshing.used() + " may"
                         + " wait (" + Renewals.LONGEST_WAIT.toSeconds() + " seconds), so the login fails");
             }
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
@@ -1625,7 +1628,7 @@ final class RequestSender {
                 throw e;
             }
             try (pass) {
-                if (refreshing != null) {
+                if (refreshing != null && refreshing.lock() != null) {
                     requireLock();
                 }
                 boolean withSession = session != null && hop.session();

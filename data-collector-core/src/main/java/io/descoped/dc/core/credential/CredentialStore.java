@@ -349,6 +349,28 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     }
 
     /**
+     * Holds a token only the run has, the refresh token an issuer gave a login of the authorization code grant: the
+     * text is copied into guarded memory of its own, and the array of it wiped. It is never written to the secrets
+     * provider.
+     *
+     * @param value the token
+     * @return the token held, which the caller closes
+     * @throws EvaluationException when guarded memory cannot hold it; the message never shows the value
+     */
+    public HeldToken hold(String value) {
+        char[] chars = value.toCharArray();
+        SecretMemory memory = SecretMemory.create(secretsConfiguration);
+        try {
+            return new HeldToken(memory, memory.fromChars(chars));
+        } catch (RuntimeException e) {
+            memory.close();
+            throw new EvaluationException("A token cannot be held in guarded memory: " + e.getClass().getSimpleName());
+        } finally {
+            Arrays.fill(chars, '\0');
+        }
+    }
+
+    /**
      * Checks that the secrets provider can write a login's credential, a refresh token it will rotate: the version it
      * holds is written back as a new version, from guarded memory, so the value never reaches the heap. A provider that
      * cannot write, or fails, refuses the run before anything is sent. It is proved once a process for each provider

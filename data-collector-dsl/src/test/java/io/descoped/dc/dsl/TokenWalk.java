@@ -100,6 +100,8 @@ import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.WaitFor;
 import io.descoped.dc.dsl.syntax.WaitKind;
+import io.descoped.dc.dsl.syntax.Level;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
@@ -357,8 +359,13 @@ final class TokenWalk {
                 if (grant.refreshToken() != null) {
                     own.token(grant.refreshToken().written());
                 }
+                if (grant.journey() != null) {
+                    own.token("through").name(grant.journey());
+                }
                 own.end();
             }
+            case Redirect redirect -> valueLine(redirect.trivia(), "redirect", redirect.value());
+            case Level level -> valueLine(level.trivia(), "level", level.value());
             case Bind bind -> new Own(bind.trivia()).token("bind").token(bind.kind()).end();
             case Profile profile -> new Own(profile.trivia()).token("profile").token(profile.name())
                     .token(Long.toString(profile.version())).end();
@@ -411,7 +418,9 @@ final class TokenWalk {
             }
             case Journey journey -> {
                 Own own = new Own(journey.trivia()).token("journey").name(journey.name());
-                value(own, journey.url());
+                if (journey.url() != null) {
+                    value(own, journey.url());
+                }
                 own.token("{");
                 journey.lines().forEach(this::journeyLine);
                 journey.steps().forEach(this::step);
@@ -445,6 +454,8 @@ final class TokenWalk {
                 Own own = new Own(wait.trivia()).token("wait").token("for");
                 if (wait.kind() == WaitKind.ELEMENT) {
                     query(own, wait.element());
+                } else if (wait.kind() == WaitKind.REDIRECT) {
+                    own.token(wait.kind().word());
                 } else {
                     value(own.token(wait.kind().word()), wait.value());
                 }

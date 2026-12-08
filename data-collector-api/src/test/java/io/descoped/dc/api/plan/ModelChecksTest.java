@@ -212,18 +212,18 @@ class ModelChecksTest {
 
     private static Login bound(ClientProof.Kind kind, OAuthGrant grant, TokenBinding binding, OAuthProfile profile) {
         return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
-                new ClientProof(kind, "credential"), grant, grant == OAuthGrant.REFRESH_TOKEN ? "refresh" : null,
-                null, List.of(), Map.of(), binding, profile, List.of());
+                new ClientProof(kind, "credential"), grant, grant == OAuthGrant.REFRESH_TOKEN ? "refresh" : null, null, null,
+                null, null, List.of(), Map.of(), binding, profile, List.of());
     }
 
     private static Login oauth(ClientProof.Kind kind, OAuthGrant grant, Map<String, Value> claims) {
         return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
-                new ClientProof(kind, "credential"), grant, null, null, List.of(), claims, null, null, List.of());
+                new ClientProof(kind, "credential"), grant, null, null, null, null, null, List.of(), claims, null, null, List.of());
     }
 
     private static Login oauth(String issuer, Map<String, Value> claims) {
-        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null,
-                new Template("scope"), List.of(), claims, null, null, List.of());
+        return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null,
+                new Template("scope"), null, List.of(), claims, null, null, List.of());
     }
 
     // a login whose one request uses the login named, or none

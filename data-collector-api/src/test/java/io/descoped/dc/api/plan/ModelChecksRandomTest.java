@@ -114,8 +114,8 @@ class ModelChecksRandomTest {
                 functions.put(id, random.nextInt(4) == 0 ? feed(id) : request(id));
             }
             List<Login> logins = random.nextBoolean() ? List.of() : List.of(new OAuthLogin("grant",
-                    new Template("https://maskinporten.no/"), new Template("c"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null,
-                    new Template("s"), List.of(), Map.of(), null, null, List.of()));
+                    new Template("https://maskinporten.no/"), new Template("c"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null,
+                    new Template("s"), null, List.of(), Map.of(), null, null, List.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
             return new Specification("random", "random", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers(), null), logins,
                     functions, start);

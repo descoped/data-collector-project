@@ -62,7 +62,8 @@ class RandomModelsTest {
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",
             "Crawl.pages", "Crawl.revisit", "Crawl.robotsAllow", "Within.except", "Crawl.sitemaps", "Crawl.fetch", "Crawl.follow",
-            "FollowLinks.region", "Journey.browserSteps", "Journey.steps", "JourneyLogin.origins");
+            "FollowLinks.region", "Journey.browserSteps", "Journey.steps", "JourneyLogin.origins", "Journey.url", "OAuthLogin.journey",
+            "OAuthLogin.redirect", "OAuthLogin.level");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {

@@ -9,6 +9,7 @@ import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
 
@@ -24,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -41,7 +43,14 @@ import java.util.function.Consumer;
  *     not the page's document ({@code DOM}: a node's attributes and text as a script changes them), not the page's
  *     events ({@code Page}: a dialog's message, a URL with what a script put in it), and not the targets
  *     ({@code Target.setDiscoverTargets}: a page's title and URL). It sends only the commands of {@link #COMMANDS};
- *     what the browser sends unasked is dropped as it comes.</li>
+ *     what the browser sends unasked is dropped as it comes. The one exception is the redirect of a login of the
+ *     authorization code grant ({@link SessionRequest#redirect()}): the session enables {@code Fetch} for one pattern
+ *     alone, a navigation of the page to the redirect URI whose query holds the state of the login's request
+ *     ({@link SessionRedirect#pattern()}). The login pushed its request to the issuer, so the state is never in the
+ *     browser before the issuer sends it there, and no script of a page can make a request the pattern matches; a
+ *     request it does not match is never paused or reported. Only {@code Fetch.requestPaused} is kept, and of it only
+ *     the URL and the request's id are read; the request is failed ({@code Fetch.failRequest}), so the code in it
+ *     never leaves the browser, and the session then gives no page and no cookies.</li>
  *     <li><b>Answers of yes or no.</b> A step runs a function of the plug-in's own in a world of its own beside the
  *     page's scripts ({@code Page.createIsolatedWorld}), which a script of the page cannot change, with the selector
  *     or the text as an argument, never spliced into code; it gives back a code, coordinates or a yes or no, never
@@ -90,7 +99,15 @@ final class ChromiumSession implements Session {
             "Input.dispatchMouseEvent",
             // on the typing connection alone, to the page's WebSocket: the one message that carries a secret
             "Input.insertText",
-            "Storage.getCookies");
+            "Storage.getCookies",
+            // of a session that catches a login's redirect alone: one pattern, and the paused navigation failed
+            "Fetch.enable", "Fetch.failRequest");
+
+    /**
+     * The events of the browser the session keeps, and no other: the navigation to a login's redirect, which the one
+     * pattern of {@code Fetch.enable} pauses.
+     */
+    static final Set<String> EVENTS = Set.of("Fetch.requestPaused");
 
     private static final String TYPE = "text/html; charset=utf-8";
     private static final String WORLD = "data-collector";
@@ -188,13 +205,17 @@ final class ChromiumSession implements Session {
     private final Consumer<String> heard;
     private URI opened;
     private int world;
+    // the redirect of a login the session catches, or null; and the one it caught
+    private final SessionRedirect redirect;
+    private volatile URI caught;
     // the times the documents a step typed into began: the page and the cookies of these are not read
     private final List<Double> typedInto = new ArrayList<>();
     private volatile boolean stopped;
     private volatile boolean closed;
 
     private ChromiumSession(ChromiumBrowser browser, FetcherContext context, String browserContext, String target,
-                            String session, String product, Consumer<String> heard) {
+                            String session, String product, Consumer<String> heard, SessionRedirect redirect) {
+        this.redirect = redirect;
         this.browser = browser;
         this.context = context;
         this.browserContext = browserContext;
@@ -249,8 +270,16 @@ final class ChromiumSession implements Session {
             // the browser says it is Chromium, and dc says it is dc: never one posing as the other
             String agent = (userAgent.isEmpty() ? "" : userAgent + " ") + context.userAgent();
             browser.command("Emulation.setUserAgentOverride", Cdp.params().put("userAgent", agent), session, deadline);
+            SessionRedirect redirect = request.redirect().orElse(null);
+            if (redirect != null) {
+                // the one request the browser reports: a navigation of the page to the redirect with its state
+                ObjectNode fetch = Cdp.params();
+                fetch.putArray("patterns").addObject().put("urlPattern", redirect.pattern())
+                        .put("resourceType", "Document").put("requestStage", "Request");
+                browser.command("Fetch.enable", fetch, session, deadline);
+            }
             opened = new ChromiumSession(browser, context, browserContext, target, session,
-                    product.isEmpty() ? null : product, heard);
+                    product.isEmpty() ? null : product, heard, redirect);
             opened.go(request.url());
             return opened;
         } catch (IOException | InterruptedException | RuntimeException e) {
@@ -281,6 +310,10 @@ final class ChromiumSession implements Session {
             boolean sameDocument = !navigated.hasNonNull("loaderId");
             world = 0;
             while (true) {
+                if (caught(0) != null) {
+                    // the issuer sent the browser on to the redirect at once: the page stays where it was
+                    return;
+                }
                 JsonNode state = state(deadline);
                 if (state != null && "complete".equals(state.path(0).asText())
                         && (sameDocument || state.path(3).asDouble() != before)) {
@@ -392,9 +425,50 @@ final class ChromiumSession implements Session {
     }
 
     @Override
+    public Optional<URI> waitForRedirect(Duration upTo) throws IOException, InterruptedException {
+        if (redirect == null) {
+            throw new FetchFailedException("The browser session was opened to catch no redirect");
+        }
+        URI[] found = new URI[1];
+        step(() -> {
+            long deadline = System.nanoTime() + upTo.toNanos();
+            while (found[0] == null && System.nanoTime() - deadline < 0) {
+                found[0] = caught(Math.min(deadline - System.nanoTime(), POLL));
+            }
+        });
+        return Optional.ofNullable(found[0]);
+    }
+
+    // the redirect caught, waiting up to the time given for the browser's next event: each paused navigation is
+    // failed, so nothing of it leaves the browser; the first that is the redirect is kept
+    private URI caught(long nanos) throws IOException, InterruptedException {
+        if (redirect == null || caught != null) {
+            return caught;
+        }
+        for (JsonNode event = browser.event(System.nanoTime() + Math.max(0, nanos)); event != null;
+             event = browser.event(System.nanoTime())) {
+            if (!"Fetch.requestPaused".equals(event.path("method").asText()) || !session.equals(
+                    event.path("sessionId").asText())) {
+                continue;
+            }
+            JsonNode paused = event.path("params");
+            browser.command("Fetch.failRequest", Cdp.params().put("requestId", paused.path("requestId").asText())
+                    .put("errorReason", "Aborted"), session, stepDeadline());
+            URI to = url(paused.path("request").path("url").asText(""), null);
+            if (caught == null && to != null && redirect.isIt(to)) {
+                caught = to;
+            }
+        }
+        return caught;
+    }
+
+    @Override
     public Fetched page() throws IOException, InterruptedException {
         Fetched[] page = new Fetched[1];
         step(() -> {
+            if (redirect != null) {
+                throw caughtRedirect();
+            }
             JsonNode read = run(PAGE, stepDeadline(), typedInto.toArray());
             if (!read.isArray()) {
                 throw typedInto();
@@ -419,6 +493,9 @@ final class ChromiumSession implements Session {
     public List<HttpCookie> cookies(List<URI> origins) throws IOException, InterruptedException {
         List<HttpCookie> cookies = new ArrayList<>();
         step(() -> {
+            if (redirect != null) {
+                throw caughtRedirect();
+            }
             if (!typedInto.isEmpty() && run(TYPED_INTO, stepDeadline(), typedInto.toArray()).asBoolean(true)) {
                 throw typedInto();
             }
@@ -493,6 +570,11 @@ final class ChromiumSession implements Session {
             throw new FetchFailedException("The page changed while a secret was typed: its document, its origin or"
                     + " the focused field is not the one checked before, and the secret may have gone to it");
         }
+    }
+
+    private static FetchFailedException caughtRedirect() {
+        return new FetchFailedException("A browser session that catches a login's redirect gives no page and no"
+                + " cookies: the person's login is the issuer's");
     }
 
     private static FetchFailedException typedInto() {
@@ -608,11 +690,15 @@ final class ChromiumSession implements Session {
     }
 
     private URI url(String href) {
+        return url(href, opened);
+    }
+
+    // a URL the browser gave; one Java does not read is the given one
+    private static URI url(String href, URI otherwise) {
         try {
             return new URI(href);
         } catch (URISyntaxException _) {
-            // a URL the browser holds that Java does not read: the last one the session opened
-            return opened;
+            return otherwise;
         }
     }
 

@@ -49,6 +49,8 @@ import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Grant;
+import io.descoped.dc.dsl.syntax.Level;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
@@ -602,8 +604,15 @@ final class Printer {
                 if (grant.refreshToken() != null) {
                     written.word(grant.refreshToken().written());
                 }
+                if (grant.journey() != null) {
+                    written.word("through").name(grant.journey());
+                }
                 line(grant.trivia(), written);
             }
+            case Redirect redirect -> line(redirect.trivia(), new Line().word("redirect")
+                    .value(required(redirect.value(), "the redirect URI")));
+            case Level level -> line(level.trivia(), new Line().word("level")
+                    .value(required(level.value(), "the level")));
             case Bind bind -> line(bind.trivia(), new Line().word("bind").word(bind.kind()));
             case Profile profile -> line(profile.trivia(), new Line().word("profile").word(profile.name())
                     .word(Long.toString(profile.version())));
@@ -645,8 +654,12 @@ final class Printer {
                 block(crawl.trivia(), crawl.lines(), crawl.close());
             }
             case Journey journey -> {
-                Value url = required(journey.url(), "the URL of a journey");
-                open(journey.trivia(), new Line().word("journey").name(journey.name()).value(url).word(OPEN));
+                // a journey a login of the authorization code grant goes through has no URL
+                Line written = new Line().word("journey").name(journey.name());
+                if (journey.url() != null) {
+                    written.value(journey.url());
+                }
+                open(journey.trivia(), written.word(OPEN));
                 // the fetcher and the steps in the browser, then the steps on the page
                 List<Statement> statements = new ArrayList<>(journey.lines());
                 statements.addAll(journey.steps());
@@ -668,6 +681,8 @@ final class Printer {
                 Line text = new Line().word("wait").word("for");
                 if (wait.kind() == WaitKind.ELEMENT) {
                     text.query(wait.element());
+                } else if (wait.kind() == WaitKind.REDIRECT) {
+                    text.word(wait.kind().word());
                 } else {
                     text.word(wait.kind().word()).value(wait.value());
                 }

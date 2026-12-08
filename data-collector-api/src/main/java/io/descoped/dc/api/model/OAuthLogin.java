@@ -19,7 +19,13 @@ import java.util.Objects;
  * @param grant        the grant
  * @param refreshToken the name of the secret that holds the refresh token, for {@link OAuthGrant#REFRESH_TOKEN} and
  *                     no other grant; else {@code null}
+ * @param journey      the id of the journey in whose browser a person logs in, for
+ *                     {@link OAuthGrant#AUTHORIZATION_CODE} and no other grant; else {@code null}
+ * @param redirect     the client's registered redirect URI, which dc catches in the journey's browser and never serves,
+ *                     for {@link OAuthGrant#AUTHORIZATION_CODE} and no other grant; else {@code null}
  * @param scope        the scope asked for, or {@code null} for none
+ * @param level        the authentication context class the login asks for ({@code acr_values}) and requires in the
+ *                     ID token ({@code acr}), for {@link OAuthGrant#AUTHORIZATION_CODE} alone; or {@code null}
  * @param resources    the resource indicators (RFC 8707), in the order written
  * @param claims       the further claims of a JWT bearer grant, the value by name, in the order written
  * @param binding      how the token is bound to dc, or {@code null} when it is not
@@ -27,8 +33,9 @@ import java.util.Objects;
  * @param origins      the origins beside the source's that its session may go to, in the order written
  */
 public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof client, OAuthGrant grant,
-                         String refreshToken, Value scope, List<Value> resources, Map<String, Value> claims,
-                         TokenBinding binding, OAuthProfile profile, List<Value> origins)
+                         String refreshToken, String journey, Value redirect, Value scope, Value level,
+                         List<Value> resources, Map<String, Value> claims, TokenBinding binding, OAuthProfile profile,
+                         List<Value> origins)
         implements Login {
 
     /**
@@ -40,7 +47,10 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
      * @param client       how the client proves itself
      * @param grant        the grant
      * @param refreshToken the name of the refresh token's secret, for the refresh token grant only, or {@code null}
+     * @param journey      the id of the journey, for the authorization code grant only, or {@code null}
+     * @param redirect     the redirect URI, for the authorization code grant only, or {@code null}
      * @param scope        the scope, or {@code null}
+     * @param level        the authentication context class, for the authorization code grant only, or {@code null}
      * @param resources    the resource indicators
      * @param claims       the further claims
      * @param binding      how the token is bound, or {@code null}
@@ -50,7 +60,8 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
      *                                  {@code null}
      * @throws IllegalArgumentException if the id, the name of a claim or the name of the refresh token is blank, or a
      *                                  refresh token is named for another grant than the refresh token grant, or none
-     *                                  for it
+     *                                  for it, or a journey and a redirect URI are given for another grant than the
+     *                                  authorization code grant, or not both for it, or a level for another grant
      */
     public OAuthLogin {
         ModelCollections.name(id, "id");
@@ -63,20 +74,31 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
             throw new IllegalArgumentException("A refresh token is named for the refresh token grant, and for no"
                     + " other");
         }
+        ModelCollections.optionalName(journey, "journey");
+        boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
+        if (code != (journey != null) || code != (redirect != null)) {
+            throw new IllegalArgumentException("A journey and a redirect URI are given for the authorization code"
+                    + " grant, and for no other");
+        }
+        if (level != null && !code) {
+            throw new IllegalArgumentException("A level is given for the authorization code grant alone");
+        }
         resources = ModelCollections.list(resources, "resources");
         claims = ModelCollections.map(claims, "claims");
         origins = ModelCollections.list(origins, "origins");
     }
 
     /**
-     * The id, the grant, the binding, the profile, the names of the claims and how many resources and origins it
-     * lists, without the issuer, the client, the scope or a claim's value: each may hold a secret.
+     * The id, the grant, its journey, whether it asks for a level, the binding, the profile, the names of the claims
+     * and how many resources and origins it lists, without the issuer, the client, the redirect URI, the scope, the
+     * level or a claim's value: each may read a parameter or hold a secret.
      *
      * @return the text for a log or a message
      */
     @Override
     public String toString() {
         return "OAuthLogin[id=" + id + ", client=" + client.kind().written() + ", grant=" + grant.written()
+                + (journey == null ? "" : ", journey=" + journey) + (level == null ? "" : ", level")
                 + ", resources=" + resources.size() + ", claims=" + claims.keySet()
                 + ", binding=" + (binding == null ? "none" : binding.written())
                 + ", profile=" + (profile == null ? "none" : profile.written()) + ", origins=" + origins.size() + "]";

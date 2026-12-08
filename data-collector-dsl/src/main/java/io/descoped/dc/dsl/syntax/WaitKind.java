@@ -13,6 +13,11 @@ public enum WaitKind {
      */
     TEXT("text"),
     /**
+     * <code>redirect</code>: the session caught the issuer's redirect of the login of the authorization code grant that
+     * goes through the journey.
+     */
+    REDIRECT("redirect"),
+    /**
      * A query: the page has an element the selector matches.
      */
     ELEMENT(null);

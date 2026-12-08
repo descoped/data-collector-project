@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -40,7 +41,8 @@ import java.util.stream.Collectors;
  *       whose issuer, written in full, is not an issuer identifier, with a claim dc sets itself or that has a
  *       line of its own, that binds its token to a certificate without the source's certificate being the bundle of
  *       its {@code client tls}, or under {@code profile fapi 2} with a grant, a client proof or no binding FAPI 2.0
- *       does not allow (codes {@code auth.*}); a function has more than one items step
+ *       does not allow, whose redirect URI, written in full, is not one dc can catch, or that goes through a name
+ *       that is not a journey, or through a journey another login goes through or is from (codes {@code auth.*}); a function has more than one items step
  *       directly in it; an items step is inside items or each, directly or through calls; the next value of a feed
  *       has another name than its paging value; a call path reaches a store step outside any items step; json-items
  *       or xml-items is not the split of an items step directly in a request or a feed; a header has a name that is
@@ -89,6 +91,9 @@ public final class ModelChecks {
     // the settings of a task, which a task gives beside the parameters of the specification
     private static final Set<String> TASK_SETTINGS = Set.of("limit", "read-ahead", "debug", "previous");
 
+    // a host of the loopback addresses of IPv4, 127.0.0.0/8
+    private static final Pattern LOOPBACK = Pattern.compile("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
+
     static final String TOO_DEEP = "The checks follow addresses at most " + MAX_DEPTH
             + " segments deep, and the specification nests its steps or its calls deeper";
 
@@ -118,7 +123,14 @@ public final class ModelChecks {
         for (Login login : model.logins()) {
             switch (login) {
                 case RequestLogin requests -> shape.check(requests);
-                case OAuthLogin oauth -> oauth(oauth, model.certificate(), findings);
+                case OAuthLogin oauth -> {
+                    oauth(oauth, model.certificate(), findings);
+                    if (oauth.journey() != null && !(model.functions().get(oauth.journey()) instanceof Journey)) {
+                        findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(oauth.id()), "journey", "The"
+                                + " login " + oauth.id() + " goes through " + oauth.journey() + ", which is not a"
+                                + " journey of the specification: a person logs in in the browser of a journey");
+                    }
+                }
                 case JourneyLogin journey -> {
                     if (!(model.functions().get(journey.journey()) instanceof Journey)) {
                         findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
@@ -128,6 +140,7 @@ public final class ModelChecks {
                 }
             }
         }
+        journeysTaken(model.logins(), findings);
         loginCycles(model.logins(), findings);
         model.functions().values().forEach(shape::check);
         Function start = model.functions().get(model.start());
@@ -182,6 +195,11 @@ public final class ModelChecks {
                     .next()), null, "The login " + login.id() + " has claim lines, and its grant is "
                     + login.grant().written() + ": only a JWT bearer grant has claims of the text's");
         }
+        if (login.redirect() instanceof Template(var text) && !text.contains("${") && !isRedirect(text)) {
+            findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login " + login.id()
+                    + " is not one dc catches in the browser: https://, or http:// to a loopback host, with a host and"
+                    + " no fragment");
+        }
         if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
             findings.error(AuthCodes.NOT_AN_ISSUER, at, "issuer", "The issuer of the login " + login.id() + " is not"
                     + " an issuer identifier: https://, a host, an optional port and path, with no query or fragment");
@@ -199,10 +217,10 @@ public final class ModelChecks {
     // the checks of fapi 2 a text decides: the grant, the client's proof and the binding (an issuer written whole is
     // https for every login)
     private static void fapi(OAuthLogin login, StepAddress at, CheckFindings findings) {
-        if (login.grant() != OAuthGrant.CLIENT_CREDENTIALS && login.grant() != OAuthGrant.REFRESH_TOKEN) {
+        if (login.grant() == OAuthGrant.JWT_BEARER) {
             findings.error(AuthCodes.FAPI_GRANT, at, "grant", "The login " + login.id() + " is under profile fapi 2,"
-                    + " which does not allow the grant " + login.grant().written() + ": client credentials or refresh"
-                    + " token");
+                    + " which does not allow the grant " + login.grant().written() + ": client credentials, refresh"
+                    + " token or authorization code");
         }
         if (login.client().kind() == ClientProof.Kind.SECRET) {
             findings.error(AuthCodes.FAPI_CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " is"
@@ -231,6 +249,56 @@ public final class ModelChecks {
         } catch (URISyntaxException _) {
             return false;
         }
+    }
+
+    /**
+     * Whether a text is a redirect URI dc can catch in a journey's browser: {@code https}, or {@code http} to a
+     * loopback host ({@code localhost}, an address of {@code 127.0.0.0/8}, {@code [::1]}; RFC 8252 7.3), with a host,
+     * no fragment and no user information.
+     *
+     * @param text the text
+     * @return {@code true} when it is one
+     */
+    public static boolean isRedirect(String text) {
+        try {
+            URI uri = new URI(text);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            boolean loopback = host.equals("localhost") || host.equals("[::1]") || LOOPBACK.matcher(host).matches();
+            return (scheme.equals("https") || scheme.equals("http") && loopback) && !host.isEmpty()
+                    && uri.getRawFragment() == null && uri.getRawUserInfo() == null && Origin.of(text) != null;
+        } catch (URISyntaxException _) {
+            return false;
+        }
+    }
+
+    // a journey that a login of the authorization code grant goes through gives that login alone its session: no
+    // other login goes through it or is from it; reported at each such login of the authorization code grant
+    private static void journeysTaken(List<Login> logins, CheckFindings findings) {
+        Map<String, Integer> named = new LinkedHashMap<>();
+        for (Login login : logins) {
+            String journey = journeyOf(login);
+            if (journey != null) {
+                named.merge(journey, 1, Integer::sum);
+            }
+        }
+        for (Login login : logins) {
+            if (login instanceof OAuthLogin oauth && oauth.journey() != null && named.get(oauth.journey()) > 1) {
+                findings.error(AuthCodes.JOURNEY_TAKEN, StepAddress.login(oauth.id()), "journey", "The login "
+                        + oauth.id() + " goes through the journey " + oauth.journey() + ", which another login goes"
+                        + " through or is from: the journey's browser ends at the issuer's redirect, and gives one"
+                        + " login its session");
+            }
+        }
+    }
+
+    // the journey a login goes through or is from, or null
+    private static String journeyOf(Login login) {
+        return switch (login) {
+            case OAuthLogin oauth -> oauth.journey();
+            case JourneyLogin from -> from.journey();
+            case RequestLogin _ -> null;
+        };
     }
 
     // logins that use each other in a ring: each ring is reported once, at the first login of it in the text

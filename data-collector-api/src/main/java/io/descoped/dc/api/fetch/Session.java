@@ -5,6 +5,7 @@ import java.net.HttpCookie;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A browser session a {@link Fetcher} opened for a journey ({@link Fetcher#session(SessionRequest)}): dc gives it the
@@ -17,7 +18,9 @@ import java.util.List;
  * browser follows its own redirects and loads what a page asks for: those are held by an egress filter the operator
  * puts around the browser, which refuses those addresses and allows only listed hosts, and a provider opens no session
  * when the operator has given none. They are not intercepted, because the browser's reports of its traffic would carry
- * what was typed.
+ * what was typed. The one request a session stops is the issuer's redirect of a login of the authorization code grant
+ * ({@link SessionRequest#redirect()}), which no page can make, as only the issuer knows its state: the session asks the
+ * browser to show it requests to that URL alone ({@link #waitForRedirect}).
  * <p>
  * Nothing of a session is recorded: a session never logs, nor puts in a message, a URL, a selector, a value, the
  * content of a page, a cookie, or what the browser reports of its traffic and its console, which would carry what was
@@ -86,6 +89,21 @@ public interface Session extends AutoCloseable {
      * @throws InterruptedException when the thread is interrupted
      */
     boolean waitFor(SessionWait until, Duration upTo) throws IOException, InterruptedException;
+
+    /**
+     * Waits until the session caught the redirect its request names ({@link SessionRequest#redirect()}), at most a
+     * time, and gives its URL: the issuer's redirect to the client's redirect URI, with the code and the state in its
+     * query, which the session stopped before it left the browser. The session catches it from its opening on, while
+     * any step runs, and keeps the first it caught for this wait; it catches a {@code GET} of a document whose URL is
+     * the redirect ({@link SessionRedirect#isIt}), and fails, unshown, every other request it is shown for. The URL is
+     * secret: a session never logs it, nor puts it in a message.
+     *
+     * @param upTo the longest wait
+     * @return the URL caught, or empty when the time ran out first
+     * @throws IOException          when the session catches no redirect, or the browser fails
+     * @throws InterruptedException when the thread is interrupted
+     */
+    Optional<URI> waitForRedirect(Duration upTo) throws IOException, InterruptedException;
 
     /**
      * The page as it stands: the HTML of the top document as the browser renders it, the URL it is at, without a

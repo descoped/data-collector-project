@@ -20,6 +20,7 @@ import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Level;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
@@ -27,6 +28,7 @@ import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Query;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -69,6 +71,8 @@ final class AuthGrammar {
                 case AuthFeature.CLIENT -> client();
                 case AuthFeature.GRANT -> grant();
                 case AuthFeature.SCOPE -> scope();
+                case AuthFeature.REDIRECT -> redirect();
+                case AuthFeature.LEVEL -> level();
                 case AuthFeature.RESOURCE -> resource();
                 case AuthFeature.BIND -> bind();
                 case AuthFeature.PROFILE -> profile();
@@ -193,27 +197,49 @@ final class AuthGrammar {
         });
     }
 
-    // grant jwt bearer, grant client credentials, or grant refresh token "name"
+    // grant jwt bearer, grant client credentials, grant refresh token "name", or grant authorization code through
+    // journey
     private Grant grant() {
         return p.statement((sink, first) -> {
             if (p.isWord("client")) {
                 p.advance();
                 p.expectWord("credentials", "after 'client'");
-                return new Grant(p.span(first), sink.trivia(), GrantKind.CLIENT_CREDENTIALS, null);
+                return new Grant(p.span(first), sink.trivia(), GrantKind.CLIENT_CREDENTIALS, null, null);
             }
             if (p.isWord("refresh")) {
                 p.advance();
                 p.expectWord("token", "after 'refresh'");
                 StringLiteral name = p.string("the name of the secret that holds the refresh token (a string) after"
                         + " 'token'");
-                return new Grant(p.span(first), sink.trivia(), GrantKind.REFRESH_TOKEN, name);
+                return new Grant(p.span(first), sink.trivia(), GrantKind.REFRESH_TOKEN, name, null);
+            }
+            if (p.isWord("authorization")) {
+                p.advance();
+                p.expectWord("code", "after 'authorization'");
+                p.expectWord(AuthFeature.THROUGH, "after 'code'");
+                Name journey = p.name("the name of a journey after '" + AuthFeature.THROUGH + "'");
+                return new Grant(p.span(first), sink.trivia(), GrantKind.AUTHORIZATION_CODE, null, journey);
             }
             if (!p.isWord("jwt")) {
-                throw p.fail("'jwt', 'client' or 'refresh' after 'grant'");
+                throw p.fail("'jwt', 'client', 'refresh' or 'authorization' after 'grant'");
             }
             p.advance();
             p.expectWord("bearer", "after 'jwt'");
-            return new Grant(p.span(first), sink.trivia(), GrantKind.JWT_BEARER, null);
+            return new Grant(p.span(first), sink.trivia(), GrantKind.JWT_BEARER, null, null);
+        });
+    }
+
+    private Redirect redirect() {
+        return p.statement((sink, first) -> {
+            Value value = p.value(Parser.A_VALUE + " after 'redirect'");
+            return new Redirect(p.span(first), sink.trivia(), value);
+        });
+    }
+
+    private Level level() {
+        return p.statement((sink, first) -> {
+            Value value = p.value(Parser.A_VALUE + " after 'level'");
+            return new Level(p.span(first), sink.trivia(), value);
         });
     }
 

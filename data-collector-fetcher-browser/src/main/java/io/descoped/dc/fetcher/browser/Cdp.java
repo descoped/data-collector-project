@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * One connection to a browser over the Chrome DevTools Protocol, with the JDK's WebSocket: commands sent with an id and
@@ -45,7 +46,7 @@ final class Cdp implements AutoCloseable {
     private final BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
     private final AtomicLong ids = new AtomicLong();
     private final long mostChars;
-    private final boolean keepsEvents;
+    private final Predicate<String> keepsEvents;
     private final Consumer<String> heard;
     private volatile WebSocket socket;
     private volatile IOException failure;
@@ -55,7 +56,7 @@ final class Cdp implements AutoCloseable {
     // the last message sent, which the next waits for
     private CompletableFuture<?> sent = CompletableFuture.completedFuture(null);
 
-    private Cdp(long mostChars, boolean keepsEvents, Consumer<String> heard) {
+    private Cdp(long mostChars, Predicate<String> keepsEvents, Consumer<String> heard) {
         this.mostChars = mostChars;
         this.keepsEvents = keepsEvents;
         this.heard = heard;
@@ -74,7 +75,7 @@ final class Cdp implements AutoCloseable {
      */
     static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes)
             throws IOException, InterruptedException {
-        return connect(client, endpoint, deadline, mostBytes, true, _ -> {
+        return connect(client, endpoint, deadline, mostBytes, _ -> true, _ -> {
         });
     }
 
@@ -85,14 +86,15 @@ final class Cdp implements AutoCloseable {
      * @param endpoint    the endpoint
      * @param deadline    the deadline of the connection, in {@link System#nanoTime()}
      * @param mostBytes   the most bytes of a body dc takes
-     * @param keepsEvents whether the browser's events are kept for {@link #event(long)}; when not, each is dropped
+     * @param keepsEvents which of the browser's events, by their method, are kept for {@link #event(long)}; every other
+     *                    is dropped as it comes
      * @param heard       given every whole message of the browser as it comes, before it is read: for a test, which
      *                    looks for what must never come back; nothing in the plug-in keeps or logs it
      * @return the connection
      * @throws IOException          when the browser cannot be reached before the deadline
      * @throws InterruptedException when the thread is interrupted while it connects
      */
-    static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes, boolean keepsEvents,
+    static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes, Predicate<String> keepsEvents,
                        Consumer<String> heard) throws IOException, InterruptedException {
         Cdp cdp = new Cdp(Math.min(Integer.MAX_VALUE - 8L, 2 * mostBytes + (1 << 20)), keepsEvents, heard);
         long left = remaining(deadline);
@@ -329,7 +331,7 @@ final class Cdp implements AutoCloseable {
                 if (answer != null) {
                     answer.complete(node);
                 }
-            } else if (keepsEvents && node.hasNonNull("method")) {
+            } else if (node.hasNonNull("method") && keepsEvents.test(node.get("method").asText())) {
                 events.offer(node);
             }
         }

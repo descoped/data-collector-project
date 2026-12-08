@@ -180,6 +180,9 @@ final class ModelTexts {
                 case WaitFor(WaitFor.Url(var url), var _) -> table.value(step, "until", url);
                 case WaitFor(WaitFor.Text(var text), var _) -> table.value(step, "until", text);
                 case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), true);
+                case WaitFor(WaitFor.Redirect _, var _) -> {
+                    // the issuer's redirect has no value
+                }
             }
         }
         steps(journey.steps(), at);
@@ -283,7 +286,9 @@ final class ModelTexts {
             case OAuthLogin oauth -> {
                 table.value(at, "issuer", oauth.issuer());
                 table.value(at, "clientId", oauth.clientId());
+                table.value(at, "redirect", oauth.redirect());
                 table.value(at, "scope", oauth.scope());
+                table.value(at, "level", oauth.level());
                 for (int i = 0; i < oauth.resources().size(); i++) {
                     table.value(at.part("resources").index(i), null, oauth.resources().get(i));
                 }

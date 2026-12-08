@@ -35,8 +35,11 @@ Specification
           name "ssb-test-certs"
       grant JWT_BEARER
       refreshToken null
+      journey null
+      redirect null
       scope
         Template "toll:declaration/clearance/feed.read"
+      level null
       resources []
       claims {}
       binding null

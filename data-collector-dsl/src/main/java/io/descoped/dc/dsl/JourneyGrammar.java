@@ -58,7 +58,7 @@ final class JourneyGrammar {
         };
     }
 
-    // journey name url { ... }
+    // journey name url { ... }, or journey name { ... }
     private Journey journey() {
         return p.statement((sink, first) -> {
             Name name = null;
@@ -66,7 +66,10 @@ final class JourneyGrammar {
             Token open;
             try {
                 name = p.name("the name of the function after 'journey'");
-                url = p.value("the URL" + KINDS_OF_VALUE + " after the name of the function");
+                // a journey a login of the authorization code grant goes through has no URL
+                if (!p.is(Kind.OPEN_BRACE)) {
+                    url = p.value("the URL" + KINDS_OF_VALUE + ", or '{', after the name of the function");
+                }
                 open = p.openBlock(Parser.TO_OPEN + JourneyFeature.JOURNEY);
             } catch (Failure failure) {
                 open = p.skipToOpen(failure);
@@ -128,7 +131,8 @@ final class JourneyGrammar {
         });
     }
 
-    // wait for url value up to duration, wait for text value up to duration, or wait for query up to duration
+    // wait for url value up to duration, wait for text value up to duration, wait for redirect up to duration, or wait
+    // for query up to duration
     private WaitFor waitFor() {
         return p.statement((sink, first) -> {
             p.expectWord("for", "after 'wait'");
@@ -143,6 +147,9 @@ final class JourneyGrammar {
                 p.advance();
                 kind = WaitKind.TEXT;
                 value = p.value("the text" + KINDS_OF_VALUE + " after 'text'");
+            } else if (p.isWord(JourneyFeature.REDIRECT)) {
+                p.advance();
+                kind = WaitKind.REDIRECT;
             } else {
                 element = api.query("'for'");
             }

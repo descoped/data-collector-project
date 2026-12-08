@@ -119,6 +119,57 @@ class JourneyChecksTest {
                 found(throughSource));
     }
 
+    // a person's login of the authorization code grant: its journey has no URL, ends its steps in the browser with
+    // one wait for redirect, and has no page, so its steps on the page are calls without arguments
+    static final String CODE = """
+            specification HELSE "A person's login" {
+              uses api 1, journey 1, auth 1, css 1, browser 1
+              topic "records"
+              source "https://api.helse.example.no"
+              auth person oauth {
+                issuer "https://helseid.example.no"
+                client id "dc"
+                client key "helse.key"
+                grant authorization code through login
+                redirect "https://dc.example.no/callback"
+                scope "openid records"
+                level "idporten-loa-high"
+                bind dpop
+                profile fapi 2
+              }
+
+              journey login {
+                fetch with browser()
+                click css '#bankid'
+                wait for redirect up to 5m
+                call records()
+              }
+
+              get records "/records" {
+                auth person
+                store records
+              }
+            }
+            """;
+
+    @Test
+    void aJourneyOfAPersonsLoginHasNoUrlEndsAtTheRedirectAndHasNoPage() {
+        assertEquals(List.of(), found(CODE));
+        assertEquals(List.of(JourneyCodes.URL + " login url"), found(CODE.replace("journey login {",
+                "journey login \"/start\" {")));
+        assertEquals(List.of(JourneyCodes.URL + " login null", JourneyCodes.REDIRECT + " login:browserSteps[1] until"),
+                found(CODE.replace("through login", "through other")));
+        assertEquals(List.of(JourneyCodes.REDIRECT + " login:browserSteps[0] until",
+                        JourneyCodes.REDIRECT + " login browserSteps"),
+                found(CODE.replace("click css '#bankid'\n    wait for redirect up to 5m",
+                        "wait for redirect up to 5m\n    click css '#bankid'")));
+        assertEquals(List.of(JourneyCodes.NO_PAGE + " login#0 null"), found(CODE.replace("call records()",
+                "call records(at = css 'main')")));
+        assertEquals(List.of(JourneyCodes.REDIRECT + " login:browserSteps[3] until"), found(BANK.replace(
+                "wait for url \"/oversikt\" up to 2m", "wait for url \"/oversikt\" up to 2m\n    wait for redirect up"
+                        + " to 1m")));
+    }
+
     // a journey through a fetcher without sessions is refused; one with sessions passes; http is never named
     @Test
     void theFetcherOfAJourneyOffersSessions() {

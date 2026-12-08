@@ -324,6 +324,8 @@ final class ModelVariables {
                 template(oauth.issuer(), at, "issuer", parameters, "the issuer" + of);
                 template(oauth.clientId(), at, "clientId", parameters, "the client id" + of);
                 template(oauth.scope(), at, "scope", parameters, "the scope" + of);
+                template(oauth.redirect(), at, "redirect", parameters, "the redirect URI" + of);
+                template(oauth.level(), at, "level", parameters, "the level" + of);
                 for (int i = 0; i < oauth.resources().size(); i++) {
                     template(oauth.resources().get(i), at.part("resources").index(i), null, parameters,
                             "a resource" + of);
@@ -403,6 +405,9 @@ final class ModelVariables {
                 case WaitFor(WaitFor.Text(var text), var _) -> template(text, step, "until", scope, "the text" + what);
                 case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), scope,
                         "the selector" + what);
+                case WaitFor(WaitFor.Redirect _, var _) -> {
+                    // the issuer's redirect has no value
+                }
             }
         }
         steps(journey.steps(), at, scope);

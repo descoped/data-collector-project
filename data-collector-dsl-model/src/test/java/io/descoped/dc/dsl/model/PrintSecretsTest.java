@@ -85,7 +85,7 @@ class PrintSecretsTest {
         return new Specification("S", PLAIN, new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "auth", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1), "sign", FeatureVersion.of(1))), new Template(PLAIN), Map.of("v", new Template(BROKEN_TEMPLATE)), Source.unlimited(new Template("https://example.org"), Map.of("h", List.of(new Template(BROKEN_TEMPLATE),
                 new FunctionCall("sign", "hmac", List.of(new Template(BROKEN))))), PLAIN),
                 List.of(new OAuthLogin("grant", new Setting(BROKEN), new Template(BROKEN_TEMPLATE), new ClientProof(ClientProof.Kind.CERTIFICATE, PLAIN),
-                        OAuthGrant.JWT_BEARER, null, new Setting(BROKEN), List.of(new Template(BROKEN_TEMPLATE)),
+                        OAuthGrant.JWT_BEARER, null, null, null, new Setting(BROKEN), null, List.of(new Template(BROKEN_TEMPLATE)),
                         Map.<String, Value>of("c", new Template(BROKEN_TEMPLATE)), null, null, List.of())), functions, F);
     }
 

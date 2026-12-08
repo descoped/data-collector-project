@@ -5,11 +5,11 @@ import java.util.List;
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
  * model ({@link #CYCLE}, {@link #NOT_A_JOURNEY}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link
- * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
+ * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE}, {@link #NOT_A_REDIRECT}, {@link #JOURNEY_TAKEN},
  * the checks of the profile {@code fapi 2} ({@link #FAPI_GRANT}, {@link #FAPI_CLIENT_PROOF}, {@link #FAPI_UNBOUND}),
  * and {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
  * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,
- * {@link #DUPLICATE_CLAIM}).
+ * {@link #DUPLICATE_CLAIM}, {@link #NOT_FOR_GRANT}).
  */
 public final class AuthCodes {
 
@@ -53,8 +53,8 @@ public final class AuthCodes {
     public static final String TLS_BUNDLE = "auth.tls-bundle";
 
     /**
-     * A login under {@code profile fapi 2} whose grant FAPI 2.0 does not allow: only client credentials and refresh
-     * token (and the authorization code grant, later).
+     * A login under {@code profile fapi 2} whose grant FAPI 2.0 does not allow: client credentials, refresh token and
+     * authorization code alone.
      */
     public static final String FAPI_GRANT = "auth.fapi-grant";
 
@@ -76,10 +76,29 @@ public final class AuthCodes {
     public static final String CYCLE = "auth.cycle";
 
     /**
-     * A login from a name that is not a journey of the specification: <code>auth bank from login</code> names the
-     * journey whose session it is.
+     * A login from or through a name that is not a journey of the specification: <code>auth bank from login</code>
+     * names the journey whose session it is, <code>grant authorization code through login</code> the journey in whose
+     * browser a person logs in.
      */
     public static final String NOT_A_JOURNEY = "auth.not-a-journey";
+
+    /**
+     * A {@code redirect} or {@code level} line in a login whose grant is not the authorization code grant, which alone
+     * takes them, or a login of the authorization code grant without its {@code redirect}.
+     */
+    public static final String NOT_FOR_GRANT = "auth.not-for-grant";
+
+    /**
+     * A redirect URI, written in full, that is not one dc can catch: {@code https://}, or {@code http://} to a loopback
+     * host (RFC 8252 7.3), with a host and no fragment.
+     */
+    public static final String NOT_A_REDIRECT = "auth.not-a-redirect";
+
+    /**
+     * A journey that a login of the authorization code grant goes through, and that another login goes through or is
+     * from: the journey's browser ends at the issuer's redirect, and gives one login its session.
+     */
+    public static final String JOURNEY_TAKEN = "auth.journey-taken";
 
     /**
      * The claims dc sets itself in what it signs, which no {@code claim} line may name; {@code scope} and
@@ -93,7 +112,7 @@ public final class AuthCodes {
      */
     public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
             CLAIM_NOT_HERE, NOT_AN_ISSUER, TLS_BUNDLE, FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND, CYCLE,
-            NOT_A_JOURNEY);
+            NOT_A_JOURNEY, NOT_FOR_GRANT, NOT_A_REDIRECT, JOURNEY_TAKEN);
 
     private AuthCodes() {
     }
