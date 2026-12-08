@@ -3,6 +3,8 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Method;
@@ -348,8 +350,10 @@ final class RequestSender {
      *                  {@code data.collector.http.redirects.max}
      * @param sized     whether the limiter reads the size of its answer ({@code blocked when body under}): a
      *                  document's answer, not a {@code robots.txt}'s or a sitemap's
+     * @param head      whether it is sent as a {@code HEAD}, each hop too: the question a crawl that renders asks
+     *                  before it renders, whose answer has no body
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized) {
+    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
     }
 
     /**
@@ -399,6 +403,33 @@ final class RequestSender {
      * @param lock   the lock of the renewal
      */
     record Refreshing(String secret, Renewals.Held lock) {
+    }
+
+    /**
+     * What a log may say of the failure of a request: the class of the failure and of each cause, and the reason a
+     * fetcher gave with a {@link FetchFailedException}, which it wrote itself; never another message, which may hold a
+     * URL's query or a part of a document.
+     *
+     * @param failure the failure
+     * @return the text, such as {@code ExecutionException <- FetchFailedException: The browser answered ...}
+     */
+    static String failure(Throwable failure) {
+        // the most characters of a fetcher's reason that a log shows
+        int most = 300;
+        StringBuilder text = new StringBuilder();
+        Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable cause = failure; cause != null && seen.add(cause) && seen.size() <= 8;
+             cause = cause.getCause()) {
+            if (!text.isEmpty()) {
+                text.append(" <- ");
+            }
+            text.append(cause.getClass().getName());
+            if (cause instanceof FetchFailedException fetcher && fetcher.reason() != null) {
+                String reason = fetcher.reason().replaceAll("\\p{Cntrl}", " ").strip();
+                text.append(": ").append(reason.length() > most ? reason.substring(0, most) + "..." : reason);
+            }
+        }
+        return text.toString();
     }
 
     /**
@@ -940,11 +971,18 @@ final class RequestSender {
             return build(first(), session, signature);
         }
 
-        // the request of a hop with the headers of a session of its login, or without, and the signature last
+        // the request of a hop with the headers of a session of its login, or without, and the signature last; a get
+        // of a crawl that asks before it renders is a HEAD
         Request build(Hop hop, Logins.Session session, Map<String, String> signature) {
             Request.Builder builder = Request.newRequestBuilder();
             switch (hop.method()) {
-                case GET -> builder.GET();
+                case GET -> {
+                    if (crawling != null && crawling.head()) {
+                        builder.HEAD();
+                    } else {
+                        builder.GET();
+                    }
+                }
                 case POST -> builder.POST(body.publisher());
                 case PUT -> builder.PUT(body.publisher());
                 case DELETE -> builder.DELETE();
@@ -1065,8 +1103,8 @@ final class RequestSender {
                         busy = backoff();
                     }
                     if (LOG.isErrorEnabled()) {
-                        LOG.error("Request error occurred - retrying {} of {}: {}", attempt, count,
-                                Masking.url(request.url()));
+                        LOG.error("Request error occurred - retrying {} of {}: {} ({})", attempt, count,
+                                Masking.url(request.url()), failure(e));
                     }
                     // a busy source's wait is set only when another attempt follows; the nap follows every failure
                     if (busy != null) {
@@ -1709,11 +1747,16 @@ final class RequestSender {
                 task.abandon();
                 throw new ExecutionException(e);
             } catch (java.util.concurrent.ExecutionException e) {
+                if (e.getCause() instanceof BodyTooLargeException) {
+                    // the fetcher read more of the document than dc takes: as a body of http over the most
+                    throw refused(ResponseRefusedException.tooLarge(most(), bound()), hop);
+                }
                 throw unchecked(e.getCause());
             }
             if (fetched == null) {
                 throw new ExecutionException("The fetcher " + fetching.fetcher() + " gave nothing");
             }
+            ended(fetched.finalUrl(), hop);
             statusless = fetched.status().isEmpty();
             contentType = fetched.contentType().orElse(null);
             details = fetched.details();
@@ -1726,6 +1769,25 @@ final class RequestSender {
             }
             return new FetchedResponse(fetched.finalUrl().toString(), new Headers(fetched.headers()),
                     fetched.status(), body, bodyFile, contentType);
+        }
+
+        // a fetcher that ended at another URL than the one it was given (a page's script led it there; a fetcher
+        // follows no redirect) gives a document of that URL, which is held as a hop of a redirect is, in the same
+        // order: for a crawl, one the crawl may fetch (its scope, robots.txt), then an address dc reaches, by the
+        // rule of a hop through a fetcher (guarded): a refused address fails the request, a name that cannot be
+        // resolved the attempt. What it gave is not taken
+        private void ended(URI url, Hop hop) {
+            String at = url.toString();
+            if (at.equals(hop.url()) || URI.create(hop.url()).equals(url)) {
+                return;
+            }
+            String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(at);
+            if (refused != null) {
+                throw refusedRedirect(refused, "The fetcher " + prepared.fetching.fetcher() + " ended at "
+                        + origin(at) + (DISALLOWED.equals(refused) ? ", where robots.txt disallows the crawl"
+                        : ", which leaves what the crawl fetches"));
+            }
+            guarded(new Hop(at, hop.method(), hop.shared(), hop.session(), hop.signs(), hop.own()));
         }
 
         // the body of a fetch, in memory, or written to the file of an item stream (empty in memory then); a file

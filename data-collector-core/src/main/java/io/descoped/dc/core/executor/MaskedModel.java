@@ -85,9 +85,9 @@ final class MaskedModel {
                     new Feed(id, parameters, url(url), login, signer(signer), fetch, headers(headers), retry, accept,
                             start(start), steps(steps), next, stop);
             // a crawl reads no secret (crawl.secret); its URLs are masked as every URL is
-            case Crawl(var id, var url, var login, var within, var sitemaps, var follow, var keep, var pages,
+            case Crawl(var id, var url, var login, var fetch, var within, var sitemaps, var follow, var keep, var pages,
                        var robotsAllow) ->
-                    new Crawl(id, url(url), login, within.stream().map(line -> new Within(url(line.prefix()),
+                    new Crawl(id, url(url), login, fetch, within.stream().map(line -> new Within(url(line.prefix()),
                             line.except().stream().map(this::url).toList())).toList(),
                             sitemaps.stream().map(source -> source instanceof SitemapUrl(var at)
                                     ? new SitemapUrl(url(at)) : source).toList(),

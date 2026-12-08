@@ -88,9 +88,13 @@ import java.util.function.Predicate;
  * <p>
  * <b>Each entry</b> is a {@code GET} that {@link RequestSender} sends as an {@code api} request (the source's headers,
  * the crawl's login on its origins, the limiter, redirects, the guard, decoding, the most of a body), whose every
- * redirect stays in the scope and where robots.txt allows it (or the override). A block of the host
- * ({@link HostBlockedException}) fails the run, nothing of the entry written. The run's events are a feed's, a batch for
- * a page.
+ * redirect stays in the scope and where robots.txt allows it (or the override). A crawl that names a fetcher for its
+ * HTML pages ({@code fetch with}) asks for each entry first with a {@code HEAD} through {@code http}, a request of its
+ * own at the limiter, whose redirects are followed as the {@code GET}'s: an answer of HTML ({@code Content-Type}), or a
+ * {@code 405} or a {@code 501}, is fetched again through the fetcher, and any other answer through {@code http}; a
+ * fetcher that ends at another URL than the entry's must end in the scope, where robots.txt allows it. A block of the
+ * host ({@link HostBlockedException}) fails the run, nothing of the entry written. The run's events are a feed's, a
+ * batch for a page.
  * <p>
  * <b>Directives and links.</b> A page's {@code noindex}, in a robots meta element of an HTML page or an
  * {@code X-Robots-Tag} of any answer, stores no document; its {@code nofollow} follows none of its links; on a URL a
@@ -118,6 +122,9 @@ final class CrawlLoop {
     // every answer but a 429 or a 5xx is an answer of a crawl: those are tried again, then the entry fails
     private static final List<Accept> ANSWERS = List.of(new Accept(List.of(new StatusRange(100, 428),
             new StatusRange(430, 499)), null));
+    // the answers to the HEAD of a crawl that renders that say the source has no HEAD: the entry is rendered
+    private static final int METHOD_NOT_ALLOWED = 405;
+    private static final int NOT_IMPLEMENTED = 501;
     // RFC 9309 2.3.1.2: a crawler follows five redirects of robots.txt at least
     private static final int ROBOTS_REDIRECTS = 5;
     // the most new entries the links of one page append
@@ -146,8 +153,12 @@ final class CrawlLoop {
     private final LinkFilter links;
     private final QueryRunner queries;
     private final RequestSender.Crawling entries;
+    // the HEAD of an entry of a crawl that renders, with the redirects of an entry, and no size read
+    private final RequestSender.Crawling heads;
     private final RequestSender.Crawling sitemaps;
     private Frontier frontier;
+    // set before the one entry of a dry run is fetched
+    private boolean rehearsing;
     private long commit;
 
     /**
@@ -191,12 +202,13 @@ final class CrawlLoop {
                 return RequestSender.LEFT_SCOPE;
             }
             return robots.check(canonical) == RobotsRules.Verdict.DISALLOWED ? RequestSender.DISALLOWED : null;
-        }, 0, true);
+        }, 0, true, false);
+        this.heads = new RequestSender.Crawling(entries.hop(), 0, false, true);
         this.sitemaps = new RequestSender.Crawling(target -> {
             String canonical = CanonicalUrl.of(target);
             return canonical != null && plan.scope().origins().contains(CanonicalUrl.origin(canonical)) ? null
                     : RequestSender.LEFT_SCOPE;
-        }, 0, false);
+        }, 0, false, false);
     }
 
     /**
@@ -295,11 +307,36 @@ final class CrawlLoop {
         return new CrawlMark(id, plan.fingerprint(), number).position();
     }
 
-    // the request of a crawl to a URL, with the crawl's login when it goes there
+    // the request of a crawl to a URL through http, with the crawl's login when it goes there
     private Request request(String url) {
-        String login = plan.crawl().login() != null && loginGoes.test(url) ? plan.crawl().login() : null;
-        return new Request(id, List.of(), Method.GET, URL, login, null, null, Map.of(), null, null,
+        return request(url, null);
+    }
+
+    // the request of a crawl to a URL through a fetcher, or through http with the crawl's login when it goes there; a
+    // crawl through another fetcher has no login (fetch.credentials)
+    private Request request(String url, io.descoped.dc.api.model.Fetch fetch) {
+        String login = fetch == null && plan.crawl().login() != null && loginGoes.test(url) ? plan.crawl().login()
+                : null;
+        return new Request(id, List.of(), Method.GET, URL, login, null, fetch, Map.of(), null, null,
                 ANSWERS, List.of());
+    }
+
+    // the fetcher of an entry: none (http) for a crawl that names none; else its HEAD through http decides: an answer
+    // of HTML, or a 405 or a 501 (no HEAD), is fetched through the crawl's fetcher, any other through http. A dry run
+    // calls no fetcher and has one saved response, which answers the entry itself: it asks no HEAD
+    private io.descoped.dc.api.model.Fetch fetcher(CrawlEntry entry) {
+        io.descoped.dc.api.model.Fetch fetch = plan.crawl().fetch();
+        if (fetch == null || rehearsing) {
+            return null;
+        }
+        Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL, heads, false);
+        head.deleteFile();
+        int status = head.response().statusCode();
+        if (status == METHOD_NOT_ALLOWED || status == NOT_IMPLEMENTED) {
+            return fetch;
+        }
+        boolean html = status >= 200 && status < 300 && DocumentKind.HTML.label().equals(head.info().kind());
+        return html ? fetch : null;
     }
 
     private static Map<String, Object> url(String url) {
@@ -337,6 +374,7 @@ final class CrawlLoop {
         frontier.offer(entry);
         List<Slot> slots = writer.expect(List.of(entry.position()), null, null);
         rehearsal.expected(List.of(entry.position()));
+        rehearsing = true;
         Fetch fetch = fetch(entry);
         CrawlRecord record = decided(fetch, new ArrayList<>());
         writer.record(slots.getFirst(), RECORD, record.json());
@@ -349,7 +387,7 @@ final class CrawlLoop {
 
     // the robots.txt of each origin of the scope, before anything else is sent
     private void readRobots() {
-        RequestSender.Crawling crawling = new RequestSender.Crawling(_ -> null, ROBOTS_REDIRECTS, false);
+        RequestSender.Crawling crawling = new RequestSender.Crawling(_ -> null, ROBOTS_REDIRECTS, false, false);
         for (String origin : plan.scope().origins()) {
             RobotsTxt file;
             RuntimeException failure = null;
@@ -547,8 +585,8 @@ final class CrawlLoop {
     private Fetch fetch(CrawlEntry entry) {
         Fetch fetch;
         try {
-            Fetched fetched = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL,
-                    entries, false);
+            Fetched fetched = sender.sendForCrawl(request(entry.url(), fetcher(entry)), url(entry.url()),
+                    AcceptDefaults.CRAWL, entries, false);
             fetch = answered(entry, fetched);
         } catch (HostBlockedException e) {
             throw e;
@@ -562,7 +600,8 @@ final class CrawlLoop {
             fetch = new Fetch(code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
                     : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
             if (code == null && LOG.isInfoEnabled()) {
-                LOG.info("An entry of the crawl {} failed: {}", id, Masking.url(entry.url()));
+                LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),
+                        RequestSender.failure(e));
             }
         }
         if (debug && LOG.isInfoEnabled()) {

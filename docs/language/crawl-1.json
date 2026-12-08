@@ -9,8 +9,8 @@
     {
       "name": "crawl",
       "noun": "the crawl",
-      "meaning": "The login of a crawl, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt.",
-      "sections": ["the login", "the scope", "where URLs come from", "what is kept", "the bound", "robots"],
+      "meaning": "The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt.",
+      "sections": ["the login", "the fetcher", "the scope", "where URLs come from", "what is kept", "the bound", "robots"],
       "atLeastOne": "source of URLs",
       "entry": []
     }
@@ -38,7 +38,7 @@
       "word": "within",
       "in": "crawl",
       "group": "scope",
-      "order": 1,
+      "order": 2,
       "follows": [
         {"slot": "value", "role": "a URL prefix, which the parameters fill in; one that starts with / is relative to the source's"},
         {
@@ -64,7 +64,7 @@
       "word": "sitemaps",
       "in": "crawl",
       "group": "source of URLs",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"keyword": "from"},
         {
@@ -94,7 +94,7 @@
       "word": "follow",
       "in": "crawl",
       "group": "source of URLs",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"keyword": "links"},
         {
@@ -118,7 +118,7 @@
       "word": "keep",
       "in": "crawl",
       "group": "kept",
-      "order": 3,
+      "order": 4,
       "follows": [
         {
           "repeat": [
@@ -138,7 +138,7 @@
       "word": "pages",
       "in": "crawl",
       "group": "bound",
-      "order": 4,
+      "order": 5,
       "follows": [
         {"keyword": "at"},
         {"keyword": "most"},
@@ -155,7 +155,7 @@
       "word": "robots",
       "in": "crawl",
       "group": "robots",
-      "order": 5,
+      "order": 6,
       "follows": [
         {"keyword": "allow"},
         {"slot": "value", "role": "a URL prefix, which the parameters fill in; one that starts with / is relative to the source's"}
@@ -166,6 +166,37 @@
       "default": null,
       "meaning": "Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services.",
       "codes": ["check.no-source", "crawl.out-of-scope", "crawl.not-a-prefix", "crawl.secret"]
+    }
+  ],
+  "takes": [
+    {
+      "owner": "api",
+      "word": "fetch",
+      "in": "crawl",
+      "group": "fetcher",
+      "order": 1,
+      "follows": [
+        {"keyword": "with"},
+        {"slot": "name", "role": "the name of a fetcher the uses line names"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "fetch-option", "role": "an option of the fetcher"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The fetcher the crawl's HTML pages are fetched through, with its options, in place of http, dc's own: each entry is asked first with a HEAD through http, and an answer of HTML, or a 405 or 501, is fetched again through the fetcher, while any other answer is fetched through http, as is robots.txt and every sitemap. The fetcher is given the entry's URL and the headers dc adds, never the source's, and follows no redirect: dc follows each one under the scope and robots.txt. A crawl through another fetcher has no login.",
+      "codes": ["fetch.unknown", "fetch.credentials", "model.duplicate-argument"]
     }
   ],
   "reserved": [],

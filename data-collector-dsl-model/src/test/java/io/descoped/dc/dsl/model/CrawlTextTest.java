@@ -2,7 +2,9 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.FollowLinks;
+import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapUrl;
@@ -163,6 +165,43 @@ class CrawlTextTest {
         assertEquals(text, printed.text());
     }
 
+    // the fetcher of a crawl's HTML pages is api's fetch with, which the crawl's block takes; it stands after the login
+    // and reads into the model, prints back, and has its place
+    @Test
+    void theFetcherOfACrawlReadsPrintsAndHasItsPlace() {
+        String text = """
+                specification S "s" {
+                  uses api 1, crawl 1, browser 1
+                  topic "t"
+
+                  crawl site "https://example.org/" {
+                    fetch with browser(wait = 'networkidle', selector = 'main a')
+                    within "https://example.org/"
+                    follow links to depth 1
+                  }
+                }
+                """;
+        ReadResult result = read(text);
+        Crawl crawl = (Crawl) result.specification().functions().get("site");
+        assertEquals(new Fetch("browser", ordered("wait", "networkidle", "selector", "main a")), crawl.fetch());
+        StepAddress site = StepAddress.of("site");
+        assertEquals("fetch with browser(wait = 'networkidle', selector = 'main a')",
+                at(text, result.sourceMap().find(site.part("fetch"))));
+        assertEquals("selector = 'main a'", at(text, result.sourceMap().find(site.part("fetch").part("options")
+                .key("selector"))));
+        PrintResult printed = SpecificationPrinter.print(result.specification());
+        assertEquals(List.of(), printed.diagnostics());
+        assertEquals(text, printed.text());
+    }
+
+    private static Map<String, FunctionArgument> ordered(String first, String firstValue, String second,
+                                                         String secondValue) {
+        Map<String, FunctionArgument> options = new LinkedHashMap<>();
+        options.put(first, new Template(firstValue));
+        options.put(second, new Template(secondValue));
+        return options;
+    }
+
     @Test
     void aDepthBelowOneIsReported() {
         String text = """
@@ -225,7 +264,7 @@ class CrawlTextTest {
 
     @Test
     void aCrawlTheTextCannotSayIsReported() {
-        Crawl crawl = new Crawl("site", new Template("https://example.org/"), null,
+        Crawl crawl = new Crawl("site", new Template("https://example.org/"), null, null,
                 List.of(new Within(new Template("https://example.org/"), List.of())), List.of(new RobotsSitemaps()),
                 null, List.of("html page"), null, List.of());
         Map<String, FeatureVersion> uses = new LinkedHashMap<>();

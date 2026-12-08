@@ -24,10 +24,11 @@ import java.util.List;
 
 /**
  * A crawl, the mirror of {@link CrawlReader}: its URL, then its lines in the order of its block's sections, the
- * <code>auth</code> line, each <code>within</code>, the <code>sitemaps</code> when it has some, the
+ * <code>auth</code> line, the <code>fetch with</code> line when it fetches its HTML pages through another fetcher than
+ * {@code http}, each <code>within</code>, the <code>sitemaps</code> when it has some, the
  * <code>follow</code> when it follows links, the <code>keep</code> when it keeps
  * some kinds, the <code>pages at most</code> when it has a most, and each <code>robots allow</code>. A crawl uses the
- * feature {@code crawl}, and {@code auth} when it names a login.
+ * feature {@code crawl}, {@code auth} when it names a login, and its fetcher's when it names one.
  */
 final class CrawlWriter {
 
@@ -46,6 +47,9 @@ final class CrawlWriter {
             printing.uses(AuthFeature.NAME, () -> at, "login");
             lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(crawl.login(), at, "login",
                     "the login")));
+        }
+        if (crawl.fetch() != null) {
+            lines.add(ValueWriter.fetch(printing, crawl.fetch(), at, named));
         }
         for (int i = 0; i < crawl.within().size(); i++) {
             lines.add(within(printing, crawl.within().get(i), at.part("within").index(i), named));

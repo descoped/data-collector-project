@@ -206,6 +206,7 @@ public final class SpecificationDump {
         property(field, ID, crawl.id());
         node(field, URL, crawl.url(), this::value);
         property(field, "login", crawl.login());
+        node(field, FETCH, crawl.fetch(), this::fetch);
         list(field, "within", crawl.within(), this::within);
         list(field, "sitemaps", crawl.sitemaps(), this::sitemap);
         node(field, "follow", crawl.follow(), this::follow);

@@ -131,14 +131,88 @@ class FetchersTest {
         }
     }
 
+    // a fetch that ends at another URL than the request's is held as a redirect's hop is: one at an address dc does
+    // not reach (here a metadata address, which the text does not write) fails the request, with no other attempt,
+    // and nothing it gave is taken
+    @Test
+    @Timeout(60)
+    void thatAFetchThatEndsAtAnAddressDcDoesNotReachFailsTheRequest() {
+        String journal = java.util.UUID.randomUUID().toString();
+        String text = """
+                specification ENDED "ended elsewhere" {
+                  uses api 1, jq 1, scripted 1
+                  topic "ended"
+
+                  get page "https://site.example.test/items.json" {
+                    fetch with scripted(status = '200', endsAt = 'http://169.254.169.254/latest/meta-data')
+                    items jq '.[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """;
+        Worker worker = Worker.newBuilder()
+                .specification(ExampleSpecifications.read("ended.dc", text))
+                .configuration(Map.of(io.descoped.dc.test.fetch.ScriptedFetcher.JOURNAL_KEY, journal))
+                .build();
+        RuntimeException failure = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, worker::run);
+        assertTrue(chain(failure).contains("169.254.169.254"), () -> chain(failure));
+        assertEquals(1, io.descoped.dc.test.fetch.ScriptedFetcher.journal(journal).calls().size(),
+                "a refused address is not tried again");
+    }
+
+    // an attempt that fails is logged with the class of its failure and the reason a fetcher gave in a
+    // FetchFailedException, which the fetcher wrote itself; no other message, which may hold a URL's query
+    @Test
+    @Timeout(60)
+    void thatAFailedAttemptIsLoggedWithItsClassAndTheFetchersReason() throws Exception {
+        String journal = java.util.UUID.randomUUID().toString();
+        String text = """
+                specification RETRIED "retried" {
+                  uses api 1, jq 1, scripted 1
+                  topic "retried"
+
+                  get page "https://site.example.test/items.json?token=q" {
+                    fetch with scripted(status = '200', failures = 1, body = '{"items": []}')
+                    items jq '.items[]' key jq '.id' {
+                      store entry
+                    }
+                  }
+                }
+                """;
+        try (io.descoped.dc.test.log.CapturedLog log = io.descoped.dc.test.log.CapturedLog.open(
+                "io.descoped.dc.core.engine")) {
+            Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("retried.dc", text))
+                    .configuration(Map.of(io.descoped.dc.test.fetch.ScriptedFetcher.JOURNAL_KEY, journal))
+                    .build()
+                    .run();
+            List<String> retried = log.lines().stream().filter(line -> line.contains("Request error occurred"))
+                    .toList();
+            assertEquals(1, retried.size(), log.lines()::toString);
+            assertTrue(retried.getFirst().contains("io.descoped.dc.api.fetch.FetchFailedException: The scripted"
+                    + " fetcher fails call 1"), retried::toString);
+            assertFalse(retried.getFirst().contains("token=q"), "no query of the URL: " + retried);
+        }
+        assertEquals(2, io.descoped.dc.test.fetch.ScriptedFetcher.journal(journal).calls().size());
+    }
+
+    private static String chain(Throwable failure) {
+        StringBuilder messages = new StringBuilder();
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            messages.append(cause.getMessage()).append('\n');
+        }
+        return messages.toString();
+    }
+
     // a fetcher the uses line names and dc does not have, http named, and a name of another kind of feature: none is
     // a fetcher dc has, and nothing runs
     @Test
     void thatAFetcherDcDoesNotHaveIsRefusedBeforeTheRun(@TempDir Path folder) throws Exception {
         String text = text(SPECIFICATION, site(folder));
         assertEquals(List.of(), codes(text));
-        assertTrue(codes(text.replace("files 1", "files 1, browser 1").replace("fetch with files(",
-                "fetch with browser(")).contains("spec.unknown-feature"));
+        assertTrue(codes(text.replace("files 1", "files 1, archive 1").replace("fetch with files(",
+                "fetch with archive(")).contains("spec.unknown-feature"));
         assertEquals(List.of("fetch.unknown"), codes(text.replace("fetch with files(root = '" + folder
                 .toAbsolutePath() + "')", "fetch with http()")).stream().distinct().toList());
         assertEquals(List.of("fetch.unknown"), codes(text.replace("fetch with files(", "fetch with jq(")).stream()

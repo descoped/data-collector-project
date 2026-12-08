@@ -1093,8 +1093,12 @@ public final class FilesFetcher implements FetcherProvider {
   known only in the run. Each problem it gives is a sentence that names the option, never its value; dc reports them
   together as `fetch.options`.
 - **The context** (`FetcherContext`) has the timeout of an attempt (`data.collector.http.request.timeout.seconds`),
-  dc's `User-Agent` and the worker's configuration, from which a fetcher reads keys of its own. A value of the
-  configuration may be a secret: never log one.
+  dc's `User-Agent`, the most of a body (`maxBodyBytes()`), `mayReach(url)`, and the worker's configuration, from
+  which a fetcher reads keys of its own. A value of the configuration may be a secret: never log one. `mayReach` is
+  dc's guard against addresses for a request a fetcher makes of its own (a browser's scripts): it is true for an
+  `http` or `https` URL whose host the text writes and is not a metadata address, or whose addresses are none dc does
+  not reach (loopback, private, link-local, shared, metadata), unless the operator allows them. A fetcher asks it
+  before each such request; the request's own URL dc has checked.
 - **An attempt** (`FetchRequest`) has the method, the URL, the request's own headers, its body's `Content-Type` and
   the headers [dc adds](language/api.md#the-headers-dc-adds) (`User-Agent`, `Accept`, `Accept-Language`; not
   `Accept-Encoding`, which is the fetcher's own) (never the source's or the worker's headers, and none that is secret), the body's bytes, the
@@ -1110,17 +1114,23 @@ public final class FilesFetcher implements FetcherProvider {
   knows it, the body as bytes (`Fetched.bytes`) or in a file it hands to dc (`Fetched.file`; dc reads it and deletes
   it), and what it reports, by name, which the manifest records under `fetch-info.details`. The body is the document
   itself, decoded: a fetcher negotiates content codings and decodes them, since dc decodes only what its own `http`
-  reads. A body over [the most](language/api.md#the-body-of-an-answer) fails the request. dc measures the duration
+  reads. A body over [the most](language/api.md#the-body-of-an-answer) fails the request; a fetcher that stops reading
+  at the most throws `BodyTooLargeException`, which fails it the same way (`response.too-large`, no retry). A fetch
+  that ends at another URL than the request's is checked by dc's guard as a redirect's hop is. dc measures the duration
   itself, and records the fetcher's name and the final URL beside it.
 - **Failing.** A fetch that fails throws `IOException`: the attempt counts as failed, and dc tries it again while
-  attempts are left. dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
+  attempts are left. dc logs each failed attempt with the class of its failure and its causes, never their messages,
+  which may hold a URL's query or a part of a document; a fetcher that throws `FetchFailedException` gives a reason
+  it wrote itself (its own words, a key, a status, a class), which dc logs beside the class, so an operator sees why
+  (`browser`: a browser that cannot be reached, or that refuses the name it is reached by). dc runs each attempt on a virtual thread of its own and interrupts it when it takes longer than
   the timeout, so a fetcher stops when interrupted; a file it still gives after is deleted. A provider whose `open`
   throws fails every request of the run through it, at once, and is not asked again in that run. A fetcher is called from many threads at once, and dc closes it
   (`close()`, nothing by default) when the run ends.
 - **No credentials.** A request through another fetcher than `http` has no login, no signer and no secret header,
   and the source's signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its
   own, which dc cannot sign. A dry run never calls a fetcher. `ScriptedFetcher` (`scripted 1`, data-collector-testutils)
-  answers as its options say (a status, a body as a file, a delay, failures) and keeps a journal of what it was
+  answers as its options say (a status, a body as a file, a delay, failures, a redirect, another final URL
+  (`endsAt`), a body over the most (`tooLarge`)) and keeps a journal of what it was
   given, for tests; `FetchAttemptsTest` runs it.
 
 Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and

@@ -301,6 +301,21 @@ public final class ApiFeature {
     }
 
     /**
+     * The line {@code fetch with name(option = value, ...)} where it stands, without its meaning: in a request and a
+     * feed of {@code api}, and in a crawl, whose block takes it.
+     *
+     * @param in    the block it stands in
+     * @param group its group there
+     * @param order the index of its section there
+     * @return the word, to be given its meaning and its codes
+     */
+    static WordBuilder fetchWith(String in, String group, int order) {
+        return word(FETCH, in, group, order).once()
+                .follows(keyword("with"), slot(NAME_SLOT, "the name of a fetcher the uses line names"),
+                        sign("("), option(repeat(slot("fetch-option", "an option of the fetcher"))), sign(")"));
+    }
+
+    /**
      * The request lines of {@code api} as they stand in a request of a login of {@code auth}, whose block takes them:
      * {@code header}, {@code signed}, {@code body}, {@code part}, {@code retry} and {@code accept}. They stay words of
      * {@code api}.
@@ -327,9 +342,7 @@ public final class ApiFeature {
                         + " the headers that sign the request, after every other header.")
                 .codes("model.duplicate-argument").build());
         if (withAuth) {
-            lines.add(word(FETCH, in, REQUEST_LINE, 0).once()
-                    .follows(keyword("with"), slot(NAME_SLOT, "the name of a fetcher the uses line names"),
-                            sign("("), option(repeat(slot("fetch-option", "an option of the fetcher"))), sign(")"))
+            lines.add(fetchWith(in, REQUEST_LINE, 0)
                     .means("The fetcher the request fetches through, with its options, in place of http, dc's own;"
                             + " without the line a request fetches through http. A request through another fetcher"
                             + " has no login, no signer and no secret header, the source's signer does not sign it,"

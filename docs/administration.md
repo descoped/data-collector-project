@@ -478,6 +478,55 @@ it sends anything, naming the key, never the value.
 
 A crawl resumes from its page topic, which it reads back: it runs on a content store that keeps content (`rawdata`).
 
+### The fetcher `browser`
+
+Read when a run first fetches through `browser` ([The browser fetcher](architecture.md#the-browser-fetcher)); a value
+its key does not take fails every request of the run through it, and the log names the key, never the value.
+
+| Key | Code default | Meaning |
+|---|---|---|
+| `data.collector.browser.endpoints` | required | The CDP endpoints of the browsers, each a `ws://` or `wss://` URL (`ws://lightpanda:9222/`), joined with `,`. |
+| `data.collector.browser.slots-per-endpoint` | 5 | The pages each endpoint renders at once; start Lightpanda with `--cdp-max-connections` of the same number. |
+| `data.collector.browser.page-requests` | 100 | The most requests a page may make besides its document; the rest are failed. 0 lets a page make none. |
+
+Lightpanda runs in containers of its own, from its official image pinned by its digest, never in dc's image:
+
+```sh
+docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
+  lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
+  /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 --block-private-networks \
+  --advertise-host lightpanda
+```
+
+- `--advertise-host` is the name dc reaches it by, the host of its URL in `data.collector.browser.endpoints`
+  (`lightpanda` for `ws://lightpanda:9222/`). Lightpanda answers a connection whose `Host` header is another name with
+  `403`, so every fetch through it fails; an IP address and `localhost` it takes without the option. So each browser
+  needs a name of its own, and replicas behind one name do not do.
+- `--block-private-networks` is required: dc's guard checks the address of each request of a page, and Lightpanda
+  checks again the address it connects to, so a name that resolves to a private address after dc's check is refused
+  too. A site on a private network that dc may reach (`data.collector.http.allowed-addresses`) is let through by
+  `--block-cidrs -10.1.2.3/32`, one address or range for each.
+- `LIGHTPANDA_DISABLE_TELEMETRY=true`: Lightpanda sends usage data otherwise.
+- The CDP port is for dc alone: publish it on no address another can reach (no `-p`, or `-p 127.0.0.1:9222:9222`),
+  since whoever reaches it drives a browser inside your network.
+
+**The image does not ship it**: the module is a [plug-in](sdk.md#installing-a-plug-in), one jar in a folder of its own
+in the folder of the plug-ins (`./mvnw package -pl data-collector-fetcher-browser -am`), as for
+[the store `postgres`](#the-store-postgres). Its libraries (Jackson, SLF4J) are in the image already.
+
+Its tests that need a real browser run against a Lightpanda the environment names, and are skipped without
+`DC_BROWSER_ENDPOINT`. `DC_BROWSER_SITE_HOST` is the name the browser reaches the test's site by
+(`host.docker.internal`, the default) and `DC_BROWSER_SITE_BIND` the address the site listens on (`127.0.0.1`, the
+default). On Docker Desktop, where `host.docker.internal` is `192.168.65.254`:
+
+```sh
+docker run -d --rm --name dc-lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true -p 127.0.0.1:9222:9222 \
+  lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
+  /bin/lightpanda serve --host 0.0.0.0 --port 9222 --block-private-networks --block-cidrs -192.168.65.254/32
+DC_BROWSER_ENDPOINT=ws://127.0.0.1:9222/ ./mvnw verify -pl data-collector-fetcher-browser -am
+docker stop dc-lightpanda
+```
+
 ### Secrets in logs, messages and health
 
 dc keeps secrets out of its logs, exception messages, `/health` and message manifests:

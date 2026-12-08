@@ -37,10 +37,12 @@ import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -420,7 +422,8 @@ public final class ModelEngine {
                         name -> SigningKeys.of(name, setup.credentials())), setup.credentials());
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
-                ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings) : null;
+                ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings,
+                url -> reachable(setup.guard(), origins, url)) : null;
         // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
         // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after
         // what can refuse the run, so a run that never starts never joins a host (it would hold its caps there for good)
@@ -447,6 +450,23 @@ public final class ModelEngine {
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal, crawl);
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
+    }
+
+    // whether a request a fetcher of a provider makes of its own may go to a URL: an http or https URL whose host the
+    // guard lets through, as it lets a hop of dc's own through (a host the text writes passes unless it is a metadata
+    // address)
+    private static boolean reachable(AddressGuard guard, Origins origins, URI url) {
+        String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            return false;
+        }
+        String text = url.toString();
+        try {
+            guard.check(text, origins.named(text));
+            return true;
+        } catch (AddressGuard.AddressRefusedException _) {
+            return false;
+        }
     }
 
     // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits

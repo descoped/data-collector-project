@@ -70,6 +70,10 @@ jobs:
       DC_LIMITS_POSTGRES_USER: dc
       DC_LIMITS_POSTGRES_DATABASE: dc
       DC_LIMITS_POSTGRES_PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
+      # The fetcher `browser` (data-collector-fetcher-browser) is tested against the Lightpanda the step "Lightpanda"
+      # starts; its LightpandaTest skips without DC_BROWSER_ENDPOINT. The step sets DC_BROWSER_SITE_BIND.
+      DC_BROWSER_ENDPOINT: ws://127.0.0.1:9222/
+      DC_BROWSER_SITE_HOST: host.docker.internal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -82,6 +86,28 @@ jobs:
           java-version: '27'
           distribution: temurin
           cache: maven
+
+      # Lightpanda, the browser the fetcher `browser` drives, from its official image pinned by digest, as an operator runs
+      # it: telemetry off, private networks blocked, its CDP port on the loopback address only. The test's site listens
+      # on the address of Docker's bridge on the runner, which the container reaches as host.docker.internal, and which
+      # is the one address exempted from the block.
+      - name: Lightpanda
+        run: |
+          gateway="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
+          docker run -d --name lightpanda --add-host=host.docker.internal:host-gateway \
+            -e LIGHTPANDA_DISABLE_TELEMETRY=true -p 127.0.0.1:9222:9222 \
+            lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
+            /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 \
+            --block-private-networks --block-cidrs "-$gateway/32"
+          echo "DC_BROWSER_SITE_BIND=$gateway" >> "$GITHUB_ENV"
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:9222/json/version; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs lightpanda
+          exit 1
 
       # --update-snapshots: a SNAPSHOT dependency is tested at its newest build, not at the one in the restored cache
       - name: Build, test and Javadoc

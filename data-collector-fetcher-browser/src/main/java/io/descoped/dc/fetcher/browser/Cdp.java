@@ -1,0 +1,339 @@
+package io.descoped.dc.fetcher.browser;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchFailedException;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * One connection to a browser over the Chrome DevTools Protocol, with the JDK's WebSocket: commands sent with an id and
+ * answered by it, and the events the browser sends, in order, for the one thread that renders the page. A message of
+ * the browser longer than the most the connection takes (twice the most of a body, and a megabyte for the rest of the
+ * message) ends the connection, and what waits on it fails with a {@link BodyTooLargeException}. Closing it aborts the
+ * WebSocket at once: the browser drops the page and its requests. Nothing of a message is ever in a failure's
+ * message: a page's text may hold anything.
+ */
+final class Cdp implements AutoCloseable {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int FORBIDDEN = 403;
+    // what an event that wakes the thread when the connection ends holds
+    private static final JsonNode ENDED = JSON.createObjectNode().put("method", "dc.ended");
+
+    private final Map<Long, CompletableFuture<JsonNode>> waiting = new ConcurrentHashMap<>();
+    private final BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
+    private final AtomicLong ids = new AtomicLong();
+    private final long mostChars;
+    private volatile WebSocket socket;
+    private volatile IOException failure;
+    private final Object sending = new Object();
+    // the last message sent, which the next waits for
+    private CompletableFuture<?> sent = CompletableFuture.completedFuture(null);
+
+    private Cdp(long mostChars) {
+        this.mostChars = mostChars;
+    }
+
+    /**
+     * Connects to a browser.
+     *
+     * @param client    the client the WebSocket is made with
+     * @param endpoint  the endpoint
+     * @param deadline  the deadline of the attempt, in {@link System#nanoTime()}
+     * @param mostBytes the most bytes of a body dc takes
+     * @return the connection
+     * @throws IOException          when the browser cannot be reached before the deadline
+     * @throws InterruptedException when the thread is interrupted while it connects
+     */
+    static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes)
+            throws IOException, InterruptedException {
+        Cdp cdp = new Cdp(Math.min(Integer.MAX_VALUE - 8L, 2 * mostBytes + (1 << 20)));
+        long left = remaining(deadline);
+        CompletableFuture<WebSocket> connecting = client.newWebSocketBuilder()
+                .connectTimeout(Duration.ofNanos(Math.max(1, left)))
+                .buildAsync(endpoint, cdp.new Listener());
+        try {
+            cdp.socket = connecting.get(left, TimeUnit.NANOSECONDS);
+            return cdp;
+        } catch (InterruptedException e) {
+            abandon(connecting);
+            throw e;
+        } catch (TimeoutException _) {
+            abandon(connecting);
+            throw new FetchFailedException("The browser did not take the connection within the time of the attempt");
+        } catch (ExecutionException e) {
+            // the endpoint is the operator's configuration: the failure is named by its class, and a browser that
+            // answered the handshake by its status
+            if (e.getCause() instanceof WebSocketHandshakeException refused) {
+                int status = refused.getResponse().statusCode();
+                throw new FetchFailedException("The browser answered the connection with " + status
+                        + (status == FORBIDDEN ? ": Lightpanda refuses a Host other than its --advertise-host name, so"
+                        + " it is started with the host of the endpoint as that name" : ""));
+            }
+            throw new FetchFailedException("The browser could not be reached: "
+                    + (e.getCause() == null ? "no cause" : e.getCause().getClass().getName()));
+        }
+    }
+
+    // a connection that is not waited for any more is aborted when it is made
+    private static void abandon(CompletableFuture<WebSocket> connecting) {
+        connecting.cancel(true);
+        connecting.thenAccept(WebSocket::abort);
+    }
+
+    private static long remaining(long deadline) {
+        return deadline - System.nanoTime();
+    }
+
+    /**
+     * Sends a command, without waiting for its answer.
+     *
+     * @param method  the method
+     * @param params  the parameters
+     * @param session the session of the target it is for, or {@code null} for the browser
+     * @return the answer, when it comes
+     */
+    CompletableFuture<JsonNode> send(String method, ObjectNode params, String session) {
+        long id = ids.incrementAndGet();
+        ObjectNode message = JSON.createObjectNode().put("id", id).put("method", method);
+        message.set("params", params);
+        if (session != null) {
+            message.put("sessionId", session);
+        }
+        CompletableFuture<JsonNode> answer = new CompletableFuture<>();
+        // waiting first, the failure read after: a failure set before the read is seen here, and one set after it
+        // finds the answer waiting and fails it
+        waiting.put(id, answer);
+        IOException failed = failure;
+        if (failed != null) {
+            waiting.remove(id);
+            answer.completeExceptionally(failed);
+            return answer;
+        }
+        String text = message.toString();
+        synchronized (sending) {
+            // the WebSocket takes one message at a time: each is sent when the one before it is, or failed
+            sent = sent.handle((_, _) -> null).thenCompose(_ -> socket.sendText(text, true))
+                    .whenComplete((_, thrown) -> {
+                        if (thrown != null) {
+                            waiting.remove(id);
+                            answer.completeExceptionally(new FetchFailedException("A command could not be sent to the"
+                                    + " browser"));
+                        }
+                    });
+        }
+        return answer;
+    }
+
+    /**
+     * Sends a command and waits for its answer until the deadline.
+     *
+     * @param method   the method
+     * @param params   the parameters
+     * @param session  the session, or {@code null}
+     * @param deadline the deadline, in {@link System#nanoTime()}
+     * @return the result of the answer
+     * @throws IOException          when the browser refuses the command ({@link Refused}), does not answer in time,
+     *                              or the connection fails
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
+    JsonNode call(String method, ObjectNode params, String session, long deadline)
+            throws IOException, InterruptedException {
+        return result(method, send(method, params, session), deadline);
+    }
+
+    /**
+     * The result of an answer, waited for until the deadline.
+     *
+     * @param method   the method of its command
+     * @param answer   the answer
+     * @param deadline the deadline, in {@link System#nanoTime()}
+     * @return its result
+     * @throws IOException          when the browser refused the command, did not answer in time, or the connection
+     *                              failed
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
+    static JsonNode result(String method, CompletableFuture<JsonNode> answer, long deadline)
+            throws IOException, InterruptedException {
+        JsonNode reply;
+        try {
+            reply = answer.get(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException _) {
+            throw new FetchFailedException("The browser did not answer " + method + " within the time of the attempt");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException failed) {
+                throw failed instanceof BodyTooLargeException tooLarge ? new BodyTooLargeException(
+                        tooLarge.getMessage()) : new FetchFailedException(failed.getMessage());
+            }
+            throw new FetchFailedException("The browser's answer to " + method + " could not be read");
+        }
+        JsonNode error = reply.get("error");
+        if (error != null) {
+            throw new Refused(method, error.path("code").asInt());
+        }
+        return reply.path("result");
+    }
+
+    /**
+     * The next event of the browser, waited for until the deadline.
+     *
+     * @param deadline the deadline, in {@link System#nanoTime()}
+     * @return the event, or {@code null} when none came before the deadline
+     * @throws IOException          when the connection failed or ended, and no event is left
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
+    JsonNode event(long deadline) throws IOException, InterruptedException {
+        JsonNode event = events.poll(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
+        if (event == ENDED || event == null && failure != null) {
+            events.offer(ENDED);
+            IOException failed = failure;
+            throw failed instanceof BodyTooLargeException ? new BodyTooLargeException(failed.getMessage())
+                    : new FetchFailedException(failed == null ? "The connection to the browser ended" : failed.getMessage());
+        }
+        return event;
+    }
+
+    // the connection fails: every command waiting fails with the same failure, and the thread wakes
+    private void fail(IOException failed) {
+        synchronized (waiting) {
+            if (failure == null) {
+                failure = failed;
+            }
+        }
+        IOException first = failure;
+        // an answer put before the failure was set is here; one put after it sees the failure in send
+        waiting.values().forEach(answer -> answer.completeExceptionally(first));
+        waiting.clear();
+        events.offer(ENDED);
+    }
+
+    /**
+     * Aborts the WebSocket: the browser drops the page, its requests and its cookies.
+     */
+    @Override
+    public void close() {
+        fail(new FetchFailedException("The connection to the browser is closed"));
+        WebSocket open = socket;
+        if (open != null) {
+            open.abort();
+        }
+    }
+
+    // what the browser sends, as whole messages
+    private final class Listener implements WebSocket.Listener {
+
+        private final StringBuilder message = new StringBuilder();
+        private boolean tooLarge;
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            if (!tooLarge) {
+                if (message.length() + (long) data.length() > mostChars) {
+                    tooLarge = true;
+                    message.setLength(0);
+                    message.trimToSize();
+                    fail(new BodyTooLargeException("A message of the browser is longer than the most of a body"
+                            + " allows"));
+                    webSocket.abort();
+                    return null;
+                }
+                message.append(data);
+            }
+            if (last && !tooLarge) {
+                String text = message.toString();
+                message.setLength(0);
+                read(text);
+            }
+            webSocket.request(1);
+            return null;
+        }
+
+        private void read(String text) {
+            JsonNode node;
+            try {
+                node = JSON.readTree(text);
+            } catch (IOException _) {
+                fail(new FetchFailedException("The browser sent a message that is not JSON"));
+                return;
+            }
+            JsonNode id = node.get("id");
+            if (id != null && id.canConvertToLong()) {
+                CompletableFuture<JsonNode> answer = waiting.remove(id.asLong());
+                if (answer != null) {
+                    answer.complete(node);
+                }
+            } else if (node.hasNonNull("method")) {
+                events.offer(node);
+            }
+        }
+
+        @Override
+        public CompletionStage<?> onBinary(WebSocket webSocket, java.nio.ByteBuffer data, boolean last) {
+            webSocket.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            fail(new FetchFailedException("The browser closed the connection"));
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket webSocket, Throwable error) {
+            fail(new FetchFailedException("The connection to the browser failed: " + error.getClass().getName()));
+        }
+    }
+
+    /**
+     * A command the browser refused, named by its method and the code of the error, never by its message.
+     */
+    static final class Refused extends FetchFailedException {
+
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        private final int code;
+
+        Refused(String method, int code) {
+            super("The browser refused " + method + " (" + code + ")");
+            this.code = code;
+        }
+
+        /**
+         * The code of the error.
+         *
+         * @return the code
+         */
+        int code() {
+            return code;
+        }
+    }
+
+    /**
+     * A new object for the parameters of a command.
+     *
+     * @return the object
+     */
+    static ObjectNode params() {
+        return JSON.createObjectNode();
+    }
+}

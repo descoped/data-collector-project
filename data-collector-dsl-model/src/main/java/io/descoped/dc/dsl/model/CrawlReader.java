@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.RobotsSitemaps;
 import io.descoped.dc.api.model.SitemapSource;
@@ -10,6 +11,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.Within;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Name;
@@ -25,9 +27,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A crawl: its URL, its login, its scope, its sitemaps, the kinds it keeps, its bound and its overrides of robots.txt.
- * Its places, under the crawl's {@code StepAddress.of(id)}: {@code .part("url")}; the <code>auth</code> line's name
- * {@code .part("login")}; each <code>within</code> line {@code .part("within").index(i)}, its prefix
+ * A crawl: its URL, its login, the fetcher of its HTML pages, its scope, its sitemaps, the kinds it keeps, its bound
+ * and its overrides of robots.txt. Its places, under the crawl's {@code StepAddress.of(id)}: {@code .part("url")}; the
+ * <code>auth</code> line's name {@code .part("login")}; the <code>fetch with</code> line {@code .part("fetch")}, with
+ * its options under it as a request's are; each <code>within</code> line {@code .part("within").index(i)}, its prefix
  * {@code .part("prefix")} and each except {@code .part("except").index(j)} under it; the <code>sitemaps</code> line
  * {@code .part("sitemaps")} and each of its sources {@code .part("sitemaps").index(k)}; the <code>follow</code> line
  * {@code .part("follow")}, its depth {@code .part("depth")} and its query {@code .part("region")} under it; the
@@ -54,6 +57,7 @@ final class CrawlReader {
         reading.put(at.part("url"), crawl.url().span());
         Value url = ValueReader.value(reading, crawl.url());
         String login = null;
+        Fetch fetch = null;
         List<Within> within = new ArrayList<>();
         List<SitemapSource> sitemaps = new ArrayList<>();
         FollowLinks follow = null;
@@ -68,6 +72,11 @@ final class CrawlReader {
                     if (reading.once(seen, "auth", auth.span())) {
                         reading.put(at.part("login"), auth.name().span());
                         login = auth.name().text();
+                    }
+                }
+                case FetchWith written -> {
+                    if (reading.once(seen, "fetch", written.span())) {
+                        fetch = FetchReader.read(reading, written, at.part("fetch"));
                     }
                 }
                 case io.descoped.dc.dsl.syntax.Within written -> within.add(within(reading, written,
@@ -101,7 +110,7 @@ final class CrawlReader {
         }
         // the parser refuses a crawl without a within or a source of URLs; a follow whose depth is reported is read
         // as a depth of 1, so that the crawl still has a source of URLs
-        return new Crawl(crawl.name().text(), url, login, within, sitemaps, follow == null && follows
+        return new Crawl(crawl.name().text(), url, login, fetch, within, sitemaps, follow == null && follows
                 ? new FollowLinks(1, null) : follow, keep, pages, robotsAllow);
     }
 

@@ -84,6 +84,20 @@
       ]
     }
   ],
+  "customManagers": [
+    {
+      "description": "The Lightpanda image the fetcher browser is tested against, pinned by digest in the workflows and the documentation, moves to its latest stable release",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^docs/.+\\.md$/"
+      ],
+      "matchStrings": [
+        "(?<depName>lightpanda/browser):(?<currentValue>[0-9][^@\\s]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "vulnerabilityAlerts": {
     "description": "Security updates are raised at once but wait for review: they skip packageRules, so automerge here would also merge majors and 0.x bumps",
     "labels": [
