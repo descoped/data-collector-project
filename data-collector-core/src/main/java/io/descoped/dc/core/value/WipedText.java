@@ -103,7 +103,7 @@ public final class WipedText implements AutoCloseable {
 
     // the text encoded into an array of dc's own, as large as the most the charset makes of it, then copied to one of
     // the exact length: Charset.encode starts from an estimate and leaves each buffer it outgrows on the heap as it is.
-    // Each array worked in is wiped, then given to worked
+    // Each array worked in is wiped, then given to worked, which only a test reads (WipedTextTest)
     byte[] bytes(Charset charset, Consumer<byte[]> worked) {
         CharsetEncoder encoder = charset.newEncoder().onMalformedInput(CodingErrorAction.REPLACE)
                 .onUnmappableCharacter(CodingErrorAction.REPLACE);

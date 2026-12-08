@@ -62,6 +62,36 @@ class RequestBodyTest {
         assertEquals(List.of(), published((HttpRequest.BodyPublisher) RequestBodies.form(new byte[0]).publisher()));
     }
 
+    // a request of no buffer is an error (Reactive Streams 3.9), and nothing is published after it
+    @Test
+    void thatARequestOfNoBufferFails() {
+        List<Object> signals = new ArrayList<>();
+        RequestBodies.form(SECRET.getBytes(StandardCharsets.UTF_8)).publisher().subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscription.request(0);
+                subscription.request(1);
+            }
+
+            @Override
+            public void onNext(ByteBuffer buffer) {
+                signals.add(buffer);
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                signals.add(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                signals.add("complete");
+            }
+        });
+        assertEquals(1, signals.size(), signals::toString);
+        assertTrue(signals.getFirst() instanceof IllegalArgumentException, signals::toString);
+    }
+
     // the buffers a subscriber gets, which has completed
     private static List<ByteBuffer> published(HttpRequest.BodyPublisher publisher) {
         List<ByteBuffer> buffers = new ArrayList<>();

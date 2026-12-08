@@ -241,6 +241,7 @@ final class RequestBodies {
                         return;
                     }
                     if (bytes.length > 0) {
+                        // writable, as the JDK's own are: its HTTP/3 slices only a buffer that has an array
                         subscriber.onNext(ByteBuffer.wrap(bytes));
                     }
                     subscriber.onComplete();
