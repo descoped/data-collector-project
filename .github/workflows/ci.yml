@@ -132,6 +132,7 @@ jobs:
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
           docker run -d --name chromium --network dc-browser --restart always -p 127.0.0.1:9223:9222 \
             chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
+            --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
             --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
           for attempt in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:9223/json/version; then

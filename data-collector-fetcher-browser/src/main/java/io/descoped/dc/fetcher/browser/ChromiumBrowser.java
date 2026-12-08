@@ -72,8 +72,16 @@ final class ChromiumBrowser {
                     continue;
                 }
                 ChromiumBrowser browser = new ChromiumBrowser(slot, cdp);
-                if (browser.fresh(deadline)) {
-                    return browser;
+                try {
+                    if (browser.fresh(deadline)) {
+                        return browser;
+                    }
+                } catch (IOException e) {
+                    // a browser on its way out can take the connection and drop it before it answers
+                    cdp.close();
+                    last = e;
+                    Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
+                    continue;
                 }
                 // used before: it ends, and the orchestrator starts a fresh one
                 browser.end();

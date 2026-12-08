@@ -532,7 +532,8 @@ docker stop dc-lightpanda
 #### Chromium, for journeys
 
 A [journey](language/journey.md) runs in a Chromium of its own, from the `chromedp/headless-shell` image pinned by its
-digest and unchanged, never in dc's image ([A journey's session](architecture.md#a-journeys-session-in-chromium)). dc
+digest and unchanged, never in dc's image. The image is built by the chromedp project, not by Chromium's own; the
+digest is what holds it ([A journey's session](architecture.md#a-journeys-session-in-chromium)). dc
 uses each browser once: when a session ends it closes the browser, whose process ends, and the orchestrator starts a
 fresh one. So:
 

@@ -59,7 +59,7 @@ public final class BrowserFetcherProvider implements FetcherProvider {
     public static final String SELECTOR = "selector";
 
     /**
-     * The option of the browser.
+     * The option that names the browser's engine: {@code lightpanda} (the default) or {@code chromium}.
      */
     public static final String ENGINE = "engine";
 
