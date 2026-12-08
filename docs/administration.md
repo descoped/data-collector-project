@@ -435,7 +435,7 @@ FROM descoped/data-collector:MAJOR.MINOR.PATCH
 COPY data-collector-limits-postgres-MAJOR.MINOR.PATCH.jar /opt/dc/plugins/limits-postgres/
 ```
 
-No jar of dc is released: build the module of the version of the image
+The module is not on Maven Central (only the SDK is): build it from the tag of the version of the image
 (`./mvnw package -pl data-collector-limits-postgres -am`, in `data-collector-limits-postgres/target`). Then set, for
 each instance:
 
@@ -864,30 +864,25 @@ CI builds the three images on every build, checks a valid and a wrong specificat
 
 ### Releasing
 
-A release is the three images on Docker Hub, `descoped/data-collector`, for `linux/amd64` and `linux/arm64`, with a
-tag of the version and a release on GitHub. No jar is released: SNAPSHOT jars go to `https://maven.descoped.io/` from
-CI, and nothing goes to Maven Central. A release is made with the owner's go-ahead only:
-
-1. A pull request sets the version (`./mvnw versions:set -DnewVersion=X.Y.Z -DgenerateBackupPoms=false
-   -DprocessAllModules=true`), sets `project.build.outputTimestamp` in the root POM to the time of the release, and
-   gives the version's section in `CHANGELOG.md` its date (`## [X.Y.Z] - YYYY-MM-DD`). No dependency may be a SNAPSHOT.
-2. When it is merged and CI has passed, the owner starts the release, and approves it in the
-   environment `release`:
-
-   ```sh
-   gh workflow run release.yml -f version=X.Y.Z
-   ```
-
-   `.github/workflows/release.yml` checks all of the above before it publishes anything, then builds, pushes and signs
-   the images (cosign, keyless), with an SBOM and the provenance of the build, and makes the tag and the GitHub
-   release with the version's section of `CHANGELOG.md` as its notes. It is safe to run again until the tag exists.
-3. A pull request moves the version to the next `-SNAPSHOT`.
+A release puts the three images on Docker Hub, `descoped/data-collector`, for `linux/amd64` and `linux/arm64`, signed
+with cosign and with an SBOM and the provenance of the build; the SDK's jars on Maven Central (`io.descoped.dc`, see
+[The SDK: the artifacts](sdk.md#the-artifacts)); and a release on GitHub of the tag `vX.Y.Z`. The server and the
+plug-ins it ships are not on Central: they reach users in the image. A release is made with the owner's go-ahead only,
+by `.github/workflows/release.yml`; [Releasing](releasing.md) has the steps.
 
 | Tags | Image |
 |---|---|
 | `X.Y.Z`, `X.Y`, `X`, `latest` | regular |
 | `X.Y.Z-distroless`, `X.Y-distroless`, `X-distroless`, `distroless` | distroless |
 | `X.Y.Z-debug`, `X.Y-debug`, `X-debug`, `debug` | debug |
+
+Each image is signed by its digest, keylessly, by the release workflow's identity on GitHub. To check one:
+
+```sh
+cosign verify descoped/data-collector:X.Y.Z \
+  --certificate-identity-regexp '^https://github.com/descoped/data-collector-project/.github/workflows/release.yml@refs/heads/master$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 ### Running
 

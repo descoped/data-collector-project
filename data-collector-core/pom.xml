@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Core</name>
-    <description>The data collector engine: checks, compiles and runs the model of a specification with the HTTP client, the expression language, client certificates and metrics.</description>
+    <description>The data collector engine: checks, compiles and runs the model of a specification with the HTTP client, the query languages jq, XPath and regex, client certificates and metrics.</description>
 
     <properties>
         <!-- requires-automatic: jackson-jq and the Prometheus client (client_java) are automatic modules,

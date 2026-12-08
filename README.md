@@ -18,7 +18,8 @@ You can use dc in two ways:
   duplicate positions (the integrity check), and copies an indexed topic to a new topic (recovery). It ships as a
   Docker image, `descoped/data-collector` on Docker Hub.
 - **As a library:** you read the text of a specification into its model and run it with a `Worker` in your own
-  application.
+  application. The SDK's jars (the plug-in API, the language, the engine and the test kit) are on Maven Central under
+  `io.descoped.dc` from 4.0.0 on, the first release.
 
 ## Quick start
 
@@ -66,9 +67,23 @@ make stop-filesystem-dev
 
 ## Modules
 
-Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image; the jars are
-published as SNAPSHOTs only, to `https://maven.descoped.io/` (see the [developer guide](docs/developer-guide.md)).
-Import `data-collector-bom` to align their versions.
+Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image on Docker Hub and
+the SDK's jars on Maven Central ([The SDK: the artifacts](docs/sdk.md#the-artifacts)); the server and its plug-ins are
+in the image only. Import `data-collector-bom` to align their versions:
+
+```xml
+<dependency>
+    <groupId>io.descoped.dc</groupId>
+    <artifactId>data-collector-bom</artifactId>
+    <version>4.0.0</version>
+    <type>pom</type>
+    <scope>import</scope>
+</dependency>
+```
+
+4.0.0 is the first release on Central. SNAPSHOTs, for development across repositories, are at
+`https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see the
+[developer guide](docs/developer-guide.md#dependencies)). Releases are made as [Releasing](docs/releasing.md) says.
 
 | Module | JPMS module | Role |
 |---|---|---|
