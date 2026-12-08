@@ -16,12 +16,14 @@ public interface ContentStreamProducer extends AutoCloseable {
     ContentStreamBuffer.Builder builder();
 
     /**
-     * Buffers a copy of an existing message.
+     * Buffers a copy of a message of another topic, with its id and position. A stream that binds its content to its
+     * place (an encrypting one) binds the copy to this producer's topic.
      *
-     * @param buffer the message
+     * @param fromTopic the topic the message was read from
+     * @param buffer    the message, as that topic's stream holds it
      * @return this producer
      */
-    ContentStreamProducer copy(ContentStreamBuffer buffer);
+    ContentStreamProducer copy(String fromTopic, ContentStreamBuffer buffer);
 
     /**
      * Buffers the message a builder builds.

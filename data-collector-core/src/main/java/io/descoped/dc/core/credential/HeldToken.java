@@ -1,7 +1,7 @@
 package io.descoped.dc.core.credential;
 
-import io.descoped.secrets.api.Secret;
-import io.descoped.secrets.api.SecretMemory;
+import io.descoped.safe.Secret;
+import io.descoped.safe.SecretMemory;
 
 /**
  * A token only the run holds, never in the secrets provider: the refresh token an issuer gave a login of the

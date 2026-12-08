@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 
 /**
  * A producer to a rawdata-client topic: it buffers messages by position and publishes them when their position is
@@ -28,7 +28,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
 
     private final RawdataProducer producer;
     private final Consumer<String> closeAndRemoveProducer;
-    private final UnaryOperator<byte[]> tryEncryptContent;
+    // null when the stream does not encrypt
+    private final ContentKeys keys;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
     private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
@@ -42,10 +43,10 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      *
      * @param producer               the rawdata producer
      * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
+     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent) {
-        this(producer, closeAndRemoveProducer, tryEncryptContent, RawdataLimits.DEFAULT);
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys) {
+        this(producer, closeAndRemoveProducer, keys, RawdataLimits.DEFAULT);
     }
 
     /**
@@ -53,12 +54,12 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      *
      * @param producer               the rawdata producer
      * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
+     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
      * @param limits                 the limits of the producer's client, as its provider is configured
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys,
                                               RawdataLimits limits) {
-        this(producer, closeAndRemoveProducer, tryEncryptContent, limits, (topic, position) -> {
+        this(producer, closeAndRemoveProducer, keys, limits, (topic, position) -> {
         });
     }
 
@@ -67,17 +68,17 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      *
      * @param producer               the rawdata producer
      * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param tryEncryptContent      encrypts the manifest, or returns it as given; {@code null} for none
+     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
      * @param limits                 the limits of the producer's client, as its provider is configured
      * @param lastPosition           called with the topic and the last position of each write, when the write returns
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, UnaryOperator<byte[]> tryEncryptContent,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys,
                                               RawdataLimits limits, BiConsumer<String, String> lastPosition) {
         Objects.requireNonNull(limits, "limits");
         this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
         this.producer = producer;
         this.closeAndRemoveProducer = closeAndRemoveProducer;
-        this.tryEncryptContent = tryEncryptContent;
+        this.keys = keys;
         this.lastPosition = Objects.requireNonNull(lastPosition, "lastPosition");
     }
 
@@ -90,12 +91,14 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     }
 
     @Override
-    public ContentStreamProducer copy(ContentStreamBuffer buffer) {
+    public ContentStreamProducer copy(String fromTopic, ContentStreamBuffer buffer) {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
+        Objects.requireNonNull(fromTopic, "fromTopic");
 
-        RawdataMessage message = createRawdataMessage(buffer);
+        RawdataMessage message = createRawdataMessage(buffer, keys == null ? null
+                : (contentKey, stored) -> keys.reencrypt(fromTopic, producer.topic(), buffer.position(), contentKey, stored));
         bufferMessage(message);
 
         return this;
@@ -108,7 +111,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         }
 
         ContentStreamBuffer contentBuffer = prepareContentBuffer(bufferBuilder);
-        RawdataMessage message = createRawdataMessage(contentBuffer);
+        RawdataMessage message = createRawdataMessage(contentBuffer, null);
         bufferMessage(message);
 
         return this;
@@ -158,8 +161,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private ContentStreamBuffer prepareContentBuffer(ContentStreamBuffer.Builder bufferBuilder) {
         byte[] manifestJson = MetadataContent.manifest(bufferBuilder.manifest());
 
-        if (tryEncryptContent != null) {
-            manifestJson = tryEncryptContent.apply(manifestJson);
+        if (keys != null) {
+            manifestJson = keys.encrypt(producer.topic(), bufferBuilder.position(), MetadataContent.CONTENT_KEY, manifestJson);
         }
 
         bufferBuilder.buffer(MetadataContent.CONTENT_KEY, manifestJson, null);
@@ -167,7 +170,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         return bufferBuilder.build();
     }
 
-    private RawdataMessage createRawdataMessage(ContentStreamBuffer buffer) {
+    // each content as it is, or as copy gives it for this topic
+    private RawdataMessage createRawdataMessage(ContentStreamBuffer buffer, BiFunction<String, byte[], byte[]> copied) {
         RawdataMessage.Builder messageBuilder = RawdataMessage.builder();
 
         if (buffer.id() != null) {
@@ -176,7 +180,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         messageBuilder.position(buffer.position());
 
         for (Map.Entry<String, byte[]> entry : Objects.requireNonNull(buffer.data(), "A buffer without data").entrySet()) {
-            messageBuilder.put(entry.getKey(), entry.getValue());
+            messageBuilder.put(entry.getKey(), copied == null ? entry.getValue() : copied.apply(entry.getKey(), entry.getValue()));
         }
 
         return messageBuilder.build();

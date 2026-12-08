@@ -31,7 +31,7 @@ class ContentStreamTest {
 
     @Test
     void thatContentStoreInitializer(@TempDir Path secrets) {
-        Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets, "password", "salt"));
+        Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets, EncryptionFailsClosedTest.KEY));
         configuration.put("rawdata.client.provider", "memory");
         ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration);
         assertNotNull(contentStore);

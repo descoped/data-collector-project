@@ -1,6 +1,6 @@
 package io.descoped.dc.samples.ske.freg;
 
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class GoogleSecretManagerIntegrationTest {
 
         try (SecretManagerClient client = SecretManagerClient.create(providerConfiguration)) {
             for (String name : List.of("ssb-prod-p12-certificate", "ssb-prod-p12-passphrase",
-                    "rawdata-prod-freg-encryption-key", "rawdata-prod-freg-encryption-salt")) {
+                    "rawdata-prod-freg-encryption-key")) {
                 try (Secret secret = client.read(name)) {
                     assertTrue(secret.length() > 0, name);
                 }

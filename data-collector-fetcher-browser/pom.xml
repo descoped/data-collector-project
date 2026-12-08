@@ -17,7 +17,7 @@
         session of a journey in Chromium, over the Chrome DevTools Protocol with the JDK's WebSocket.</description>
 
     <properties>
-        <!-- no test of this module creates a secrets client, and io.descoped.secrets.api is not a named module
+        <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
              of its test JVM -->
         <native-access.argLine/>
     </properties>

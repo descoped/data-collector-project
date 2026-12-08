@@ -6,10 +6,10 @@ import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.WipedText;
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
+import io.descoped.safe.SecretMemory;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretManagerException;
-import io.descoped.secrets.api.SecretMemory;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
 
@@ -87,6 +87,8 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     public static final String ORIGINS_SUFFIX = ".origins";
 
     private static final String SECRETS_PREFIX = "data.collector.secrets.";
+    // the guarded memory secrets are kept in (safe-buffers): data.collector.safe.*, given as safe.*
+    private static final String MEMORY_PREFIX = "data.collector.safe.";
     private static final String STRIPPED = "data.collector.";
 
     // the secrets this process proved it can write, by provider and name: each is written back once a process
@@ -120,7 +122,7 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
             if (value == null) {
                 return;
             }
-            if (key.startsWith(SECRETS_PREFIX)) {
+            if (key.startsWith(SECRETS_PREFIX) || key.startsWith(MEMORY_PREFIX)) {
                 secrets.put(key.substring(STRIPPED.length()), value);
             } else if (bindingKey(key, ISSUERS_SUFFIX)) {
                 bindings.put(named(key, ISSUERS_SUFFIX), Collections.unmodifiableSet(listed(value)));

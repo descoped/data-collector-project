@@ -9,6 +9,7 @@
 module io.descoped.dc.limits.postgres {
 
     requires io.descoped.dc.api;
+    requires io.descoped.safe;
     requires io.descoped.secrets.api;
     requires java.sql;
     requires org.slf4j;

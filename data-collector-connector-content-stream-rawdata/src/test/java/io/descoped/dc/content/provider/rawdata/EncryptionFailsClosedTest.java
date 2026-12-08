@@ -4,20 +4,20 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.encryption.client.Algorithm;
-import io.descoped.encryption.client.EncryptionClient;
 import io.descoped.rawdata.api.RawdataClient;
+import io.descoped.safe.Secret;
+import io.descoped.safe.SecretMemory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.util.List;
-import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -30,30 +30,31 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Once any rawdata.encryption.* key is set, the store is created with encryption or not at all: content is never
- * written in clear instead. The key and the salt come from a secrets provider, here a directory of secret files
- * (mounted) or a secrets file (safe-configuration), in guarded memory, as in production.
+ * written in clear instead. The keys come from a secrets provider, here a directory of secret files (mounted) or a
+ * secrets file (safe-configuration), in guarded memory, as in production.
  */
 class EncryptionFailsClosedTest {
+
+    // 32 made-up key bytes
+    static final byte[] KEY = "a made-up key of thirty-two byte".getBytes(StandardCharsets.UTF_8);
 
     @TempDir
     Path secrets;
 
     /**
-     * Writes the key and the salt as the files {@code key} and {@code salt} in the directory, without a line break,
-     * and gives the encryption settings that read them with the {@code mounted} provider.
+     * Writes the key as the file {@code key} in the directory, as it is, and gives the encryption settings that read
+     * it with the {@code mounted} provider.
      */
-    static Map<String, String> mounted(Path directory, String key, String salt) {
+    static Map<String, String> mounted(Path directory, byte[] key) {
         try {
-            Files.writeString(directory.resolve("key"), key, StandardCharsets.UTF_8);
-            Files.writeString(directory.resolve("salt"), salt, StandardCharsets.UTF_8);
+            Files.write(directory.resolve("key"), key);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         return Map.of(
                 "rawdata.encryption.secrets.provider", "mounted",
                 "rawdata.encryption.secrets.mounted.directory", directory.toString(),
-                "rawdata.encryption.key", "key",
-                "rawdata.encryption.salt", "salt");
+                "rawdata.encryption.keys", "key");
     }
 
     static Map<String, String> configuration(Map<String, String> encryption, String... keyValues) {
@@ -85,24 +86,30 @@ class EncryptionFailsClosedTest {
         }
     }
 
-    // what the store writes is the content encrypted with the key derived from the password and the salt it read
+    // what the store writes is the content encrypted with the key it read, bound to its place
     @Test
-    void thatKeyAndSaltFromMountedFilesEncrypt() throws Exception {
-        assertEncrypts(configuration(mounted(secrets, "a made-up password", "a made-up salt")), "a made-up password", "a made-up salt");
+    void thatAKeyFromAMountedFileEncrypts() {
+        assertEncrypts(configuration(mounted(secrets, KEY)), "key");
+    }
+
+    // a key as Base64 text, with the line break a tool ends its output with
+    @Test
+    void thatAKeyAsBase64TextEncrypts() {
+        assertEncrypts(configuration(mounted(secrets,
+                (Base64.getEncoder().encodeToString(KEY) + "\n").getBytes(StandardCharsets.US_ASCII))), "key");
     }
 
     @Test
-    void thatKeyAndSaltFromASecretsFileEncrypt() throws Exception {
+    void thatAKeyFromASecretsFileEncrypts() throws Exception {
         Path file = secrets.resolve("encryption.secrets");
-        Files.writeString(file, "content-key=a made-up password\ncontent-salt=a made-up salt\n", StandardCharsets.UTF_8);
+        Files.writeString(file, "content-key=" + Base64.getEncoder().encodeToString(KEY) + "\n", StandardCharsets.UTF_8);
         assertEncrypts(configuration(Map.of(
                 "rawdata.encryption.secrets.provider", "safe-configuration",
                 "rawdata.encryption.secrets.property-resource-path", file.toString(),
-                "rawdata.encryption.key", "content-key",
-                "rawdata.encryption.salt", "content-salt")), "a made-up password", "a made-up salt");
+                "rawdata.encryption.keys", "content-key")), "content-key");
     }
 
-    static void assertEncrypts(Map<String, String> configuration, String password, String salt) throws Exception {
+    static void assertEncrypts(Map<String, String> configuration, String keyId) {
         byte[] content = "PAYLOAD".getBytes(StandardCharsets.UTF_8);
         try (ContentStore store = new RawdataClientContentStoreInitializer().initialize(configuration)) {
             FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
@@ -113,69 +120,86 @@ class EncryptionFailsClosedTest {
                 assertNotNull(message);
                 byte[] stored = message.get("entry");
                 assertFalse(new String(stored, StandardCharsets.ISO_8859_1).contains("PAYLOAD"), "stored in clear");
-                EncryptionClient client = new EncryptionClient(Algorithm.AES256);
-                SecretKey key = RawdataClientContentStore.deriveKey(client, password.toCharArray(), salt.getBytes(StandardCharsets.UTF_8));
-                assertArrayEquals(content, client.decrypt(key, stored));
+                try (SecretMemory memory = SecretMemory.create(Map.of("safe.memory.lock", "preferred"));
+                     Secret key = memory.fromBytes(KEY.clone());
+                     ContentKeys keys = ContentKeys.of(Map.of("safe.memory.lock", "preferred"), Map.of(keyId, key))) {
+                    assertArrayEquals(content, keys.decrypt("topic", "1", "entry", stored));
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
             }
         }
     }
 
     @Test
-    void thatAKeyOrSaltThatIsNotNamedIsRefused() {
-        Map<String, String> encryption = mounted(secrets, "password", "salt");
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.key and rawdata.encryption.salt are not both set",
-                configuration(encryption, "rawdata.encryption.salt", null));
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.key and rawdata.encryption.salt are not both set",
-                configuration(encryption, "rawdata.encryption.key", null));
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.key and rawdata.encryption.salt are not both set",
-                configuration(encryption, "rawdata.encryption.key", " "));
+    void thatNoKeyNamedIsRefused() {
+        Map<String, String> encryption = mounted(secrets, KEY);
+        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names no key",
+                configuration(encryption, "rawdata.encryption.keys", null));
+        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names no key",
+                configuration(encryption, "rawdata.encryption.keys", " "));
+        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys has an empty name",
+                configuration(encryption, "rawdata.encryption.keys", "key,,other"));
+        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names the key key twice",
+                configuration(encryption, "rawdata.encryption.keys", "key, key"));
     }
 
-    // a key and a salt written in dc's configuration are not read: without a secrets provider nothing is encrypted
+    // a key written in dc's configuration is not read: without a secrets provider nothing is encrypted
     @Test
-    void thatAKeyAndSaltInTheConfigurationAreRefused() {
+    void thatAKeyInTheConfigurationIsRefused() {
         assertRefused("Rawdata encryption is configured, but rawdata.encryption.secrets.provider is not set",
-                configuration(Map.of("rawdata.encryption.key", "password", "rawdata.encryption.salt", "salt")));
+                configuration(Map.of("rawdata.encryption.keys", "a-key")));
+    }
+
+    // a key of another length, or text that is not Base64 of 32 bytes, is refused by its name alone
+    @Test
+    void thatAKeyThatIsNot32BytesIsRefused() {
+        String refused = "Rawdata encryption is configured, but the content key key is not 32 bytes, or 44 characters"
+                + " of Base64 of 32 bytes";
+        for (byte[] key : List.of(new byte[0], new byte[31], new byte[33],
+                Base64.getEncoder().encodeToString(new byte[31]).getBytes(StandardCharsets.US_ASCII),
+                Base64.getEncoder().encodeToString(new byte[33]).getBytes(StandardCharsets.US_ASCII),
+                (Base64.getEncoder().encodeToString(KEY) + " ").getBytes(StandardCharsets.US_ASCII),
+                Base64.getUrlEncoder().encodeToString(new byte[]{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1})
+                        .getBytes(StandardCharsets.US_ASCII))) {
+            assertRefused(refused, configuration(mounted(secrets, key)));
+        }
     }
 
     @Test
-    void thatAnEmptyKeyOrSaltIsRefused() {
-        assertRefused("Rawdata encryption is configured, but its key is missing or empty",
-                configuration(mounted(secrets, "", "salt")));
-        assertRefused("Rawdata encryption is configured, but its salt is missing or empty",
-                configuration(mounted(secrets, "password", "")));
-    }
-
-    @Test
-    void thatAMissingSecretIsRefused() {
-        Map<String, String> encryption = mounted(secrets, "password", "salt");
-        assertRefused("Rawdata encryption is configured, but its key is missing or empty",
-                configuration(encryption, "rawdata.encryption.key", "no-such-key"));
-        assertRefused("Rawdata encryption is configured, but its salt is missing or empty",
-                configuration(encryption, "rawdata.encryption.salt", "no-such-salt"));
+    void thatAMissingKeyIsRefused() {
+        assertRefused("Rawdata encryption is configured, but the key no-such-key is not found",
+                configuration(mounted(secrets, KEY), "rawdata.encryption.keys", "key, no-such-key"));
     }
 
     @Test
     void thatAnUnknownProviderIsRefused() {
         assertRefused("Rawdata encryption is configured, but no secrets provider has the name in rawdata.encryption.secrets.provider",
-                configuration(mounted(secrets, "password", "salt"), "rawdata.encryption.secrets.provider", "google-secrets-manager"));
+                configuration(mounted(secrets, KEY), "rawdata.encryption.secrets.provider", "google-secrets-manager"));
     }
 
     // a provider that cannot start stops the store too: here its directory does not exist
     @Test
     void thatAProviderThatCannotStartIsRefused() {
-        Map<String, String> configuration = configuration(mounted(secrets, "password", "salt"),
+        Map<String, String> configuration = configuration(mounted(secrets, KEY),
                 "rawdata.encryption.secrets.mounted.directory", secrets.resolve("no-such-directory").toString());
         RawdataClientContentStoreInitializer initializer = new RawdataClientContentStoreInitializer();
         assertThrows(RuntimeException.class, () -> initializer.initialize(configuration));
     }
 
+    // without keys the store writes the content as given
     @Test
-    void thatTheStoreRefusesHalfAKey() {
-        RawdataClient client = RawdataClient.create(configuration(Map.of()));
-        char[] key = "password".toCharArray();
-        byte[] salt = "salt".getBytes(StandardCharsets.UTF_8);
-        assertThrows(IllegalArgumentException.class, () -> new RawdataClientContentStore(client, key, null));
-        assertThrows(IllegalArgumentException.class, () -> new RawdataClientContentStore(client, null, salt));
+    void thatAStoreWithoutKeysDoesNotEncrypt() throws Exception {
+        try (ContentStore store = new RawdataClientContentStore(RawdataClient.create(configuration(Map.of())))) {
+            FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
+            store.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(StandardCharsets.UTF_8), fetchInfo);
+            store.publish("topic", "1");
+            try (ContentStreamConsumer consumer = store.contentStream().consumer("topic")) {
+                assertArrayEquals("PAYLOAD".getBytes(StandardCharsets.UTF_8),
+                        consumer.receive(1, TimeUnit.SECONDS).get("entry"));
+            }
+        }
     }
 }
