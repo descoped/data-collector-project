@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Limits;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Rate;
@@ -430,6 +431,13 @@ public final class ModelEngine {
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings,
                 url -> reachable(setup.guard(), origins, url)) : null;
+        // a journey, filled in and checked before anything is sent: the origins its browser opens are the operator's,
+        // and the topic of one that gives a login its session is encrypted. A dry run refuses a journey before
+        JourneyRun journey = null;
+        if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Journey start) {
+            journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values, setup.parameters(),
+                    settings, fetchers, logins, origins, setup.credentials(), control);
+        }
         // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
         // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after
         // what can refuse the run, so a run that never starts never joins a host (it would hold its caps there for good)
@@ -455,7 +463,7 @@ public final class ModelEngine {
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal, crawl);
+                setup.readAhead(), setup.debug(), rehearsal, crawl, journey);
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
     }
 

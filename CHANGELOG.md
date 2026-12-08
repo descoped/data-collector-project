@@ -90,7 +90,7 @@ may change. Every such change is listed here.
   `JourneyStep` (`GoTo`, `TypeSecret`, `Click`, `SelectOption`, `WaitFor` with its `Until`) and `JourneyLogin`; the
   reader, the printer and the source map handle them. dc's compile checks a journey (`journey.not-start`,
   `journey.selector-not-css`, `journey.secret`, `journey.no-sessions`, and `auth.not-a-journey` among the checks on
-  the model) and refuses to run one (`lower.journey-not-built`), and a dry run of a journey is refused. The plug-in
+  the model), and a dry run of a journey is refused. The plug-in
   API has the browser session a fetcher will open for a journey (`io.descoped.dc.api.fetch`): `Session`,
   `SessionRequest`, `SessionWait`, `SecretInput` (a secret read inside `withSegment` as a `MemorySegment`), with
   `FetcherProvider.sessions()` and `Fetcher.session(...)`, which offer none by default. The server's `GET /language`
@@ -112,7 +112,26 @@ may change. Every such change is listed here.
   or more, fails. The browser's `User-Agent` is Chromium's followed by dc's. `type` types nothing yet (it fails, and the
   secret is not read). `examples/compose/journey` runs dc with a Chromium on an internal network, an egress proxy
   (Squid) that allows the site alone and refuses loopback, private, link-local, shared and metadata addresses, and a
-  site to log in to; dc runs no journey yet. CI runs `ChromiumTest` against the pinned image behind the proxy.
+  site to log in to. CI runs `ChromiumTest` against the pinned image behind the proxy.
+- **dc runs a journey.** The compile no longer refuses a journey; it refuses a `type` (`lower.type-not-built`, on the
+  step) until dc types a secret. A run of a journey ([A journey's run](docs/architecture.md#a-journeys-run)) checks,
+  before anything is sent, that each URL its browser opens or waits for is of an origin the operator allows (new key
+  `data.collector.journey.allowed-origins`, the sites and their identity providers; unset, no journey runs:
+  `journey.origin-not-allowed`), and that the topic of a journey that gives a login its session is encrypted
+  (`rawdata.encryption.key` and `.salt`; `journey.not-encrypted`). The fetcher opens the session at the journey's URL,
+  the steps in the browser run in order on one thread of the journey's, each under dc's deadline (a `wait for` its
+  bound and the time of an attempt, the others the time of an attempt, the opening twice that); past it, or a wait the
+  page never matched, the run fails with `journey.timeout`. The page the browser ends on is the journey's response,
+  which its `items`, `each`, `store`, `call` and `process` read as a request's; the cookies of the browser for the
+  origins of each `auth name from journey` are that login's session, sent only where both their rules and the login's
+  origins allow, and a login the browser holds no cookie for fails the run when the steps end
+  (`journey.no-session`); the session is closed once both are read, or the journey failed, after its thread was given
+  a second to end (a session may be closed while a step is inside it, which ends the step), and a session that opens
+  after its opening was given up is closed as it comes. A login from a journey is never run
+  again: when its session ends (a cookie ends, or a `401`) the request and the run fail with `login.expired`, and a
+  later run resumes from the committed pages. `examples/compose/journey` runs its journey, to an encrypted topic. The
+  test kit has a scripted Chromium (`ScriptedChromium`) that the fetcher `browser` drives with no container, and
+  `JourneyRunTest` runs journeys through it.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

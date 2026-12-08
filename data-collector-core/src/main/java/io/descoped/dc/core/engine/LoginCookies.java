@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -28,6 +29,9 @@ import java.util.function.Predicate;
  *     ({@code Max-Age=0}, an {@code Expires} past) removes it.</li>
  * </ul>
  * The earliest end of a cookie is an end of the session: the login is renewed before it, as before its token's.
+ * <p>
+ * A login from a journey has the cookies its browser holds when the journey's steps in the browser end
+ * ({@link #held}), each as the browser holds it, for a host alone or for a domain, and goes where the same rules allow.
  */
 final class LoginCookies {
 
@@ -66,6 +70,42 @@ final class LoginCookies {
             }
             for (HttpCookie cookie : parsed) {
                 take(cookie, host, uri.getRawPath(), now);
+            }
+        }
+    }
+
+    /**
+     * Takes the cookies a browser holds, as a session gives them: a domain with a leading dot is a cookie of the domain,
+     * one without of that host alone, as the browser writes them. A cookie whose host or domain is not that of one of
+     * the login's origins is dropped, as is one without a name or a domain; a path that is not one is {@code /}.
+     *
+     * @param held    the cookies
+     * @param origins the login's origins, as URLs
+     * @param now     the time now
+     */
+    synchronized void held(List<HttpCookie> held, List<URI> origins, Instant now) {
+        for (HttpCookie cookie : held) {
+            String written = cookie.getDomain() == null ? "" : cookie.getDomain().toLowerCase(Locale.ROOT);
+            boolean hostOnly = !written.startsWith(".");
+            String domain = strip(written);
+            if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()) {
+                continue;
+            }
+            boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(Objects::nonNull)
+                    .map(host -> host.toLowerCase(Locale.ROOT))
+                    .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
+            if (!ofAnOrigin) {
+                continue;
+            }
+            String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath() : "/";
+            long maxAge = cookie.getMaxAge();
+            Instant expires = maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
+            Cookie taken = new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain,
+                    hostOnly, path, cookie.getSecure(), expires);
+            cookies.removeIf(kept -> kept.name().equals(taken.name()) && kept.domain().equals(taken.domain())
+                    && kept.path().equals(taken.path()));
+            if (expires == null || expires.isAfter(now)) {
+                cookies.add(taken);
             }
         }
     }
@@ -132,7 +172,7 @@ final class LoginCookies {
      * @return the time
      */
     synchronized Instant earliestEnd() {
-        return cookies.stream().map(Cookie::expires).filter(java.util.Objects::nonNull).min(Comparator.naturalOrder())
+        return cookies.stream().map(Cookie::expires).filter(Objects::nonNull).min(Comparator.naturalOrder())
                 .orElse(null);
     }
 

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Shows, from the browser's network, what the egress proxy lets through and what it refuses, and what dc says of
-# /journey/journey.dc.
+# Shows, from the browser's network, what the egress proxy lets through and what it refuses, then runs
+# /journey/journey.dc as a task of dc, waits until it has ended, and says how it ended.
 set -eu
 
 api() {
-    curl --silent --show-error --header "Authorization: Bearer $DC_TOKEN" "$@"
+    curl --silent --show-error --fail-with-body --header "Authorization: Bearer $DC_TOKEN" "$@"
 }
 
 # the status the proxy gives a URL, as the browser would get it; 000 when nothing answers
@@ -23,7 +23,18 @@ echo "(200: let through; 403: refused by the proxy; 000: no way there)"
 
 api --retry 60 --retry-delay 1 --retry-all-errors --output /dev/null http://dc:9990/health/ready 2>/dev/null
 echo
-echo "What dc says of journey.dc:"
-api --request POST --header 'content-type: text/plain; charset=utf-8' --data-binary @/journey/journey.dc \
-    http://dc:9990/specifications/validate
-echo
+api --output /dev/null --request PUT --header 'content-type: text/plain; charset=utf-8' \
+    --data-binary @/journey/journey.dc http://dc:9990/tasks
+echo "The journey has started."
+# an assignment of its own, so a dc that has gone away stops the script instead of being polled forever
+while tasks=$(api http://dc:9990/tasks) && [ "$(echo "$tasks" | tr -d ' \n')" != "[]" ]; do
+    sleep 1
+done
+# the history of the health report has the newest task first, and each task's status first in it
+status=$(api http://dc:9990/health | tr -d ' \n' | sed -n 's/.*"worker-history":\[{"status":"\([A-Z]*\)".*/\1/p')
+echo "The task has ended: $status."
+if [ "$status" != COMPLETED ]; then
+    echo "The log of dc says why: docker compose logs dc"
+    exit 1
+fi
+echo "What the site was asked, the transactions with the session's cookie: docker compose logs site"

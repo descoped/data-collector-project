@@ -1,0 +1,412 @@
+package io.descoped.dc.samples.engine;
+
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.samples.ExampleSpecifications;
+import io.descoped.dc.test.browser.ScriptedChromium;
+import io.descoped.dc.test.browser.ScriptedChromium.Cookie;
+import io.descoped.dc.test.fetch.ScriptedFetcher;
+import io.descoped.dc.test.server.TestServer;
+import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.SimulatedSite;
+import io.descoped.dc.test.simulator.SimulatedSite.Page;
+import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.test.stream.StreamSnapshot;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.inject.Inject;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A journey runs in a browser session of the fetcher {@code browser} with {@code engine = 'chromium'}, against the
+ * scripted Chromium of the tests ({@link ScriptedChromium}, no container), and its login's session reaches the source
+ * through dc's own requests, which the simulated site answers. What a caller sees: the stream, the requests the site
+ * got and what they carried, what the browser was asked, and how the run ended.
+ */
+@ExtendWith(TestServerExtension.class)
+@Timeout(120)
+class JourneyRunTest {
+
+    static final String SITE = "https://www.bank.test";
+    static final String TOPIC = "bank";
+
+    static final String LOGIN = """
+            <html><body><form>
+              <select id="account"><option value="checking">Checking</option><option value="savings">Savings</option></select>
+              <button type="submit">Log in</button>
+            </form></body></html>""";
+    static final String APPROVE = "<html><body><p>Approve the login in your app</p></body></html>";
+    static final String OVERVIEW = """
+            <html><body><main>
+              <div class="account"><span class="number">1001</span><span class="balance">10</span></div>
+              <div class="account"><span class="number">1002</span><span class="balance">20</span></div>
+            </main></body></html>""";
+
+    // a journey that stores the accounts on its page, each with its transactions, read with its session
+    static final String ACCOUNTS = """
+            specification BANK "Balances" {
+              uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
+              topic "bank"
+              source "https://www.bank.test"
+              auth bank from login
+
+              journey login "/login" {
+                fetch with browser(engine = 'chromium')
+                select css '#account' option "savings"
+                click css 'button[type=submit]'
+                wait for url "/overview" up to %s
+                items css '.account' key css '.number' {
+                  store item
+                  call transactions(account = css '.number')
+                }
+              }
+
+              get transactions(account) "/api/accounts/${account}/transactions" {
+                auth bank
+                store transactions
+              }
+            }
+            """;
+
+    // a journey that calls a feed of transactions, read with its session, a page at a time
+    static final String FEED = """
+            specification BANK "Transactions" {
+              uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
+              topic "bank"
+              source "https://www.bank.test"
+              auth bank from login
+
+              journey login "/login" {
+                fetch with browser(engine = 'chromium')
+                select css '#account' option "savings"
+                click css 'button[type=submit]'
+                wait for url "/overview" up to 10s
+                call transactions()
+              }
+
+              feed transactions "/api/transactions?page=${page}" {
+                auth bank
+                start page = "1"
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+              }
+            }
+            """;
+
+    @Inject
+    TestServer testServer;
+
+    @TempDir
+    Path folder;
+
+    private ScriptedChromium chromium;
+
+    @BeforeEach
+    void start() {
+        Simulator.site().reset();
+        chromium = ScriptedChromium.start();
+        // the person chooses the account and logs in; the bank asks for an approval in the app, which the person
+        // gives after a while; the browser holds a cookie of the bank, one of its parent domain and one of an
+        // identity provider, which is none of the login's origins
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN)
+                        .onClick("button[type=submit]", "/approve"))
+                .serve(ScriptedChromium.Page.of(SITE + "/approve", APPROVE)
+                        .cookie(Cookie.of("idp", "idp-value", "idp.test"))
+                        .movesAfter(Duration.ofMillis(300), "/overview"))
+                .serve(ScriptedChromium.Page.of(SITE + "/overview", OVERVIEW)
+                        .cookie(Cookie.of("session", "s3cr3t", "www.bank.test"))
+                        .cookie(new Cookie("lang", "nb", ".bank.test", "/", false, false, -1)));
+    }
+
+    @AfterEach
+    void stop() {
+        chromium.close();
+    }
+
+    // the configuration of a run: the rawdata store in memory, encrypted, the site behind the test server, the
+    // scripted Chromium and the origins the operator allows
+    private Map<String, String> configuration() throws IOException {
+        Path secrets = folder.resolve("encryption.secrets");
+        Files.writeString(secrets, "content.key=a-key-of-the-test\ncontent.salt=a-salt-of-the-test\n",
+                StandardCharsets.UTF_8);
+        Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("rawdata.client.provider", "memory");
+        configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
+        configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
+        configuration.put("rawdata.encryption.key", "content.key");
+        configuration.put("rawdata.encryption.salt", "content.salt");
+        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.request.timeout.seconds", "5");
+        configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
+        configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
+        configuration.put("data.collector.journey.allowed-origins", SITE);
+        return configuration;
+    }
+
+    private static void run(String text, Map<String, String> configuration, ContentStore store) {
+        Worker.newBuilder()
+                .specification(ExampleSpecifications.read("bank.dc", text))
+                .configuration(configuration)
+                .contentStore(store)
+                .keepContentStoreOpenOnWorkerCompletion(true)
+                .readAhead(0)
+                .build()
+                .run();
+    }
+
+    // the positions of the topic, in the order of the stream
+    private static List<String> positions(ContentStore store) throws InterruptedException {
+        return StreamSnapshot.read(store, TOPIC).lines().filter(line -> line.startsWith("position "))
+                .map(line -> line.substring("position ".length())).toList();
+    }
+
+    // the messages of a failure and its causes, one line
+    private static String messages(Throwable failure) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            text.append(cause.getMessage()).append(" | ");
+        }
+        return text.toString();
+    }
+
+    @Test
+    void aJourneyLogsInInTheBrowserAndItsSessionReadsTheSource() throws Exception {
+        Simulator.site().serve(SITE + "/api/accounts/1001/transactions", Page.of("application/json",
+                        "[{\"id\": \"t1\"}, {\"id\": \"t2\"}]".getBytes(StandardCharsets.UTF_8)))
+                .serve(SITE + "/api/accounts/1002/transactions", Page.of("application/json",
+                        "[{\"id\": \"t3\"}]".getBytes(StandardCharsets.UTF_8)));
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            run(ACCOUNTS.formatted("10s"), configuration, store);
+            String stream = StreamSnapshot.read(store, TOPIC);
+            assertEquals(List.of("1001", "1002"), positions(store), "the accounts of the page, in its order");
+            assertEquals(2, stream.lines().filter(line -> line.startsWith("  content transactions ")).count(),
+                    "each account with its transactions: " + stream);
+        }
+        assertEquals(List.of("#account=savings"), chromium.chosen());
+        assertEquals(List.of("button[type=submit]"), chromium.clicked());
+        assertEquals(List.of(SITE + "/login", SITE + "/approve", SITE + "/overview"), chromium.opened(),
+                "the journey's URL, the click's, and where the page moved once the person approved");
+        assertEquals(1, chromium.closes(), "the browser is closed once the journey's page and cookies are read");
+        assertEquals("http://egress.test:3128", chromium.proxy());
+        assertTrue(chromium.userAgent().contains("data-collector"), "the browser says it is Chromium, and dc says"
+                + " it is dc: " + chromium.userAgent());
+        // nothing the browser reports of its own accord is asked for
+        assertEquals(Set.of(), chromium.commands().stream().filter(method -> method.endsWith(".enable"))
+                .collect(Collectors.toSet()));
+
+        List<SimulatedSite.Request> received = Simulator.site().received();
+        assertEquals(List.of("GET " + SITE + "/api/accounts/1001/transactions",
+                "GET " + SITE + "/api/accounts/1002/transactions"), received.stream()
+                .map(request -> request.method() + " " + request.url()).sorted().toList());
+        for (SimulatedSite.Request request : received) {
+            // the bank's cookie and its domain's, never the identity provider's
+            assertEquals("session=s3cr3t; lang=nb", request.header("cookie"), request::toString);
+        }
+    }
+
+    @Test
+    void aWaitThePageDoesNotMatchWithinItsBoundFailsTheRun() throws Exception {
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(
+                    ACCOUNTS.replace("wait for url \"/overview\"", "wait for url \"/never\"").formatted("1s"),
+                    configuration, store));
+            assertTrue(messages(failure).contains("journey.timeout"), messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, chromium.closes(), "the browser is closed however the journey ends");
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a stop while the journey waits for the person ends the wait, and closes the browser
+    @Test
+    void aStopWhileAJourneyWaitsClosesTheBrowser() throws Exception {
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            Worker worker = Worker.newBuilder()
+                    .specification(ExampleSpecifications.read("bank.dc", ACCOUNTS
+                            .replace("wait for url \"/overview\"", "wait for url \"/never\"").formatted("10m")))
+                    .configuration(configuration)
+                    .contentStore(store)
+                    .keepContentStoreOpenOnWorkerCompletion(true)
+                    .build();
+            CompletableFuture<Void> running = worker.runAsync();
+            long until = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            while (!chromium.opened().contains(SITE + "/overview") && System.nanoTime() - until < 0) {
+                Thread.sleep(20);
+            }
+            assertTrue(chromium.opened().contains(SITE + "/overview"), "the journey waits");
+            worker.terminate();
+            assertThrows(Exception.class, () -> running.get(30, TimeUnit.SECONDS));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, chromium.closes(), "the browser is closed when the run stops");
+    }
+
+    @Test
+    void theOriginsAJourneyOpensAreTheOperatorsAndItsTopicIsEncrypted() throws Exception {
+        Map<String, String> none = configuration();
+        none.remove("data.collector.journey.allowed-origins");
+        Map<String, String> other = configuration();
+        other.put("data.collector.journey.allowed-origins", "https://elsewhere.test");
+        Map<String, String> plain = configuration();
+        plain.keySet().removeIf(key -> key.startsWith("rawdata.encryption."));
+        for (Map.Entry<Map<String, String>, String> refused : List.of(Map.entry(none, "journey.origin-not-allowed"),
+                Map.entry(other, "journey.origin-not-allowed"), Map.entry(plain, "journey.not-encrypted"))) {
+            try (ContentStore store = ContentStoreInitializer.open("rawdata", refused.getKey())) {
+                RuntimeException failure = assertThrows(RuntimeException.class, () -> run(ACCOUNTS.formatted("10s"),
+                        refused.getKey(), store));
+                assertTrue(messages(failure).contains(refused.getValue()), messages(failure));
+            }
+        }
+        assertEquals(List.of(), chromium.commands(), "a refused run opens no browser");
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a session that ends ends the run: its login is not run again, as a person may be needed; a later run, with a
+    // person again, resumes the feed from its last complete page
+    @Test
+    void aSessionThatEndsEndsTheRunAndALaterRunResumes() throws Exception {
+        Simulator.site().serve(SITE + "/api/transactions?page=1", json("{\"items\": [{\"id\": \"a\"}, {\"id\":"
+                        + " \"b\"}], \"next\": \"2\"}"))
+                .serve(SITE + "/api/transactions?page=2", Page.status(401), json("{\"items\": [{\"id\": \"c\"}],"
+                        + " \"next\": \"3\"}"))
+                .serve(SITE + "/api/transactions?page=3", json("{\"items\": [], \"next\": null}"));
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(FEED, configuration, store));
+            assertTrue(messages(failure).contains("login.expired"), messages(failure));
+            assertEquals(List.of("a", "b"), positions(store));
+            assertEquals(1, chromium.closes());
+
+            run(FEED, configuration, store);
+            assertEquals(List.of("a", "b", "c"), positions(store), "each position once, in the source's order");
+        }
+        assertEquals(2, chromium.closes(), "each run opened a fresh browser, and closed it");
+        List<String> requests = new ArrayList<>(Simulator.site().requests());
+        assertEquals(List.of("GET " + SITE + "/api/transactions?page=1", "GET " + SITE + "/api/transactions?page=2",
+                "GET " + SITE + "/api/transactions?page=2", "GET " + SITE + "/api/transactions?page=3"), requests,
+                "the 401 is not tried again, and the later run starts at the page after the last complete one");
+    }
+
+    // a type is refused before the run until dc types a secret; a journey without one runs
+    @Test
+    void aTypeIsRefusedBeforeTheRun() {
+        String text = ACCOUNTS.formatted("10s").replace("select css '#account' option \"savings\"",
+                "type css '#ssn' from secret 'bank.ssn'");
+        List<Diagnostic> diagnostics = SpecificationCheck.of(ExampleSpecifications.read("bank.dc", text))
+                .diagnostics();
+        assertEquals(List.of("lower.type-not-built login:browserSteps[0]"), diagnostics.stream()
+                .map(diagnostic -> diagnostic.code() + " " + diagnostic.address()).toList());
+        assertThrows(PlanException.class, () -> Worker.newBuilder()
+                .specification(ExampleSpecifications.read("bank.dc", text)).build());
+        assertEquals(List.of(), SpecificationCheck.of(ExampleSpecifications.read("bank.dc",
+                ACCOUNTS.formatted("10s"))).diagnostics());
+    }
+
+    // a journey whose steps end before the person logged in leaves its login no cookie: the run fails at the end of
+    // the steps, with its own code, and reads nothing of the source
+    @Test
+    void aJourneyThatLeavesItsLoginNoCookieFailsAtTheEndOfItsSteps() throws Exception {
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/overview", OVERVIEW));
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(ACCOUNTS.formatted("10s"),
+                    configuration, store));
+            assertTrue(messages(failure).contains("journey.no-session: The journey login ended its steps in the"
+                    + " browser, and left the login 'bank' no cookie for its origins"), messages(failure));
+            assertFalse(messages(failure).contains("login.expired"), messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, chromium.closes());
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a session that opens after the journey gave its opening up is closed as it comes: the test fetcher opens it
+    // after the opening's deadline and the while the journey's end waits for its thread; the moment between a session
+    // made and its opening's end cannot be hit from outside, and is held the same way, as the session is held before
+    // the opening ends
+    @Test
+    void aSessionThatOpensAfterItsOpeningWasGivenUpIsClosed() throws Exception {
+        String journal = "journey-run-" + UUID.randomUUID();
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.http.request.timeout.seconds", "1");
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(scripted("delay = 6000,"
+                    + " stubborn = true"), configuration, store));
+            assertTrue(messages(failure).contains("journey.timeout: The opening of its session of the journey login"
+                    + " did not end within PT2S"), messages(failure));
+            assertEquals(0, ScriptedFetcher.journal(journal).sessions(), "the session is not open yet");
+        }
+        long until = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (ScriptedFetcher.journal(journal).sessionCloses() == 0 && System.nanoTime() - until < 0) {
+            Thread.sleep(20);
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).sessions());
+        assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses(), "the late session is closed");
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a page given as a file that a later failure keeps from being read is deleted with the session's close
+    @Test
+    void aPageAFailureKeepsFromBeingReadIsDeleted() throws Exception {
+        String journal = "journey-run-" + UUID.randomUUID();
+        Path pages = Files.createDirectory(folder.resolve("pages"));
+        Map<String, String> configuration = configuration();
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(scripted("file = true,"
+                    + " folder = '" + pages + "', cookiesFail = true"), configuration, store));
+            assertTrue(messages(failure).contains("The reading of its cookies of the journey login failed"),
+                    messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).files().size(), "the page was given as a file");
+        try (var left = Files.list(pages)) {
+            assertEquals(List.of(), left.toList(), "the page's file is deleted");
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses());
+    }
+
+    // the journey of the accounts, through the test fetcher with options
+    private static String scripted(String options) {
+        return ACCOUNTS.formatted("10s").replace("browser 1", "scripted 1")
+                .replace("fetch with browser(engine = 'chromium')", "fetch with scripted(" + options + ")");
+    }
+
+    private static Page json(String json) {
+        return Page.of("application/json", json.getBytes(StandardCharsets.UTF_8));
+    }
+}

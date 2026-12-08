@@ -23,8 +23,8 @@ queries of [`css`](css.md), which the browser evaluates (`css 1` on the `uses` l
 from a journey, `auth name from journey`, whose session is the cookies the journey's browser holds when its steps in
 the browser end.
 
-dc reads and checks a journey, and runs none yet: a specification with a journey builds no worker
-(`lower.journey-not-built`), and a dry run refuses one ([A run](#a-run)).
+dc runs a journey ([A run](#a-run)), but types no secret yet: a journey with a `type`, as the example below has, is
+refused before the run (`lower.type-not-built`) until dc's typing connection is built. A dry run refuses a journey.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -105,8 +105,8 @@ steps on the page (`syntax.out-of-order`, read all the same).
 `syntax.repeated`); its steps repeat. The [table of words](#words) says it for each word.
 
 **A journey is the start of its specification** (`journey.not-start`): its first function, where a run starts. A run
-opens one browser, at its start, and closes it when the journey's steps on the page end; a specification has one
-journey at most. A journey takes no parameters; the specification's parameters fill its values, and the functions it
+opens one browser, at its start, and closes it once the page and the cookies are read, before the journey's steps on
+the page; a specification has one journey at most. A journey takes no parameters; the specification's parameters fill its values, and the functions it
 calls run after its steps in the browser, with the session of a login from it.
 
 **One rule for `/`.** Every URL of a journey that starts with `/` (its URL, a `go to`, a `wait for url`) is the
@@ -160,7 +160,7 @@ steps on the page are under the journey as a request's are (`login[0]`). A login
 | `wait for query up to d` | Waits until the page has an element the selector matches. |
 
 The steps run one at a time, in the order written, each under dc's deadline. A selector that matches nothing fails the
-step, and the run. Past the bound of a `wait for` the run fails. dc never automates an approval (a
+step, and the run. Past the bound of a `wait for` the run fails (`journey.timeout`). dc never automates an approval (a
 BankID, a one-time code, a CAPTCHA): it waits for the person, at most the bound. In a journey the browser follows its
 own redirects (a bank's login, BankID, OpenID Connect and SAML go through many), not hop by hop by dc as in a crawl.
 It still reaches no loopback, private or metadata address: dc checks every URL the journey opens, and the browser runs
@@ -181,8 +181,12 @@ allow. A request or a feed names the login with `auth bank`, as any other.
   }
 ```
 
-A journey's session is not renewed in a run: a `401` on a request that sends it ends the run, and a later run resumes
-from the pages committed before it. A login that needed a person is never run again without one. A login names a
+A journey that ends its steps in the browser with no cookie of the login's origins fails at once
+(`journey.no-session`). A journey's session is not renewed in a run: when it ends (a cookie of it ends, or a request that sends it is
+answered `401`) the request fails with `login.expired`, and so does the run; a later run, with the person, runs the
+journey again and resumes from the pages committed before. A login that needed a person is never run again without
+one. Its run requires an encrypted topic: what its session reads is stored encrypted, or not at all
+(`journey.not-encrypted`, when the run starts, without `rawdata.encryption.key` and `rawdata.encryption.salt`). A login names a
 journey of the specification (`auth.not-a-journey`).
 
 ## Secrets
@@ -203,17 +207,36 @@ A journey runs in the browser session of a fetcher plug-in ([The SDK](../sdk.md)
 options of `fetch with`. The `Session` (`io.descoped.dc.api.fetch`) takes the steps one at a time, with JDK types only:
 `go(URI)`, `type(selector, SecretInput)`, `click(selector)`, `select(selector, value)`,
 `waitFor(SessionWait, Duration)`, `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
-`close()`. dc closes the session when the journey ends, however it ends.
+`close()`. dc gives it the steps from one thread, the same for each, and closes the session once the page and the
+cookies are read, or the journey failed, however it ended.
 
 The fetcher `browser` opens it with `engine = 'chromium'`, in a Chromium of its own that is used once and goes out
 only through the operator's egress proxy, and it asks the browser for nothing that would report what a page does with
 what was typed ([A journey's session](../architecture.md#a-journeys-session-in-chromium)). It types no secret yet.
+`JourneyRunTest` runs journeys through it against the scripted Chromium of the tests (`ScriptedChromium`).
 
 ## A run
 
-dc reads and checks a journey, and runs none yet: the compile's last step reports `lower.journey-not-built` when no
-step before it found an error, so a specification with a journey builds no worker, and a dry run of a journey is
-refused.
+A run of a specification with a journey starts with the journey
+([A journey's run](../architecture.md#a-journeys-run)):
+
+1. Before anything is sent, each URL the browser opens (the journey's, each `go to`) or waits for (`wait for url`) is
+   filled in, and its origin must be one the operator allows (`data.collector.journey.allowed-origins`, the sites and
+   their identity providers): one that is not, or a list that is not set, refuses the run
+   (`journey.origin-not-allowed`). A journey that gives a login its session requires an encrypted topic
+   (`journey.not-encrypted`).
+2. The fetcher opens the session at the journey's URL, and the steps in the browser run one at a time, each under dc's
+   deadline: a `wait for` its bound and the time of an attempt (`data.collector.http.request.timeout.seconds`), any
+   other step the time of an attempt, the opening twice that. A step past its deadline, or a `wait for` the page did
+   not match within its bound, fails the run with `journey.timeout`; any other failure of a step fails it too.
+3. The page the browser ends on is read, then the cookies of each login from the journey, and the session is closed.
+   A login the browser holds no cookie for, of its origins, fails the run there (`journey.no-session`), before anything
+   reads the source: the person did not log in, or the steps end before the login does.
+4. The journey's steps on the page run on that page as a request function's steps run on its response: its `items`
+   store their items, and its calls run, with the session of a login from it.
+
+A `type` is refused before the run (`lower.type-not-built`): dc types no secret yet. A dry run of a journey is refused:
+it would open a browser.
 
 ## Checks on the model
 
@@ -230,7 +253,7 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
   options are not the fetcher's.
 - **`auth.not-a-journey`**: a login from a name that is not a journey of the specification.
 - **`model.out-of-range`**: the bound of a `wait for` of zero, or too long, when the text is read.
-- **`lower.journey-not-built`**: a journey that passes every check: dc runs none yet.
+- **`lower.type-not-built`**: a `type`, which dc does not type yet; the address is the step's.
 
 ## Blocks and words
 
