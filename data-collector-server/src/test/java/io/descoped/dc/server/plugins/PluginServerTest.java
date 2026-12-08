@@ -101,12 +101,17 @@ class PluginServerTest {
                 .collect(Collectors.joining(File.pathSeparator));
     }
 
-    private Map<String, String> configuration(Map<String, String> more) {
+    // the server's configuration, its bearer token a secret file read with the provider mounted
+    private Map<String, String> configuration(Map<String, String> more) throws IOException {
+        Path secrets = Files.createDirectories(work.resolve("secrets"));
+        Files.writeString(secrets.resolve("bearer-token"), TOKEN);
         Map<String, String> properties = new java.util.LinkedHashMap<>(Map.of(
                 Plugins.DIRECTORY, plugins.toString(),
                 "http.host", "127.0.0.1",
                 "http.port", "0",
-                "http.authentication.bearer.token", TOKEN,
+                "http.authentication.secrets.provider", "mounted",
+                "http.authentication.secrets.mounted.directory", secrets.toString(),
+                "http.authentication.bearer.secret", "bearer-token",
                 "data.collector.integrityCheck.database.location", work.resolve("lmdb").toString(),
                 "probe.dir", work.toString()));
         properties.putAll(more);

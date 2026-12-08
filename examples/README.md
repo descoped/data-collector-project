@@ -69,7 +69,7 @@ says how to write a crawl.
 ./mvnw -pl data-collector-server -am clean package -DskipTests
 
 cd examples/compose/crawl
-(umask 077 && echo "DC_TOKEN=$(openssl rand -hex 32)" > .env)   # once: the token dc requires
+(mkdir -p secrets && openssl rand -hex 32 > secrets/bearer-token && chmod 755 secrets && chmod 644 secrets/bearer-token)   # once: the token dc requires, readable by its container
 docker compose up --build
 ```
 
@@ -99,7 +99,7 @@ docker compose down -v                           # stop, and delete what was col
 
 The topics are kept in the volume `rawdata`, so `docker compose up` again collects nothing new: the crawl of the topic
 `demo-site` has ended. To crawl again, `docker compose down -v` first. A crawl of your own is submitted to
-`127.0.0.1:9990` with the token in `.env` ([Run it](../docs/crawl-guide.md#run-it-run-it-again)); `DC_PORT` sets
+`127.0.0.1:9990` with the token in `secrets/bearer-token` ([Run it](../docs/crawl-guide.md#run-it-run-it-again)); `DC_PORT` sets
 another port, and `CRAWL_NET` another prefix than `10.231.77` for the network when that one is taken. To crawl a site
 on the internet, take `--block-cidrs` out of [`compose.yaml`](compose/crawl/compose.yaml)
 ([why](../docs/crawl-guide.md#a-site-on-a-private-network)).
@@ -129,7 +129,7 @@ required, so the browser sends the form only once the password is typed.
 ./mvnw -pl data-collector-server -am clean package -DskipTests
 
 cd examples/compose/journey
-(umask 077 && echo "DC_TOKEN=$(openssl rand -hex 32)" > .env)   # once: the token dc requires
+(mkdir -p secrets && openssl rand -hex 32 > secrets/bearer-token && chmod 755 secrets && chmod 644 secrets/bearer-token)   # once: the token dc requires, readable by its container
 docker compose up --build
 ```
 

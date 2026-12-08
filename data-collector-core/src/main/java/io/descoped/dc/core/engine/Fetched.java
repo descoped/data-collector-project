@@ -14,11 +14,14 @@ import java.nio.file.Files;
  * temporary file its body went to, for an item stream.
  *
  * @param response the response
- * @param info     the request's URL, status, masked headers and duration
+ * @param info     the request's URL, status, masked headers and duration, as the stream keeps them: what a secret wrote
+ *                 in a URL is masked
+ * @param finalUrl the URL the answer came from, at the end of its redirects, as it was asked: what reads the answer's
+ *                 URL (a login's cookies, a crawl's canonical URL) reads this one, never the record's
  * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
  * @param document the body as queries read it, with its kind; empty when the body went to a file
  */
-record Fetched(Response response, FetchInfo info, FileBodyHandler file, Doc document) {
+record Fetched(Response response, FetchInfo info, String finalUrl, FileBodyHandler file, Doc document) {
 
     private static final Logger LOG = LoggerFactory.getLogger(Fetched.class);
 

@@ -193,8 +193,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 ### Security
 
 - **Every endpoint requires authentication**, `/ping`, `/health` and `/metrics` included. With the default `bearer`,
-  the server does not start without `http.authentication.bearer.token` of at least 32 characters. CORS is off unless
-  `http.cors.allow.origin` is set.
+  the server does not start without its token: a secret of at least 32 bytes, named by
+  `http.authentication.bearer.secret` and read with the secrets client, never a value of the configuration ([token]).
+  CORS is off unless `http.cors.allow.origin` is set.
 - **A specification runs no code** beyond its queries, and the functions and plug-ins the deployment installs. It
   reads no configuration outside `spec.`.
 - **Credentials go only where they are for** ([credentials]). The source's headers go to the source's origin; a
@@ -214,9 +215,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   secrets provider and keys of 32 bytes. `rawdata.encryption.keys` names secrets; it never holds them. The keys stay
   off the Java heap. A ciphertext moved to another place, changed, or naming a key not listed fails the read.
 - **Secrets are masked** in logs, error messages, `/health`, manifests and dry runs, and kept in guarded memory where
-  Java allows ([secrets in memory]). Error messages give a document's size and type, never its content. The task
-  setting `debug` logs whole documents, and `data.collector.print-specification` logs a secret written into a body or
-  a URL's path as written.
+  Java allows ([secrets in memory]). What a secret writes into a URL, in its path too, is `****` there, and a value
+  the HTTP client refuses is named, never quoted. Error messages give a document's size and type, never its content.
+  The task setting `debug` logs whole documents, and `data.collector.print-specification` logs a secret written into a
+  body or a URL's path as written.
 - Topic names are checked, and a rawdata dump writes positions and content keys as safe file names. XML with a
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
@@ -239,6 +241,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [storage]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#content-store
 [guard]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#redirects-and-the-address-guard
 [encryption]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#encryption-of-rawdata-content
+[token]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#the-servers-token
 [secrets in memory]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/architecture.md#secrets-in-memory
 
 ## 2.x

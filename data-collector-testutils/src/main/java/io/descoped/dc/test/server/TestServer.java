@@ -1,7 +1,6 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.security.BearerTokenAuthenticator;
 import io.descoped.dc.application.server.UndertowApplication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,11 +54,11 @@ public class TestServer implements TestUriResolver {
         String token = UUID.randomUUID().toString();
         DynamicConfiguration effective = DynamicConfiguration.builder()
                 .value("http.authentication.provider", "test")
-                .value(BearerTokenAuthenticator.TOKEN_KEY, token)
+                .value(TestAuthenticator.TOKEN_KEY, token)
                 .values(configuration.asMap())
                 .build();
         this.configuration = configuration;
-        this.authorization = "Bearer " + effective.find(BearerTokenAuthenticator.TOKEN_KEY).orElse(token);
+        this.authorization = "Bearer " + effective.find(TestAuthenticator.TOKEN_KEY).orElse(token);
         application = UndertowApplication.initializeUndertowApplication(effective, testServerServicePort);
     }
 

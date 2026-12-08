@@ -6,9 +6,12 @@ services:
       - 9990:9990
       - 9992:9992
     environment:
-      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN to the bearer token the server requires; make sets it from .dc-token}
+      - DC_http.authentication.secrets.provider=mounted
+      - DC_http.authentication.secrets.mounted.directory=/dc-secrets
+      - DC_http.authentication.bearer.secret=bearer-token
     volumes:
     - $WORKDIR/profile/$PROFILE/conf:/conf
+    - $WORKDIR/.dc-secrets:/dc-secrets:ro
     - $WORKDIR/certs:/certs
     depends_on:
     - dc-postgres-db
@@ -46,7 +49,7 @@ services:
     image: prom/prometheus:v3.16.0
     volumes:
     - ./prometheus.yml:/etc/prometheus/prometheus.yml
-    - ./.dc-token:/etc/prometheus/dc-token:ro
+    - ./.dc-secrets/bearer-token:/etc/prometheus/dc-token:ro
     command: "--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus"
     ports:
     - 9090:9090

@@ -38,5 +38,6 @@ examples/profile/filesystem-secrets/secrets/
 # Local data written by the server and the samples (rawdata filesystem provider, LMDB, dumps)
 **/storage/
 
-# The bearer token of the examples (examples/Makefile)
-examples/.dc-token
+# The bearer tokens of the examples (examples/Makefile, examples/compose/*)
+examples/.dc-secrets/
+examples/compose/*/secrets/

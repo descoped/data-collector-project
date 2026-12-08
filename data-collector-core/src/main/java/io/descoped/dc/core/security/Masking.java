@@ -22,7 +22,9 @@ import java.util.stream.Collectors;
  * whose security schemes use headers of their own. A secret header keeps its name; its values become {@value #MASK}.
  * <p>
  * URLs keep scheme, host, path and the names of query parameters; query values and user information are masked, and
- * the fragment is left out. A parameter without {@code =} is kept as a name. Bodies are described by their length and content type, never by their content.
+ * the fragment is left out. A URL a request filled in is masked by what it reads before it gets here (the engine's
+ * request sender): for a log or a message what a secret name, a setting or a call wrote in it, the path too; for the
+ * stream what reads a secret only. A parameter without {@code =} is kept as a name. Bodies are described by their length and content type, never by their content.
  */
 public final class Masking {
 

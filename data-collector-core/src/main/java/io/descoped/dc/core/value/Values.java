@@ -207,6 +207,55 @@ public final class Values {
     }
 
     /**
+     * A value as {@link #fill} gives it, and as the stream keeps it: the same text with what reads a secret (a
+     * {@code secret '...'}, a name that holds one, a call that reads one) written as {@link Masking#MASK}. A setting and
+     * a call that reads no secret are kept, since the stream keeps what a source was asked; a log masks them on top.
+     *
+     * @param value the value, or {@code null}
+     * @param names the names the value sees
+     * @param field what the value is, named in a failure
+     * @param read  told the name of each secret the value reads, before it is read; it may throw to refuse it
+     * @return the text and the text the stream keeps; both {@code null} for {@code null}
+     * @throws EvaluationException as {@link #fill}
+     */
+    public Filled fillStored(Value value, Map<String, ?> names, String field, Consumer<String> read) {
+        if (value instanceof Template template && template.hasPlaceholders()
+                && !(template.parts().size() == 1 && template.parts().getFirst() instanceof Template.Name(var name)
+                && names.get(name) instanceof String)) {
+            StringBuilder stored = new StringBuilder();
+            try (WipedText text = new WipedText()) {
+                fill(template, names, field, read, text, stored);
+                return new Filled(text.text(), stored.toString());
+            }
+        }
+        boolean[] readsASecret = new boolean[1];
+        String text = fill(value, names, field, secret -> {
+            readsASecret[0] = true;
+            read.accept(secret);
+        });
+        return new Filled(text, readsASecret[0] ? Masking.MASK : text);
+    }
+
+    /**
+     * A value filled in, as it is sent and as the stream keeps it.
+     *
+     * @param text   the text, as it is sent
+     * @param stored the text with what reads a secret written as {@link Masking#MASK}
+     */
+    public record Filled(String text, String stored) {
+
+        /**
+         * The text as the stream keeps it: the text as it is sent may hold a secret.
+         *
+         * @return the record, without the text as it is sent
+         */
+        @Override
+        public String toString() {
+            return "Filled[stored=" + stored + "]";
+        }
+    }
+
+    /**
      * A value as the bytes of a body: what {@link #fill} gives, encoded, with no {@code String} of what a template or
      * a secret gives. The caller wipes the array when it is done with it. What a function of a provider gives is a
      * {@code String} before it is encoded.
@@ -326,9 +375,21 @@ public final class Values {
 
     // the parts of a template, appended to a text that is wiped once what is made of it is made
     private void fill(Template template, Map<String, ?> names, String field, Consumer<String> read, WipedText text) {
+        fill(template, names, field, read, text, null);
+    }
+
+    // the same, and when stored is given, the text as the stream keeps it appended to it: what reads a secret, a name
+    // that holds one or a call that reads one, is written as Masking.MASK there
+    private void fill(Template template, Map<String, ?> names, String field, Consumer<String> read, WipedText text,
+                      StringBuilder stored) {
         for (Template.Part part : template.parts()) {
             switch (part) {
-                case Template.Plain plain -> text.append(plain.text());
+                case Template.Plain plain -> {
+                    text.append(plain.text());
+                    if (stored != null) {
+                        stored.append(plain.text());
+                    }
+                }
                 case Template.Name name -> {
                     Object named = name(names, name.name(), field);
                     if (named instanceof SecretText(Secret(var secret), _, _)) {
@@ -340,11 +401,28 @@ public final class Values {
                         text.append(text(reveal(held, field, read), "The name " + name.name() + " in " + field
                                 + " is null"));
                     } else {
-                        text.append(text(named, "The name " + name.name() + " in " + field + " is null"));
+                        String given = text(named, "The name " + name.name() + " in " + field + " is null");
+                        text.append(given);
+                        if (stored != null) {
+                            stored.append(given);
+                        }
+                        continue;
+                    }
+                    if (stored != null) {
+                        stored.append(Masking.MASK);
                     }
                 }
-                case Template.Call call -> text.append(text(call(call.call(), names, field, read), "The call "
-                        + called(call.call()) + " in " + field + " gives nothing"));
+                case Template.Call call -> {
+                    boolean[] readsASecret = new boolean[1];
+                    String given = text(call(call.call(), names, field, secret -> {
+                        readsASecret[0] = true;
+                        read.accept(secret);
+                    }), "The call " + called(call.call()) + " in " + field + " gives nothing");
+                    text.append(given);
+                    if (stored != null) {
+                        stored.append(readsASecret[0] ? Masking.MASK : given);
+                    }
+                }
             }
         }
     }

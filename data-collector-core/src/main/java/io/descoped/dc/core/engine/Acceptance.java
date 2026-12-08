@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,8 +26,8 @@ import java.util.stream.Collectors;
  * The answers a request accepts: without {@code accept}, a 200 only; with it, each status code of its ranges,
  * either whatever the body, or when a query of the body gives one of the values of its {@code when}. A code one
  * {@code accept} takes without a {@code when} is accepted whatever another one says. Any other answer fails the
- * attempt with an {@link HttpErrorException}, whose message masks the URL's query and the secret headers and gives
- * the body by its size and type only.
+ * attempt with an {@link HttpErrorException}, whose message masks the URL (what a secret, a setting or a call wrote
+ * in it, and its query's values), the secret headers, and gives the body by its size and type only.
  */
 final class Acceptance {
 
@@ -35,10 +36,13 @@ final class Acceptance {
     private final Map<Integer, List<AcceptWhen>> accepted = new LinkedHashMap<>();
     private final QueryRunner queries;
     private final Masking masking;
+    // the URL of an answer as a message may show it
+    private final UnaryOperator<String> shown;
 
-    Acceptance(List<Accept> accepts, QueryRunner queries, Masking masking) {
+    Acceptance(List<Accept> accepts, QueryRunner queries, Masking masking, UnaryOperator<String> shown) {
         this.queries = queries;
         this.masking = masking;
+        this.shown = shown;
         if (accepts.isEmpty()) {
             accepted.put(HttpStatus.HTTP_OK.code(), List.of());
             return;
@@ -106,12 +110,12 @@ final class Acceptance {
         // a code without a name is reported with its number
         String reason = HttpStatus.find(status).map(HttpStatus::reason).orElse("Unknown status");
         if (LOG.isDebugEnabled()) {
-            LOG.debug("Body of the response with status {} from {}:\n{}", status, Masking.url(response.url()),
+            LOG.debug("Body of the response with status {} from {}:\n{}", status, Masking.url(shown.apply(response.url())),
                     new String(response.body(), StandardCharsets.UTF_8));
         }
         return new HttpErrorException(String.format(
                 "Error dealing with response: %s [%s]\u00A0%s%nBody: %s%nRequestHeaders:[%n\t%s%n]%nResponseHeaders:[%n\t%s%n]",
-                Masking.url(response.url()), status, reason, Masking.body(response.body(), response.headers()),
+                Masking.url(shown.apply(response.url())), status, reason, Masking.body(response.body(), response.headers()),
                 headers(request.headers().asMap()), headers(response.headers().asMap())));
     }
 

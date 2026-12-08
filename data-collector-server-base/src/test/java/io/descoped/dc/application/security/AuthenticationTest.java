@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,9 +29,8 @@ class AuthenticationTest {
 
     @BeforeAll
     static void beforeAll() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("prometheus.defaultExports.disabled", "true")
-                .value("http.authentication.bearer.token", TOKEN)
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                .value("prometheus.defaultExports.disabled", "true"), TOKEN)
                 .build();
         server = UndertowApplication.initializeUndertowApplication(configuration, 0);
         server.start();
@@ -93,20 +93,73 @@ class AuthenticationTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("prometheus.defaultExports.disabled", "true")
                 .build();
-        IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> UndertowApplication.initializeUndertowApplication(configuration, 0));
-        assertTrue(e.getMessage().contains("http.authentication.bearer.token"), e.getMessage());
+        assertRefused("http.authentication.bearer.secret is not set: every endpoint requires authentication, by a"
+                + " token the secrets client reads", configuration);
+    }
+
+    // a token written in the configuration is not read: the server needs it named and read as a secret
+    @Test
+    void thatATokenInTheConfigurationIsNotRead() {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("prometheus.defaultExports.disabled", "true")
+                .value("http.authentication.bearer.token", TOKEN)
+                .build();
+        assertRefused("http.authentication.bearer.secret is not set: every endpoint requires authentication, by a"
+                + " token the secrets client reads", configuration);
+    }
+
+    // 31 bytes, and 31 bytes with the line break a file ends with, which is left out
+    @Test
+    void thatTheServerDoesNotStartWithAShortToken() {
+        for (String token : new String[]{"0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcde\n",
+                "0123456789abcdef0123456789abcde\r\n"}) {
+            assertRefused("The token http.authentication.bearer.secret names is shorter than 32 bytes",
+                    BearerTokens.mounted(DynamicConfiguration.builder()
+                            .value("prometheus.defaultExports.disabled", "true"), token).build());
+        }
+    }
+
+    // the line break a file ends with is not part of the token
+    @Test
+    void thatAFinalLineBreakIsNotPartOfTheToken() throws Exception {
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                .value("prometheus.defaultExports.disabled", "true"), TOKEN + "\n").build();
+        UndertowApplication other = UndertowApplication.initializeUndertowApplication(configuration, 0);
+        other.start();
+        try {
+            URI ping = URI.create("http://" + other.getHost() + ":" + other.getPort() + "/ping");
+            assertEquals(200, client.send(HttpRequest.newBuilder(ping).header("Authorization", "Bearer " + TOKEN)
+                    .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+        } finally {
+            other.stop();
+        }
     }
 
     @Test
-    void thatTheServerDoesNotStartWithAShortToken() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("prometheus.defaultExports.disabled", "true")
-                .value("http.authentication.bearer.token", "0123456789abcdef0123456789abcde")
+    void thatAMissingSecretIsRefused() {
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                        .value("prometheus.defaultExports.disabled", "true"), TOKEN)
+                .value("http.authentication.bearer.secret", "no-such-token")
                 .build();
+        assertRefused("The secret no-such-token that http.authentication.bearer.secret names is not found",
+                configuration);
+    }
+
+    @Test
+    void thatAnUnknownSecretsProviderIsRefused() {
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                        .value("prometheus.defaultExports.disabled", "true"), TOKEN)
+                .value("http.authentication.secrets.provider", "no-such-provider")
+                .build();
+        assertRefused("No secrets provider has the name in http.authentication.secrets.provider, with which"
+                + " http.authentication.bearer.secret is read", configuration);
+    }
+
+    static void assertRefused(String message, DynamicConfiguration configuration) {
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> UndertowApplication.initializeUndertowApplication(configuration, 0));
-        assertEquals("http.authentication.bearer.token is shorter than 32 characters", e.getMessage());
+        assertEquals(message, e.getMessage());
+        assertNull(e.getCause(), "the cause may name what the provider read");
     }
 
     @Test
@@ -122,10 +175,9 @@ class AuthenticationTest {
 
     @Test
     void thatConfiguredCorsAnswersPreflightsBeforeAuthentication() throws Exception {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("prometheus.defaultExports.disabled", "true")
-                .value("http.authentication.bearer.token", TOKEN)
-                .value("http.cors.allow.origin", "https://example\\.org")
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                        .value("prometheus.defaultExports.disabled", "true")
+                        .value("http.cors.allow.origin", "https://example\\.org"), TOKEN)
                 .build();
         UndertowApplication corsServer = UndertowApplication.initializeUndertowApplication(configuration, 0);
         corsServer.start();

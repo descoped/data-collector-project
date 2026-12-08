@@ -1,6 +1,7 @@
 package io.descoped.dc.application.controller;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.application.security.BearerTokens;
 import io.descoped.dc.application.server.UndertowApplication;
 import io.prometheus.metrics.core.metrics.Counter;
 import io.prometheus.metrics.core.metrics.Gauge;
@@ -29,9 +30,8 @@ class MetricsControllerTest {
 
     @BeforeAll
     static void beforeAll() {
-        DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("prometheus.defaultExports.disabled", "true")
-                .value("http.authentication.bearer.token", TOKEN)
+        DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
+                .value("prometheus.defaultExports.disabled", "true"), TOKEN)
                 .build();
         server = UndertowApplication.initializeUndertowApplication(configuration, 0);
         server.start();

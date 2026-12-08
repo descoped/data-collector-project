@@ -83,24 +83,29 @@ make start-filesystem-dev
 make tail-filesystem-dev    # follow the log; Ctrl-C to stop following
 ```
 
-Every endpoint requires a bearer token, the value of `http.authentication.bearer.token`. `make` makes one the first time
-and keeps it in `examples/.dc-token`, which git ignores, and the Compose files pass it to the server as
-`DC_http.authentication.bearer.token`. The `curl` commands below send it from `DC_TOKEN`:
+Every endpoint requires a bearer token. The token is a secret, never a value of the configuration: `make` makes one
+the first time as the file `examples/.dc-secrets/bearer-token`, which git ignores, and the Compose files mount that
+directory on `/dc-secrets`, where the server reads it with the secrets provider `mounted`
+(`http.authentication.bearer.secret=bearer-token`, see [the server's token](administration.md#the-servers-token)).
+The `curl` commands below send it from `DC_TOKEN`:
 
 ```sh
-export DC_TOKEN="$(cat .dc-token)"
+export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
 ```
 
 `make start-filesystem-dev` runs `docker compose -f docker-compose-filesystem.yml up -d` with `DC_IMAGE=data-collector:dev`
 and `PROFILE=filesystem`. The Compose file publishes ports 9990 (HTTP) and 9992 (JMX) and mounts
-`profile/filesystem/conf` on `/conf`, `certs` on `/certs` and `target` on `/target`.
+`.dc-secrets` on `/dc-secrets`, `profile/filesystem/conf` on `/conf`, `certs` on `/certs` and `target` on `/target`.
 
 The same with plain `docker run`:
 
 ```sh
 cd examples
 docker run --rm -p 9990:9990 \
-  -e "DC_http.authentication.bearer.token=$DC_TOKEN" \
+  -e DC_http.authentication.secrets.provider=mounted \
+  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_http.authentication.bearer.secret=bearer-token \
+  -v "$PWD/.dc-secrets:/dc-secrets:ro" \
   -v "$PWD/profile/filesystem/conf:/conf" \
   -v "$PWD/target:/target" \
   data-collector:dev
