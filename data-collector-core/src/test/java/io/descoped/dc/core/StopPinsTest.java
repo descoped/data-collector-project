@@ -350,7 +350,8 @@ class StopPinsTest {
 
     // E10: a stop while an item read with json-items is held (an item there is a task that joins the item's own
     // task): the run is canceled, the stop wrapped once. Five threads: the page's thread waits for its items and each
-    // item holds two threads (F21), so too few threads would hang the run
+    // item holds two threads (F21), so too few threads would hang the run. The stop waits for 1's document to have
+    // come too: one still on its way when the case ends would come to the next case's source
     @Test
     @Timeout(120)
     void thatAStopOfAStreamedItemIsCanceled() throws Exception {
@@ -383,6 +384,7 @@ class StopPinsTest {
                     """);
             try {
                 assertTrue(second.awaitArrived(20, TimeUnit.SECONDS), "2 asks for its document");
+                EngineCase.await(() -> count(engineCase, "/doc/1") == 1, "1 has asked for its document");
                 run.stop();
             } finally {
                 second.release();
