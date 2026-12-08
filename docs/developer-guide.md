@@ -63,15 +63,14 @@ after that zip is checked against the `.sha512` file Maven publishes next to it.
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes to `master`, release tags, pull requests to `master`, and by hand. It builds
+`.github/workflows/ci.yml` runs on pushes to `master`, pull requests to `master`, and by hand. It builds
 on JDK 27 (Temurin) with `./mvnw --batch-mode --no-transfer-progress verify javadoc:javadoc`, then runs the made-up
-cases of the engine again on one processor ([Made-up cases](#made-up-cases)). For pushes to `master`
-and release tags, it adds the `coverage` profile and a SonarCloud analysis (project
+cases of the engine again on one processor ([Made-up cases](#made-up-cases)). For pushes to `master`, it adds the `coverage` profile and a SonarCloud analysis (project
 `descoped_data-collector-project`, profile `sonar`); the analysis does not fail the build, and a pull request is not
 analysed. It also builds the three
 server images (regular, distroless, debug), checks in each a valid example and the wrong specification
 `data-collector-server/src/test/resources/check/unknown-feature.dc` with the image's check command, and starts each
-until it is ready; it pushes none. Nothing in this repository publishes to Maven Central.
+until it is ready; it pushes none. CI publishes nothing to Maven Central or Docker Hub.
 
 After a green build, the job `snapshot` publishes SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at
 `https://maven.descoped.io/`:
@@ -87,8 +86,8 @@ looks up the publishing endpoint and names it on the deploy command line
 the repository. That option applies to SNAPSHOTs only, and the POM has no `<distributionManagement>`, so a release
 version has no repository to deploy to and fails. The samples are not published.
 
-A release is the server images on Docker Hub (`descoped/data-collector`), made by hand with `release.yml` and the
-owner's go-ahead; no jar is released. See [Administration: releasing](administration.md#releasing).
+A release is the SDK's jars on Maven Central and the server images on Docker Hub (`descoped/data-collector`), made
+by `release.yml` on the owner's go-ahead. See [Releasing](releasing.md).
 
 ## Testing
 
@@ -654,8 +653,11 @@ processor (`JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1`, the step "Made-up case
 
 ### Dependencies
 
-Import the BOM and depend on core and the connectors you use. dc is not published to Maven Central. SNAPSHOTs are at
-`https://maven.descoped.io/`, which needs no credentials:
+Import the BOM and depend on core and the connectors you use. The SDK's modules are on Maven Central from 4.0.0 on
+([The SDK: the artifacts](sdk.md#the-artifacts)), and a release needs nothing but the dependency. SNAPSHOTs, for
+development across repositories, are at `https://maven.descoped.io/`, which needs no credentials: depend on
+`X.Y.Z-SNAPSHOT` (builds older than the newest are deleted after 14 days) and add the repository, never with the id
+`descoped-snapshots`, which in CI holds the publishing token:
 
 ```xml
 <repositories>
@@ -705,11 +707,13 @@ The BOM:
 
 `data-collector-core` brings `data-collector-api` with it; `data-collector-dsl-model` reads the text of a
 specification into its model. It does not bring a connector: add
-`data-collector-connector-content-stream-discarding` for the `discarding` provider, which the `Worker` uses when no
-connector is configured, or `data-collector-connector-content-stream-rawdata` for `rawdata`. The BOM does not manage
+`data-collector-connector-content-stream-rawdata` for `rawdata`, or, built from the tag of the version (it is not on
+Central), `data-collector-connector-content-stream-discarding` for the `discarding` provider, which the `Worker` uses
+when no connector is configured. The BOM does not manage
 rawdata-client providers; add the one you use (for example `io.descoped.rawdata:rawdata-client-provider-filesystem`)
 with the version of the root POM's `rawdata-client.version` property. Core has the query languages `jq`, `xpath` and
-`regex`; add `data-collector-query-css` (it can be a `runtime` dependency) for `css`. `io.descoped.dc.api` declares
+`regex`; for `css`, add `data-collector-query-css` (it can be a `runtime` dependency), built from the tag of the
+version, or from a SNAPSHOT. `io.descoped.dc.api` declares
 `uses` for every service of the plug-in API, so on the module path a provider module, a query language or a content
 store, is resolved without a `requires`.
 

@@ -38,7 +38,7 @@ except the test libraries and the samples is a named JPMS module.
 | Maven artifact | JPMS module | Role |
 |---|---|---|
 | `data-collector-project` | n/a | Parent and aggregator. Holds the dependency versions as properties. |
-| `data-collector-bom` | n/a | BOM. Manages the published dc modules. |
+| `data-collector-bom` | n/a | BOM. Manages the SDK's modules, the ones on Maven Central. |
 | `data-collector-api` | `io.descoped.dc.api` | The plug-in API ([The SDK](sdk.md)): the service interfaces a plug-in implements and the plain values they take and give, in stable packages: the processors (`Processor`, `ProcessorProvider`), the functions a deployment gives specifications (`io.descoped.dc.api.function`), the request signers (`io.descoped.dc.api.signing`), the fetchers (`io.descoped.dc.api.fetch`, with `FetchInfo`, what a fetch gives the content store), the query languages (`io.descoped.dc.api.query`), the content stores (`io.descoped.dc.api.content`), the stores of host state (`io.descoped.dc.api.limits`), the engine observers, health, ids, and the model of a specification as an author writes it (`model`). The checks on the model and their diagnostics (`plan`) are stable too. No type of another library is in an exported signature. |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language of specifications: a lexer and a parser that read a text into a syntax tree (`io.descoped.dc.dsl.syntax`), which keeps the comments and blank lines, and report the mistakes in it as `SyntaxDiagnostic`s, and a formatter that prints a text in one fixed layout (`SpecificationFormatter`), with `Tokens`, which writes a text as a name, a string or a raw literal for a tree built to be printed; the tables of the language, the words of the core and of `api` as data (`io.descoped.dc.dsl.language`), which the parser reads and which write the JSON document of each feature (`FeatureDocument`) and the tables of its Markdown document (`FeatureTables`). It depends on nothing but the JDK. See [Specification language](language/README.md). |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | Reads the text of a specification into the model of `data-collector-api` (`SpecificationReader`): it parses the text with `data-collector-dsl`, turns the syntax tree into the records of `io.descoped.dc.api.model`, reports what the model cannot hold as `Diagnostic`s with `model.` codes and their places in the text, and gives a `SourceMap` from the model's functions, steps and fields to the text; and prints a model as text (`SpecificationPrinter`): it builds the syntax tree, formats it, and reports what the text cannot say as `Diagnostic`s with `print.` codes. The server reads the body of a task with the reader. See [The language in Java](developer-guide.md#reading-a-text-into-the-model) and [Printing a model](developer-guide.md#printing-a-model). |
@@ -155,9 +155,10 @@ require no plug-in, name no plug-in's module or package, and hold no name of a c
 
 ### Using the BOM
 
-`data-collector-bom` manages `data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`,
-`data-collector-core`, both connectors, `data-collector-query-css`, `data-collector-server-base`, `data-collector-server`,
-`data-collector-testutils` and `data-collector-testkit`. It does not manage third-party versions. See [Using dc as a library](developer-guide.md#using-dc-as-a-library).
+`data-collector-bom` manages the modules a release puts on Maven Central: `data-collector-api`, `data-collector-dsl`,
+`data-collector-dsl-model`, `data-collector-core`, `data-collector-connector-content-stream-rawdata`,
+`data-collector-server-base`, `data-collector-testutils` and `data-collector-testkit` ([The SDK: the
+artifacts](sdk.md#the-artifacts)). It does not manage third-party versions, nor the modules that are in the image only. See [Using dc as a library](developer-guide.md#using-dc-as-a-library).
 
 
 ## Execution model

@@ -9,6 +9,24 @@ it against dc with [the test kit](#the-test-kit).
 
 ## The artifacts
 
+The SDK's artifacts are on Maven Central, under the group `io.descoped.dc`, from 4.0.0 on: Maven's default
+repository, so a build needs nothing but the dependency. Every module is built and released with one version, so a
+plug-in is built for one version of dc; import the BOM to align them.
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-bom</artifactId>
+            <version>4.0.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
 | Artifact | For | Stability |
 |---|---|---|
 | `data-collector-bom` | one version for all of them | - |
@@ -17,9 +35,15 @@ it against dc with [the test kit](#the-test-kit).
 | `data-collector-testutils` | every plug-in's tests: the contracts a plug-in passes ([The contracts of the plug-ins](#the-contracts-of-the-plug-ins)), the test server and the simulated sources | semver for the contracts and for the types [the test kit](#the-test-kit) gives; the rest may change |
 | `data-collector-dsl`, `data-collector-dsl-model` | tools that read or print the text of a specification (editors, linters, generators) | what they accept follows the language's features and their versions ([language](language/README.md)); their Java API semver |
 | `data-collector-core` | embedding dc in an application: `SpecificationReader` (dsl-model) reads a text, `SpecificationCheck` checks it, `Worker.newBuilder()` runs it with a content store, `DryRun` tries one page | the embedding API ([Embedding dc](#embedding-dc)): semver from the first SDK release; nothing else of it is an API |
-| `data-collector-server-base`, `data-collector-server` | the server | not stable in 4.x |
+| `data-collector-connector-content-stream-rawdata` | the content store `rawdata`, which the test kit runs a case with and an embedding application may write with | its provider name and configuration keys ([Administration: content store](administration.md#content-store)) |
+| `data-collector-server-base` | the Undertow application that testutils' test server runs on | not stable in 4.x |
 
-Every module is built and released with one version, so a plug-in is built for one version of dc.
+Nothing else is on Central. The server, `data-collector-server`, and the plug-ins it ships (`data-collector-query-css`,
+`data-collector-fetcher-browser`) are in the image, `descoped/data-collector` on Docker Hub
+([Administration: the Docker image](administration.md#the-docker-image)). The content store `discarding` and the store
+of host state `postgres` are built from the tag of the version
+(`./mvnw package -pl data-collector-limits-postgres -am`). SNAPSHOTs of every module but the samples and the
+simulators are at `https://maven.descoped.io/` ([Developer guide: dependencies](developer-guide.md#dependencies)).
 
 ## The plug-in API
 
