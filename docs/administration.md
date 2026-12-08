@@ -554,8 +554,14 @@ fresh one. So:
   traffic and WebRTC do not go around it.
 - List the origins of each journey in `data.collector.journey.allowed-origins`, as the proxy lists their hosts: dc
   refuses a journey that opens or waits for another origin before a browser opens. A journey that gives a login its
-  session (`auth name from journey`) runs only to an encrypted topic: set `rawdata.encryption.key` and
-  `rawdata.encryption.salt` ([Encryption](#encryption)), or the run is refused (`journey.not-encrypted`).
+  session (`auth name from journey`) or types a secret runs only to an encrypted topic: set `rawdata.encryption.key`
+  and `rawdata.encryption.salt` ([Encryption](#encryption)), or the run is refused (`journey.not-encrypted`).
+- A secret a journey types (`type ... from secret 'name'`) is read with the worker's secrets provider
+  (`data.collector.secrets.*`) and bound to the origins of the pages it may be typed into, as every `secret '...'` is:
+  `data.collector.credentials.<name>.origins`. A secret bound to none refuses the run before anything is sent; one bound
+  to other origins is not typed, and the run fails. It is held in guarded memory for its step, with a workspace of a few
+  hundred bytes more, which secrets-client locks: the memory dc may lock (`ulimit -l`) holds them
+  ([A typed secret](architecture.md#a-typed-secret)).
 
 ```sh
 docker run -d --name chromium --network browser --restart always \

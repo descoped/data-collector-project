@@ -2,14 +2,13 @@ package io.descoped.dc.samples.engine;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.browser.ScriptedChromium;
 import io.descoped.dc.test.browser.ScriptedChromium.Cookie;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
+import io.descoped.dc.test.heap.HeapCanary;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
@@ -33,6 +32,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -60,6 +60,7 @@ class JourneyRunTest {
     static final String LOGIN = """
             <html><body><form>
               <select id="account"><option value="checking">Checking</option><option value="savings">Savings</option></select>
+              <input id="pw" type="password">
               <button type="submit">Log in</button>
             </form></body></html>""";
     static final String APPROVE = "<html><body><p>Approve the login in your app</p></body></html>";
@@ -122,6 +123,31 @@ class JourneyRunTest {
             }
             """;
 
+    // a journey that types a secret, then logs in as the other journeys do
+    static final String TYPES = """
+            specification BANK "Balances" {
+              uses api 1, journey 1, css 1, browser 1
+              topic "bank"
+              source "https://www.bank.test"
+
+              journey login "/login" {
+                fetch with browser(engine = 'chromium')
+                type css '#pw' from secret 'bank.pw'
+                %s
+                items css '.account' key css '.number' {
+                  store item
+                }
+              }
+            }
+            """;
+
+    // the steps after the type: a login that ends on another page
+    static final String LOGS_IN = """
+            click css 'button[type=submit]'
+                wait for url "/overview" up to 10s""";
+
+    static final String PASSWORD = "pw-of-the-test \"quoted\" \\ and\ttabbed";
+
     @Inject
     TestServer testServer;
 
@@ -170,6 +196,17 @@ class JourneyRunTest {
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
         configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
         configuration.put("data.collector.journey.allowed-origins", SITE);
+        return configuration;
+    }
+
+    // the configuration of a run that types: the secret in a mounted folder of its own, bound to the site's origin
+    private Map<String, String> typing() throws IOException {
+        Path secrets = Files.createDirectories(folder.resolve("typed"));
+        Files.writeString(secrets.resolve("bank.pw"), PASSWORD, StandardCharsets.UTF_8);
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.secrets.provider", "mounted");
+        configuration.put("data.collector.secrets.mounted.directory", secrets.toString());
+        configuration.put("data.collector.credentials.bank.pw.origins", SITE);
         return configuration;
     }
 
@@ -320,19 +357,86 @@ class JourneyRunTest {
                 "the 401 is not tried again, and the later run starts at the page after the last complete one");
     }
 
-    // a type is refused before the run until dc types a secret; a journey without one runs
+    // the secret is read from the worker's secrets provider and typed into the login page, which may have it; the run
+    // goes on as a journey without it does
     @Test
-    void aTypeIsRefusedBeforeTheRun() {
-        String text = ACCOUNTS.formatted("10s").replace("select css '#account' option \"savings\"",
-                "type css '#ssn' from secret 'bank.ssn'");
-        List<Diagnostic> diagnostics = SpecificationCheck.of(ExampleSpecifications.read("bank.dc", text))
-                .diagnostics();
-        assertEquals(List.of("lower.type-not-built login:browserSteps[0]"), diagnostics.stream()
-                .map(diagnostic -> diagnostic.code() + " " + diagnostic.address()).toList());
-        assertThrows(PlanException.class, () -> Worker.newBuilder()
-                .specification(ExampleSpecifications.read("bank.dc", text)).build());
+    void aJourneyTypesASecretIntoThePageOfItsOrigin() throws Exception {
+        Map<String, String> configuration = typing();
         assertEquals(List.of(), SpecificationCheck.of(ExampleSpecifications.read("bank.dc",
-                ACCOUNTS.formatted("10s"))).diagnostics());
+                TYPES.formatted(LOGS_IN))).diagnostics(), "a type is checked as any step is");
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            run(TYPES.formatted(LOGS_IN), configuration, store);
+            assertEquals(List.of("1001", "1002"), positions(store));
+        }
+        assertEquals(List.of("#pw=" + PASSWORD), chromium.typed(), "typed as it is, once, into its field");
+        assertEquals(1, chromium.commands().stream().filter("Input.insertText"::equals).count());
+        assertEquals(1, chromium.closes());
+    }
+
+    // a secret bound to no origin refuses the run before a browser is opened; one bound to another origin is not typed
+    // into this one, and the run fails
+    @Test
+    void aSecretIsTypedOnlyIntoAPageOfAnOriginItIsBoundTo() throws Exception {
+        Map<String, String> unbound = typing();
+        unbound.remove("data.collector.credentials.bank.pw.origins");
+        Map<String, String> elsewhere = typing();
+        elsewhere.put("data.collector.credentials.bank.pw.origins", "https://elsewhere.test");
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", unbound)) {
+            RuntimeException failure = assertThrows(RuntimeException.class,
+                    () -> run(TYPES.formatted(LOGS_IN), unbound, store));
+            assertTrue(messages(failure).contains("bound to no origin"), messages(failure));
+        }
+        assertEquals(List.of(), chromium.commands(), "a refused run opens no browser");
+
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", elsewhere)) {
+            RuntimeException failure = assertThrows(RuntimeException.class,
+                    () -> run(TYPES.formatted(LOGS_IN), elsewhere, store));
+            assertTrue(messages(failure).contains("may not go"), messages(failure));
+            assertFalse(messages(failure).contains(PASSWORD));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(List.of(), chromium.typed());
+        assertEquals(1, chromium.closes(), "the browser is closed however the journey ends");
+    }
+
+    // a page that copies what is typed into it is not read, even after a wait on it matched: the journey must end on
+    // another document
+    @Test
+    void thePageASecretWasTypedIntoIsNotRead() throws Exception {
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).leaksWhatIsTyped()
+                .onClick("button[type=submit]", "/approve"));
+        String text = TYPES.formatted("wait for css '#copy' up to 10s");
+        Map<String, String> configuration = typing();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
+            assertTrue(messages(failure).contains("typed into"), messages(failure));
+            assertFalse(messages(failure).contains(PASSWORD));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(List.of("#pw=" + PASSWORD), chromium.typed());
+    }
+
+    // the secret, read by the worker's secrets provider from its file, typed into a page that copies it, is on no part
+    // of the heap of the worker's JVM: the journey runs in a JVM of its own, which dumps its heap at the end
+    @Test
+    void aTypedSecretIsNotOnTheHeapOfTheWorker() throws Exception {
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).leaksWhatIsTyped()
+                .onClick("button[type=submit]", "/approve"));
+        Path secrets = Files.createDirectories(folder.resolve("canary"));
+        HeapCanary canary = HeapCanary.create(secrets, "bank.pw");
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.secrets.provider", "mounted");
+        configuration.put("data.collector.secrets.mounted.directory", secrets.toString());
+        configuration.put("data.collector.credentials.bank.pw.origins", SITE);
+        Path file = folder.resolve("worker.properties");
+        Properties properties = new Properties();
+        properties.putAll(configuration);
+        try (var out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            properties.store(out, null);
+        }
+        Path text = Files.writeString(folder.resolve("bank.dc"), TYPES.formatted(LOGS_IN), StandardCharsets.UTF_8);
+        canary.run(JourneyTypingSubject.class, file.toString(), text.toString()).assertClean();
+        assertEquals(List.of("#pw=" + canary.value()), chromium.typed(), "the worker read the secret and typed it");
     }
 
     // a journey whose steps end before the person logged in leaves its login no cookie: the run fails at the end of

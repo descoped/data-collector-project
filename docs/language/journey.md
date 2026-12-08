@@ -23,8 +23,8 @@ queries of [`css`](css.md), which the browser evaluates (`css 1` on the `uses` l
 from a journey, `auth name from journey`, whose session is the cookies the journey's browser holds when its steps in
 the browser end.
 
-dc runs a journey ([A run](#a-run)), but types no secret yet: a journey with a `type`, as the example below has, is
-refused before the run (`lower.type-not-built`) until dc's typing connection is built. A dry run refuses a journey.
+dc runs a journey ([A run](#a-run)) and types its secrets, which stay off the Java heap on their way to the browser
+([Secrets](#secrets)). A dry run refuses a journey.
 
 - [An example](#an-example)
 - [Grammar](#grammar)
@@ -192,11 +192,20 @@ journey of the specification (`auth.not-a-journey`).
 ## Secrets
 
 - A value typed is always `from secret '...'`: a secret of the worker's secrets provider, read into guarded memory, and
-  given to the fetcher's session as a `SecretInput`, which hands its bytes over inside a callback and never as a
-  `String`.
-- The secret goes only to a page and a frame of an origin the operator binds it to
-  (`data.collector.credentials.<name>.origins`): before it types, the session checks the origin of the frame that holds
-  the field and of the top document against the secret's origins, and types nothing when either is not one.
+  given to the fetcher's session as a `SecretInput`, which hands its bytes, and a workspace of guarded memory to build
+  what it sends in, over inside a callback, never as a `String`. The secret is bound to origins as every
+  `secret '...'` is (`data.collector.credentials.<name>.origins`); one bound to none refuses the run before anything is
+  sent. A run with a `type` requires an encrypted topic (`journey.not-encrypted`).
+- The secret goes only to a page and a frame of an origin the operator binds it to: before it types, the session checks
+  the origin of the frame that holds the field and of the top document against the secret's origins, and types nothing
+  when either is not one.
+- The fetcher `browser` types it over a connection of its own to the browser, whose one message that carries the
+  secret is built in guarded memory and written from there; no copy of it is made on the Java heap
+  ([A typed secret](../architecture.md#a-typed-secret)).
+- What was typed is never read back: once a step has typed into a page, the session gives neither that page nor the
+  cookies until the browser is on another document (a script of the page may have copied the secret into it), even
+  when a `wait for` on it matched. A journey that types ends on another page, as a login does when its form is sent;
+  one that reads the page it typed into fails.
 - Nothing of a login is recorded: no screenshot, no page dump and no traffic of the browser in a log, a message or a
   manifest; what is stored is what the steps on the page store.
 
@@ -212,7 +221,7 @@ cookies are read, or the journey failed, however it ended.
 
 The fetcher `browser` opens it with `engine = 'chromium'`, in a Chromium of its own that is used once and goes out
 only through the operator's egress proxy, and it asks the browser for nothing that would report what a page does with
-what was typed ([A journey's session](../architecture.md#a-journeys-session-in-chromium)). It types no secret yet.
+what was typed ([A journey's session](../architecture.md#a-journeys-session-in-chromium)).
 `JourneyRunTest` runs journeys through it against the scripted Chromium of the tests (`ScriptedChromium`).
 
 ## A run
@@ -223,8 +232,8 @@ A run of a specification with a journey starts with the journey
 1. Before anything is sent, each URL the browser opens (the journey's, each `go to`) or waits for (`wait for url`) is
    filled in, and its origin must be one the operator allows (`data.collector.journey.allowed-origins`, the sites and
    their identity providers): one that is not, or a list that is not set, refuses the run
-   (`journey.origin-not-allowed`). A journey that gives a login its session requires an encrypted topic
-   (`journey.not-encrypted`).
+   (`journey.origin-not-allowed`). A journey that gives a login its session, or types a secret, requires an encrypted
+   topic (`journey.not-encrypted`), and the secret of each `type` must be bound to origins.
 2. The fetcher opens the session at the journey's URL, and the steps in the browser run one at a time, each under dc's
    deadline: a `wait for` its bound and the time of an attempt (`data.collector.http.request.timeout.seconds`), any
    other step the time of an attempt, the opening twice that. A step past its deadline, or a `wait for` the page did
@@ -235,8 +244,7 @@ A run of a specification with a journey starts with the journey
 4. The journey's steps on the page run on that page as a request function's steps run on its response: its `items`
    store their items, and its calls run, with the session of a login from it.
 
-A `type` is refused before the run (`lower.type-not-built`): dc types no secret yet. A dry run of a journey is refused:
-it would open a browser.
+A dry run of a journey is refused: it would open a browser.
 
 ## Checks on the model
 
@@ -253,7 +261,6 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
   options are not the fetcher's.
 - **`auth.not-a-journey`**: a login from a name that is not a journey of the specification.
 - **`model.out-of-range`**: the bound of a `wait for` of zero, or too long, when the text is read.
-- **`lower.type-not-built`**: a `type`, which dc does not type yet; the address is the step's.
 
 ## Blocks and words
 
