@@ -143,11 +143,23 @@ final class RequestLineWriter {
 
     private void retry(Retry retry) {
         lines.add(new io.descoped.dc.dsl.syntax.Retry(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                Printing.integer(retry.status()), duration(retry.every(), at.part("retry"))));
+                Printing.integer(retry.status()), duration(printing, retry.every(), at.part("retry"), EVERY,
+                "the wait of the retry of " + owner)));
     }
 
     // the largest unit that gives the duration in a whole number; a model's duration is longer than zero
-    private DurationLiteral duration(Duration every, StepAddress field) {
+    /**
+     * A duration of the model in the largest unit that gives it in a whole number; one that no unit gives, or that is
+     * longer than the language writes, is reported and written as one second.
+     *
+     * @param printing the printing
+     * @param every    the duration, longer than zero
+     * @param field    its place in the model
+     * @param name     the name of its field
+     * @param what     what it is, for a message: "the wait of the retry of the function 'a'"
+     * @return the duration as written
+     */
+    static DurationLiteral duration(Printing printing, Duration every, StepAddress field, String name, String what) {
         long seconds = every.getSeconds();
         long nanos = every.getNano();
         if (nanos == 0) {
@@ -158,15 +170,15 @@ final class RequestLineWriter {
                     : duration(seconds, SECONDS);
         }
         if (nanos % NANOS_PER_MILLI != 0) {
-            printing.report(PrintCodes.INEXACT_DURATION, field, EVERY, "the wait of the retry of "
-                    + owner + " is " + every + ", which no unit of the language"
+            printing.report(PrintCodes.INEXACT_DURATION, field, name, what
+                    + " is " + every + ", which no unit of the language"
                     + " (ms, s, m, h) gives in a whole number");
             return duration(1, SECONDS);
         }
         long millis = nanos / NANOS_PER_MILLI;
         if (seconds > (Long.MAX_VALUE - millis) / MILLIS_PER_SECOND) {
-            printing.report(PrintCodes.OUT_OF_RANGE, field, EVERY, "the wait of the retry of "
-                    + owner + " is " + every + ", more milliseconds, its only exact"
+            printing.report(PrintCodes.OUT_OF_RANGE, field, name, what
+                    + " is " + every + ", more milliseconds, its only exact"
                     + " unit, than the language writes");
             return duration(1, SECONDS);
         }

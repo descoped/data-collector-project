@@ -11,7 +11,8 @@ the plug-in API alone ([The SDK](../sdk.md)).
 | [core](core.md) | 1 | What every text is: the characters and tokens, the file, statements and blocks, values, parameters, the topic, the `uses` line, conformance, mistakes and the layout | [`core-1.json`](core-1.json) |
 | [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
 | [crawl](crawl.md) | 1 | Crawling a web site: a function that starts at a URL and the sitemaps it names, follows the links of its pages to a depth, keeps to a declared scope, obeys robots.txt and a page's directives, and stores the kinds of document it keeps. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
-| [auth](auth.md) | 1 | Logins: by requests the text writes, or `oauth`, a standard OAuth 2.0 login (the JWT bearer grant); the `auth` line of a request, a feed and a crawl. Builds on `api` and `crawl` | [`auth-1.json`](auth-1.json) |
+| [journey](journey.md) | 1 | Steps in a browser: a function that opens a browser session at a URL through a fetcher that offers sessions, goes to pages, types a secret, clicks, selects and waits, then takes `api`'s steps on the rendered page. Builds on `api` | [`journey-1.json`](journey-1.json) |
+| [auth](auth.md) | 1 | Logins: by requests the text writes, `oauth`, a standard OAuth 2.0 login (the JWT bearer grant), or the session a journey ends with (`auth name from journey`); the `auth` line of a request, a feed and a crawl. Builds on `api` and `crawl` | [`auth-1.json`](auth-1.json) |
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |
 | [regex](regex.md) | 1 | Regular expressions, on the text of the query before | [`regex-1.json`](regex-1.json) |
@@ -23,7 +24,8 @@ the plug-in API alone ([The SDK](../sdk.md)).
 ## How the specs are governed
 
 - **The core and the features.** The core knows no HTTP, no feed and no query language. Every other word belongs to
-  a feature: `api` is collecting from an API, `crawl` is crawling a web site, `auth` is logging in to either, each
+  a feature: `api` is collecting from an API, `crawl` is crawling a web site, `journey` is steps in a browser, `auth`
+  is logging in, each
   query language is a feature of its own, and so is each provider of functions a deployment adds. Crawling is never
   folded into `api`: `crawl` builds on it (the source, its headers and its limits are `api`'s), and takes none of
   its words.
@@ -42,7 +44,7 @@ the plug-in API alone ([The SDK](../sdk.md)).
   feature, and reads a text written for the same major and the same or an earlier minor; it refuses any other
   ([conformance](core.md#the-uses-line-and-conformance)).
 - **Before the first release.** Until dc 4.0.0 is released, nothing is published that a text could be written
-  against, so the built-in features stay at their first version (`core 1`, `api 1`, `crawl 1`, `auth 1`, `jq 1`,
+  against, so the built-in features stay at their first version (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`,
   `xpath 1`, `regex 1`, `css 1`) and change in place, each change with its documents in the same pull request. From the release on, the
   rules above hold without exception.
 - **A change to a spec is a change of its version.** What a spec says changes only with a new version of it: a new

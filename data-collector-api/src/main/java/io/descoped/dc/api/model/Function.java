@@ -6,7 +6,7 @@ import java.util.List;
  * A function of a specification: it has an id, by which a {@link Call} and the specification's start name it, and the
  * parameters a call gives it. It sees its parameters and the specification's, and nothing of its caller.
  */
-public sealed interface Function permits Request, Feed, Crawl {
+public sealed interface Function permits Request, Feed, Crawl, Journey {
 
     /**
      * The function's id.

@@ -375,7 +375,16 @@ public final class ApiFeature {
         return lines;
     }
 
-    private static List<Word> steps(String in, int order) {
+    /**
+     * The steps of {@code api} where they stand: {@code call}, {@code items}, {@code each}, {@code store} and
+     * {@code process}, in a request, a feed, an items or an each block of {@code api}, and in a journey, whose block
+     * takes them. They stay words of {@code api}.
+     *
+     * @param in    the block they stand in
+     * @param order the index of their section there
+     * @return the words where they stand there
+     */
+    static List<Word> steps(String in, int order) {
         return List.of(
                 word("call", in, STEP, order)
                         .follows(slot(NAME_SLOT, "the id of the function"), sign("("), option(repeat(slot(

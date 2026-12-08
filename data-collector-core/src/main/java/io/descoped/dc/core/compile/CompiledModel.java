@@ -1,8 +1,10 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryLanguages;
@@ -17,22 +19,23 @@ import java.util.Objects;
 
 /**
  * The compile of the model of a specification: what a run needs of it, compiled
- * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has five
+ * once when the worker is built, and the diagnostics of what in it does not fit or does not compile. It has six
  * steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
  * find; the warnings of an earlier step come first:
  * <ol>
  *   <li>the conformance of the specification: each feature its {@code uses} names is one dc has, in a version it
  *       reads, and {@code api} is named ({@code ModelFeatures}, codes {@code spec.*});</li>
- *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*}) and of a crawl ({@code CrawlChecks},
- *       codes of {@link CrawlCodes});</li>
+ *   <li>the checks on the model ({@link ModelChecks}, codes {@code check.*}), of a crawl ({@code CrawlChecks},
+ *       codes of {@link CrawlCodes}) and of a journey ({@code JourneyChecks}, codes of {@link JourneyCodes});</li>
  *   <li>the limits of dc ({@code ModelLimits}, codes of {@link LimitCodes}, and {@code spec.not-in-uses} for a
  *       query whose language the uses line does not name);</li>
  *   <li>the queries a run evaluates and the calls of functions its values make ({@code ModelTexts}, codes
  *       {@code query.*}, {@code function.*} and {@code spec.not-in-uses} for a call of a provider the uses line does
  *       not name): the table of queries ({@link CompiledQueries}), each query compiled by its language, and each call
- *       checked against the function providers;</li>
+ *       checked against the function providers, and each fetcher against the fetcher providers;</li>
  *   <li>the names the values, the bindings and the queries read, each seen where it is read, and the paging value
- *       each feed's URL reads ({@code ModelVariables}, codes of {@link VariableCodes}).</li>
+ *       each feed's URL reads ({@code ModelVariables}, codes of {@link VariableCodes});</li>
+ *   <li>a journey, which dc does not run yet ({@link LimitCodes#JOURNEY_NOT_BUILT}).</li>
  * </ol>
  * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
  * model, the query languages dc has ({@link QueryLanguages#installed()}) and the function providers
@@ -89,6 +92,7 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         }
         diagnostics.addAll(ModelChecks.check(model));
         diagnostics.addAll(CrawlChecks.check(model));
+        diagnostics.addAll(JourneyChecks.check(model));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
@@ -101,6 +105,11 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         diagnostics.addAll(table.diagnostics());
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));
+        }
+        if (!hasErrors(diagnostics)) {
+            model.functions().values().stream().filter(Journey.class::isInstance).forEach(journey -> diagnostics.add(
+                    Diagnostic.error(LimitCodes.JOURNEY_NOT_BUILT, StepAddress.of(journey.id()), null, "The journey "
+                            + journey.id() + " is read and checked, and dc runs no journey yet")));
         }
         return new CompiledModel(table.queries(), diagnostics);
     }

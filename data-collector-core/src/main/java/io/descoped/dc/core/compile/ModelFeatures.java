@@ -3,6 +3,7 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -12,6 +13,7 @@ import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.JourneyFeature;
 import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.util.ArrayList;
@@ -24,9 +26,11 @@ import java.util.Optional;
  * {@code uses} names is one dc has, in a version dc reads ({@link SpecCodes#UNKNOWN_FEATURE},
  * {@link SpecCodes#UNKNOWN_VERSION}), the core is not named ({@link SpecCodes#CORE_NAMED}), and {@code api}, which
  * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}), and so is {@code crawl} when the specification
- * has a crawl, and {@code auth} when it has a login or a function that names one. A specification that fails here is
+ * has a crawl, {@code journey} when it has a journey, and {@code auth} when it has a login or a function that names
+ * one. A specification that fails here is
  * checked no further. That every query language and provider of functions the model uses is named is checked where
- * the queries and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field is {@code uses[feature]}, or
+ * the queries and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field
+ * is {@code uses[feature]}, or
  * {@code uses}, which the server places at the text.
  */
 final class ModelFeatures {
@@ -70,6 +74,12 @@ final class ModelFeatures {
                     + " which is a word of crawl, and its uses does not name crawl: name it with its version, crawl "
                     + CrawlFeature.VERSION.written()));
         }
+        if (!model.uses().containsKey(JourneyFeature.NAME) && model.functions().values().stream()
+                .anyMatch(Journey.class::isInstance)) {
+            diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a journey,"
+                    + " which is a word of journey, and its uses does not name journey: name it with its version,"
+                    + " journey " + JourneyFeature.VERSION.written()));
+        }
         if (!model.uses().containsKey(AuthFeature.NAME) && usesALogin(model)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a login,"
                     + " which is a word of auth, and its uses does not name auth: name it with its version, auth "
@@ -84,6 +94,7 @@ final class ModelFeatures {
             case Request request -> request.login() != null;
             case Feed feed -> feed.login() != null;
             case Crawl crawl -> crawl.login() != null;
+            case Journey _ -> false;
         });
     }
 

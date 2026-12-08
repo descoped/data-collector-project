@@ -190,7 +190,7 @@ final class RequestLineReader {
         reading.put(at.part("retry"), retry.span());
         int status = status(retry.status());
         this.retry = new io.descoped.dc.api.model.Retry(status == NO_STATUS ? STAND_IN_STATUS : status,
-                duration(retry.every()));
+                duration(reading, retry.every(), "a retry"));
     }
 
     private void accept(Accept accept) {
@@ -246,7 +246,16 @@ final class RequestLineReader {
         return (int) code.value();
     }
 
-    private Duration duration(DurationLiteral every) {
+    /**
+     * A duration of the text, longer than zero: one too long, negative or zero is reported and read as one second, so
+     * that the reading goes on.
+     *
+     * @param reading the reading
+     * @param every   the duration as written
+     * @param what    what waits, for a message: "a retry"
+     * @return the duration
+     */
+    static Duration duration(Reading reading, DurationLiteral every, String what) {
         long amount = every.amount();
         long secondsPer = switch (every.unit()) {
             case "m" -> SECONDS_PER_MINUTE;
@@ -260,12 +269,12 @@ final class RequestLineReader {
         }
         if (amount < 0) {
             reading.report(ModelCodes.OUT_OF_RANGE, every.span(), "the duration " + Reading.shown(every.written())
-                    + " is negative; a retry waits longer than zero");
+                    + " is negative; " + what + " waits longer than zero");
             return STAND_IN_DURATION;
         }
         if (amount == 0) {
             reading.report(ModelCodes.OUT_OF_RANGE, every.span(), "the duration " + Reading.shown(every.written())
-                    + " is zero; a retry waits longer than zero");
+                    + " is zero; " + what + " waits longer than zero");
             return STAND_IN_DURATION;
         }
         return "ms".equals(every.unit()) ? Duration.ofMillis(amount) : Duration.ofSeconds(amount * secondsPer);

@@ -18,8 +18,17 @@ import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.AuthFrom;
+import io.descoped.dc.dsl.syntax.Click;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.GoTo;
+import io.descoped.dc.dsl.syntax.Journey;
+import io.descoped.dc.dsl.syntax.JourneyLine;
+import io.descoped.dc.dsl.syntax.SelectOption;
+import io.descoped.dc.dsl.syntax.TypeSecret;
+import io.descoped.dc.dsl.syntax.WaitFor;
+import io.descoped.dc.dsl.syntax.WaitKind;
 import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Each;
 import io.descoped.dc.dsl.syntax.Keep;
@@ -452,6 +461,7 @@ final class Printer {
             case LimitLine line -> limitLine(line);
             case FeedLine line -> feedLine(line);
             case CrawlLine line -> crawlLine(line);
+            case JourneyLine line -> journeyLine(line);
             case Step step -> step(step);
             case ItemVariable variable -> line(variable.trivia(),
                     new Line().word("var").name(variable.name()).word(EQUALS).query(variable.query()));
@@ -501,6 +511,16 @@ final class Printer {
             case OAuth oauth -> {
                 open(oauth.trivia(), new Line().word("auth").name(oauth.name()).word("oauth").word(OPEN));
                 block(oauth.trivia(), oauth.lines(), oauth.close());
+            }
+            case AuthFrom from -> {
+                Line line = new Line().word("auth").name(from.name()).word("from")
+                        .name(required(from.journey(), "the journey of a login"));
+                if (from.close() == null) {
+                    line(from.trivia(), line);
+                } else {
+                    open(from.trivia(), line.word(OPEN));
+                    block(from.trivia(), from.origins(), from.close());
+                }
             }
             case Auth auth -> {
                 open(auth.trivia(), new Line().word("auth").name(auth.name()).word(OPEN));
@@ -622,6 +642,35 @@ final class Printer {
                 Value url = required(crawl.url(), "the URL of a crawl");
                 open(crawl.trivia(), new Line().word("crawl").name(crawl.name()).value(url).word(OPEN));
                 block(crawl.trivia(), crawl.lines(), crawl.close());
+            }
+            case Journey journey -> {
+                Value url = required(journey.url(), "the URL of a journey");
+                open(journey.trivia(), new Line().word("journey").name(journey.name()).value(url).word(OPEN));
+                // the fetcher and the steps in the browser, then the steps on the page
+                List<Statement> statements = new ArrayList<>(journey.lines());
+                statements.addAll(journey.steps());
+                block(journey.trivia(), statements, journey.close());
+            }
+        }
+    }
+
+    private void journeyLine(JourneyLine line) {
+        switch (line) {
+            case FetchWith fetch -> line(fetch.trivia(), new Line().fetcher(fetch));
+            case GoTo go -> line(go.trivia(), new Line().word("go").word("to").value(go.url()));
+            case TypeSecret type -> line(type.trivia(), new Line().word("type").query(type.target()).word("from")
+                    .value(type.secret()));
+            case Click click -> line(click.trivia(), new Line().word("click").query(click.target()));
+            case SelectOption select -> line(select.trivia(), new Line().word("select").query(select.target())
+                    .word("option").value(select.option()));
+            case WaitFor wait -> {
+                Line text = new Line().word("wait").word("for");
+                if (wait.kind() == WaitKind.ELEMENT) {
+                    text.query(wait.element());
+                } else {
+                    text.word(wait.kind().word()).value(wait.value());
+                }
+                line(wait.trivia(), text.word("up").word("to").word(wait.upTo().written()));
             }
         }
     }

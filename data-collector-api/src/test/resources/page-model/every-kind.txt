@@ -165,6 +165,11 @@ Specification
       origins
         Template "https://files.example"
         Template "https://${host}:8443"
+    JourneyLogin
+      id "bank"
+      journey "walk"
+      origins
+        Template "https://files.example"
   functions
     Request
       id "sign-in"
@@ -532,4 +537,79 @@ Specification
       pages 5000
       robotsAllow
         Template "/data/"
+    Journey
+      id "walk"
+      url
+        Template "/login"
+      fetch
+        Fetch
+          fetcher "browser"
+          options
+            "engine"
+              Template "chromium"
+      browserSteps
+        GoTo
+          url
+            Template "/start"
+        TypeSecret
+          target
+            LanguageQuery
+              language "css"
+              text "#ssn"
+              input null
+              bindings {}
+          secret
+            Secret "bank.ssn"
+        SelectOption
+          target
+            LanguageQuery
+              language "css"
+              text "#lang"
+              input null
+              bindings {}
+          option
+            Template "nb"
+        Click
+          target
+            LanguageQuery
+              language "css"
+              text "button[type=submit]"
+              input null
+              bindings {}
+        WaitFor
+          url
+            Template "/overview"
+          upTo PT2M
+        WaitFor
+          text
+            Template "Welcome"
+          upTo PT30S
+        WaitFor
+          selector
+            LanguageQuery
+              language "css"
+              text "button[type=submit]"
+              input null
+              bindings {}
+          upTo PT10S
+      steps
+        Items
+          split
+            LanguageQuery
+              language "css"
+              text ".account"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "css"
+              text ".number"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "account"
+              state {}
   start "sign-in"

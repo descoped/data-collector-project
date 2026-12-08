@@ -1,0 +1,303 @@
+{
+  "feature": "journey",
+  "version": "1",
+  "kind": "domain",
+  "title": "A journey through a web site",
+  "meaning": "A journey through a web site: a function that opens a browser session, walks a path of the site's pages step by step, logged in, perhaps with a person there to approve, and stores from the page it ends on.",
+  "buildsOn": ["api"],
+  "blocks": [
+    {
+      "name": "journey",
+      "noun": "the journey",
+      "meaning": "The fetcher of the session, the steps that run in the browser in the order written, then the steps of api that run on the page the browser ends on.",
+      "sections": ["the fetcher", "the steps of the browser", "the steps on the page"],
+      "atLeastOne": null,
+      "entry": []
+    }
+  ],
+  "slots": [],
+  "words": [
+    {
+      "word": "journey",
+      "in": "specification",
+      "group": "function",
+      "order": 2,
+      "follows": [
+        {"slot": "name", "role": "the id of the function"},
+        {"slot": "value", "role": "the URL the session opens first, which the parameters fill in; one that starts with / is relative to the source's"},
+        {"opens": "journey"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start.",
+      "codes": ["model.duplicate-function", "check.no-source", "journey.not-start", "journey.secret"]
+    },
+    {
+      "word": "go",
+      "in": "journey",
+      "group": "browser step",
+      "order": 1,
+      "follows": [
+        {"keyword": "to"},
+        {"slot": "value", "role": "the URL, which the parameters fill in; one that starts with / is relative to the source's"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Opens the URL in the session, and waits until the page has loaded.",
+      "codes": ["check.no-source", "journey.secret"]
+    },
+    {
+      "word": "type",
+      "in": "journey",
+      "group": "browser step",
+      "order": 1,
+      "follows": [
+        {"slot": "query", "role": "a css query, which the browser evaluates: the field, its first match"},
+        {"keyword": "from"},
+        {"keyword": "secret"},
+        {"slot": "raw", "role": "the name of the secret in the worker's secrets provider"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Types the secret into the first element the selector matches, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page and a frame of an origin the operator binds it to (data.collector.credentials.<name>.origins).",
+      "codes": ["journey.selector-not-css", "model.blank-text"]
+    },
+    {
+      "word": "click",
+      "in": "journey",
+      "group": "browser step",
+      "order": 1,
+      "follows": [
+        {"slot": "query", "role": "a css query, which the browser evaluates: the element, its first match"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Clicks the first element the selector matches.",
+      "codes": ["journey.selector-not-css"]
+    },
+    {
+      "word": "select",
+      "in": "journey",
+      "group": "browser step",
+      "order": 1,
+      "follows": [
+        {"slot": "query", "role": "a css query, which the browser evaluates: the select element, its first match"},
+        {"keyword": "option"},
+        {"slot": "value", "role": "the value of the option; not secret"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Chooses the option of the value in the first select element the selector matches.",
+      "codes": ["journey.selector-not-css", "journey.secret"]
+    },
+    {
+      "word": "wait",
+      "in": "journey",
+      "group": "browser step",
+      "order": 1,
+      "follows": [
+        {"keyword": "for"},
+        {
+          "choice": [
+            [
+              {"keyword": "url"},
+              {"slot": "value", "role": "the start of the URL of the page, which the parameters fill in; one that starts with / is relative to the source's"}
+            ],
+            [
+              {"keyword": "text"},
+              {"slot": "value", "role": "a text the page shows; not secret"}
+            ],
+            [
+              {"slot": "query", "role": "a css query, which the browser evaluates: an element the page has"}
+            ]
+          ]
+        },
+        {"keyword": "up"},
+        {"keyword": "to"},
+        {"slot": "duration", "role": "the longest wait"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code.",
+      "codes": ["journey.selector-not-css", "journey.secret", "check.no-source", "model.out-of-range"]
+    }
+  ],
+  "takes": [
+    {
+      "owner": "api",
+      "word": "fetch",
+      "in": "journey",
+      "group": "fetcher",
+      "order": 0,
+      "follows": [
+        {"keyword": "with"},
+        {"slot": "name", "role": "the name of a fetcher the uses line names"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "fetch-option", "role": "an option of the fetcher"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": true,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The fetcher whose browser session the journey runs in, with its options: one that offers sessions. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects, behind the operator's egress filter. A journey through it has no login and no signer.",
+      "codes": ["fetch.unknown", "fetch.options", "journey.no-sessions", "model.duplicate-argument"]
+    },
+    {
+      "owner": "api",
+      "word": "call",
+      "in": "journey",
+      "group": "step",
+      "order": 2,
+      "follows": [
+        {"slot": "name", "role": "the id of the function"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "argument", "role": "an argument"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step.",
+      "codes": ["check.unknown-function", "check.missing-argument", "check.unknown-argument", "check.cycle", "model.duplicate-argument"]
+    },
+    {
+      "owner": "api",
+      "word": "items",
+      "in": "journey",
+      "group": "step",
+      "order": 2,
+      "follows": [
+        {"slot": "query", "role": "the split, which gives the items"},
+        {"keyword": "key"},
+        {"slot": "query", "role": "the key of an item, read from it: its position"},
+        {"opens": "items"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source.",
+      "codes": ["check.more-than-one-items", "check.nested-items", "syntax.too-deep"]
+    },
+    {
+      "owner": "api",
+      "word": "each",
+      "in": "journey",
+      "group": "step",
+      "order": 2,
+      "follows": [
+        {"slot": "query", "role": "the split"},
+        {"opens": "each"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Runs the block's steps for each element of the document, one after the other.",
+      "codes": ["syntax.too-deep"]
+    },
+    {
+      "owner": "api",
+      "word": "store",
+      "in": "journey",
+      "group": "step",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"slot": "name", "role": "the content key"}
+            ],
+            [
+              {"slot": "value", "role": "the content key"}
+            ]
+          ]
+        },
+        {
+          "option": [
+            {"keyword": "with"},
+            {"opens": "with"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function.",
+      "codes": ["check.store-outside-items", "model.duplicate-state"]
+    },
+    {
+      "owner": "api",
+      "word": "process",
+      "in": "journey",
+      "group": "step",
+      "order": 2,
+      "follows": [
+        {"slot": "string", "role": "the name of a processor; plain text"},
+        {
+          "option": [
+            {"keyword": "yields"},
+            {
+              "repeat": [
+                {"slot": "name", "role": "a name the processor gives back"}
+              ],
+              "separator": ","
+            }
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Runs a processor of the deployment on the response; the names it yields are seen by the later steps.",
+      "codes": []
+    }
+  ],
+  "reserved": [],
+  "codes": [
+    {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
+    {"code": "model.out-of-range", "meaning": "A wait for whose longest wait is zero or too long."},
+    {"code": "model.blank-text", "meaning": "The blank name of the secret of a type."},
+    {"code": "check.no-source", "meaning": "A URL written with / first in a specification without a source."},
+    {"code": "journey.not-start", "meaning": "A journey that is not the start of its specification, its first function: a run opens one browser, at its start, and a specification has one journey at most."},
+    {"code": "journey.selector-not-css", "meaning": "A selector of a type, a click, a select or a wait for that is not one query of css: the browser evaluates it."},
+    {"code": "journey.secret", "meaning": "A URL of a journey, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret."},
+    {"code": "journey.no-sessions", "meaning": "A journey whose fetcher offers no browser sessions."},
+    {"code": "fetch.unknown", "meaning": "A fetch with that names http, or a name that is not a fetcher dc has."},
+    {"code": "fetch.options", "meaning": "A fetch with whose options its fetcher does not take."}
+  ]
+}
