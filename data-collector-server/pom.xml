@@ -16,6 +16,8 @@
     <description>The data collector server: runs specifications as tasks over HTTP, with integrity check and recovery of rawdata topics.</description>
 
     <properties>
+        <!-- not the SDK's: never on Maven Central (docs/releasing.md) -->
+        <skipPublishing>true</skipPublishing>
         <!-- requires: Tika, Undertow and lmdbjava are automatic modules, so javac warns on every requires
              of them. opens: worker.config is a package of resources only (worker.config/page-test.dc), which
              javac does not see. Neither can be changed in this module. -->

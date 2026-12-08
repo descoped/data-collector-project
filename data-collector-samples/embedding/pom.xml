@@ -20,6 +20,8 @@
     <description>An application that embeds dc, as a named module. Not published.</description>
 
     <properties>
+        <!-- never on Maven Central either (docs/releasing.md) -->
+        <skipPublishing>true</skipPublishing>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
         <maven.javadoc.skip>true</maven.javadoc.skip>
