@@ -13,5 +13,6 @@
 /profile/s3/conf/application.properties
 **/application-override.properties
 
-# the token of the crawl setup (compose/crawl)
+# the tokens of the crawl and journey setups (compose/crawl, compose/journey)
 /compose/crawl/.env
+/compose/journey/.env

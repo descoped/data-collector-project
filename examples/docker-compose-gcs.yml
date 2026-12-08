@@ -3,8 +3,8 @@ services:
   data-collector-gcs:
     image: $DC_IMAGE
     ports:
-      - 9990:9990
-      - 9992:9992
+      - 127.0.0.1:9990:9990
+      - 127.0.0.1:9992:9992
     environment:
       - DC_http.authentication.secrets.provider=mounted
       - DC_http.authentication.secrets.mounted.directory=/dc-secrets
