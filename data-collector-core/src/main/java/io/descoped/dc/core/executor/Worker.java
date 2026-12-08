@@ -694,7 +694,8 @@ public class Worker {
             return this;
         }
 
-        // what the worker's HTTP client is wrapped in: a test's, which holds the requests and responses dc made
+        // what the worker's HTTP client is wrapped in: a test's, which holds the requests and responses dc made. Only
+        // tests set it (through WorkerInternals); it is no extension point
         WorkerBuilder httpClient(UnaryOperator<Client> wrapper) {
             this.httpClient = Objects.requireNonNull(wrapper, "wrapper");
             return this;

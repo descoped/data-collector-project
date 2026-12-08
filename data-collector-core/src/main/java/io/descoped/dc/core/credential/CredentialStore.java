@@ -284,7 +284,8 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     /**
      * A login's credential ({@code client secret "name"}, {@code refresh token "name"}), which is bound to issuers and
      * checked against them before the run starts: a copy in guarded memory, which the caller reads inside its callbacks
-     * and closes. It is read as UTF-8 once here, so a value that is not fails as a secret that cannot be read does.
+     * and closes. It is read as UTF-8 once here, so a value that is not fails as a secret that cannot be read does; a
+     * later callback of the caller reads the same bytes, so its failure is not translated.
      *
      * @param name the name of the credential
      * @return the secret, which the caller closes
