@@ -24,15 +24,19 @@
       "order": 2,
       "follows": [
         {"slot": "name", "role": "the id of the function"},
-        {"slot": "value", "role": "the URL the session opens first, which the parameters fill in; one that starts with / is relative to the source's"},
+        {
+          "option": [
+            {"slot": "value", "role": "the URL the session opens first, which the parameters fill in; one that starts with / is relative to the source's; none for a journey a login of the authorization code grant goes through"}
+          ]
+        },
         {"opens": "journey"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start.",
-      "codes": ["model.duplicate-function", "check.no-source", "journey.not-start", "journey.secret"]
+      "meaning": "A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. A journey that a login of the authorization code grant of auth goes through has no URL: its session opens at the issuer's authorization endpoint, the person logs in, and it ends at the issuer's redirect, with no page.",
+      "codes": ["model.duplicate-function", "check.no-source", "journey.not-start", "journey.secret", "journey.url", "journey.no-page"]
     },
     {
       "word": "go",
@@ -118,6 +122,9 @@
               {"slot": "value", "role": "a text the page shows; not secret"}
             ],
             [
+              {"keyword": "redirect"}
+            ],
+            [
               {"slot": "query", "role": "a css query, which the browser evaluates: an element the page has"}
             ]
           ]
@@ -130,8 +137,8 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code.",
-      "codes": ["journey.selector-not-css", "journey.secret", "check.no-source", "model.out-of-range"]
+      "meaning": "Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; or, as the last step in the browser of a journey a login of the authorization code grant goes through, until the browser is sent to the login's redirect URI, which dc catches before it leaves the browser. Past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code.",
+      "codes": ["journey.selector-not-css", "journey.secret", "check.no-source", "model.out-of-range", "journey.redirect"]
     }
   ],
   "takes": [
@@ -297,6 +304,9 @@
     {"code": "journey.selector-not-css", "meaning": "A selector of a type, a click, a select or a wait for that is not one query of css: the browser evaluates it."},
     {"code": "journey.secret", "meaning": "A URL of a journey, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret."},
     {"code": "journey.no-sessions", "meaning": "A journey whose fetcher offers no browser sessions."},
+    {"code": "journey.url", "meaning": "A journey without a URL that no login of the authorization code grant goes through, or one with a URL that such a login goes through: its session opens at the issuer's authorization endpoint."},
+    {"code": "journey.redirect", "meaning": "A wait for redirect that is not the last step in the browser of a journey a login of the authorization code grant goes through, or such a journey whose last step in the browser is not one."},
+    {"code": "journey.no-page", "meaning": "A step on the page other than a call without arguments in a journey a login of the authorization code grant goes through: it ends at the issuer's redirect, and has no page."},
     {"code": "fetch.unknown", "meaning": "A fetch with that names http, or a name that is not a fetcher dc has."},
     {"code": "fetch.options", "meaning": "A fetch with whose options its fetcher does not take."}
   ]

@@ -490,7 +490,7 @@ its key does not take fails every request of the run through it, and the log nam
 | `data.collector.browser.page-requests` | 100 | The most requests a page may make besides its document; the rest are failed. 0 lets a page make none. |
 | `data.collector.browser.chromium.endpoints` | not set | The DevTools servers of the Chromium browsers that open the sessions of journeys (`engine = 'chromium'`), each an `http://` URL with a host and a port and nothing else (`http://chromium:9222`), joined with `,`; one session at a time each. |
 | `data.collector.browser.chromium.egress-proxy` | not set | The egress proxy every request of a session goes out through, an `http://` URL with a host and a port as the browser reaches it (`http://egress:3128`). Without it no session opens. |
-| `data.collector.journey.allowed-origins` | not set | The origins a journey's browser may open and wait for, the sites and their identity providers (`https://www.example-bank.no,https://idp.example.no`), joined with `,`; dc checks each URL of a journey against it when its run starts. Without it no journey runs (`journey.origin-not-allowed`). |
+| `data.collector.journey.allowed-origins` | not set | The origins a journey's browser may open and wait for, the sites and their identity providers (`https://www.example-bank.no,https://idp.example.no`), joined with `,`; dc checks each URL of a journey against it when its run starts, and the issuer's authorization endpoint of a login of the authorization code grant once its request is pushed. Without it no journey runs (`journey.origin-not-allowed`). |
 
 Lightpanda runs in containers of its own, from its official image pinned by its digest, never in dc's image:
 

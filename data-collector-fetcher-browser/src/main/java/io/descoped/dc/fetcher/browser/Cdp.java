@@ -31,9 +31,9 @@ import java.util.function.Predicate;
  * the browser longer than the most the connection takes (twice the most of a body, and a megabyte for the rest of the
  * message) ends the connection, and what waits on it fails with a {@link BodyTooLargeException}. Closing it aborts the
  * WebSocket at once: the browser drops the page and its requests. Nothing of a message is ever in a failure's
- * message: a page's text may hold anything. A connection of a browser session keeps no event
- * ({@link #connect(HttpClient, URI, long, long, boolean, Consumer)}): it enables no domain that sends one, and what the
- * browser sends unasked is dropped as it comes.
+ * message: a page's text may hold anything. A connection of a browser session keeps only the events it is told to
+ * ({@link #connect(HttpClient, URI, long, long, Predicate, Consumer)}): {@code Fetch.requestPaused} of the one pattern
+ * of a login's redirect, and what else the browser sends unasked is dropped as it comes.
  */
 final class Cdp implements AutoCloseable {
 

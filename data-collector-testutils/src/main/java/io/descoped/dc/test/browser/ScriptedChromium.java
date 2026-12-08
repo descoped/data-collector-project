@@ -49,6 +49,11 @@ import java.util.regex.Pattern;
  * ({@link Page#movesFocusTo}, {@link Page#opensOnFocus}). A command it does not know is refused. It keeps every command it was sent
  * ({@link #commands()}), the URLs it opened, what was clicked, chosen and typed, and the proxy and the
  * {@code User-Agent} a session set.
+ * <p>
+ * A page may be made when its URL is opened ({@link #route}), as an issuer's login page that holds what its URL asks.
+ * {@code Fetch.enable} takes one pattern, matched as Chromium's ({@link #globMatches}): a navigation it matches is not
+ * opened, the page stays, and the connection that enabled it is sent {@code Fetch.requestPaused}; the URLs it paused
+ * ({@link #caught()}) and the requests failed ({@link #failed()}) are kept.
  */
 public final class ScriptedChromium implements AutoCloseable {
 

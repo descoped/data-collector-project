@@ -12,6 +12,26 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **A person's login by the authorization code grant.** An `oauth` login of `auth` takes `grant authorization code
+  through name`, with `redirect "..."` (the client's redirect URI, required) and `level "..."` (asked as `acr_values`
+  and required as the ID token's `acr`): a person logs in at the issuer in the browser of the journey of the name,
+  which has no URL and ends its steps in the browser with the new `wait for redirect up to d` of `journey`. dc pushes
+  its request to the issuer (PAR, RFC 9126, required: no part of the request goes into the browser but the client id
+  and the `request_uri`) with a new state, nonce and PKCE verifier (`S256`, RFC 7636), the client's proof and a DPoP
+  proof; opens the journey's browser at the issuer's authorization endpoint, whose origin the operator must allow;
+  catches the issuer's redirect there with one pattern of `Fetch` that holds the state, and fails that navigation so
+  the code never leaves the browser; checks the redirect's `state` and `iss` (RFC 9207), exchanges the code once with
+  the verifier, and checks the ID token as OpenID Connect requires (an algorithm of a public key, the issuer's key by
+  `kid`, `iss`, `aud`, `azp`, `exp`, `iat`, `nonce`, `acr`, `sub`, `at_hash`). The login is never run again in the run:
+  a refresh token the issuer gives is held in guarded memory for the run alone and renews the token, and without one
+  the run ends with `login.expired`. `profile fapi 2` takes the grant. New codes: `auth.not-for-grant`,
+  `auth.not-a-redirect`, `auth.journey-taken`, `journey.url`, `journey.redirect`, `journey.no-page`. The plug-in API's
+  `SessionRequest` has an optional `SessionRedirect`, and `Session` has `waitForRedirect`; the fetcher `browser`
+  enables `Fetch` for that one pattern alone and keeps its `Fetch.requestPaused` alone
+  ([A journey's session in Chromium](docs/architecture.md#a-journeys-session-in-chromium)). data-collector-testutils:
+  `OAuthProvider` has the authorization code grant with PAR, PKCE and ID tokens (`authorize`, `redirect`, `idToken`,
+  `idTokenAlgorithm`, `refreshWithCode`), `ScriptedChromium` pages made by a route and the pattern of `Fetch.enable`,
+  and the scripted fetcher's session approves at the simulated issuer.
 - **A journey types its secrets.** `type css '...' from secret 'name'` runs: the secret is read from the worker's
   secrets provider into guarded memory for its step and wiped when the step ends, must be bound to origins
   (`data.collector.credentials.<name>.origins`, or the run is refused before anything is sent) and is typed only into a

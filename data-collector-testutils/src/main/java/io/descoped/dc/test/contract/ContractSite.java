@@ -66,6 +66,20 @@ public final class ContractSite implements AutoCloseable {
             </script></body></html>""";
 
     /**
+     * The state of the login's request a browser session catches the redirect of.
+     */
+    public static final String SESSION_STATE = "contract-state_0123456789";
+
+    /**
+     * An issuer's page of a browser session, at {@code /session/issuer}: a link {@code #approve} to the redirect,
+     * {@code /session/callback}, with a code and {@link #SESSION_STATE}.
+     */
+    public static final String SESSION_ISSUER = """
+            <!DOCTYPE html><html><head><title>issuer</title></head><body>
+            <a id="approve" href="/session/callback?code=contract-code&state=%s">Approve</a>
+            </body></html>""".formatted(SESSION_STATE);
+
+    /**
      * The page a browser session goes to after its login, at {@code /session/next}.
      */
     public static final String SESSION_NEXT = """
@@ -204,6 +218,14 @@ public final class ContractSite implements AutoCloseable {
             case "origin/session/login" -> {
                 exchange.getResponseHeaders().add("Content-Type", HTML);
                 send(exchange, 200, SESSION_LOGIN.getBytes(StandardCharsets.UTF_8));
+            }
+            case "origin/session/issuer" -> {
+                exchange.getResponseHeaders().add("Content-Type", HTML);
+                send(exchange, 200, SESSION_ISSUER.getBytes(StandardCharsets.UTF_8));
+            }
+            case "origin/session/callback" -> {
+                exchange.getResponseHeaders().add("Content-Type", "text/plain");
+                send(exchange, 200, new byte[0]);
             }
             case "origin/session/next" -> {
                 exchange.getResponseHeaders().add("Content-Type", HTML);

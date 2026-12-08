@@ -1082,10 +1082,13 @@ that copies a typed value everywhere it can:
 | `Target.setDiscoverTargets` | `Target.targetInfoChanged`: the page's title and URL |
 | none | nothing: no event and no answer carried it, and an `alert` is dismissed by the browser |
 
-So the session enables no domain: it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
+So the session enables no domain that reports what a page does (`Fetch`, of a login's redirect, pauses one URL alone):
+it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
 `.setDownloadBehavior`, `.close`; `Target.getBrowserContexts`, `.createBrowserContext`, `.createTarget`,
 `.attachToTarget`; `Emulation.setUserAgentOverride`; `Page.navigate`, `.createIsolatedWorld`; `Runtime.callFunctionOn`;
-`Input.dispatchMouseEvent`; `Storage.getCookies`; and `Input.insertText`, on the typing connection alone), and drops what the browser sends unasked. A step runs a function of
+`Input.dispatchMouseEvent`; `Storage.getCookies`; `Input.insertText`, on the typing connection alone; and
+`Fetch.enable` and `Fetch.failRequest` of a session that catches a login's redirect, below), and drops what the
+browser sends unasked. A step runs a function of
 the plug-in's own in a world of its own beside the page's scripts (`Page.createIsolatedWorld`), which no script of the
 page can change, with the selector or text as an argument (never spliced into code), and gets back a code,
 coordinates or a yes or no, never what the page holds. A click is a press and a release of the mouse at the middle of
@@ -1096,6 +1099,27 @@ status, and the cookies (`cookies(origins)`) are those of the session's browser 
 origins (`Storage.getCookies`), each with its domain as the browser holds it (a leading dot for a domain cookie, none
 for a host's alone). The browser sends a `User-Agent` of Chromium's followed by dc's: it says it is Chromium, and that
 dc drives it.
+
+**A login's redirect: one pattern of `Fetch`.** A login of the authorization code grant
+([auth](language/auth.md#the-authorization-code-grant)) ends when the issuer sends the browser to the client's
+redirect URI with the code, and the code must not leave the browser: dc serves nothing there, and whatever answers at
+that address must never get it. The one way to catch that navigation is to have the browser pause it, so a session
+opened with a `SessionRedirect` sends `Fetch.enable` with one pattern and nothing else: `requestStage` `Request`,
+`resourceType` `Document`, and a `urlPattern` of the redirect URI (its scheme and host in lower case, the default port
+left out, `\`, `*` and `?` escaped) followed by `*state=<state>*`, the state of the login's request. The login pushed
+its request to the issuer (PAR), so the state is never in the browser before the issuer sends it there: no script of a
+page can build a request the pattern matches, and a request it does not match (a form, a `fetch`, a beacon, an image
+or a frame aimed at the redirect URI without the state) is never paused and never reported, so the table above holds
+for every other request. Of the browser's events the session keeps `Fetch.requestPaused` alone (`Cdp` drops the rest
+as they come), and of it reads only the URL and the request's id; it fails the request (`Fetch.failRequest`,
+`Aborted`), so the navigation is cancelled and the page stays where it was, and checks the URL
+(`SessionRedirect.isIt`: the same scheme, host, port and path, the redirect URI's own query first, one `state`, the
+request's). `ChromiumTest` holds it against Chromium 159, with an issuer's page whose scripts post, beacon, load an
+image and send a form in a frame to the redirect URI before the person approves: one event, the navigation with the
+state; the site never got the code; no message carried what was typed. What the event also carries is the
+navigation's URL and its headers: a page that put a secret into the redirect's own URL (as it could into any URL it
+opens) would have it there, the same residual a URL a page builds has everywhere. After the catch the session gives
+no page and no cookies, and dc closes it.
 
 #### A typed secret
 

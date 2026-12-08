@@ -7,6 +7,7 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.test.heap.HeapCanary;
@@ -71,6 +72,8 @@ class ChromiumTest {
     private static final String EGRESS = System.getenv().getOrDefault("DC_CHROMIUM_EGRESS", "http://egress:3128");
     private static final String USER_AGENT = "data-collector/chromium-test";
     private static final String CANARY = "Zq7canary41X";
+    // the state of a login's request, which the issuer's page sends the browser on with
+    private static final String STATE = "St4te-of-the-REQUEST_0123456789abcdefghijkl";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static Site site;
@@ -144,6 +147,27 @@ class ChromiumTest {
                           });
                         </script></body></html>
                         """))
+                // an issuer's login page: the person types and approves, and the page sends them on to the client's
+                // redirect with the code and the state; before that its scripts post to the redirect URI, load it in
+                // an image and a frame, and send a form there, none with the state
+                .answer("/idp", Site.Answer.html("""
+                        <html><head><title>issuer</title></head><body>
+                        <input id="pw" type="password">
+                        <button id="approve" onclick="approve()">Approve</button>
+                        <iframe name="side" style="display: none"></iframe>
+                        <form id="side-form" method="post" action="/callback" target="side">
+                          <input name="taken" value="form"></form>
+                        <script>
+                          fetch('/callback', {method: 'POST', body: 'fetched'}).catch(() => {});
+                          navigator.sendBeacon('/callback?code=beacon', 'beacon');
+                          new Image().src = '/callback?code=image';
+                          document.getElementById('side-form').submit();
+                          function approve() {
+                            location.href = '/callback?code=the-code&state=%s&iss=https%%3A%%2F%%2Fissuer.test';
+                          }
+                        </script></body></html>
+                        """.formatted(STATE)))
+                .answer("/callback", Site.Answer.of("text/plain", new byte[0]))
                 .answer("/beacon", Site.Answer.of("text/plain", new byte[0]))
                 .answer("/pixel", Site.Answer.of("image/gif", new byte[0]))
                 .answer("/posts-away", Site.Answer.html("""
@@ -239,8 +263,9 @@ class ChromiumTest {
         assertTrue(guarded.reason().contains("guard"), guarded::reason);
 
         session.close();
-        // the browser ended: the endpoint's next browser is a fresh one, with a WebSocket of its own
-        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        // the browser ended: the endpoint's next browser is a fresh one, with a WebSocket of its own, started after
+        // Docker's restart delay, which doubles with each restart of the run up to a minute
+        long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
         String after = null;
         while (System.nanoTime() - deadline < 0) {
             after = browserWebSocket();
@@ -351,6 +376,45 @@ class ChromiumTest {
             other.type("#pw", secret);
             assertTrue(other.waitFor(new SessionWait.Text(CANARY.substring(0, 6)), Duration.ofSeconds(10)));
             assertThrows(FetchFailedException.class, () -> other.cookies(List.of(URI.create(site.origin()))));
+        }
+    }
+
+    // a login's redirect is caught in the browser: the navigation to the redirect URI with the request's state is
+    // paused by the one pattern of Fetch and failed there, so the site never gets the code; what the issuer's page's
+    // scripts send to the redirect URI without the state is never paused or reported; what the person typed comes
+    // back in no message; and the session gives no page and no cookies
+    @Test
+    void thatALoginsRedirectIsCaughtBeforeItLeavesTheBrowser() throws Exception {
+        List<String> heard = Collections.synchronizedList(new ArrayList<>());
+        SlotPool pool = new SlotPool(List.of(URI.create(ENDPOINT)), 1);
+        URI redirect = site.url("/callback");
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            try (Session session = ChromiumSession.open(pool, URI.create(EGRESS), client,
+                    new SessionRequest(site.url("/idp"), Map.of(), new SessionRedirect(redirect, STATE)), context(),
+                    heard::add);
+                 NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+                session.type("#pw", secret);
+                assertTrue(session.waitFor(new SessionWait.Element("#approve"), Duration.ofSeconds(10)));
+                Thread.sleep(500);
+                session.click("#approve");
+                URI caught = session.waitForRedirect(Duration.ofSeconds(30)).orElseThrow();
+                assertTrue(caught.getRawQuery().contains("code=the-code"), caught::toString);
+                assertTrue(new SessionRedirect(redirect, STATE).isIt(caught));
+                assertThrows(FetchFailedException.class, session::page);
+            }
+            assertTrue(received("/callback").stream().noneMatch(request -> request.query() != null
+                    && request.query().contains("the-code")), "the code never leaves the browser");
+            assertTrue(received("/callback").stream().anyMatch(request -> "fetched".equals(request.body())),
+                    "the page's own requests to the redirect URI were not paused");
+            synchronized (heard) {
+                List<String> paused = heard.stream().filter(message -> message.contains("Fetch.requestPaused"))
+                        .toList();
+                assertEquals(1, paused.size(), "the navigation with the state alone is paused: " + paused);
+                assertTrue(paused.getFirst().contains("state=" + STATE));
+                for (String message : heard) {
+                    assertFalse(message.contains(CANARY), "a message of the browser carries what was typed");
+                }
+            }
         }
     }
 

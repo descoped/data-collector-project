@@ -100,6 +100,11 @@ import java.util.regex.Pattern;
  * its status and its {@code error}, which is logged with the {@code error_description}, every value the login sent
  * masked out of it.
  * <p>
+ * A login of the authorization code grant runs through its journey ({@link JourneyRun}): {@link #authorize} pushes its
+ * request (RFC 9126) and gives the URL the browser opens and the redirect it catches, {@link #authorized} checks the
+ * redirect and exchanges the code, and the ID token is checked ({@link IdTokens}); it is never run again, and its
+ * renewal is a refresh grant with the refresh token the run holds in guarded memory, or {@value #LOGIN_EXPIRED}.
+ * <p>
  * Renewal: a login runs again before the next request that uses it when less of its time is left than a tenth of it or
  * {@link #MARGIN}, whichever is less, so that no request goes out with headers that end on the way.
  * <p>
