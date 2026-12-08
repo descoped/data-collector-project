@@ -61,7 +61,7 @@ class WorkManagerTest {
     @Test
     void thatASuccessfulWorkersFutureCompletesNormally() throws Exception {
         WorkManager workManager = new WorkManager();
-        WorkManager.JobId jobId = workManager.run(worker("work-manager-success", 20));
+        WorkManager.JobId jobId = workManager.run(worker("work-manager-success", 20), null);
 
         CompletableFuture<?> future = workManager.future(jobId);
         future.get(30, TimeUnit.SECONDS);
@@ -73,7 +73,7 @@ class WorkManagerTest {
     @Test
     void thatCancelStopsTheRunningWorkers() {
         WorkManager workManager = new WorkManager();
-        WorkManager.JobId jobId = workManager.run(worker("work-manager-cancel", -1));
+        WorkManager.JobId jobId = workManager.run(worker("work-manager-cancel", -1), null);
         CompletableFuture<?> future = workManager.future(jobId);
         assertThrows(TimeoutException.class, () -> future.get(1, TimeUnit.SECONDS), "the worker pages without end");
 

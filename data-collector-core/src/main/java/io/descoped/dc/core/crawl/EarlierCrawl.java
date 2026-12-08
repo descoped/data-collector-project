@@ -2,6 +2,9 @@ package io.descoped.dc.core.crawl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.core.document.FileBodyHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -15,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,13 +33,14 @@ import java.util.Objects;
  * if it never had.
  * <p>
  * <b>Memory.</b> A few short texts an entry are kept in memory. The links of a page are written to a temporary file of
- * the run's own, each page's encrypted with a key that is only in memory (the store they come from may encrypt them),
- * and read back when the page is unchanged; {@link #close} deletes the file.
+ * the run's own that only its owner can access, each page's encrypted with a key that is only in memory (the store they
+ * come from may encrypt them), and read back when the page is unchanged; {@link #close} deletes the file.
  * <p>
  * Every entry is added by one thread before any is read; {@link #get} and {@link #links} may then be called by many.
  */
 public final class EarlierCrawl implements AutoCloseable {
 
+    private static final Logger LOG = LoggerFactory.getLogger(EarlierCrawl.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DOCUMENT = "document";
     private static final String CIPHER = "AES/GCM/NoPadding";
@@ -115,7 +121,7 @@ public final class EarlierCrawl implements AutoCloseable {
         if (kept == null || kind == null) {
             return;
         }
-        entries.put(position, new Entry(shared(kind), kept, text(node, "lastmod"), text(node, "requested"),
+        entries.put(position, new Entry(shared(kind), kept, text(node, "lastmod"), time(node.get("requested")),
                 "overridden".equals(text(node, "robots")), links(node.get("links"))));
     }
 
@@ -156,20 +162,34 @@ public final class EarlierCrawl implements AutoCloseable {
         return links;
     }
 
+    /**
+     * Forgets what is kept and deletes the temporary file. A file that cannot be closed or deleted is logged, and fails
+     * nothing: the crawl has what it needed of it, and what the file holds is encrypted with a key that is gone.
+     */
     @Override
     public synchronized void close() {
         entries.clear();
-        if (spill == null) {
-            return;
+        try {
+            if (spill != null) {
+                spill.close();
+            }
+        } catch (IOException e) {
+            LOG.warn("The temporary file of an earlier crawl's links cannot be closed: {}", file, e);
         }
         try {
-            spill.close();
-            Files.deleteIfExists(file);
+            if (file != null) {
+                Files.deleteIfExists(file);
+            }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        } finally {
-            spill = null;
+            LOG.warn("The temporary file of an earlier crawl's links cannot be deleted: {}", file, e);
         }
+        spill = null;
+        file = null;
+    }
+
+    // the temporary file of the links, or null while there is none; for the tests
+    synchronized Path file() {
+        return file;
     }
 
     // the document of a stored entry, as the manifest of its message has it
@@ -198,14 +218,18 @@ public final class EarlierCrawl implements AutoCloseable {
         int listed = 0;
         for (JsonNode link : links.path("listed")) {
             String url = text(link, "url");
-            text.append(text(link, "fate")).append('\t').append(url == null ? "" : url).append('\n');
+            // checked now, before anything is sent: the line is read back when the page is unchanged
+            if (url != null && (url.indexOf('\n') >= 0 || url.indexOf('\r') >= 0 || url.indexOf('\t') >= 0)) {
+                throw unreadable();
+            }
+            text.append(fate(text(link, "fate")).label()).append('\t').append(url == null ? "" : url).append('\n');
             listed++;
         }
         long nonce = ++pages;
         byte[] bytes = crypt(Cipher.ENCRYPT_MODE, nonce, text.toString().getBytes(StandardCharsets.UTF_8));
         try {
             if (spill == null) {
-                file = Files.createTempFile("dc-earlier-crawl-", ".links");
+                file = FileBodyHandler.createOwnerOnlyTempFile();
                 spill = new RandomAccessFile(file.toFile(), "rw");
             }
             long at = spill.length();
@@ -260,6 +284,23 @@ public final class EarlierCrawl implements AutoCloseable {
         } catch (IOException _) {
             throw unreadable();
         }
+    }
+
+    // when an entry was last asked for, or null when its record says none: checked now, before anything is sent, as a
+    // recrawl reads the time only when it decides on the entry
+    private static String time(JsonNode value) {
+        if (value == null) {
+            return null;
+        }
+        if (!value.isTextual()) {
+            throw unreadable();
+        }
+        try {
+            Instant.parse(value.asText());
+        } catch (DateTimeParseException _) {
+            throw unreadable();
+        }
+        return value.asText();
     }
 
     // the text of a field, or null when it has none

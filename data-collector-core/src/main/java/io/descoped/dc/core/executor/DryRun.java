@@ -2,8 +2,8 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -34,13 +34,13 @@ import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.SecretSource;
 import io.descoped.dc.core.value.Values;
 
-import java.time.Clock;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

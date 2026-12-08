@@ -2,6 +2,7 @@ package io.descoped.dc.server.task;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.application.health.HealthResourceFactory;
@@ -11,6 +12,8 @@ import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.SimulatedSite;
+import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -21,6 +24,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
@@ -53,6 +58,8 @@ class SharedTopicPinTest {
     static final String QUICK = "K2-QUICK";
     static final String NAMED = "K2-NAMED";
     static final String ENTRY = "entry";
+    static final String CRAWL = "K2-CRAWL";
+    static final String SITE = "https://www.site.test";
 
     @Inject
     TestServer testServer;
@@ -147,6 +154,75 @@ class SharedTopicPinTest {
             }
         }
         return keys;
+    }
+
+    // a crawl of one page of the simulated site, its topic its parameter name
+    Specification crawl() {
+        return SpecificationTexts.read("""
+                specification K2-CRAWL "a crawl" {
+                  uses api 1, crawl 1
+                  topic "${name}"
+                  parameter name = "k2-crawl"
+                  source "%s"
+
+                  crawl site "/" {
+                    within "/"
+                    follow links to depth 1
+                  }
+                }
+                """.formatted(SITE));
+    }
+
+    private static TaskSettings crawlInto(String name, String previous) {
+        return new TaskSettings(null, null, null, Map.of("name", name), previous);
+    }
+
+    // a recrawl reads the topic previous names: while it runs, no task may write that topic or its page topic
+    @Test
+    @Timeout(60)
+    void thatATaskOnTheTopicARecrawlComparesWithIsRefused() throws Exception {
+        Simulator.site().reset();
+        Simulator.site().serve(SITE + "/", SimulatedSite.Page.html("<html><body>start</body></html>"));
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .values(testServer.getConfiguration().asMap())
+                .value("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE))
+                .value("data.collector.limits.crawl-default.spacing", "PT0S")
+                .build();
+        ContentStoreComponent store = ContentStoreComponent.create(configuration);
+        WorkerService workerService = new WorkerService(configuration, HealthResourceFactory.create(), null, store);
+        String earlier = "k2-earlier-" + UUID.randomUUID();
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        try {
+            assertNotNull(workerService.createOrRejectTask(crawl(), crawlInto(earlier, null)));
+            assertTrue(awaitEnd(workerService, CRAWL), "the earlier crawl ends");
+
+            Simulator.site().onRequest(request -> {
+                if (request.url().equals(SITE + "/")) {
+                    asked.countDown();
+                    try {
+                        answer.await(30, TimeUnit.SECONDS);
+                    } catch (InterruptedException _) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            });
+            assertNotNull(workerService.createOrRejectTask(crawl(), crawlInto("k2-again-" + UUID.randomUUID(), earlier)));
+            assertTrue(asked.await(20, TimeUnit.SECONDS), "the recrawl runs");
+
+            assertNull(workerService.createOrRejectTask(crawl(), crawlInto(earlier, null)),
+                    "a task on the topic the recrawl compares with");
+            assertNull(workerService.createOrRejectTask(crawl(), crawlInto(earlier + "-pages", null)),
+                    "and on its page topic");
+            answer.countDown();
+            assertTrue(awaitEnd(workerService, CRAWL), "the recrawl ends");
+            assertNotNull(workerService.createOrRejectTask(crawl(), crawlInto(earlier, null)), "the topic is free again");
+            assertTrue(awaitEnd(workerService, CRAWL));
+        } finally {
+            answer.countDown();
+            workerService.stop();
+            Simulator.site().reset();
+        }
     }
 
     @Test

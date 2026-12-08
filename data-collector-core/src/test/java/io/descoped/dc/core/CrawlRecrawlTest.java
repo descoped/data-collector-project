@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.inject.Inject;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -534,6 +535,40 @@ class CrawlRecrawlTest {
             crawl.settings().stopAtNumberOfIterations(null);
             fails(crawl, text(FOLLOWING), "three", "also-one", "holds another crawl");
             fails(crawl, text(FOLLOWING), "three", null, "holds another crawl");
+        }
+    }
+
+    // the earlier crawl's topics copied to others, each record as it is but for the time it says it was asked for
+    private static void copy(EngineCase crawl, String from, String to, String requested)
+            throws InterruptedException {
+        for (EngineCase.Message message : crawl.messages(from)) {
+            String record = message.text("crawl");
+            crawl.store().bufferDocument(to, message.position(), "crawl", record.replaceFirst(
+                    "\"requested\":\"[^\"]*\"", "\"requested\":\"" + requested + "\"")
+                    .getBytes(StandardCharsets.UTF_8), null);
+            crawl.store().publish(to, message.position());
+        }
+        for (EngineCase.Message message : crawl.messages(from + "-pages")) {
+            crawl.store().addPaginationDocument(to, message.position(), "commit",
+                    message.text("commit").getBytes(StandardCharsets.UTF_8), null);
+        }
+    }
+
+    @Test
+    void anEarlierRecordThatCannotBeReadFailsTheRunBeforeAnythingIsSent() throws InterruptedException {
+        site().serve(SITE + "/", tagged("start", "s1"))
+                .serve(SITE + "/a", tagged("a", "a1"));
+        dated(Map.of("/a", "2026-11-01"));
+        try (EngineCase crawl = crawlCase()) {
+            at(crawl, 0);
+            completes(crawl, text(RESTING), "one", null);
+            completes(crawl, text(RESTING), "two", "one");
+            copy(crawl, "two", "copied", "2026-12-01T10:00:00Z");
+            completes(crawl, text(RESTING), "of-copied", "copied");
+            assertEquals(List.of(), asked("/a"), "the copy is read as the crawl it is of");
+            copy(crawl, "two", "broken", "last Tuesday");
+            fails(crawl, text(RESTING), "of-broken", "broken", "is not an entry of a crawl of rule 1");
+            assertEquals(List.of(), crawl.messages("of-broken"));
         }
     }
 
