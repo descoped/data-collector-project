@@ -36,11 +36,13 @@ final class ChromiumBrowser {
 
     private final SlotPool.Slot slot;
     private final Cdp cdp;
+    private final URI webSocket;
     private boolean closed;
 
-    private ChromiumBrowser(SlotPool.Slot slot, Cdp cdp) {
+    private ChromiumBrowser(SlotPool.Slot slot, Cdp cdp, URI webSocket) {
         this.slot = slot;
         this.cdp = cdp;
+        this.webSocket = webSocket;
     }
 
     /**
@@ -62,16 +64,17 @@ final class ChromiumBrowser {
             IOException last = null;
             while (System.nanoTime() - deadline < 0) {
                 Cdp cdp;
+                URI webSocket;
                 try {
-                    cdp = Cdp.connect(client, webSocket(client, slot.endpoint(), deadline), deadline, mostBytes, false,
-                            heard);
+                    webSocket = webSocket(client, slot.endpoint(), deadline);
+                    cdp = Cdp.connect(client, webSocket, deadline, mostBytes, false, heard);
                 } catch (IOException e) {
                     // the browser is starting, after the one before it ended
                     last = e;
                     Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
                     continue;
                 }
-                ChromiumBrowser browser = new ChromiumBrowser(slot, cdp);
+                ChromiumBrowser browser = new ChromiumBrowser(slot, cdp, webSocket);
                 try {
                     if (browser.fresh(deadline)) {
                         return browser;
@@ -139,6 +142,16 @@ final class ChromiumBrowser {
             cdp.close();
             throw e;
         }
+    }
+
+    /**
+     * The browser's WebSocket, at the address of its endpoint, which a second connection of the session's (the typing
+     * connection) opens too.
+     *
+     * @return the {@code ws} URL
+     */
+    URI webSocket() {
+        return webSocket;
     }
 
     /**

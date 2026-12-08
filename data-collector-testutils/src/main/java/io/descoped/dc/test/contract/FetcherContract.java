@@ -7,6 +7,10 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.fetch.SecretInput;
+import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRequest;
+import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.test.log.CapturedLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +19,10 @@ import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -37,6 +44,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -74,6 +82,12 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     <li><b>What is fetched is what dc and the manifest read.</b> With a status or without one, it has the URL it
  *     ended at, its headers, a content type dc can read, and its details, from which dc makes the {@link FetchInfo}
  *     of the manifest.</li>
+ *     <li><b>A browser session types a secret only where it may go, and reads no page it typed into.</b> A fetcher
+ *     whose provider offers sessions ({@link FetcherProvider#sessions()}, which {@link #sessionOptions} gives the
+ *     options of) asks a {@link SecretInput} whether it may go to the page's origin before it reads it, and reads none
+ *     that may not; it reads one that may once, on the thread that typed, from native memory; it gives neither the
+ *     page nor the cookies while the top document is the one it typed into, even after a wait on it matched, and both
+ *     once it has gone to another page; and the secret is never in a failure's message or a line it logs.</li>
  * </ul>
  * A fetcher also gives each body decoded: dc decodes a content coding only for its own {@code http}, and sends a
  * fetcher no {@code Accept-Encoding}, so a fetcher that speaks HTTP asks for the codings it can decode and decodes them
@@ -163,6 +177,19 @@ public abstract class FetcherContract {
      */
     protected List<String> loggers() {
         return List.of(provider().getClass().getPackageName());
+    }
+
+    /**
+     * The options of a browser session through the fetcher, at the site's session pages ({@code /session/login} and
+     * {@code /session/next}, {@link ContractSite#SESSION_LOGIN} and {@link ContractSite#SESSION_NEXT}), when its
+     * provider offers sessions; a provider whose browser does not fetch them from the site (a scripted one) serves them
+     * at those URLs.
+     *
+     * @param site the site the test opens its sessions at
+     * @return the options, by their names; or empty when the provider offers no sessions, the default
+     */
+    protected Optional<Map<String, Object>> sessionOptions(ContractSite site) {
+        return Optional.empty();
     }
 
     /**
@@ -609,6 +636,134 @@ public abstract class FetcherContract {
             }
         } finally {
             fetcher.close();
+        }
+    }
+
+    /**
+     * A browser session types a secret only into a page of an origin it may go to, reads it once, on the thread that
+     * typed, from native memory, gives neither the page nor the cookies of the document it typed into, even after a
+     * wait on it matched, gives both once it has gone to another page, and never shows the secret. A provider that
+     * offers sessions gives their options, and one that offers none gives none.
+     *
+     * @throws Exception when a session fails where it should not
+     */
+    @Test
+    @Timeout(120)
+    public void thatASessionTypesASecretOnlyWhereItMayGoAndReadsNoPageTypedInto() throws Exception {
+        FetcherProvider provider = provider();
+        Optional<Map<String, Object>> options = sessionOptions(site);
+        assertEquals(provider.sessions(), options.isPresent(), "a provider that offers sessions gives the options of"
+                + " one, and one that offers none gives none");
+        if (options.isEmpty()) {
+            return;
+        }
+        SessionRequest login = new SessionRequest(site.url("/session/login"), options.get());
+        URI origin = URI.create(origin(login.url()));
+        String field = "#contract-field";
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new))) {
+            Fetcher fetcher = provider.open(context());
+            try {
+                try (ContractSecret nowhere = new ContractSecret(secret, _ -> false);
+                     Session session = fetcher.session(login)) {
+                    IOException refused = assertThrows(IOException.class, () -> session.type(field, nowhere));
+                    assertTrue(nowhere.asked() > 0, "the secret is asked where it may go");
+                    assertEquals(0, nowhere.reads(), "a secret that may not go to the page is not read");
+                    Leaks.assertNotShown(refused, List.of(secret), "a type refused");
+                }
+                try (ContractSecret bound = new ContractSecret(secret, origin::equals);
+                     Session session = fetcher.session(login)) {
+                    session.type(field, bound);
+                    assertEquals(1, bound.reads(), "the secret is read once");
+                    assertTrue(bound.onItsThread(), "the secret is read on the thread that typed");
+                    assertTrue(session.waitFor(new SessionWait.Element("#copy"), Duration.ofSeconds(10)),
+                            "the page copied what was typed");
+                    IOException page = assertThrows(IOException.class, session::page, "the page typed into");
+                    Leaks.assertNotShown(page, List.of(secret), "a page refused");
+                }
+                try (ContractSecret bound = new ContractSecret(secret, origin::equals);
+                     Session session = fetcher.session(login)) {
+                    session.type(field, bound);
+                    IOException cookies = assertThrows(IOException.class, () -> session.cookies(List.of(origin)),
+                            "the cookies of the document typed into");
+                    Leaks.assertNotShown(cookies, List.of(secret), "cookies refused");
+                }
+                try (ContractSecret bound = new ContractSecret(secret, origin::equals);
+                     Session session = fetcher.session(login)) {
+                    session.type(field, bound);
+                    session.go(site.url("/session/next"));
+                    Fetched next = session.page();
+                    String html = new String(next.bytes().orElseThrow(), StandardCharsets.UTF_8);
+                    assertTrue(html.contains("id=\"next\""), "the page after the login is read: " + html);
+                    assertFalse(html.contains(secret));
+                    assertNotNull(session.cookies(List.of(origin)), "the cookies after the login are read");
+                }
+            } finally {
+                fetcher.close();
+            }
+            Leaks.assertNotLogged(log, List.of(secret));
+        }
+    }
+
+    // a secret in native memory, given on the thread that made it, which counts its reads and the questions of where it
+    // may go
+    private static final class ContractSecret implements SecretInput, AutoCloseable {
+
+        private final Arena arena = Arena.ofConfined();
+        private final MemorySegment bytes;
+        private final Predicate<URI> origins;
+        private final Thread owner = Thread.currentThread();
+        private int reads;
+        private int asked;
+        private boolean elsewhere;
+
+        ContractSecret(String value, Predicate<URI> origins) {
+            byte[] text = value.getBytes(StandardCharsets.UTF_8);
+            this.bytes = arena.allocate(text.length);
+            MemorySegment.copy(MemorySegment.ofArray(text), 0, bytes, 0, text.length);
+            this.origins = origins;
+        }
+
+        @Override
+        public long length() {
+            return bytes.byteSize();
+        }
+
+        @Override
+        public <R> R withSegment(long workspace, Use<R> action) throws IOException {
+            reads++;
+            elsewhere |= Thread.currentThread() != owner;
+            try (Arena call = Arena.ofConfined()) {
+                MemorySegment space = call.allocate(workspace);
+                try {
+                    return action.apply(bytes.asReadOnly(), space);
+                } finally {
+                    space.fill((byte) 0);
+                }
+            }
+        }
+
+        @Override
+        public boolean mayGoTo(URI origin) {
+            asked++;
+            return origins.test(origin);
+        }
+
+        int reads() {
+            return reads;
+        }
+
+        int asked() {
+            return asked;
+        }
+
+        boolean onItsThread() {
+            return !elsewhere;
+        }
+
+        @Override
+        public void close() {
+            bytes.fill((byte) 0);
+            arena.close();
         }
     }
 

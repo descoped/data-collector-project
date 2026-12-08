@@ -40,7 +40,10 @@ public interface Session extends AutoCloseable {
      * Types a secret into the first element a selector matches, as a person types it. Before it types, the session
      * asks the secret whether it may go to the origin of the frame that holds the element and to the origin of the top
      * document ({@link SecretInput#mayGoTo(URI)}), and types nothing when either is not one. The secret's bytes are
-     * read inside {@link SecretInput#withSegment}, and no copy of them outlives the call.
+     * read inside {@link SecretInput#withSegment}, and no copy of them outlives the call. Once a session has typed, or
+     * tried to, it gives the page and the cookies only when the top document is another than the one it typed into:
+     * a script of that page may copy what was typed into the page, its title or a cookie, and a matched wait on it
+     * does not make it safe to read.
      *
      * @param selector the selector of the field
      * @param secret   the secret
@@ -85,8 +88,8 @@ public interface Session extends AutoCloseable {
      * status, with the type {@code text/html}.
      *
      * @return the page
-     * @throws IOException          when the page cannot be read, or is larger than the most of a body dc takes
-     *                              ({@link BodyTooLargeException})
+     * @throws IOException          when the page cannot be read, is larger than the most of a body dc takes
+     *                              ({@link BodyTooLargeException}), or is the document the session typed into
      * @throws InterruptedException when the thread is interrupted
      */
     Fetched page() throws IOException, InterruptedException;
@@ -98,7 +101,8 @@ public interface Session extends AutoCloseable {
      *
      * @param origins the origins, as URLs; their paths, queries and fragments are not read
      * @return the cookies; empty when there are none
-     * @throws IOException          when the cookies cannot be read
+     * @throws IOException          when the cookies cannot be read, or the top document is the one the session typed
+     *                              into
      * @throws InterruptedException when the thread is interrupted
      */
     List<HttpCookie> cookies(List<URI> origins) throws IOException, InterruptedException;

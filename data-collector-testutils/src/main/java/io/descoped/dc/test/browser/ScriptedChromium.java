@@ -42,8 +42,11 @@ import java.util.regex.Pattern;
  * It is one browser, as {@code chromedp/headless-shell} is in a container: its DevTools server ({@code /json/version})
  * names the WebSocket of the browser, a session makes its browser context, and {@code Browser.close} ends the browser,
  * whose next start is fresh, as an orchestrator starts it again: no browser context, no cookie, a new WebSocket. A
- * command it does not know is refused. It keeps every command it was sent ({@link #commands()}), the URLs it opened,
- * what was clicked and chosen, and the proxy and the {@code User-Agent} a session set.
+ * connection to the page's own WebSocket ({@code /devtools/page/<target>}) types ({@code Input.insertText}) into the
+ * field a session focused, as a journey's typing connection does; a page that leaks what is typed copies it into its
+ * HTML, as a script of a login page may. A command it does not know is refused. It keeps every command it was sent
+ * ({@link #commands()}), the URLs it opened, what was clicked, chosen and typed, and the proxy and the
+ * {@code User-Agent} a session set.
  */
 public final class ScriptedChromium implements AutoCloseable {
 
@@ -54,6 +57,7 @@ public final class ScriptedChromium implements AutoCloseable {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String BROWSER_PATH = "/devtools/browser/";
+    private static final String PAGE_PATH = "/devtools/page/";
     private static final String TARGET = "TID-1";
     private static final String SESSION = "SID-1";
     private static final Pattern START_TAG = Pattern.compile("<([a-zA-Z][a-zA-Z0-9-]*)((?:\\s+[^>]*)?)>");
@@ -69,6 +73,7 @@ public final class ScriptedChromium implements AutoCloseable {
     private final List<String> opened = Collections.synchronizedList(new ArrayList<>());
     private final List<String> clicked = Collections.synchronizedList(new ArrayList<>());
     private final List<String> chosen = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> typed = Collections.synchronizedList(new ArrayList<>());
     private final ScheduledExecutorService later = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("scripted-chromium").factory());
     // the browser as it runs now: started again, fresh, after Browser.close
@@ -88,9 +93,10 @@ public final class ScriptedChromium implements AutoCloseable {
      * @param clicks  what a click on a selector opens, a URL, by the selector as the session gives it
      * @param after   the URL the page moves to by itself, or {@code null}
      * @param delay   how long after it loads it moves there
+     * @param leaks   whether it copies what is typed into its HTML, as a script of a login page may
      */
     public record Page(String url, int status, String html, List<Cookie> cookies, Map<String, String> clicks,
-                       String after, Duration delay) {
+                       String after, Duration delay, boolean leaks) {
 
         /**
          * Checks the page, and copies its lists.
@@ -110,7 +116,7 @@ public final class ScriptedChromium implements AutoCloseable {
          * @return the page
          */
         public static Page of(String url, String html) {
-            return new Page(url, 200, html, List.of(), Map.of(), null, Duration.ZERO);
+            return new Page(url, 200, html, List.of(), Map.of(), null, Duration.ZERO, false);
         }
 
         /**
@@ -122,7 +128,7 @@ public final class ScriptedChromium implements AutoCloseable {
         public Page cookie(Cookie cookie) {
             List<Cookie> more = new ArrayList<>(cookies);
             more.add(cookie);
-            return new Page(url, status, html, more, clicks, after, delay);
+            return new Page(url, status, html, more, clicks, after, delay, leaks);
         }
 
         /**
@@ -135,7 +141,7 @@ public final class ScriptedChromium implements AutoCloseable {
         public Page onClick(String selector, String target) {
             Map<String, String> more = new LinkedHashMap<>(clicks);
             more.put(selector, target);
-            return new Page(url, status, html, cookies, more, after, delay);
+            return new Page(url, status, html, cookies, more, after, delay, leaks);
         }
 
         /**
@@ -146,7 +152,17 @@ public final class ScriptedChromium implements AutoCloseable {
          * @return the page
          */
         public Page movesAfter(Duration wait, String target) {
-            return new Page(url, status, html, cookies, clicks, target, wait);
+            return new Page(url, status, html, cookies, clicks, target, wait, leaks);
+        }
+
+        /**
+         * The page that copies what is typed into it into its HTML, an element with it as its text and as an attribute,
+         * as a script of a login page may.
+         *
+         * @return the page
+         */
+        public Page leaksWhatIsTyped() {
+            return new Page(url, status, html, cookies, clicks, after, delay, true);
         }
     }
 
@@ -188,8 +204,19 @@ public final class ScriptedChromium implements AutoCloseable {
                                     .put("webSocketDebuggerUrl", "ws://127.0.0.1:" + port() + BROWSER_PATH
                                             + "BID-" + started()).toString());
                         })
+                        .addPrefixPath(PAGE_PATH + TARGET, Handlers.websocket((_, channel) -> {
+                            Connection connection = new Connection(channel, true);
+                            channel.addCloseTask(_ -> connection.closed());
+                            channel.getReceiveSetter().set(new AbstractReceiveListener() {
+                                @Override
+                                protected void onFullTextMessage(WebSocketChannel from, BufferedTextMessage message) {
+                                    connection.command(message.getData());
+                                }
+                            });
+                            channel.resumeReceives();
+                        }))
                         .addPrefixPath(BROWSER_PATH, Handlers.websocket((_, channel) -> {
-                            Connection connection = new Connection(channel);
+                            Connection connection = new Connection(channel, false);
                             channel.addCloseTask(_ -> connection.closed());
                             channel.getReceiveSetter().set(new AbstractReceiveListener() {
                                 @Override
@@ -286,6 +313,18 @@ public final class ScriptedChromium implements AutoCloseable {
     }
 
     /**
+     * What was typed, as {@code selector=text}, in order: the selector a session focused, and the text the typing
+     * connection gave.
+     *
+     * @return a copy
+     */
+    public List<String> typed() {
+        synchronized (typed) {
+            return List.copyOf(typed);
+        }
+    }
+
+    /**
      * How many times a session ended the browser ({@code Browser.close}).
      *
      * @return the count
@@ -366,6 +405,7 @@ public final class ScriptedChromium implements AutoCloseable {
         private int document = 1;
         private final Map<Integer, Integer> worlds = new LinkedHashMap<>();
         private String located;
+        private String focused;
 
         Browser(int start) {
             this.start = start;
@@ -378,6 +418,7 @@ public final class ScriptedChromium implements AutoCloseable {
             url = target;
             document++;
             located = null;
+            focused = null;
             if (page == null) {
                 status = 404;
                 html = "<html><head></head><body>Not Found</body></html>";
@@ -405,12 +446,15 @@ public final class ScriptedChromium implements AutoCloseable {
     private final class Connection {
 
         private final WebSocketChannel channel;
+        // a connection to the page's WebSocket, not the browser's
+        private final boolean ofPage;
         private final ExecutorService thread = Executors.newSingleThreadExecutor(
                 Thread.ofVirtual().name("scripted-chromium-connection").factory());
         private volatile boolean closed;
 
-        Connection(WebSocketChannel channel) {
+        Connection(WebSocketChannel channel, boolean page) {
             this.channel = channel;
+            this.ofPage = page;
         }
 
         void closed() {
@@ -458,6 +502,20 @@ public final class ScriptedChromium implements AutoCloseable {
                     }
                     case "Target.createTarget" -> result.put("targetId", TARGET);
                     case "Target.attachToTarget" -> result.put("sessionId", SESSION);
+                    // on a connection to the page alone, as Chromium takes it without a session
+                    case "Input.insertText" -> {
+                        if (!ofPage || now.focused == null) {
+                            error(id, -32000, "No element has the focus");
+                            return;
+                        }
+                        String text = params.path("text").asText();
+                        typed.add(now.focused + "=" + text);
+                        Page page = site.get(now.url);
+                        if (page != null && page.leaks()) {
+                            now.html = now.html.replace("</body>", "<p id=\"copy\" data-copy=\"" + text + "\">"
+                                    + text + "</p></body>");
+                        }
+                    }
                     case "Emulation.setUserAgentOverride" -> userAgent = params.path("userAgent").asText(null);
                     case "Page.navigate" -> {
                         now.open(params.path("url").asText());
@@ -474,8 +532,8 @@ public final class ScriptedChromium implements AutoCloseable {
                             error(id, -32000, "Cannot find context with specified id");
                             return;
                         }
-                        List<String> arguments = new ArrayList<>();
-                        params.path("arguments").forEach(argument -> arguments.add(argument.path("value").asText()));
+                        List<JsonNode> arguments = new ArrayList<>();
+                        params.path("arguments").forEach(argument -> arguments.add(argument.path("value")));
                         result.set("result", JSON.createObjectNode().set("value", function(now,
                                 params.path("functionDeclaration").asText(), arguments)));
                     }
@@ -503,7 +561,10 @@ public final class ScriptedChromium implements AutoCloseable {
                         starts++;
                         browser = new Browser(starts);
                         answer(id, result);
+                        // a close frame before the end of the connection: the JDK's WebSocket may not see a bare end
+                        // for a while, and the session waits for it, up to ten seconds
                         try {
+                            WebSockets.sendCloseBlocking(1001, null, channel);
                             channel.close();
                         } catch (IOException _) {
                             // closed already
@@ -520,7 +581,27 @@ public final class ScriptedChromium implements AutoCloseable {
         }
 
         // what a function of the session gives, known by what it does
-        private JsonNode function(Browser now, String declaration, List<String> arguments) {
+        private JsonNode function(Browser now, String declaration, List<JsonNode> values) {
+            List<String> arguments = values.stream().map(JsonNode::asText).toList();
+            // a document typed into is named by the time it began, which is its count here
+            boolean typedInto = values.stream().anyMatch(value -> value.isNumber()
+                    && Math.abs(value.asDouble() - now.document) < 0.001);
+            if (declaration.contains("outerHTML")) {
+                return typedInto ? JSON.getNodeFactory().textNode("typed")
+                        : JSON.createArrayNode().add(now.url).add("<!DOCTYPE html>" + now.html);
+            }
+            if (declaration.contains("typed.some")) {
+                return JSON.getNodeFactory().booleanNode(typedInto);
+            }
+            if (declaration.contains(".focus()")) {
+                if (!matches(now.html, arguments.getFirst())) {
+                    return JSON.getNodeFactory().textNode("none");
+                }
+                now.focused = arguments.getFirst();
+                URI at = URI.create(now.url);
+                String origin = at.getScheme() + "://" + at.getRawAuthority();
+                return JSON.createArrayNode().add(origin).add(origin).add((double) now.document);
+            }
             if (declaration.contains("readyState")) {
                 return JSON.createArrayNode().add("complete").add(now.status).add(false).add((double) now.document);
             }
@@ -554,9 +635,6 @@ public final class ScriptedChromium implements AutoCloseable {
                     }
                 }
                 return JSON.getNodeFactory().textNode("no-option");
-            }
-            if (declaration.contains("outerHTML")) {
-                return JSON.createArrayNode().add(now.url).add("<!DOCTYPE html>" + now.html);
             }
             if (declaration.contains("querySelector")) {
                 return JSON.getNodeFactory().booleanNode(matches(now.html, arguments.getFirst()));

@@ -30,7 +30,9 @@ import java.util.stream.Stream;
  * The source a {@link FetcherContract} fetches from: two origins on this machine, and a folder with the same documents
  * as files. Its origin answers {@code /page.json} with {@link #PAGE}, {@code /slow} after a minute,
  * {@code /redirect} with a redirect to the other origin, and {@code /fail} by closing the connection without an
- * answer; the other origin answers {@code /landing}. Each origin keeps the requests it got.
+ * answer, and a browser session's pages: {@code /session/login} with {@link #SESSION_LOGIN}, whose script copies what
+ * is typed into its field into the page, and {@code /session/next} with {@link #SESSION_NEXT}; the other origin answers
+ * {@code /landing}. Each origin keeps the requests it got.
  */
 public final class ContractSite implements AutoCloseable {
 
@@ -45,7 +47,32 @@ public final class ContractSite implements AutoCloseable {
      */
     public static final String PAGE_TYPE = "application/json";
 
+    /**
+     * The login page of a browser session, at {@code /session/login}: a field {@code #contract-field}, whose script
+     * copies what is typed into it into the page, an element {@code #copy}, as a script of a login page may.
+     */
+    public static final String SESSION_LOGIN = """
+            <!DOCTYPE html><html><head><title>login</title></head><body>
+            <input id="contract-field" type="password">
+            <script>
+              const field = document.getElementById('contract-field');
+              field.addEventListener('input', () => {
+                const copy = document.createElement('p');
+                copy.id = 'copy';
+                copy.setAttribute('data-copy', field.value);
+                copy.textContent = field.value;
+                document.body.appendChild(copy);
+              });
+            </script></body></html>""";
+
+    /**
+     * The page a browser session goes to after its login, at {@code /session/next}.
+     */
+    public static final String SESSION_NEXT = """
+            <!DOCTYPE html><html><head><title>next</title></head><body><p id="next">next</p></body></html>""";
+
     private static final long SLOW_SECONDS = 60;
+    private static final String HTML = "text/html; charset=utf-8";
 
     private final ExecutorService handlers = Executors.newCachedThreadPool();
     private final HttpServer origin;
@@ -174,6 +201,14 @@ public final class ContractSite implements AutoCloseable {
                 send(exchange, 302, new byte[0]);
             }
             case "origin/fail" -> exchange.close();
+            case "origin/session/login" -> {
+                exchange.getResponseHeaders().add("Content-Type", HTML);
+                send(exchange, 200, SESSION_LOGIN.getBytes(StandardCharsets.UTF_8));
+            }
+            case "origin/session/next" -> {
+                exchange.getResponseHeaders().add("Content-Type", HTML);
+                send(exchange, 200, SESSION_NEXT.getBytes(StandardCharsets.UTF_8));
+            }
             case "other/landing" -> {
                 exchange.getResponseHeaders().add("Content-Type", "text/plain");
                 send(exchange, 200, "landed".getBytes(StandardCharsets.UTF_8));
