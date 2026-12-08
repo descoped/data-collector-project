@@ -142,13 +142,18 @@ final class ModelLimits {
     }
 
     // a journey: the selector of each step in the browser, of a language the uses line names (JourneyChecks says it
-    // is css), and its steps on the page, as a request's
+    // is css), a type, which dc does not run yet, and its steps on the page, as a request's
     private void journey(Journey journey) {
         StepAddress at = StepAddress.of(journey.id());
         for (int i = 0; i < journey.browserSteps().size(); i++) {
             StepAddress step = at.part("browserSteps").index(i);
             switch (journey.browserSteps().get(i)) {
-                case TypeSecret(var target, var _) -> query(target, step.part("target"));
+                case TypeSecret(var target, var _) -> {
+                    query(target, step.part("target"));
+                    error(LimitCodes.TYPE_NOT_BUILT, step, null, "The step " + (i + 1) + " of the journey "
+                            + journey.id() + " types a secret, which dc does not do yet: a journey without a type"
+                            + " runs");
+                }
                 case Click(var target) -> query(target, step.part("target"));
                 case SelectOption(var target, var _) -> query(target, step.part("target"));
                 case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"));

@@ -43,10 +43,10 @@ public final class LimitCodes {
     public static final String OUT_OF_RANGE = "lower.out-of-range";
 
     /**
-     * The specification has a journey, which dc reads and checks and does not run yet: the compile's last step reports
-     * it when no step before found an error, so a worker is not built and a dry run is refused.
+     * A {@code type} of a journey: dc types no secret yet, because the connection that writes one from guarded memory
+     * to the browser is not built; a journey without a {@code type} runs.
      */
-    public static final String JOURNEY_NOT_BUILT = "lower.journey-not-built";
+    public static final String TYPE_NOT_BUILT = "lower.type-not-built";
 
     private LimitCodes() {
     }

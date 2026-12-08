@@ -36,6 +36,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.HttpCookie;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -94,6 +96,11 @@ import java.util.regex.Pattern;
  * Renewal: a login runs again before the next request that uses it when less of its time is left than a tenth of it or
  * {@link #MARGIN}, whichever is less, so that no request goes out with headers that end on the way.
  * <p>
+ * A login from a journey ({@code auth name from journey}) does not run here: its journey gives it the cookies of its
+ * browser when its steps in the browser end ({@link #journeyEnded}). It is never run again, as a person may have been
+ * needed: when its session ends (a cookie ends, or a request sent with it is answered {@code 401}) the request fails
+ * with {@value #LOGIN_EXPIRED}, and so does the run; a later run resumes from the pages this one committed.
+ * <p>
  * One at a time: a login has a lock, and a request that finds no headers, or headers that expired, takes it and runs
  * the login, unless another request ran it while it waited. A renewal ({@link #renew}, on a {@code 401}) runs the
  * login only when its headers are still those the refused request was sent with, so the requests that were refused
@@ -115,6 +122,11 @@ final class Logins {
      * The most time before its end that a login is renewed.
      */
     static final Duration MARGIN = Duration.ofSeconds(30);
+
+    /**
+     * The code of the end of a login from a journey's session, which is never run again.
+     */
+    static final String LOGIN_EXPIRED = "login.expired";
 
     private static final String AUTHORIZATION = "Authorization";
     private static final String JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -323,8 +335,7 @@ final class Logins {
                 holder.session = switch (logins.get(id)) {
                     case RequestLogin login -> login(login, sender, generation);
                     case OAuthLogin login -> oauth(login, holder, sender, generation);
-                    case JourneyLogin login -> throw new IllegalStateException("The login " + login.id() + " is"
-                            + " from a journey, and dc runs no journey yet (lower.journey-not-built)");
+                    case JourneyLogin login -> throw sessionEnded(login, current);
                 };
             } catch (RuntimeException e) {
                 if (!Thread.currentThread().isInterrupted()) {
@@ -340,6 +351,54 @@ final class Logins {
 
     private static ExecutionException failed(String id, RuntimeException cause) {
         return new ExecutionException("The login '" + id + "' failed", cause);
+    }
+
+    /**
+     * The ids of the logins from a journey ({@code auth name from journey}).
+     *
+     * @param journey the id of the journey
+     * @return the ids, in the order of the logins
+     */
+    List<String> fromJourney(String journey) {
+        return logins.values().stream().filter(login -> login instanceof JourneyLogin from
+                && from.journey().equals(journey)).map(Login::id).toList();
+    }
+
+    /**
+     * Gives a login from a journey its session: the cookies the journey's browser holds when its steps in the browser
+     * end, kept as a login by requests keeps the cookies of its answers, and sent where both their rules and the
+     * login's origins allow. The session ends with the earliest end of a cookie; it is never run again
+     * ({@link #run}).
+     *
+     * @param id      the id of the login
+     * @param held    the cookies the browser holds for the origins
+     * @param origins the login's origins, as URLs: the source's and those it lists
+     */
+    void journeyEnded(String id, List<HttpCookie> held, List<URI> origins) {
+        Holder holder = holders.get(id);
+        holder.lock.lock();
+        try {
+            Instant now = Instant.now();
+            LoginCookies cookies = new LoginCookies(url -> this.origins.test(id, url));
+            cookies.held(held, origins, now);
+            holder.session = Session.of(1, Map.of(), Set.of(), now, cookies.earliestEnd(), null, null,
+                    cookies.isEmpty() ? null : cookies);
+        } finally {
+            holder.lock.unlock();
+        }
+    }
+
+    // a login from a journey is never run again: a person may have been needed, and is not here. Before the journey
+    // gave its session, nothing has it; after, its session ended (a cookie ended, or a request with it was answered
+    // 401), and the run ends: a later run resumes from the pages it committed
+    private static ExecutionException sessionEnded(JourneyLogin login, Session current) {
+        if (current == null) {
+            return new ExecutionException("The login '" + login.id() + "' is the session of the journey "
+                    + login.journey() + ", which has not ended its steps in the browser");
+        }
+        return new ExecutionException(LOGIN_EXPIRED + ": The session of the login '" + login.id() + "' from the"
+                + " journey " + login.journey() + " has ended, and a login from a journey is not run again: a person"
+                + " may be needed. A later run resumes from the pages this run committed");
     }
 
     // the requests of the login in order, then its headers

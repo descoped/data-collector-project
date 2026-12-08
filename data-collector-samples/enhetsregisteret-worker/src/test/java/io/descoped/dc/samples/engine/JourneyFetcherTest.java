@@ -27,7 +27,6 @@ class JourneyFetcherTest {
 
               journey login "/logg-inn" {
                 fetch with scripted()
-                type css '#ssn' from secret 'bank.ssn'
                 click css 'button[type=submit]'
                 wait for url "/oversikt" up to 2m
                 items css '.account' key css '.number' {

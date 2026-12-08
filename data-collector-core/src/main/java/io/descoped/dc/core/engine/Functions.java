@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -39,6 +40,9 @@ import java.util.stream.Collectors;
  * with the feed's headers, login, retry and accepts, and runs the feed's steps on its answer; its next value is read
  * once its items are counted, or after its steps when it has no items, and its stop after its steps. A page without
  * items reads neither: it ends the stream.
+ * <p>
+ * A journey, the start of its specification, runs its steps in the browser first ({@link JourneyRun}); its steps on
+ * the page then run on the page the browser ended on, as a request function's steps on its response.
  * <p>
  * A {@code store} directly in an item stores the item, with its state, under the item's slot; anywhere else under the
  * item (in an {@code each}, or in a called function) it stores the response of its function. A {@code process} step
@@ -77,11 +81,13 @@ final class Functions {
     private final Rehearsal rehearsal;
     // the run of the specification's crawl, or null when it has none
     private final CrawlLoop crawl;
+    // the run of the specification's journey, or null when it has none
+    private final JourneyRun journey;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, CrawlLoop crawl) {
+              Rehearsal rehearsal, CrawlLoop crawl, JourneyRun journey) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -97,6 +103,7 @@ final class Functions {
         this.debug = debug;
         this.rehearsal = rehearsal;
         this.crawl = crawl;
+        this.journey = journey;
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
             switch (function) {
@@ -113,7 +120,7 @@ final class Functions {
                     // a crawl sends its own requests (CrawlLoop)
                 }
                 case Journey _ -> {
-                    // a worker refuses a journey, which nothing runs yet (lower.journey-not-built)
+                    // a journey's browser opens its pages (JourneyRun)
                 }
             }
         });
@@ -185,14 +192,25 @@ final class Functions {
             case Request request -> request(request, variables, caller, null, null);
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawl -> crawl(crawl);
-            case Journey journey -> throw notBuilt(journey);
+            case Journey journey -> journey(journey, variables, caller);
         }
     }
 
-    // a journey reaches no engine: the compile refuses it, and nothing calls it
-    private static IllegalStateException notBuilt(Journey journey) {
-        return new IllegalStateException("The journey " + journey.id() + " does not run: dc reads and checks a"
-                + " journey, and runs none yet");
+    // a journey, the start function of its specification: its steps in the browser, then its steps on the page the
+    // browser ended on, as a request function's on its response
+    private void journey(Journey function, Map<String, Object> variables, Frame caller) {
+        if (journey == null || !journey.isOf(function)) {
+            throw new IllegalStateException("The journey " + function.id() + " runs only as its specification's"
+                    + " start");
+        }
+        Fetched page = journey.run();
+        try {
+            Frame frame = caller.function(variables, page, null);
+            debug(function.id(), frame);
+            steps(function.id(), function.steps(), frame, null, null, false);
+        } finally {
+            page.deleteFile();
+        }
     }
 
     // a crawl, the start function of its specification, the only one
@@ -241,7 +259,7 @@ final class Functions {
         try {
             Frame frame = caller.function(variables, fetched, retry);
             debug(request.id(), frame);
-            steps(request, frame, page, feed);
+            steps(request.id(), request.steps(), frame, page, feed, request.method() == Method.GET);
         } finally {
             fetched.deleteFile();
         }
@@ -251,11 +269,12 @@ final class Functions {
         return request.steps().stream().anyMatch(step -> step instanceof Items items && items.split() instanceof StreamItems);
     }
 
-    // the steps of a request function; its items run in a group of their own, which ends with the function
-    private void steps(Request request, Frame frame, Page page, Feed feed) {
-        boolean hasItems = request.steps().stream().anyMatch(Items.class::isInstance);
+    // the steps of a request function, or of a journey on its page; its items run in a group of their own, which ends
+    // with the function; a failure of a get's own steps is told as the get's
+    private void steps(String id, List<Step> steps, Frame frame, Page page, Feed feed, boolean get) {
+        boolean hasItems = steps.stream().anyMatch(Items.class::isInstance);
         try (TaskGroup group = hasItems ? TaskGroup.failFast() : null) {
-            ownSteps(request, frame, group, page, feed);
+            ownSteps(id, steps, frame, group, page, feed, get);
             if (group != null) {
                 group.join();
             }
@@ -267,13 +286,14 @@ final class Functions {
 
     // the steps that run on the function's thread, which are a page's when it has one; a failure of one of them is the
     // failure of a get, and one of an item is not
-    private void ownSteps(Request request, Frame frame, TaskGroup group, Page page, Feed feed) {
+    private void ownSteps(String id, List<Step> steps, Frame frame, TaskGroup group, Page page, Feed feed,
+                          boolean get) {
         try {
             if (page != null) {
                 page.fetched(frame.response());
             }
             Next next = new Next(feed, frame);
-            runSteps(request, frame, group, page, next);
+            runSteps(id, steps, frame, group, page, next);
             if (page != null) {
                 boolean stop = false;
                 if (!page.isEndOfStream()) {
@@ -285,7 +305,7 @@ final class Functions {
                 page.stepsDone(next.value, stop);
             }
         } catch (RuntimeException e) {
-            if (request.method() == Method.GET) {
+            if (get) {
                 events.getFailed(Masking.url(frame.response().info().url()), e);
             }
             throw e;
@@ -315,10 +335,10 @@ final class Functions {
     }
 
     // the steps in order; the next value is read at the items; a response without items ends the steps
-    private void runSteps(Request request, Frame frame, TaskGroup group, Page page, Runnable next) {
-        for (Step step : request.steps()) {
+    private void runSteps(String id, List<Step> steps, Frame frame, TaskGroup group, Page page, Runnable next) {
+        for (Step step : steps) {
             if (step instanceof Items itemsStep) {
-                if (!items.run(itemsStep, request.id(), frame, group, page, next, item -> item(itemsStep, item))) {
+                if (!items.run(itemsStep, id, frame, group, page, next, item -> item(itemsStep, item))) {
                     return;
                 }
             } else {
@@ -368,7 +388,8 @@ final class Functions {
                     arguments, start(feed, arguments, Frame.start(arguments, parameters))));
             case Crawl function -> throw new IllegalStateException("The crawl " + function.id() + " is the only"
                     + " function of its specification: nothing calls it");
-            case Journey journey -> throw notBuilt(journey);
+            case Journey function -> throw new IllegalStateException("The journey " + function.id() + " is the"
+                    + " start of its specification: nothing calls it");
         };
     }
 

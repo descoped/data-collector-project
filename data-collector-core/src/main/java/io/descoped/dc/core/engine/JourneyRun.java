@@ -1,0 +1,438 @@
+package io.descoped.dc.core.engine;
+
+import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
+import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.fetch.Fetcher;
+import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRequest;
+import io.descoped.dc.api.fetch.SessionWait;
+import io.descoped.dc.api.model.Click;
+import io.descoped.dc.api.model.GoTo;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
+import io.descoped.dc.api.model.JourneyStep;
+import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.SelectOption;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.WaitFor;
+import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.document.DocumentKind;
+import io.descoped.dc.core.document.ResponseRefusedException;
+import io.descoped.dc.core.executor.TerminationException;
+import io.descoped.dc.core.http.Headers;
+import io.descoped.dc.core.util.ConfigurationMap;
+import io.descoped.dc.core.value.Values;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * The run of a journey, the start of its specification: a browser session of its fetcher, opened at its URL, its steps
+ * in the browser one at a time, in order, then the page the browser ends on, which the journey's steps on the page
+ * read as a function's response ({@link Functions}), and the cookies of each login from it ({@link Logins}).
+ * <p>
+ * Before the run sends anything ({@link #of}), each URL the journey opens (its own, each {@code go to}) and waits for
+ * ({@code wait for url}) is filled in from the specification's parameters, the source's URL before one that starts
+ * with {@code /}, and its origin must be one the operator allows ({@value #ALLOWED_ORIGINS}, which lists the identity
+ * providers too): one that is not, or a list that is not set, refuses the run ({@value #ORIGIN_NOT_ALLOWED}). A run
+ * whose journey gives a login its session, or types a secret, stores to a topic that is encrypted: without both
+ * {@code rawdata.encryption.key} and {@code rawdata.encryption.salt} it is refused ({@value #NOT_ENCRYPTED}).
+ * <p>
+ * Every step runs on one thread of the journey's own, the same for each, under dc's deadline: the opening under twice
+ * the time of an attempt ({@code data.collector.http.request.timeout.seconds}: it takes a browser and opens the first
+ * page), a {@code wait for} under its bound and the time of an attempt (its last look takes a step's time), and the
+ * others under the time of an attempt. A step past its deadline is interrupted, and the run fails with
+ * {@value #TIMEOUT}; so does a {@code wait for} the page never matched within its bound. A step that fails fails the
+ * run. The session is closed when the page and the cookies have been read, or the journey failed, however it ended:
+ * the steps on the page need no browser. Nothing of a session is logged; a failure names the step by its number and
+ * kind, never a URL, a selector or a value.
+ */
+final class JourneyRun {
+
+    /**
+     * The operator's list of the origins a journey's browser may open: the sites and their identity providers.
+     */
+    static final String ALLOWED_ORIGINS = "data.collector.journey.allowed-origins";
+
+    /**
+     * The code of a step that did not end within its deadline, or a wait the page did not match within its bound.
+     */
+    static final String TIMEOUT = "journey.timeout";
+
+    /**
+     * The code of a URL of a journey whose origin the operator does not allow.
+     */
+    static final String ORIGIN_NOT_ALLOWED = "journey.origin-not-allowed";
+
+    /**
+     * The code of a journey that gives a login its session, or types a secret, to a topic that is not encrypted.
+     */
+    static final String NOT_ENCRYPTED = "journey.not-encrypted";
+
+    private static final String ENCRYPTION_KEY = "rawdata.encryption.key";
+    private static final String ENCRYPTION_SALT = "rawdata.encryption.salt";
+    private static final String TEXT_HTML = "text/html";
+
+    private final Journey journey;
+    private final URI url;
+    private final List<Step> steps;
+    private final Settings settings;
+    private final RunFetchers fetchers;
+    private final Logins logins;
+    private final Origins origins;
+    private final Values values;
+    private final Map<String, Object> parameters;
+    private final CredentialStore credentials;
+    private final RunControl control;
+
+    // a step in the browser, filled in: what it does, and its deadline
+    private record Step(String kind, JourneyStep step, URI url, String selector, String value, SessionWait until,
+                        Duration upTo) {
+        @Override
+        public String toString() {
+            return "Step[" + kind + "]";
+        }
+    }
+
+    private JourneyRun(Journey journey, URI url, List<Step> steps, Settings settings, RunFetchers fetchers,
+                       Logins logins, Origins origins, Values values, Map<String, Object> parameters,
+                       CredentialStore credentials, RunControl control) {
+        this.journey = journey;
+        this.url = url;
+        this.steps = steps;
+        this.settings = settings;
+        this.fetchers = fetchers;
+        this.logins = logins;
+        this.origins = origins;
+        this.values = values;
+        this.parameters = parameters;
+        this.credentials = credentials;
+        this.control = control;
+    }
+
+    /**
+     * The run of a journey, filled in and checked before the run sends anything.
+     *
+     * @param model         the specification, whose start the journey is
+     * @param journey       the journey
+     * @param source        the source's URL, filled in, or {@code null} when it has none
+     * @param configuration the configuration: the origins the operator allows, and the encryption of the topic
+     * @param values        what fills the values
+     * @param parameters    the values of the specification's parameters
+     * @param settings      the run's settings
+     * @param fetchers      the run's fetchers
+     * @param logins        the run's logins
+     * @param origins       where the run's credentials may go
+     * @param credentials   the worker's credentials
+     * @param control       the run's control
+     * @return the run
+     * @throws ExecutionException when a URL cannot be filled in, is not one, or is of an origin the operator does not
+     *                            allow, or the topic is not encrypted and must be
+     */
+    static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
+                         Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
+                         Logins logins, Origins origins, CredentialStore credentials, RunControl control) {
+        requireEncrypted(model, journey, configuration);
+        Set<Origin> allowed = allowed(configuration);
+        URI start = url(journey, journey.url(), source, values, parameters, "url", "its URL", allowed);
+        List<Step> steps = new ArrayList<>();
+        Duration step = settings.requestTimeout();
+        for (int i = 0; i < journey.browserSteps().size(); i++) {
+            JourneyStep written = journey.browserSteps().get(i);
+            String field = "browserSteps[" + i + "]";
+            String what = "the step " + (i + 1);
+            steps.add(switch (written) {
+                case GoTo(var to) -> new Step("go to", written, url(journey, to, source, values, parameters, field,
+                        what, allowed), null, null, null, step);
+                case Click(var target) -> new Step("click", written, null, selector(target), null, null, step);
+                case SelectOption(var target, var option) -> new Step("select", written, null, selector(target),
+                        values.fillPublic(option, parameters, field + ".option"), null, step);
+                case TypeSecret _ -> new Step("type", written, null, null, null, null, step);
+                case WaitFor(var until, var upTo) -> new Step("wait for", written, null, null, null, switch (until) {
+                    case WaitFor.Url(var prefix) -> new SessionWait.Url(url(journey, prefix, source, values,
+                            parameters, field + ".until", what, allowed));
+                    case WaitFor.Text(var text) -> new SessionWait.Text(values.fillPublic(text, parameters,
+                            field + ".until"));
+                    case WaitFor.Element(var selector) -> new SessionWait.Element(selector(selector));
+                }, upTo.plus(step));
+            });
+        }
+        return new JourneyRun(journey, start, List.copyOf(steps), settings, fetchers, logins, origins, values,
+                parameters, credentials, control);
+    }
+
+    /**
+     * Whether this is the run of a journey.
+     *
+     * @param function the journey
+     * @return {@code true} when it is this run's
+     */
+    boolean isOf(Journey function) {
+        return journey.equals(function);
+    }
+
+    /**
+     * Runs the journey's steps in the browser, then reads the page it ends on and gives each login from it its
+     * session; the session is closed, however the steps end.
+     *
+     * @return the page, as a function's response
+     * @throws ExecutionException   when a step fails, or does not end within its deadline
+     * @throws TerminationException when the run was stopped
+     */
+    Fetched run() {
+        control.check();
+        long started = System.nanoTime();
+        Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());
+        Map<String, Object> options = options();
+        ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("dc-journey-"
+                + journey.id()).factory());
+        Session session = null;
+        try {
+            SessionRequest request = new SessionRequest(url, options);
+            session = call(thread, () -> fetcher.session(request), settings.requestTimeout().multipliedBy(2),
+                    "the opening of its session");
+            Session opened = session;
+            for (int i = 0; i < steps.size(); i++) {
+                control.check();
+                step(thread, opened, i, steps.get(i));
+            }
+            control.check();
+            io.descoped.dc.api.fetch.Fetched page = call(thread, opened::page, settings.requestTimeout(),
+                    "the reading of its page");
+            for (String login : logins.fromJourney(journey.id())) {
+                List<URI> to = origins.ofLogin(login);
+                List<HttpCookie> held = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
+                        "the reading of its cookies");
+                logins.journeyEnded(login, held, to);
+            }
+            return fetched(fetcher, page, System.nanoTime() - started);
+        } finally {
+            close(session);
+            thread.shutdownNow();
+        }
+    }
+
+    // the session is closed even when the run was stopped: the interrupt waits until the browser is told to end
+    private static void close(Session session) {
+        if (session == null) {
+            return;
+        }
+        boolean interrupted = Thread.interrupted();
+        try {
+            session.close();
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    // the values of the fetcher's options; a secret one may go only to the origin of the journey's URL
+    private Map<String, Object> options() {
+        Map<String, Object> options = new LinkedHashMap<>();
+        Set<String> read = new LinkedHashSet<>();
+        journey.fetch().options().forEach((name, option) -> options.put(name, values.argument(option, parameters,
+                "the fetcher " + journey.fetch().fetcher(), read::add)));
+        credentials.requireBound(read, url.toString());
+        return options;
+    }
+
+    // one step in the browser, on the journey's thread, under its deadline
+    private void step(ExecutorService thread, Session session, int index, Step step) {
+        String what = "the step " + (index + 1) + " (" + step.kind() + ")";
+        switch (step.step()) {
+            case GoTo _ -> call(thread, () -> {
+                session.go(step.url());
+                return null;
+            }, step.upTo(), what);
+            case Click _ -> call(thread, () -> {
+                session.click(step.selector());
+                return null;
+            }, step.upTo(), what);
+            case SelectOption _ -> call(thread, () -> {
+                session.select(step.selector(), step.value());
+                return null;
+            }, step.upTo(), what);
+            case TypeSecret _ -> throw new IllegalStateException("The journey " + journey.id() + " types a secret,"
+                    + " which the compile refuses before the run (lower.type-not-built)");
+            case WaitFor(var _, var upTo) -> {
+                boolean matched = call(thread, () -> session.waitFor(step.until(), upTo), step.upTo(), what);
+                if (!matched) {
+                    throw new ExecutionException(TIMEOUT + ": The page of the journey " + journey.id() + " did not"
+                            + " match " + what + " within its " + upTo);
+                }
+            }
+        }
+    }
+
+    // what a step does, on the journey's thread, waited for until its deadline: past it the step is interrupted, and
+    // the journey fails; a stop of the run interrupts it too
+    private <T> T call(ExecutorService thread, Callable<T> action, Duration deadline, String what) {
+        Future<T> done = thread.submit(action);
+        try {
+            return done.get(deadline.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+            done.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
+        } catch (TimeoutException _) {
+            done.cancel(true);
+            throw new ExecutionException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
+                    + " did not end within " + deadline);
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof BodyTooLargeException) {
+                throw ResponseRefusedException.tooLarge(settings.maxBodyBytes(), Settings.MAX_BODY_BYTES);
+            }
+            if (cause instanceof RuntimeException failure && !(cause instanceof UnsupportedOperationException)) {
+                throw failure;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new ExecutionException(capital(what) + " of the journey " + journey.id() + " failed", cause);
+        }
+    }
+
+    private static String capital(String text) {
+        return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
+    // the page as a function's response: in memory, within the most of a body, its kind from its type or its bytes
+    private Fetched fetched(Fetcher fetcher, io.descoped.dc.api.fetch.Fetched page, long nanos) {
+        byte[] body = body(page);
+        String contentType = page.contentType().orElse(TEXT_HTML);
+        Headers headers = new Headers(page.headers());
+        FetchedResponse response = new FetchedResponse(page.finalUrl().toString(), headers, page.status(), body,
+                null, contentType);
+        DocumentKind kind = DocumentKind.of(contentType, body);
+        FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), url.toString(),
+                page.finalUrl().toString(), 0, page.status(), Map.of(), settings.masking().headers(headers).asMap(),
+                contentType, nanos, page.details(), kind.label());
+        return new Fetched(response, info, null, Doc.response(body, kind));
+    }
+
+    // the bytes of the page, read from its file when it gave one, which is deleted
+    private byte[] body(io.descoped.dc.api.fetch.Fetched page) {
+        Path file = page.file().orElse(null);
+        try {
+            long size = file == null ? page.bytes().orElseThrow().length : Files.size(file);
+            if (size > settings.maxBodyBytes()) {
+                throw ResponseRefusedException.tooLarge(settings.maxBodyBytes(), Settings.MAX_BODY_BYTES);
+            }
+            return file == null ? page.bytes().orElseThrow() : Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            if (file != null) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException _) {
+                    // a file of the fetcher's that cannot be deleted holds a page of the run, and is the fetcher's
+                }
+            }
+        }
+    }
+
+    // a run that stores what a login from a journey reads, or what follows a typed secret, stores it encrypted
+    private static void requireEncrypted(Specification model, Journey journey, ConfigurationMap configuration) {
+        boolean login = model.logins().stream().anyMatch(each -> each instanceof JourneyLogin from
+                && from.journey().equals(journey.id()));
+        boolean types = journey.browserSteps().stream().anyMatch(TypeSecret.class::isInstance);
+        if ((login || types) && !(named(configuration, ENCRYPTION_KEY) && named(configuration, ENCRYPTION_SALT))) {
+            throw new ExecutionException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
+                    + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "
+                    + ENCRYPTION_KEY + " and " + ENCRYPTION_SALT);
+        }
+    }
+
+    private static boolean named(ConfigurationMap configuration, String key) {
+        String value = configuration.asMap().get(key);
+        return value != null && !value.isBlank();
+    }
+
+    // the origins the operator allows a journey's browser to open; none when the list is not set
+    private static Set<Origin> allowed(ConfigurationMap configuration) {
+        String listed = configuration.asMap().get(ALLOWED_ORIGINS);
+        Set<Origin> allowed = new LinkedHashSet<>();
+        if (listed == null) {
+            return allowed;
+        }
+        for (String entry : listed.split(",")) {
+            String origin = entry.strip();
+            if (origin.isEmpty()) {
+                continue;
+            }
+            if (!Origin.isOrigin(origin)) {
+                throw new ExecutionException(ALLOWED_ORIGINS + " lists what is not an origin: http:// or https://, a"
+                        + " host and an optional port, with no path, query or fragment");
+            }
+            allowed.add(Origin.of(origin));
+        }
+        return allowed;
+    }
+
+    // a URL of the journey, filled in, the source's URL before one that starts with '/'; its origin one the operator
+    // allows
+    private static URI url(Journey journey, Value value, String source, Values values, Map<String, Object> parameters,
+                           String field, String what, Set<Origin> allowed) {
+        String filled = values.fillPublic(value, parameters, journey.id() + "." + field);
+        if (filled.startsWith("/")) {
+            if (source == null) {
+                throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " starts with"
+                        + " /, which is relative to the source, and the specification has no source");
+            }
+            filled = source + filled;
+        }
+        Origin origin = Origin.of(filled);
+        if (origin == null) {
+            throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " is not an"
+                    + " absolute http or https URL");
+        }
+        if (!allowed.contains(origin)) {
+            throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens " + origin
+                    + " (" + what + "), which the operator does not allow: " + ALLOWED_ORIGINS
+                    + (allowed.isEmpty() ? " is not set" : " does not list it"));
+        }
+        try {
+            return URI.create(filled);
+        } catch (IllegalArgumentException _) {
+            throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " is not one");
+        }
+    }
+
+    // a selector: the text of a query of css, which the checks made it
+    private static String selector(Query query) {
+        if (query instanceof LanguageQuery(var _, var text, var _, var _)) {
+            return text;
+        }
+        throw new IllegalStateException("A checked journey's selector is a query of css");
+    }
+
+    @Override
+    public String toString() {
+        return "JourneyRun[" + journey.id() + ", steps=" + steps + "]";
+    }
+}

@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The checks of a journey, each code from a text: what the checks of a journey report, by code, address and field,
  * and the check of its fetcher, which must offer sessions. No fetcher is installed in this module, so a whole check of
- * a journey ends at its fetcher; the samples check one that passes every step, which no journey does yet.
+ * a journey ends at its fetcher; the samples check one that passes every step, and run it (JourneyRunTest).
  */
 class JourneyChecksTest {
 

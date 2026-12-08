@@ -345,8 +345,8 @@ public final class DryRun {
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
         if (model.functions().get(function) instanceof Journey) {
-            throw new DryRunRefusedException("The function '" + function + "' is a journey, which dc reads and checks"
-                    + " and runs none yet: a dry run opens no browser");
+            throw new DryRunRefusedException("The function '" + function + "' is a journey, whose page is the one a"
+                    + " browser ends on: a dry run opens no browser, and tries no journey");
         }
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {

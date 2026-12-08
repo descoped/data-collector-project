@@ -2,6 +2,8 @@ package io.descoped.dc.core.engine;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.HttpCookie;
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -96,6 +98,33 @@ class LoginCookiesTest {
         LoginCookies cookies = cookies();
         cookies.take("https://api.test/login", List.of("=novalue", "secret-name=secret-value"), NOW);
         assertEquals("LoginCookies[1]", cookies.toString());
+    }
+
+    // the cookies a journey's browser holds, as a session gives them: a domain with a leading dot is the domain's, one
+    // without its host's alone; one of no origin of the login is dropped, and they go where the same rules allow
+    @Test
+    void theCookiesABrowserHoldsGoWhereTheirRulesAndTheLoginsOriginsAllow() {
+        LoginCookies cookies = cookies();
+        HttpCookie host = new HttpCookie("host", "1");
+        host.setDomain("www.shop.test");
+        host.setPath("/");
+        host.setSecure(true);
+        HttpCookie wide = new HttpCookie("wide", "2");
+        wide.setDomain(".shop.test");
+        wide.setPath("/");
+        HttpCookie ending = new HttpCookie("ending", "3");
+        ending.setDomain("api.test");
+        ending.setMaxAge(60);
+        HttpCookie foreign = new HttpCookie("foreign", "4");
+        foreign.setDomain("other.test");
+        cookies.held(List.of(host, wide, ending, foreign), List.of(URI.create("https://www.shop.test"),
+                URI.create("https://api.test")), NOW);
+        assertEquals("host=1; wide=2", sorted(cookies.header("https://www.shop.test/x", NOW)));
+        assertNull(cookies.header("https://shop.test/x", NOW), "the domain's cookie, at no origin of the login");
+        assertEquals("ending=3", cookies.header("https://api.test/x", NOW), "no path is the root");
+        assertNull(cookies.header("https://other.test/x", NOW));
+        assertEquals(NOW.plus(Duration.ofSeconds(60)), cookies.earliestEnd());
+        assertEquals("LoginCookies[3]", cookies.toString());
     }
 
     static String sorted(String header) {

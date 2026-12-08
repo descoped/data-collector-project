@@ -481,14 +481,12 @@ class SpecificationAnswerTest {
         assertEquals("{\"valid\":true,\"diagnostics\":[]}", validated(Files.readString(crawl)).toString());
     }
 
-    // the journey of examples/compose/journey is read and checked, its fetcher browser opens sessions, and dc runs no
-    // journey yet: its one diagnostic is that
+    // the server has the fetcher browser, which opens the sessions the journey of examples/compose/journey runs in
     @Test
-    void thatTheJourneyOfTheComposeSetupIsReadAndNotYetRun() throws IOException {
+    void thatTheJourneyOfTheComposeSetupIsValid() throws IOException {
         Path journey = SpecificationTexts.REPOSITORY.resolve("examples").resolve("compose").resolve("journey")
                 .resolve("journey.dc");
-        JsonNode validation = validated(Files.readString(journey));
-        assertEquals(List.of("lower.journey-not-built"), codes(validation), validation::toString);
+        assertEquals("{\"valid\":true,\"diagnostics\":[]}", validated(Files.readString(journey)).toString());
     }
 
     @Test

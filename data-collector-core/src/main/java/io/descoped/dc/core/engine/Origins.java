@@ -237,6 +237,23 @@ final class Origins {
         return target != null && origins(login).contains(target);
     }
 
+    /**
+     * The origins the headers and the cookies of a login may go to: the origin of the source's URL, then those the
+     * login lists.
+     *
+     * @param login the id of the login
+     * @return the origins, as URLs
+     * @throws ExecutionException when an origin the login lists is not one
+     */
+    List<URI> ofLogin(String login) {
+        Set<Origin> all = new LinkedHashSet<>();
+        if (source != null) {
+            all.add(source);
+        }
+        all.addAll(origins(login));
+        return all.stream().map(origin -> URI.create(origin.toString())).toList();
+    }
+
     // the origins a login lists, filled in once
     private Set<Origin> origins(String id) {
         Set<Origin> known = filled.get(id);
