@@ -9,6 +9,7 @@ write when, and what to expect.
 - [The browser](#the-browser)
 - [What the limiter does](#what-the-limiter-does)
 - [Run it, run it again](#run-it-run-it-again)
+- [Store only what changed](#store-only-what-changed)
 - [Read what was collected](#read-what-was-collected)
 - [A site on a private network](#a-site-on-a-private-network)
 
@@ -48,6 +49,7 @@ The lines of the `crawl` block stand in the order of this table:
 | `follow links in css 'main' to depth 2` | follow only the links inside `main`, not the menus (add `css 1` to `uses`). |
 | `keep html, pdf, docx` | store these kinds only. Other documents are still fetched. Without it, every kind is stored. |
 | `pages at most 500` | stop after 500 URLs. Start small. |
+| `revisit after 7 days` | let a [recrawl](#store-only-what-changed) leave a URL unasked for a week when its sitemap says it has not changed. |
 | `robots allow "/data/"` | fetch a folder that [`robots.txt`](#robotstxt) closes, on a host of your own. |
 
 Before the first run, check the text (`POST /specifications/validate`) and try one page without sending anything: save
@@ -147,16 +149,42 @@ curl -H "Authorization: Bearer $DC_TOKEN" -X PUT 'localhost:9990/tasks?run=2026-
 `GET /tasks` lists it while it runs, `GET /health` has its numbers, and with `?debug=true` the log says what came of
 each URL. A crawl stores each URL once in its topic:
 
-- **Stopped or failed?** Send the same text again: it goes on after its last complete batch.
+- **Stopped or failed?** Send the same text again, with the same parameters and `previous`: it goes on after its last
+  complete batch.
 - **Finished?** Sending it again does nothing.
-- **Want the site again, or changed the crawl** (its URL, `within`, `sitemaps`, `follow`, `keep`, `pages`, `robots
-  allow` or `fetch with`)? Give it a new topic, here with `?run=...`. A changed crawl on an old topic fails and says
-  so.
+- **Want the site again, or changed the crawl** (its URL, `within`, `sitemaps`, `follow`, `keep`, `pages`, `revisit
+  after`, `robots allow` or `fetch with`)? Give it a new topic, here with `?run=...`. A changed crawl on an old topic
+  fails and says so.
 
 A run fails when the host blocks it, when a sitemap cannot be read, and when ten URLs in a row fail. Fewer failed URLs
 than that do not fail it: they are stored as `failed`, and a later run of the same topic does not fetch them again. So look at the outcomes of a run
 that ended well, too. With the browser, a browser that cannot be reached shows this way, and the log says only that
 requests failed.
+
+## Store only what changed
+
+To follow a site, crawl it again into a new topic and name the topic of the last crawl, which must have ended:
+
+```sh
+curl -H "Authorization: Bearer $DC_TOKEN" -X PUT 'localhost:9990/tasks?run=2026-12-15&previous=example-2026-12-08' \
+  -H 'content-type: text/plain; charset=utf-8' --data-binary @site.dc
+```
+
+The new topic has a message for each URL as before, but a document that has not changed is not stored again. Its
+outcome is `unchanged`, and its record says which topic and position hold the document, so **keep the older topics**.
+
+What you save depends on the site:
+
+- A server that gives `ETag` or `Last-Modified` is asked whether the page changed, and answers `304` without it.
+- Another is asked for the whole document, which dc compares with the one it has: only the storing is saved.
+- A page the browser renders is rendered again every time and compared, as the server cannot say what its scripts show.
+- With `revisit after 7 days` in the crawl, a URL whose sitemap gives the same `lastmod` as then, and that was asked for
+  less than seven days ago, is not requested at all. Use it only when you trust the site's `lastmod`. The first crawl
+  needs the line too, as dc keeps the time of a request only then.
+
+After a change to the crawl's URL, `within`, `sitemaps`, `follow`, `keep`, `pages`, `robots allow` or `fetch with`, the
+next recrawl asks for every page in full once, and still stores only what changed. The exact rules are in
+[A recrawl](language/crawl.md#a-recrawl).
 
 ## Read what was collected
 
@@ -165,7 +193,7 @@ The topic has one message for each URL, in the order the crawl found them. Its p
 
 | Content key | What it is |
 |---|---|
-| `crawl` | dc's record: `url`, `found` (`start`, `sitemap` or `link`), `depth`, `from` (the page that linked to it), `outcome`, `status`, `kind` and `links`, each with its fate |
+| `crawl` | dc's record: `url`, `found` (`start`, `sitemap` or `link`), `depth`, `from` (the page that linked to it), `outcome`, `status`, `kind` and `links`, each with its fate; for `unchanged`, `document` with the topic and position that hold the document |
 | `document` | the document as it was got, when the outcome is `stored` |
 | `manifest.json` | what was got: for a `document`, its URL, content type, kind, size and SHA-256, with `http-info` (the headers) or, for a rendered page, `fetch-info` (the status, and how many requests the page made; `browser` there is what the browser calls itself, and Lightpanda gives a Chrome version) |
 
