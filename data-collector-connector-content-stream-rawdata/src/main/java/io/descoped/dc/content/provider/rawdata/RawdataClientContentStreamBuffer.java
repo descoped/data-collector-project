@@ -29,16 +29,47 @@ public class RawdataClientContentStreamBuffer implements ContentStreamBuffer {
     }
 
     /**
-     * The buffer of a rawdata message.
+     * The buffer of a rawdata message, which copies a content from the message only when it is asked for, so a reader
+     * of one content of a large message holds no copy of the others.
      *
      * @param message the message, or {@code null}
      * @return the buffer, or {@code null} for no message
      */
     public static ContentStreamBuffer of(RawdataMessage message) {
-        if (message == null) {
-            return null;
+        return message == null ? null : new Read(message);
+    }
+
+    // a message read from a topic: each get copies that content from the message, and data() copies them all
+    private record Read(RawdataMessage message, List<MetadataContent> manifest) implements ContentStreamBuffer {
+
+        Read(RawdataMessage message) {
+            this(message, new ArrayList<>());
         }
-        return new RawdataClientContentStreamBuffer(message.id(), message.position(), message.data(), new ArrayList<>());
+
+        @Override
+        public UUID id() {
+            return message.id();
+        }
+
+        @Override
+        public String position() {
+            return message.position();
+        }
+
+        @Override
+        public Set<String> keys() {
+            return message.keys();
+        }
+
+        @Override
+        public byte[] get(String contentKey) {
+            return message.get(contentKey);
+        }
+
+        @Override
+        public Map<String, byte[]> data() {
+            return message.data();
+        }
     }
 
     @Override

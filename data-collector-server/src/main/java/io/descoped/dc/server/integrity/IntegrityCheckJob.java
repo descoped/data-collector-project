@@ -98,10 +98,6 @@ public class IntegrityCheckJob {
                         LOG.info("Reached end of stream for topic: {}", topic);
                         break;
                     }
-
-                    // release data
-                    buffer.data().clear();
-                    buffer.manifest().clear();
                 }
 
                 LOG.info("Exited stream consumer for topic: {}", topic);
