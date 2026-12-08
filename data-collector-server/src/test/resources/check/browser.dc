@@ -1,0 +1,13 @@
+specification browser "A crawl through the fetcher browser, which the server image ships" {
+  uses api 1, crawl 1, browser 1
+  topic "browser"
+
+  source "https://www.example.test" {
+  }
+
+  crawl site "/" {
+    fetch with browser(wait = 'networkidle')
+    within "/"
+    follow links to depth 1
+  }
+}

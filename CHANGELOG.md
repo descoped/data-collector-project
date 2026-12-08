@@ -47,6 +47,9 @@ may change. Every such change is listed here.
   URL or the argument `url` at the depth of `depth`, and gives its record, document, outcome, kind, directives and
   links with their fates (`DryRun.Result.crawl`); it reads no `robots.txt` and says so. The golden run of
   `site-crawl-spec.dc` follows the links in `main` to depth 2.
+- **A guide to crawling, and a compose setup that crawls through a browser.** [Crawling a site](docs/crawl-guide.md)
+  says how to write and run a crawl; `examples/compose/crawl` runs dc with two Lightpanda browsers and a small site of
+  its own, crawls it, and shows what was collected.
 - **The fetcher `browser`, and a crawl through a fetcher.** A new plug-in module, `data-collector-fetcher-browser`
   (provider `browser`, feature `browser 1`, options `wait` and `selector`), renders a page in Lightpanda, a headless
   browser in containers of its own, over the Chrome DevTools Protocol with the JDK's WebSocket: a pool of slots
@@ -54,7 +57,8 @@ may change. Every such change is listed here.
   given back to dc, a navigation of the page stopped and a window never opened, every request of the page held to dc's
   guard and counted (at most `data.collector.browser.page-requests`), the request's headers on the document's request
   only, the rendered HTML as the document, and the most of a body and the attempt's time that always free the slot.
-  The server image does not ship it. A crawl takes `api`'s `fetch with` line (`crawl 1`): each entry's `HEAD` goes
+  The server image ships it; it does nothing unless a specification says `uses browser 1` and the operator names the
+  browsers. A crawl takes `api`'s `fetch with` line (`crawl 1`): each entry's `HEAD` goes
   through `http` first, and an answer of HTML, a `405` or a `501` is fetched through the fetcher, any other through
   `http`; a crawl with a login and a fetcher is refused (`fetch.credentials`), and the fetcher is part of the crawl's
   fingerprint. A dry run of such a crawl asks no `HEAD` and calls no fetcher: the saved response answers the entry.

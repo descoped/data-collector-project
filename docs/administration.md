@@ -392,9 +392,9 @@ reached (a connection cannot be opened, or is lost), every call is refused at on
 at once, and no request waits for a connection's timeout behind another. `data.collector.limits.hosts-kept` bounds it
 as it does the LMDB store.
 
-**The image does not ship it**: the image ships the content store connector `rawdata` and the query language `css`
-only. The provider is one small jar, which is added as a [plug-in](sdk.md#installing-a-plug-in): a folder of its own in
-the folder of the plug-ins. The JDBC driver, which it finds as a provider of `java.sql.Driver`, and the secrets client
+**The image does not ship it**: the image ships the content store connector `rawdata`, the query language `css` and
+the fetcher `browser` only. The provider is one small jar, which is added as a [plug-in](sdk.md#installing-a-plug-in):
+a folder of its own in the folder of the plug-ins. The JDBC driver, which it finds as a provider of `java.sql.Driver`, and the secrets client
 are in the image already; elsewhere than on dc's image, put the driver's jar beside it unless dc has one.
 
 ```sh
@@ -510,9 +510,9 @@ docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
 - The CDP port is for dc alone: publish it on no address another can reach (no `-p`, or `-p 127.0.0.1:9222:9222`),
   since whoever reaches it drives a browser inside your network.
 
-**The image does not ship it**: the module is a [plug-in](sdk.md#installing-a-plug-in), one jar in a folder of its own
-in the folder of the plug-ins (`./mvnw package -pl data-collector-fetcher-browser -am`), as for
-[the store `postgres`](#the-store-postgres). Its libraries (Jackson, SLF4J) are in the image already.
+**The image ships it**, so a deployment adds only the browsers and these keys: without `uses browser 1` in a
+specification it does nothing. A [compose setup](../examples/README.md#a-crawl-through-a-browser) runs dc with two
+browsers.
 
 Its tests that need a real browser run against a Lightpanda the environment names, and are skipped without
 `DC_BROWSER_ENDPOINT`. `DC_BROWSER_SITE_HOST` is the name the browser reaches the test's site by

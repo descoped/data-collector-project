@@ -473,6 +473,14 @@ class SpecificationAnswerTest {
         }
     }
 
+    // the server has the fetcher browser the crawl of examples/compose/crawl names
+    @Test
+    void thatTheCrawlOfTheComposeSetupIsValid() throws IOException {
+        Path crawl = SpecificationTexts.REPOSITORY.resolve("examples").resolve("compose").resolve("crawl")
+                .resolve("crawl.dc");
+        assertEquals("{\"valid\":true,\"diagnostics\":[]}", validated(Files.readString(crawl)).toString());
+    }
+
     @Test
     void thatValidateGivesTheDiagnosticsPutGives() {
         for (String specification : List.of(wrongCall(), wrongQuery(), callOfNothing(), twoErrors(), broken())) {

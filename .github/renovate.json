@@ -4,6 +4,15 @@
     "config:recommended",
     ":dependencyDashboard"
   ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**"
+  ],
   "packageRules": [
     {
       "description": "Minor and patch updates of stable (1.0 and later) versions merge on their own when CI is green",

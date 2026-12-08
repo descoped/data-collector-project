@@ -17,6 +17,8 @@ of document it keeps, raw. It builds on [`api`](api.md): the source, its headers
 text with a crawl names `api` too (`uses api 1, crawl 1`). Its block takes one word of `api`, `fetch with`, the
 fetcher of its HTML pages ([Through a fetcher](#through-a-fetcher)); [`auth`](auth.md) adds its line `auth name` to it.
 
+[Crawling a site](../crawl-guide.md) says how to write and run one.
+
 dc runs a crawl from its URL, its sitemaps and the links of its pages ([A run](#a-run)). A dry run tries one entry of
 a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl)).
 

@@ -47,6 +47,7 @@ make stop-filesystem-dev
 |---|---|
 | [Getting started](docs/getting-started.md) | A first run, end to end |
 | [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
+| [Crawling a site](docs/crawl-guide.md) | Write and run a crawl, through a browser when a site needs one |
 | [Architecture](docs/architecture.md) | Modules, the execution model, content streams, the server |
 | [REST API](docs/rest-api.md) | Every endpoint of the server |
 | [Administration](docs/administration.md) | Configuration reference, the Docker image, operations |
@@ -71,6 +72,7 @@ Import `data-collector-bom` to align their versions.
 | [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
 | [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-query-css](data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |
+| [data-collector-fetcher-browser](data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
 | [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness: embedded test server with mock data, test client |

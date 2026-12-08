@@ -1,0 +1,95 @@
+# A crawl through a browser: dc, two browsers (Lightpanda) of 5 pages each, and a small site to crawl. How to run it is
+# in ../../README.md, how to write a crawl in ../../../docs/crawl-guide.md.
+#
+# No browser publishes a port: whoever reaches the CDP port of a browser drives it. dc's port is published on this
+# machine's loopback address only.
+
+name: dc-crawl
+
+# A browser of the pool. dc reaches each by its own name, and Lightpanda answers a connection only when the Host header
+# is the name of --advertise-host (or an IP address or localhost), so each browser is a service of its own, with its own
+# name, not a replica of one service.
+x-browser: &browser
+  image: lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28
+  environment:
+    # Lightpanda sends usage data otherwise.
+    LIGHTPANDA_DISABLE_TELEMETRY: "true"
+  restart: on-failure
+  # The image's own init, then Lightpanda; each service adds its name. --block-private-networks keeps the pages from
+  # private addresses. The one exception, --block-cidrs, is for the demo site, which has a private address as every
+  # container does: leave it out to crawl sites on the internet.
+  entrypoint:
+    - /usr/bin/tini
+    - --
+    - /bin/lightpanda
+    - serve
+    - --host
+    - 0.0.0.0
+    - --port
+    - "9222"
+    - --cdp-max-connections
+    - "5"
+    - --block-private-networks
+    - --block-cidrs
+    - -${CRAWL_NET:-10.231.77}.200/32
+
+services:
+
+  # The site to crawl, at a fixed address, which is the one the browsers may reach.
+  site:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+    networks:
+      default:
+        ipv4_address: ${CRAWL_NET:-10.231.77}.200
+
+  browser-1:
+    <<: *browser
+    command: [--advertise-host, browser-1]
+
+  browser-2:
+    <<: *browser
+    command: [--advertise-host, browser-2]
+
+  # The server, built from this repository: build its jars first (./mvnw package, see ../../README.md). Compose builds
+  # the image when there is none; "up --build" builds it again after the jars have changed.
+  dc:
+    build:
+      context: ../../../data-collector-server
+    environment:
+      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+    ports:
+      - 127.0.0.1:${DC_PORT:-9990}:9990
+    volumes:
+      - ./conf:/conf:ro
+      # the topics and the files of what was collected
+      - rawdata:/rawdata
+    depends_on:
+      - site
+      - browser-1
+      - browser-2
+
+  # Runs once: submits crawl.dc to dc, waits until its task has ended, and shows what was collected. It runs the site's
+  # image, which has a shell and curl.
+  crawl:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    environment:
+      - DC_TOKEN=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+    entrypoint: [sh, /crawl/crawl.sh]
+    volumes:
+      - ./crawl.sh:/crawl/crawl.sh:ro
+      - ./crawl.dc:/crawl/crawl.dc:ro
+      - rawdata:/rawdata:ro
+    depends_on:
+      - dc
+
+volumes:
+  rawdata:
+
+networks:
+  default:
+    ipam:
+      config:
+        # Set CRAWL_NET to another prefix when this one is taken.
+        - subnet: ${CRAWL_NET:-10.231.77}.0/24

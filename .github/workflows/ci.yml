@@ -145,9 +145,10 @@ jobs:
       # the container enough locked memory, or the server does not start. Each image must have OpenSSL 3
       # (libssl.so.3), which the Google and AWS secret stores need. Every endpoint requires the bearer token, which the
       # run makes for itself.
-      # Before it is started, each image checks two specification files with its second command (/opt/dc/check.args):
-      # a valid example, which must print its valid line and end with 0, and one with a call of a function no provider
-      # gives, which must print the call's diagnostic and end with 1. Each prints one line, standard error included.
+      # Before it is started, each image checks three specification files with its second command (/opt/dc/check.args):
+      # a valid example and a crawl through the fetcher browser, which the image ships, each of which must print its
+      # valid line and end with 0, and one with a call of a function no provider gives, which must print the call's
+      # diagnostic and end with 1. Each prints one line, standard error included.
       # Nothing under /opt/dc, which holds what dc runs, may be another's than root's or writable by group or others.
       # The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built here against
       # the jars of this build: the check must find its feature, and the started server must list it in GET /language.
@@ -189,6 +190,7 @@ jobs:
             [ -z "$writable" ] || { echo "$writable"; echo "::error::The $target image has files dc could write"; exit 1; }
             docker rm "$container" > /dev/null
             check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
+            check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
             mount=()
