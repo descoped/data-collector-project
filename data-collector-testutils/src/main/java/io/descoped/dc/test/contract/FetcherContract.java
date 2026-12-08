@@ -84,7 +84,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     of the manifest.</li>
  *     <li><b>A browser session types a secret only where it may go, and reads no page it typed into.</b> A fetcher
  *     whose provider offers sessions ({@link FetcherProvider#sessions()}, which {@link #sessionOptions} gives the
- *     options of) asks a {@link SecretInput} whether it may go to the page's origin before it reads it, and reads none
+ *     options of, or {@link #sessionsTypeNothing} says why they type nothing) asks a {@link SecretInput} whether it may go to the page's origin before it reads it, and reads none
  *     that may not; it reads one that may once, on the thread that typed, from native memory; it gives neither the
  *     page nor the cookies while the top document is the one it typed into, even after a wait on it matched, and both
  *     once it has gone to another page; and the secret is never in a failure's message or a line it logs.</li>
@@ -189,6 +189,16 @@ public abstract class FetcherContract {
      * @return the options, by their names; or empty when the provider offers no sessions, the default
      */
     protected Optional<Map<String, Object>> sessionOptions(ContractSite site) {
+        return Optional.empty();
+    }
+
+    /**
+     * Why the provider's sessions type no secret, when it offers sessions that run no browser (a test's double, whose
+     * {@code type} fails): it then gives no options of a session, and the session point holds only that it says why.
+     *
+     * @return why; empty by default, for a provider whose sessions type and one that offers none
+     */
+    protected Optional<String> sessionsTypeNothing() {
         return Optional.empty();
     }
 
@@ -643,7 +653,8 @@ public abstract class FetcherContract {
      * A browser session types a secret only into a page of an origin it may go to, reads it once, on the thread that
      * typed, from native memory, gives neither the page nor the cookies of the document it typed into, even after a
      * wait on it matched, gives both once it has gone to another page, and never shows the secret. A provider that
-     * offers sessions gives their options, and one that offers none gives none.
+     * offers sessions gives their options, or says why its sessions type nothing, and one that offers none gives
+     * none.
      *
      * @throws Exception when a session fails where it should not
      */
@@ -652,6 +663,13 @@ public abstract class FetcherContract {
     public void thatASessionTypesASecretOnlyWhereItMayGoAndReadsNoPageTypedInto() throws Exception {
         FetcherProvider provider = provider();
         Optional<Map<String, Object>> options = sessionOptions(site);
+        Optional<String> typesNothing = sessionsTypeNothing();
+        if (typesNothing.isPresent()) {
+            assertTrue(provider.sessions(), "only a provider that offers sessions has sessions that type nothing");
+            assertTrue(options.isEmpty(), "a provider whose sessions type nothing gives no options of one");
+            assertFalse(typesNothing.get().isBlank(), "and says why");
+            return;
+        }
         assertEquals(provider.sessions(), options.isPresent(), "a provider that offers sessions gives the options of"
                 + " one, and one that offers none gives none");
         if (options.isEmpty()) {

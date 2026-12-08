@@ -11,7 +11,8 @@ import java.util.Optional;
 
 /*
  * The test fetcher scripted holds to the contract of a fetcher: it answers as its options say, with no status or with
- * one, its body as bytes or in a file, after a delay longer than the timeout, or failing, and sends nothing.
+ * one, its body as bytes or in a file, after a delay longer than the timeout, or failing, and sends nothing. Its
+ * sessions run no browser and type nothing.
  */
 class ScriptedFetcherContractTest extends FetcherContract {
 
@@ -44,5 +45,10 @@ class ScriptedFetcherContractTest extends FetcherContract {
     @Override
     protected boolean sendsRequests() {
         return false;
+    }
+
+    @Override
+    protected Optional<String> sessionsTypeNothing() {
+        return Optional.of("its sessions run no browser, for the tests of how a journey's session ends");
     }
 }
