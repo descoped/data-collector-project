@@ -129,7 +129,7 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.dsl.model` | none | |
 | `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.safe`, `io.descoped.secrets.api` | secrets `safe-configuration` |
 | `io.descoped.dc.content.discarding` | none | |
-| `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.safe`, `io.descoped.secrets.api` | |
+| `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.safe` (transitive), `io.descoped.secrets.api` | |
 | `io.descoped.dc.query.css` | none (`io.descoped.dc.api` and jsoup's `org.jsoup`) | |
 | `io.descoped.dc.fetcher.browser` | none (`io.descoped.dc.api`, Jackson, SLF4J and `java.net.http`) | |
 | `io.descoped.dc.application` | `io.descoped.dynamic.config` (transitive) | |
