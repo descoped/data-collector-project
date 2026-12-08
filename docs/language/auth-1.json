@@ -3,7 +3,7 @@
   "version": "1",
   "kind": "domain",
   "title": "Logins",
-  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes or by a standard OAuth 2.0 grant dc makes, and the line of a request, a feed or a crawl that uses one.",
+  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes, by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the line of a request, a feed or a crawl that uses one.",
   "buildsOn": ["api", "crawl"],
   "blocks": [
     {
@@ -29,6 +29,14 @@
       "sections": ["the issuer and the client", "the grant", "what the grant asks for", "the binding and the profile", "the origins"],
       "atLeastOne": null,
       "entry": []
+    },
+    {
+      "name": "auth-from",
+      "noun": "the login from a journey",
+      "meaning": "The origins beside the source's whose cookies of the journey's session the login takes, and that its session may go to.",
+      "sections": ["the origins"],
+      "atLeastOne": null,
+      "entry": []
     }
   ],
   "slots": [],
@@ -48,6 +56,15 @@
             [
               {"keyword": "oauth"},
               {"opens": "oauth"}
+            ],
+            [
+              {"keyword": "from"},
+              {"slot": "name", "role": "the id of a journey"},
+              {
+                "option": [
+                  {"opens": "auth-from"}
+                ]
+              }
             ]
           ]
         }
@@ -56,8 +73,8 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request. Its session goes only to the origin of the source's URL and to those the login lists.",
-      "codes": ["model.duplicate-auth"]
+      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists.",
+      "codes": ["model.duplicate-auth", "auth.not-a-journey"]
     },
     {
       "word": "auth",
@@ -335,6 +352,21 @@
       "excludes": [],
       "default": null,
       "meaning": "An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "codes": ["check.not-an-origin"]
+    },
+    {
+      "word": "for",
+      "in": "auth-from",
+      "group": "login origin",
+      "order": 0,
+      "follows": [
+        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "An origin beside the source's whose cookies of the journey's session the login takes and that its session may go to; a request that names the login and goes to any other origin fails before it is sent.",
       "codes": ["check.not-an-origin"]
     }
   ],
@@ -619,6 +651,7 @@
     {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials or refresh token."},
     {"code": "auth.fapi-client-proof", "meaning": "A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."},
     {"code": "auth.fapi-unbound", "meaning": "A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls."},
-    {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."}
+    {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."},
+    {"code": "auth.not-a-journey", "meaning": "A login from a name that is not a journey of the specification."}
   ]
 }

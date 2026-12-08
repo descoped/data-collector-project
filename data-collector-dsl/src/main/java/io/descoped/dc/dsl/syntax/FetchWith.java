@@ -12,7 +12,7 @@ import java.util.List;
  * @param options the options, in order
  */
 public record FetchWith(Span span, Trivia trivia, Name fetcher, List<FetchOption> options) implements RequestLine,
-        CrawlLine {
+        CrawlLine, JourneyLine {
 
     /**
      * Creates the node; the list is copied.

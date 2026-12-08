@@ -7,6 +7,7 @@ import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Claim;
@@ -61,6 +62,7 @@ final class AuthGrammar {
     Statement statement(Word word) {
         return switch (word.in()) {
             case CoreFeature.SPECIFICATION -> login();
+            case AuthFeature.FROM_JOURNEY -> loginOrigin();
             case AuthFeature.LOGIN, AuthFeature.OAUTH -> switch (word.word()) {
                 case AuthFeature.FOR -> loginOrigin();
                 case AuthFeature.ISSUER -> issuer();
@@ -88,19 +90,25 @@ final class AuthGrammar {
                 || second.isWord(Parser.FALSE) || second.isWord(Parser.SETTING) || second.isWord(Parser.SECRET);
     }
 
-    // auth name { ... }, a login by requests, or auth name oauth { ... }
+    // auth name { ... }, a login by requests, auth name oauth { ... }, or auth name from journey, with a block when it
+    // lists origins
     private Statement login() {
         return p.statement((sink, first) -> {
             Name name = null;
             boolean oauth = false;
             Token open;
+            if (p.is(Kind.WORD) && p.peekSecond().isWord(AuthFeature.FROM)) {
+                name = p.name("the name of the login after 'auth'");
+                p.advance();
+                return fromJourney(sink, first, name);
+            }
             try {
                 name = p.name("the name of the login after 'auth'");
                 if (p.isWord(AuthFeature.OAUTH)) {
                     p.advance();
                     oauth = true;
                 }
-                open = p.openBlock(oauth ? Parser.TO_OPEN + "oauth login" : "'oauth', or " + Parser.TO_OPEN
+                open = p.openBlock(oauth ? Parser.TO_OPEN + "oauth login" : "'oauth', 'from', or " + Parser.TO_OPEN
                         + "login");
             } catch (Failure failure) {
                 open = p.skipToOpen(failure);
@@ -131,6 +139,20 @@ final class AuthGrammar {
             Leading close = p.closeBlock(sink);
             return new Auth(p.span(first), sink.trivia(), name, requests, headers, origins, close);
         });
+    }
+
+    // from journey, after the name of the login: the journey, and the block of its origins when it has one
+    private AuthFrom fromJourney(Parser.Sink sink, Token first, Name name) {
+        Name journey = p.name("the name of a journey after 'from'");
+        if (!p.is(Kind.OPEN_BRACE)) {
+            return new AuthFrom(p.span(first), sink.trivia(), name, journey, List.of(), null);
+        }
+        Token open = p.advance();
+        List<LoginOrigin> origins = new ArrayList<>();
+        p.wordLines(open, first, AuthFeature.FROM_JOURNEY, Parser.named("login", name),
+                line -> origins.add((LoginOrigin) line));
+        Leading close = p.closeBlock(sink);
+        return new AuthFrom(p.span(first), sink.trivia(), name, journey, origins, close);
     }
 
     // for "https://other.example": an origin beside the source's that the login's session may go to

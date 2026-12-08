@@ -2,6 +2,7 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.Fetch;
@@ -218,6 +219,26 @@ final class TextTable {
         List<String> problems = optionProblems(name, fetch);
         if (!problems.isEmpty()) {
             report(at, FETCH, FetchCodes.OPTIONS, null, "The fetcher " + name + ": " + String.join("; ", problems));
+        }
+    }
+
+    /**
+     * Checks the fetcher of a journey as a fetch with is checked, and that it offers browser sessions
+     * ({@link JourneyCodes#NO_SESSIONS}).
+     *
+     * @param at          the address of the journey
+     * @param fetch       its fetch with
+     * @param sourceSigns whether its URL goes to the source and the source has a signer
+     */
+    void session(StepAddress at, Fetch fetch, boolean sourceSigns) {
+        int before = diagnostics.size();
+        fetch(at, fetch, false, sourceSigns, List.of());
+        if (diagnostics.size() > before || fetch == null) {
+            return;
+        }
+        if (fetchers.find(fetch.fetcher()).filter(FetcherProvider::sessions).isEmpty()) {
+            report(at, FETCH, JourneyCodes.NO_SESSIONS, null, "The fetcher " + fetch.fetcher() + " offers no browser"
+                    + " sessions, which a journey runs in");
         }
     }
 

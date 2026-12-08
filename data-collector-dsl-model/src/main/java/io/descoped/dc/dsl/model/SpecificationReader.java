@@ -104,6 +104,7 @@ public final class SpecificationReader {
             case io.descoped.dc.dsl.syntax.Request request -> request.name();
             case io.descoped.dc.dsl.syntax.Feed feed -> feed.name();
             case io.descoped.dc.dsl.syntax.Crawl crawl -> crawl.name();
+            case io.descoped.dc.dsl.syntax.Journey journey -> journey.name();
         };
     }
 }

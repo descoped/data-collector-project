@@ -148,6 +148,12 @@ public final class SpecificationDump {
         switch (login) {
             case RequestLogin requests -> requestLogin(requests, depth);
             case OAuthLogin oauth -> oauthLogin(oauth, depth);
+            case JourneyLogin journey -> {
+                line(depth, "JourneyLogin");
+                property(depth + 1, ID, journey.id());
+                property(depth + 1, "journey", journey.journey());
+                list(depth + 1, "origins", journey.origins(), this::value);
+            }
         }
     }
 
@@ -197,6 +203,42 @@ public final class SpecificationDump {
             case Request request -> request(request, depth);
             case Feed feed -> feed(feed, depth);
             case Crawl crawl -> crawl(crawl, depth);
+            case Journey journey -> journey(journey, depth);
+        }
+    }
+
+    private void journey(Journey journey, int depth) {
+        line(depth, "Journey");
+        int field = depth + 1;
+        property(field, ID, journey.id());
+        node(field, URL, journey.url(), this::value);
+        node(field, FETCH, journey.fetch(), this::fetch);
+        list(field, "browserSteps", journey.browserSteps(), this::browserStep);
+        list(field, STEPS, journey.steps(), this::step);
+    }
+
+    private void browserStep(JourneyStep step, int depth) {
+        line(depth, step.kind());
+        int field = depth + 1;
+        switch (step) {
+            case GoTo(var url) -> node(field, URL, url, this::value);
+            case TypeSecret(var target, var secret) -> {
+                node(field, "target", target, this::query);
+                node(field, "secret", secret, this::value);
+            }
+            case Click(var target) -> node(field, "target", target, this::query);
+            case SelectOption(var target, var option) -> {
+                node(field, "target", target, this::query);
+                node(field, "option", option, this::value);
+            }
+            case WaitFor(var until, var upTo) -> {
+                switch (until) {
+                    case WaitFor.Url(var url) -> node(field, URL, url, this::value);
+                    case WaitFor.Text(var text) -> node(field, "text", text, this::value);
+                    case WaitFor.Element(var selector) -> node(field, "selector", selector, this::query);
+                }
+                property(field, "upTo", upTo);
+            }
         }
     }
 

@@ -30,6 +30,22 @@ public interface Fetcher extends AutoCloseable {
     Fetched fetch(FetchRequest request) throws IOException, InterruptedException;
 
     /**
+     * Opens a browser session for a journey, at its URL, when the provider offers sessions
+     * ({@link FetcherProvider#sessions()}): one for each journey of the run, which dc closes when the journey ends,
+     * whatever the end. A session is used once and by one journey. A fetcher that offers none is never asked: dc
+     * refuses a journey through it before the run.
+     *
+     * @param request the URL and the options
+     * @return the session, at the page of the URL
+     * @throws IOException                   when the session cannot be opened
+     * @throws InterruptedException          when the thread is interrupted
+     * @throws UnsupportedOperationException by default: the fetcher offers no sessions
+     */
+    default Session session(SessionRequest request) throws IOException, InterruptedException {
+        throw new UnsupportedOperationException("the fetcher offers no browser sessions");
+    }
+
+    /**
      * Closes the fetcher and what it holds; it is not called again. Nothing by default.
      */
     @Override

@@ -206,25 +206,36 @@ final class CrawlChecks {
 
     // a crawl writes its URLs to the stream: none reads a secret, a setting or a call
     private void secret(Value value, StepAddress at, String field, String what) {
-        boolean secret = reads(value, new HashSet<>());
-        if (!secret && value instanceof Template template && template.text().startsWith("/")
-                && model.source() != null) {
-            secret = reads(model.source().url(), new HashSet<>());
-        }
-        if (secret) {
+        if (readsHidden(model, value)) {
             error(CrawlCodes.SECRET, at, field, "The value of " + what + " reads a secret, a setting or a call,"
                     + " directly, through a parameter or through the source's URL: a crawl writes its URLs to the"
                     + " stream, so they read none");
         }
     }
 
-    private boolean reads(Value value, Set<String> seen) {
+    /**
+     * Whether a value reads a secret, a setting or a call: directly, through a parameter, or, when it starts with
+     * {@code /}, through the source's URL. A crawl and a journey give their URLs to where no secret goes.
+     *
+     * @param model the model, whose parameters and source the value may read
+     * @param value the value
+     * @return {@code true} when it reads one
+     */
+    static boolean readsHidden(Specification model, Value value) {
+        if (reads(model, value, new HashSet<>())) {
+            return true;
+        }
+        return value instanceof Template template && template.text().startsWith("/") && model.source() != null
+                && reads(model, model.source().url(), new HashSet<>());
+    }
+
+    private static boolean reads(Specification model, Value value, Set<String> seen) {
         if (Values.readsSecret(value) || Values.readsSetting(value) || !Values.calls(value).isEmpty()) {
             return true;
         }
         for (String name : Values.names(value)) {
             Value parameter = model.parameters().get(name);
-            if (parameter != null && seen.add(name) && reads(parameter, seen)) {
+            if (parameter != null && seen.add(name) && reads(model, parameter, seen)) {
                 return true;
             }
         }

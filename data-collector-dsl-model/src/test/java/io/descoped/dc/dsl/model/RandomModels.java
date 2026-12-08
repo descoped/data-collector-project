@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.FollowLinks;
@@ -14,7 +15,11 @@ import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
+import io.descoped.dc.api.model.GoTo;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
+import io.descoped.dc.api.model.JourneyStep;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
@@ -35,6 +40,7 @@ import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.ResponseBody;
 import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Secret;
+import io.descoped.dc.api.model.SelectOption;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Signer;
@@ -55,6 +61,8 @@ import io.descoped.dc.api.model.StreamFormat;
 import io.descoped.dc.api.model.StreamItems;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.TokenBinding;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.Within;
@@ -87,7 +95,8 @@ final class RandomModels {
     private static final List<String> NAMES = List.of("a", "b2", "_c", "d-", "Content-Type", "x_y-z", "next",
             "items", "store", "with", "as", "get", "feed", "fetch", "body", "key", "is", "null", "call", "require",
             "yields", "file", "charset", "sign", "jwt", "when", "start", "stop", "every", "var", "json-items",
-            "crawl", "within", "except", "sitemaps", "robots", "keep", "pages", "html");
+            "crawl", "within", "except", "sitemaps", "robots", "keep", "pages", "html", "journey", "go", "type",
+            "click", "select", "wait", "option", "url", "text", "up", "to");
     // the names of query languages: never body, json-items or xml-items, which are terms
     private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
     // the names of a header, a claim, a part and an entry of a store's state, which the text writes as a word or a
@@ -121,8 +130,8 @@ final class RandomModels {
         List<String> ids = distinctNames(1 + random.nextInt(4));
         Map<String, Function> functions = new LinkedHashMap<>();
         for (String id : ids) {
-            int kind = random.nextInt(7);
-            functions.put(id, kind == 0 ? crawl(id) : kind < 3 ? feed(id) : request(id));
+            int kind = random.nextInt(8);
+            functions.put(id, kind == 0 ? crawl(id) : kind == 7 ? journey(id) : kind < 3 ? feed(id) : request(id));
         }
         Map<String, Value> parameters = new LinkedHashMap<>();
         for (String name : distinctNames(random.nextInt(4))) {
@@ -130,7 +139,8 @@ final class RandomModels {
         }
         List<Login> logins = new ArrayList<>();
         for (String id : distinctNames(random.nextInt(4))) {
-            logins.add(random.nextBoolean() ? oauth(id) : login(id));
+            int kind = random.nextInt(5);
+            logins.add(kind == 0 ? journeyLogin(id) : kind < 3 ? oauth(id) : login(id));
         }
         Source source = random.nextInt(3) == 0 ? null
                 : new Source(value(), headers(), optional(() -> plain(true)), optional(this::limits),
@@ -177,6 +187,16 @@ final class RandomModels {
         return new OAuthLogin(id, value(), value(), new ClientProof(kind, plain(true)), grant,
                 grant == OAuthGrant.REFRESH_TOKEN ? plain(true) : null, optional(this::value), resources, claims,
                 binding, random.nextBoolean() ? OAuthProfile.FAPI_2 : null, origins);
+    }
+
+    // a login from a journey, of any name: whether it names a journey is for the checks of dc, not for the text
+    private JourneyLogin journeyLogin(String id) {
+        used.add(AUTH);
+        List<Value> origins = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            origins.add(value());
+        }
+        return new JourneyLogin(id, name(), origins);
     }
 
     // the name of a login a request uses, which the text says with a word of auth
@@ -277,6 +297,38 @@ final class RandomModels {
         return new Crawl(id, value(), optional(this::loginName), optional(this::fetch), within, sitemaps, follow,
                 distinctNames(random.nextInt(3)),
                 optional(() -> 1L + random.nextInt(10_000)), robotsAllow);
+    }
+
+    // a journey: its fetcher, any number of steps in the browser of every kind, and its steps on the page; a journey
+    // that is not the start is for the checks of dc, not for the text
+    private Journey journey(String id) {
+        used.add("journey");
+        List<JourneyStep> browserSteps = new ArrayList<>();
+        for (int i = random.nextInt(6); i > 0; i--) {
+            browserSteps.add(switch (random.nextInt(5)) {
+                case 0 -> new GoTo(value());
+                case 1 -> new TypeSecret(query(), secret());
+                case 2 -> new Click(query());
+                case 3 -> new SelectOption(query(), value());
+                default -> new WaitFor(switch (random.nextInt(3)) {
+                    case 0 -> new WaitFor.Url(value());
+                    case 1 -> new WaitFor.Text(value());
+                    default -> new WaitFor.Element(query());
+                }, duration());
+            });
+        }
+        return new Journey(id, value(), fetch(), browserSteps, steps(0));
+    }
+
+    // a duration longer than zero, in milliseconds, seconds, minutes or hours
+    private Duration duration() {
+        long amount = 1 + random.nextInt(1000);
+        return switch (random.nextInt(4)) {
+            case 0 -> Duration.ofMillis(amount);
+            case 1 -> Duration.ofSeconds(amount);
+            case 2 -> Duration.ofMinutes(amount);
+            default -> Duration.ofHours(amount);
+        };
     }
 
     private Map<String, List<Value>> headers() {

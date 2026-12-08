@@ -1,0 +1,45 @@
+package io.descoped.dc.api.model;
+
+import java.util.Objects;
+
+/**
+ * A step of a {@link Journey} that chooses the option of a value in the first {@code select} element its selector
+ * matches.
+ *
+ * @param target the selector of the select element
+ * @param option the value of the option; not secret
+ */
+public record SelectOption(Query target, Value option) implements JourneyStep {
+
+    /**
+     * Creates the step.
+     *
+     * @param target the selector of the select element
+     * @param option the value of the option
+     * @throws NullPointerException if a part is {@code null}
+     */
+    public SelectOption {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(option, "option");
+    }
+
+    /**
+     * {@code SelectOption}.
+     *
+     * @return the kind
+     */
+    @Override
+    public String kind() {
+        return "SelectOption";
+    }
+
+    /**
+     * The kind, without the selector or the value: it may read a parameter.
+     *
+     * @return the text for a log or a message
+     */
+    @Override
+    public String toString() {
+        return "SelectOption[]";
+    }
+}

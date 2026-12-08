@@ -6,6 +6,7 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Form;
+import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
@@ -208,6 +209,8 @@ final class Logins {
             case RequestLogin requests -> List.copyOf(requests.headers().keySet());
             case OAuthLogin oauth -> oauth.binding() == TokenBinding.DPOP ? List.of(AUTHORIZATION, Dpop.HEADER)
                     : List.of(AUTHORIZATION);
+            // a login from a journey gives the cookies of the journey's session, and no header
+            case JourneyLogin _ -> List.of();
         };
     }
 
@@ -313,6 +316,8 @@ final class Logins {
                 holder.session = switch (logins.get(id)) {
                     case RequestLogin login -> login(login, sender, generation);
                     case OAuthLogin login -> oauth(login, holder, sender, generation);
+                    case JourneyLogin login -> throw new IllegalStateException("The login " + login.id() + " is"
+                            + " from a journey, and dc runs no journey yet (lower.journey-not-built)");
                 };
             } catch (RuntimeException e) {
                 if (!Thread.currentThread().isInterrupted()) {
@@ -1013,6 +1018,9 @@ final class Logins {
             case RequestLogin requests -> requests.headers().forEach((name, values) -> headers.put(name,
                     values.stream().map(_ -> Masking.MASK).toList()));
             case OAuthLogin oauth -> givenHeaders(oauth).forEach(name -> headers.put(name, List.of(Masking.MASK)));
+            case JourneyLogin _ -> {
+                // a login from a journey gives no header
+            }
         }
         return new Session(0, unmodifiable(headers), Set.of(), null, null, null, null, null);
     }

@@ -2,7 +2,14 @@ package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.GoTo;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
+import io.descoped.dc.api.model.SelectOption;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.Form;
@@ -147,7 +154,35 @@ final class ModelTexts {
             case Request request -> request(request, at);
             case Feed feed -> feed(feed, at);
             case Crawl crawl -> crawl(crawl, at);
+            case Journey journey -> journey(journey, at);
         }
+    }
+
+    // a journey's values: its URL, the URLs of its go to and wait for url, the option of a select and the text of a
+    // wait for; the selector of each step in the browser, evaluated without the run's names; its fetcher, which must
+    // offer sessions; and its steps on the page, as a request's
+    private void journey(Journey journey, StepAddress at) {
+        table.session(at, journey.fetch(), toSigningSource(journey.url()));
+        table.value(at, "url", journey.url());
+        for (int i = 0; i < journey.browserSteps().size(); i++) {
+            StepAddress step = at.part("browserSteps").index(i);
+            switch (journey.browserSteps().get(i)) {
+                case GoTo(var url) -> table.value(step, "url", url);
+                case TypeSecret(var target, var secret) -> {
+                    query(target, step.part("target"), true);
+                    table.value(step, "secret", secret);
+                }
+                case Click(var target) -> query(target, step.part("target"), true);
+                case SelectOption(var target, var option) -> {
+                    query(target, step.part("target"), true);
+                    table.value(step, "option", option);
+                }
+                case WaitFor(WaitFor.Url(var url), var _) -> table.value(step, "until", url);
+                case WaitFor(WaitFor.Text(var text), var _) -> table.value(step, "until", text);
+                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), true);
+            }
+        }
+        steps(journey.steps(), at);
     }
 
     // a crawl's values: its URL, its scope, the URLs of its sitemaps and its robots prefixes; the query of the region
@@ -242,6 +277,9 @@ final class ModelTexts {
         StepAddress at = StepAddress.login(login.id());
         switch (login) {
             case RequestLogin requests -> requests(requests, at);
+            case JourneyLogin _ -> {
+                // a login from a journey has no value of its own but its origins
+            }
             case OAuthLogin oauth -> {
                 table.value(at, "issuer", oauth.issuer());
                 table.value(at, "clientId", oauth.clientId());

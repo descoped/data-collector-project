@@ -75,6 +75,17 @@ public interface FetcherProvider {
     }
 
     /**
+     * Whether its fetchers open browser sessions ({@link Fetcher#session(SessionRequest)}), which a journey of the
+     * feature {@code journey} runs in: a journey through a fetcher that does not is refused before the run
+     * ({@code journey.no-sessions}). None by default.
+     *
+     * @return {@code true} when it offers sessions
+     */
+    default boolean sessions() {
+        return false;
+    }
+
+    /**
      * Opens the fetcher of one run, before its first request through it. dc closes it when the run ends.
      *
      * @param context what the run gives the fetcher

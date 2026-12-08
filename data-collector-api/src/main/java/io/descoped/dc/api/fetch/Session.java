@@ -1,0 +1,104 @@
+package io.descoped.dc.api.fetch;
+
+import java.io.IOException;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+
+/**
+ * A browser session a {@link Fetcher} opened for a journey ({@link Fetcher#session(SessionRequest)}): dc gives it the
+ * journey's steps one at a time, in order, from one thread, each under dc's deadline, and reads the page and the
+ * cookies when the steps in the browser end. In a session the browser follows its own redirects; what it may reach is
+ * the operator's to limit, around the engine. A selector is a CSS selector, which the browser evaluates against the
+ * page as it stands; a step acts on the first element it matches, and fails when it matches none.
+ * <p>
+ * Nothing of a session is recorded: a session never logs, nor puts in a message, a URL, a selector, a value, the
+ * content of a page, a cookie, or what the browser reports of its traffic and its console, which would carry what was
+ * typed. dc interrupts the thread of a step that takes longer than its deadline: a session stops then, and throws.
+ * dc closes the session when the journey ends, whatever the end, and the browser with it.
+ */
+public interface Session extends AutoCloseable {
+
+    /**
+     * Opens a URL in the top document, and waits until the page has loaded.
+     *
+     * @param url the URL, absolute
+     * @throws IOException          when the page cannot be opened
+     * @throws InterruptedException when the thread is interrupted
+     */
+    void go(URI url) throws IOException, InterruptedException;
+
+    /**
+     * Types a secret into the first element a selector matches, as a person types it. Before it types, the session
+     * asks the secret whether it may go to the origin of the frame that holds the element and to the origin of the top
+     * document ({@link SecretInput#mayGoTo(URI)}), and types nothing when either is not one. The secret's bytes are
+     * read inside {@link SecretInput#withSegment}, and no copy of them outlives the call.
+     *
+     * @param selector the selector of the field
+     * @param secret   the secret
+     * @throws IOException          when no element matches, an origin is not one the secret may go to, or typing fails;
+     *                              the message names neither the selector nor the secret
+     * @throws InterruptedException when the thread is interrupted
+     */
+    void type(String selector, SecretInput secret) throws IOException, InterruptedException;
+
+    /**
+     * Clicks the first element a selector matches.
+     *
+     * @param selector the selector
+     * @throws IOException          when no element matches, or the click fails
+     * @throws InterruptedException when the thread is interrupted
+     */
+    void click(String selector) throws IOException, InterruptedException;
+
+    /**
+     * Chooses the option of a value in the first {@code select} element a selector matches.
+     *
+     * @param selector the selector
+     * @param value    the value of the option
+     * @throws IOException          when no element matches, it is no {@code select}, or it has no option of the value
+     * @throws InterruptedException when the thread is interrupted
+     */
+    void select(String selector, String value) throws IOException, InterruptedException;
+
+    /**
+     * Waits until the page matches a condition, at most a time.
+     *
+     * @param until what it waits for
+     * @param upTo  the longest wait
+     * @return {@code true} when the page matched, {@code false} when the time ran out first
+     * @throws IOException          when the browser fails
+     * @throws InterruptedException when the thread is interrupted
+     */
+    boolean waitFor(SessionWait until, Duration upTo) throws IOException, InterruptedException;
+
+    /**
+     * The page as it stands: the HTML of the top document as the browser renders it, the URL it is at, without a
+     * status, with the type {@code text/html}.
+     *
+     * @return the page
+     * @throws IOException          when the page cannot be read, or is larger than the most of a body dc takes
+     *                              ({@link BodyTooLargeException})
+     * @throws InterruptedException when the thread is interrupted
+     */
+    Fetched page() throws IOException, InterruptedException;
+
+    /**
+     * The cookies of the session that the browser would send to any of the origins, each with its domain, path,
+     * {@code Secure}, {@code HttpOnly} and end as the browser holds them; dc keeps them for the run as a login's
+     * cookies, and sends them only where both their rules and the login's origins allow.
+     *
+     * @param origins the origins, as URLs; their paths, queries and fragments are not read
+     * @return the cookies; empty when there are none
+     * @throws IOException          when the cookies cannot be read
+     * @throws InterruptedException when the thread is interrupted
+     */
+    List<HttpCookie> cookies(List<URI> origins) throws IOException, InterruptedException;
+
+    /**
+     * Closes the session and its browser; it is not called again, and what the browser held is gone.
+     */
+    @Override
+    void close();
+}

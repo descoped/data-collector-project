@@ -1,0 +1,13 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, css 1, browser 1
+  topic "mistakes"
+  source "https://www.example-bank.no"
+  auth bank from login
+
+  journey login "/logg-inn" {
+    fetch with browser(engine = 'chromium')
+    type css '#ssn' from secret 'bank.ssn'
+    click css 'button[type=submit]'
+    wait for url "/oversikt" up to 2m
+  }
+}

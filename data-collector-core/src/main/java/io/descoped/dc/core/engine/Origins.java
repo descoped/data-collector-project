@@ -4,6 +4,7 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
@@ -97,6 +98,9 @@ final class Origins {
                 case Crawl crawl -> {
                     urls.add(crawl.url());
                     crawl.within().forEach(within -> urls.add(within.prefix()));
+                }
+                case Journey _ -> {
+                    // dc sends no request to a journey's URLs: the browser opens them, where the operator allows
                 }
             }
         }

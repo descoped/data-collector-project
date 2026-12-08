@@ -3,7 +3,12 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.SelectOption;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -103,6 +108,7 @@ final class ModelLimits {
                                 .part("region"));
                     }
                 }
+                case Journey journey -> limits.journey(journey);
             }
         }
         return List.copyOf(limits.diagnostics);
@@ -133,6 +139,25 @@ final class ModelLimits {
             query(feed.stop().right(), at.part("stop").part("right"));
         }
         retry(feed.retry(), at);
+    }
+
+    // a journey: the selector of each step in the browser, of a language the uses line names (JourneyChecks says it
+    // is css), and its steps on the page, as a request's
+    private void journey(Journey journey) {
+        StepAddress at = StepAddress.of(journey.id());
+        for (int i = 0; i < journey.browserSteps().size(); i++) {
+            StepAddress step = at.part("browserSteps").index(i);
+            switch (journey.browserSteps().get(i)) {
+                case TypeSecret(var target, var _) -> query(target, step.part("target"));
+                case Click(var target) -> query(target, step.part("target"));
+                case SelectOption(var target, var _) -> query(target, step.part("target"));
+                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"));
+                default -> {
+                    // a go to and a wait for a URL or a text have no query
+                }
+            }
+        }
+        steps(journey.steps(), at);
     }
 
     // each request of a login by requests as a request function: its accepts, its next lines, its expires, what it

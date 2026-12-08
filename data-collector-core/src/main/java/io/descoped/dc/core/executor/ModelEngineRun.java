@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
@@ -125,6 +126,7 @@ final class ModelEngineRun {
         return switch (function) {
             case Feed _ -> "Feed";
             case Crawl _ -> "Crawl";
+            case Journey _ -> "Journey";
             case Request request -> {
                 String method = request.method().name();
                 yield method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
@@ -266,6 +268,7 @@ final class ModelEngineRun {
                 case Crawl _ -> {
                     // a crawl has no steps
                 }
+                case Journey journey -> steps(journey.steps());
             }
         }
 

@@ -6,6 +6,9 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.GoTo;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.LoginRequest;
@@ -120,7 +123,25 @@ final class FunctionShape {
             case Request request -> request(request, at, seen);
             case Feed feed -> feed(feed, at, seen);
             case Crawl crawl -> crawl(crawl, at);
+            case Journey journey -> journey(journey, at, seen);
         }
+    }
+
+    // a journey: its URLs, which start with / only with a source, and its steps on the page, as a request's; its own
+    // checks are dc's
+    private void journey(Journey journey, StepAddress at, Set<String> seen) {
+        url(journey.url(), at, URL);
+        for (int i = 0; i < journey.browserSteps().size(); i++) {
+            StepAddress step = at.part("browserSteps").index(i);
+            switch (journey.browserSteps().get(i)) {
+                case GoTo(var url) -> url(url, step, URL);
+                case WaitFor(WaitFor.Url(var url), var _) -> url(url, step, "until");
+                default -> {
+                    // a selector, a secret or a text is not a URL
+                }
+            }
+        }
+        steps(journey.steps(), at, seen);
     }
 
     // a crawl: its login, and its URL and prefixes, which start with / only with a source; its own checks are dc's

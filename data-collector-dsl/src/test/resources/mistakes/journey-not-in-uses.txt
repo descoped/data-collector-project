@@ -1,0 +1,2 @@
+5:3 [126-130] spec.not-in-uses: 'auth' is a word of the feature auth, which the uses line does not name: a text names every feature it uses there, such as uses auth 1
+7:3 [150-157] spec.not-in-uses: 'journey' is a word of the feature journey, which the uses line does not name: a text names every feature it uses there, such as uses journey 1

@@ -60,6 +60,12 @@ import java.util.Set;
  *       {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of its
  *       <code>pages at most</code> {@code .part("pages")}; and the prefix of each <code>robots allow</code>
  *       {@code .part("robotsAllow").index(i)}.</li>
+ *   <li>a journey's <code>fetch with</code> line is its {@code .part("fetch")}; each step in the browser
+ *       {@code .part("browserSteps").index(i)} ({@code login:browserSteps[2]}), with its URL {@code .part("url")}, its
+ *       selector {@code .part("target")}, the secret of a <code>type</code> {@code .part("secret")}, the option of a
+ *       <code>select</code> {@code .part("option")}, what a <code>wait for</code> waits for {@code .part("until")} and
+ *       its longest wait {@code .part("upTo")} under it; its steps on the page are a request's. A login from a
+ *       journey has the name of its journey at {@code .part("journey")}.</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.

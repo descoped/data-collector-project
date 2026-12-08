@@ -70,6 +70,21 @@ may change. Every such change is listed here.
   own reason when it throws `FetchFailedException` (`browser` says when the browser cannot be reached or answers the
   connection with a status, such as Lightpanda's `403` to a name other than its `--advertise-host`). CI runs the
   fetcher's tests against the pinned Lightpanda image.
+- **The feature `journey 1`: its words, its model and its checks, and a login from a journey.** A journey is steps in
+  a browser, a function of its own feature, `journey 1`, which builds on `api` ([journey](docs/language/journey.md)):
+  `journey name "url" { ... }` with `api`'s `fetch with` line, required, then its steps in the browser, `go to "url"`,
+  `type css '...' from secret '...'` (a secret only, never a literal, a parameter, a setting or a call), `click css
+  '...'`, `select css '...' option "value"` and `wait for url "..." | text "..." | css '...' up to 2m`, then `api`'s
+  steps on the rendered page (`call`, `items`, `each`, `store`, `process`). `auth 1` adds `auth name from journey`,
+  with its `for` origins in a block, a login whose session is the journey's end. The model has `Journey`,
+  `JourneyStep` (`GoTo`, `TypeSecret`, `Click`, `SelectOption`, `WaitFor` with its `Until`) and `JourneyLogin`; the
+  reader, the printer and the source map handle them. dc's compile checks a journey (`journey.not-start`,
+  `journey.selector-not-css`, `journey.secret`, `journey.no-sessions`, and `auth.not-a-journey` among the checks on
+  the model) and refuses to run one (`lower.journey-not-built`), and a dry run of a journey is refused. The plug-in
+  API has the browser session a fetcher will open for a journey (`io.descoped.dc.api.fetch`): `Session`,
+  `SessionRequest`, `SessionWait`, `SecretInput` (a secret read inside `withSegment` as a `MemorySegment`), with
+  `FetcherProvider.sessions()` and `Fetcher.session(...)`, which offer none by default. The server's `GET /language`
+  lists `journey 1`.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

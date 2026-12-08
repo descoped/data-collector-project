@@ -7,6 +7,7 @@ import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.JourneyFeature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.language.Word;
@@ -254,6 +255,7 @@ final class Parser {
     private final ApiGrammar api;
     private final AuthGrammar auth;
     private final CrawlGrammar crawl;
+    private final JourneyGrammar journey;
     private Token current;
     private Token ahead;
     private Token previous;
@@ -275,9 +277,11 @@ final class Parser {
         this.api = new ApiGrammar(this);
         this.auth = new AuthGrammar(this, api);
         this.crawl = new CrawlGrammar(this, api);
+        this.journey = new JourneyGrammar(this, api);
         grammars.put(CoreFeature.NAME, this::coreStatement);
         grammars.put(ApiFeature.NAME, api::statement);
         grammars.put(CrawlFeature.NAME, crawl::statement);
+        grammars.put(JourneyFeature.NAME, journey::statement);
         grammars.put(AuthFeature.NAME, auth::statement);
     }
 

@@ -1,7 +1,14 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.GoTo;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
+import io.descoped.dc.api.model.SelectOption;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Fetch;
@@ -124,6 +131,7 @@ final class ModelVariables {
                 case Request request -> variables.request(request, at, scope);
                 case Feed feed -> variables.feed(feed, at, scope);
                 case Crawl crawl -> variables.crawl(crawl, at, scope);
+                case Journey journey -> variables.journey(journey, at, scope);
             }
         }
         variables.notSeen = IN_A_LOGIN;
@@ -197,6 +205,7 @@ final class ModelVariables {
                 case Request request -> request.steps();
                 case Feed feed -> feed.steps();
                 case Crawl _ -> List.of();
+                case Journey journey -> journey.steps();
             };
             Deque<List<Step>> blocks = new ArrayDeque<>();
             blocks.push(steps);
@@ -308,6 +317,9 @@ final class ModelVariables {
         String of = " of the login " + login.id();
         switch (login) {
             case RequestLogin requests -> requests(requests, at, parameters, of);
+            case JourneyLogin _ -> {
+                // a login from a journey has no value of its own but its origins
+            }
             case OAuthLogin oauth -> {
                 template(oauth.issuer(), at, "issuer", parameters, "the issuer" + of);
                 template(oauth.clientId(), at, "clientId", parameters, "the client id" + of);
@@ -369,6 +381,31 @@ final class ModelVariables {
             reads(fetch.options().values().stream().filter(Reference.class::isInstance)
                     .map(option -> ((Reference) option).name()).toList(), at, "fetch", scope, where);
         }
+    }
+
+    // a journey's values and selectors, which see the specification's parameters only, and its steps on the page
+    private void journey(Journey journey, StepAddress at, Scope scope) {
+        String of = " of the journey " + journey.id();
+        fetch(journey.fetch(), at, scope, "the fetcher" + of);
+        template(journey.url(), at, "url", scope, "the URL" + of);
+        for (int i = 0; i < journey.browserSteps().size(); i++) {
+            StepAddress step = at.part("browserSteps").index(i);
+            String what = " of the step " + (i + 1) + of;
+            switch (journey.browserSteps().get(i)) {
+                case GoTo(var url) -> template(url, step, "url", scope, "the URL" + what);
+                case TypeSecret(var target, var _) -> query(target, step.part("target"), scope, "the selector" + what);
+                case Click(var target) -> query(target, step.part("target"), scope, "the selector" + what);
+                case SelectOption(var target, var option) -> {
+                    query(target, step.part("target"), scope, "the selector" + what);
+                    template(option, step, "option", scope, "the option" + what);
+                }
+                case WaitFor(WaitFor.Url(var url), var _) -> template(url, step, "until", scope, "the URL" + what);
+                case WaitFor(WaitFor.Text(var text), var _) -> template(text, step, "until", scope, "the text" + what);
+                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), scope,
+                        "the selector" + what);
+            }
+        }
+        steps(journey.steps(), at, scope);
     }
 
     // a crawl's values, which see the specification's parameters only
