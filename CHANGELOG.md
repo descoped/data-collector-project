@@ -1208,6 +1208,8 @@ may change. Every such change is listed here.
 - **The simulated closed sources from `data-collector-testutils`** (Maskinporten, FREG, Sirius, Toll, Altinn, MOVEit,
   and `Simulator.maskinporten()` and its like): they are in `data-collector-simulators`, a module of dc's own tests
   that is not published. Another module of tests gives the test server sources of its own with `SimulatedSources`.
+  So is HelseID's shape of the scripted issuer (`OAuthProvider.helseId()` is `HelseIdShape.apply` there).
+  `OAuthProvider.metadata` and `jwks` now add a change to the ones before it, until `reset()`.
 - **`data.collector.http.followRedirects`**, the client's redirect policy (`Client.Redirect`,
   `Client.Builder.followRedirects`), and the refusal of a run with credentials when it was set
   (`security.redirects-with-credentials`, `Worker.REDIRECTS_WITH_CREDENTIALS`): the client never follows a redirect,

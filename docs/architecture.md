@@ -51,7 +51,7 @@ except the test libraries and the samples is a named JPMS module.
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, the check of the language's documents against their JSON Schema (`JsonSchemaCheck`), and the contracts of the plug-ins (`io.descoped.dc.test.contract`: `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract`; see [The SDK](sdk.md#the-contracts-of-the-plug-ins)). |
 | `data-collector-testkit` | none (class path) | The test kit ([The SDK](sdk.md#the-test-kit)): a case that runs the text of a specification against a scripted or recorded source, tries a page, and reads what the run did, with the check of the guarantees of the stream. Core's own tests compile its sources. |
-| `data-collector-simulators` | none (class path) | The closed sources the examples read (Maskinporten, FREG, Sirius, Toll, Altinn, MOVEit), simulated for dc's own tests. Not published. |
+| `data-collector-simulators` | none (class path) | The closed sources the examples read (Maskinporten, FREG, Sirius, Toll, Altinn, MOVEit), and HelseID's shape of the scripted issuer, for dc's own tests. Not published. |
 | `data-collector-samples` | none | Example specifications run as tests. Not published. |
 
 ### Module dependencies

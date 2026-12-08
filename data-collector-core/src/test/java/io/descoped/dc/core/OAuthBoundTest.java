@@ -12,6 +12,7 @@ import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
@@ -676,7 +677,7 @@ class OAuthBoundTest {
     @Timeout(120)
     void thatHelseIdsShapePassesFapi2() throws Exception {
         Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()), material.certificate()));
-        Simulator.oauth().helseId();
+        HelseIdShape.apply(Simulator.oauth());
         Simulator.oauth().startTls();
         try {
             tlsBundle();
@@ -725,7 +726,7 @@ class OAuthBoundTest {
             Simulator.oauth().reset();
             Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
                     material.certificate()));
-            Simulator.oauth().helseId();
+            HelseIdShape.apply(Simulator.oauth());
             Simulator.oauth().metadata(served -> {
                 served.put(metadata.getKey(), metadata.getValue());
                 return served;
