@@ -1,5 +1,6 @@
-// A login through a browser at the demo site that compose.yaml serves: an account is chosen, the login sent, and the
-// accounts on the page the browser ends on stored; then the transactions are read with the session it ended with.
+// A login through a browser at the demo site that compose.yaml serves: an account is chosen, the password typed from the
+// secret demo.password, the login sent, and the accounts on the page the browser ends on stored; then the transactions
+// are read with the session it ended with.
 specification demo-bank "Log in to the demo site through a browser" {
   uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
   topic "demo-bank"
@@ -12,6 +13,7 @@ specification demo-bank "Log in to the demo site through a browser" {
   journey login "/login.html" {
     fetch with browser(engine = 'chromium')
     select css '#account' option "savings"
+    type css '#password' from secret 'demo.password'
     click css 'button[type=submit]'
     wait for url "/overview.html" up to 30s
     items css '.account' key css '.number' {

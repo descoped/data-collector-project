@@ -47,18 +47,18 @@ services:
       - browser
 
   # Makes the password and the salt of the topic's content key once, with random values, in the volume secrets: a
-  # journey that gives a login its session runs only to an encrypted topic. Files without a final line break, which
-  # dc (uid 10001) reads from the read-only mount /secrets.
+  # journey that gives a login its session runs only to an encrypted topic; and the password the journey types,
+  # demo.password. Files without a final line break, which dc (uid 10001) reads from the read-only mount /secrets.
   secrets:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     entrypoint:
       - sh
       - -c
       - >-
-        for name in key salt; do
+        for name in key salt demo.password; do
         [ -s /secrets/$$name ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/$$name;
         done;
-        chmod 755 /secrets && chmod 644 /secrets/key /secrets/salt
+        chmod 755 /secrets && chmod 644 /secrets/key /secrets/salt /secrets/demo.password
     volumes:
       - secrets:/secrets
     network_mode: none
