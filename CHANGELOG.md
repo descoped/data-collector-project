@@ -85,6 +85,24 @@ may change. Every such change is listed here.
   `SessionRequest`, `SessionWait`, `SecretInput` (a secret read inside `withSegment` as a `MemorySegment`), with
   `FetcherProvider.sessions()` and `Fetcher.session(...)`, which offer none by default. The server's `GET /language`
   lists `journey 1`.
+- **The browser session of a journey, in Chromium.** The fetcher `browser` takes the option `engine`: `lightpanda`, the
+  default, renders pages as before, and `chromium` opens the browser session of a journey (`sessions()` is `true`) in a
+  Chromium of its own, the `chromedp/headless-shell` image pinned by digest and unchanged
+  ([A journey's session](docs/architecture.md#a-journeys-session-in-chromium)). New keys:
+  `data.collector.browser.chromium.endpoints` (the DevTools server of each browser, one session at a time each) and
+  `data.collector.browser.chromium.egress-proxy` (the proxy every request of a session goes out through, set on the
+  session's browser context; without it no session opens); `data.collector.browser.endpoints` is no longer required
+  when the other is set. A browser is used once: the session refuses one a session was in, and closes its own at the
+  end (`Browser.close`), whose container the orchestrator starts again. Each URL the session opens itself is held to
+  dc's guard first. The session enables no domain of the protocol and sends a fixed set of commands, so nothing a page
+  does with what was typed comes back to dc (checked against Chromium 159: a paused request, a network event, the
+  console, an exception, the DOM, a dialog, the title and the storage each carry it when enabled); its steps run in an
+  isolated world of their own and give back only codes, coordinates and yes or no; after a step that typed, the page
+  and the cookies are read only once a wait has matched since. A wait on a page that failed to load, or answered 400
+  or more, fails. The browser's `User-Agent` is Chromium's followed by dc's. `type` types nothing yet (it fails, and the
+  secret is not read). `examples/compose/journey` runs dc with a Chromium on an internal network, an egress proxy
+  (Squid) that allows the site alone and refuses loopback, private, link-local, shared and metadata addresses, and a
+  site to log in to; dc runs no journey yet. CI runs `ChromiumTest` against the pinned image behind the proxy.
 - **A content store writes dc's own records and reads a topic back.** `ContentStore.bufferDocument` and
   `addPaginationDocument` take a `null` request for a record dc writes itself (resource type `record`, no URL, kind or
   HTTP info), and `ContentStore.read(topic, position, key, each)` reads a topic from its first message to a position,

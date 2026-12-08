@@ -205,6 +205,10 @@ options of `fetch with`. The `Session` (`io.descoped.dc.api.fetch`) takes the st
 `waitFor(SessionWait, Duration)`, `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
 `close()`. dc closes the session when the journey ends, however it ends.
 
+The fetcher `browser` opens it with `engine = 'chromium'`, in a Chromium of its own that is used once and goes out
+only through the operator's egress proxy, and it asks the browser for nothing that would report what a page does with
+what was typed ([A journey's session](../architecture.md#a-journeys-session-in-chromium)). It types no secret yet.
+
 ## A run
 
 dc reads and checks a journey, and runs none yet: the compile's last step reports `lower.journey-not-built` when no

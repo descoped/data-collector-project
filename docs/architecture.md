@@ -946,6 +946,7 @@ request (`fetch with browser(...)`):
 |---|---|
 | `wait` | When the page is taken: `load`, `domcontentloaded` or `networkidle` (the default: no request of the page open for half a second). |
 | `selector` | A CSS selector the page must match before it is taken, looked for every 100 ms after `wait`. |
+| `engine` | `lightpanda`, the default, which renders the pages above, or `chromium`, which opens the browser session of a journey ([A journey's session](#a-journeys-session-in-chromium)) and renders no page. |
 
 **One page, one browser.** Each attempt takes a slot of the pool (`data.collector.browser.endpoints`, each with
 `.slots-per-endpoint` slots; the pool is shared by every run of the process, fair, and the endpoint with fewest pages
@@ -979,6 +980,71 @@ elements of its HTML (a request, a navigation, a window, content added late, a n
 tests and its `FetcherContract` run against it. `LightpandaTest` runs the fetcher against the pinned Lightpanda image
 that CI starts (`DC_BROWSER_ENDPOINT`; skipped without it): real scripts that add links, a redirect, a navigation by a
 script and by a `meta refresh`, a window, a request to a metadata address, a PDF, and a selector.
+
+#### A journey's session in Chromium
+
+A [journey](language/journey.md) runs in a browser session the fetcher opens with `fetch with browser(engine =
+'chromium')`: a Chromium of its own (the `chromedp/headless-shell` image, unchanged, pinned by digest), driven over CDP
+with commands only, whose session ends with its browser.
+
+**One browser, used once.** The session takes an endpoint of `data.collector.browser.chromium.endpoints` for itself (a
+slot of one: an endpoint has one session at a time), asks its DevTools server for the browser's WebSocket
+(`/json/version`, whose path changes each time the browser starts; Chromium answers only a `Host` that is an address or
+`localhost`, so dc connects to the endpoint's address), and refuses a browser that has a browser context already: one a
+session was in is closed, and its fresh one waited for. It opens a browser context of its own (downloads denied), a
+page in it, and goes to the journey's URL. At the end, however the journey ends, it closes the browser
+(`Browser.close`): the process exits, the orchestrator starts a fresh one (compose's `restart: always`, a Kubernetes
+Deployment), and the endpoint is free once the connection has ended. dc never gets Docker's socket.
+
+**Where it goes.** The session's browser context goes out through the operator's egress proxy
+(`data.collector.browser.chromium.egress-proxy`, set on the context with `<-loopback>`, so even the loopback address
+goes through it); without one no session opens. The proxy allows the hosts the operator lists (the source and the
+identity providers) and refuses loopback, private, link-local, shared and metadata addresses whatever name leads there.
+Each URL the session opens itself (the journey's URL and each `go to`) is also one dc's guard lets through
+(`FetcherContext.mayReach`), asked before the browser is. The redirects the browser follows and what a page loads are
+the browser's, held by the proxy alone: to stop them one by one the session would have to have the browser report its
+traffic, which carries what was typed (below). The browser runs on a network of its own that reaches nothing but the
+proxy, and its CDP port is published nowhere ([the compose setup](../examples/README.md#a-journey-through-a-browser)).
+
+**The rule of the protocol: nothing a page does comes back.** Chromium reports what a page does only in the events of a
+domain the client enables, and those carry what was typed into the page. Checked against Chromium 159 with a login page
+that copies a typed value everywhere it can:
+
+| Enabled | Event that carried the typed value |
+|---|---|
+| `Fetch` | `Fetch.requestPaused`: a form's posted body (`postData`), a `fetch` body and header, a URL the page built |
+| `Network` | `Network.requestWillBeSent` (body, headers, URL), `requestWillBeSentExtraInfo`, `responseReceived` (URL) |
+| `Runtime`, `Console`, `Log` | `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Console.messageAdded`: what a script logs or throws |
+| `DOM` | `DOM.attributeModified`, `DOM.childNodeInserted`: a copy in an attribute or a text node |
+| `Page` | `Page.javascriptDialogOpening` (an `alert`'s message; the page then waits for an answer), `Page.navigatedWithinDocument` (a URL with the value in it) |
+| `DOMStorage` | `DOMStorage.domStorageItemAdded` |
+| `Target.setDiscoverTargets` | `Target.targetInfoChanged`: the page's title and URL |
+| none | nothing: no event and no answer carried it, and an `alert` is dismissed by the browser |
+
+So the session enables no domain: it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
+`.setDownloadBehavior`, `.close`; `Target.getBrowserContexts`, `.createBrowserContext`, `.createTarget`,
+`.attachToTarget`; `Emulation.setUserAgentOverride`; `Page.navigate`, `.createIsolatedWorld`; `Runtime.callFunctionOn`;
+`Input.dispatchMouseEvent`; `Storage.getCookies`), and drops what the browser sends unasked. A step runs a function of
+the plug-in's own in a world of its own beside the page's scripts (`Page.createIsolatedWorld`), which no script of the
+page can change, with the selector or text as an argument (never spliced into code), and gets back a code,
+coordinates or a yes or no, never what the page holds. A click is a press and a release of the mouse at the middle of
+the element (one that has no size, or that another element covers, fails the click); a choice sets the option and
+fires `input` and `change`. A wait looks every 100 ms; a page the browser could not load (Chromium's error page) or one
+that answered 400 or more fails it. Once a step has typed, or tried to, the page and the cookies are read only after a
+wait has matched since. The page (`page()`) is the document's HTML with its doctype, as the browser has it, without a
+status, and the cookies (`cookies(origins)`) are those of the session's browser context the browser would send to the
+origins (`Storage.getCookies`), each with its domain as the browser holds it (a leading dot for a domain cookie, none
+for a host's alone). The browser sends a `User-Agent` of Chromium's followed by dc's: it says it is Chromium, and that
+dc drives it. `type` types nothing yet: dc's typing connection, which writes the secret from guarded memory in one
+frame of a connection of its own, comes next, and until then `type` fails and the session stops.
+
+**Tests.** `ChromiumTest` runs against the pinned image behind the egress proxy CI starts (`DC_CHROMIUM_ENDPOINT`;
+skipped without it): a login by a choice and a click that ends with its page and its `HttpOnly` cookie, and a fresh
+browser after; a value typed over a second connection into a page that copies it into an attribute, a text node, the
+console, an exception, the title, the URL, `localStorage`, a `fetch` body and header, an image's URL and an `alert`,
+of which nothing comes back over the session's connection; a form posted to an origin the proxy refuses, and a
+metadata address refused by dc's guard and by the proxy, each failing its step; a `go to` the guard refuses; and steps
+that fail without naming their selector.
 
 ## Secrets in memory
 

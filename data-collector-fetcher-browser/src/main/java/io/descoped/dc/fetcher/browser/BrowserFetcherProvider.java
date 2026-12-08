@@ -16,8 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The fetcher {@code browser} ({@code browser 1}): a page rendered by a headless browser, Lightpanda, which runs
- * unchanged in containers of its own and is reached over the Chrome DevTools Protocol. A text names it for the HTML
- * pages of a crawl, or for a request:
+ * unchanged in containers of its own and is reached over the Chrome DevTools Protocol; and the browser session of a
+ * journey, in a Chromium of its own ({@code engine = 'chromium'}, {@code ChromiumSession}). A text names it for the
+ * HTML pages of a crawl, or for a request:
  * <pre>
  * uses api 1, crawl 1, browser 1
  * crawl site "/" {
@@ -33,6 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <li>{@code wait}: the moment the page is taken, {@code load}, {@code domcontentloaded} or {@code networkidle}
  *     (the default: no request of the page has been open for half a second);</li>
  *     <li>{@code selector}: a CSS selector the page must match before it is taken, waited for after {@code wait}.</li>
+ *     <li>{@code engine}: {@code lightpanda}, the default, which renders pages, or {@code chromium}, which opens the
+ *     browser session of a journey ({@code fetch with browser(engine = 'chromium')}), and renders no page.</li>
  * </ul>
  * Both wait within the time of the attempt ({@code data.collector.http.request.timeout.seconds}); a page that does not
  * get there in time fails the attempt, and its slot is given back. The pools of slots are the provider's, shared by
@@ -54,6 +57,11 @@ public final class BrowserFetcherProvider implements FetcherProvider {
      * The option of the CSS selector the page must match.
      */
     public static final String SELECTOR = "selector";
+
+    /**
+     * The option of the browser.
+     */
+    public static final String ENGINE = "engine";
 
     private static final Logger LOG = LoggerFactory.getLogger(BrowserFetcherProvider.class);
     private static final int MOST_SELECTOR = 1024;
@@ -84,7 +92,8 @@ public final class BrowserFetcherProvider implements FetcherProvider {
     public String meaning() {
         return "Renders a page in a headless browser (Lightpanda, over the Chrome DevTools Protocol) and gives the"
                 + " rendered HTML, holding every request the page makes to dc's guard; a redirect, and an answer that"
-                + " is not HTML or not a success, is given as the source gave it.";
+                + " is not HTML or not a success, is given as the source gave it. With engine = 'chromium', opens the"
+                + " browser session of a journey in a Chromium of its own, used once.";
     }
 
     @Override
@@ -94,7 +103,9 @@ public final class BrowserFetcherProvider implements FetcherProvider {
                         + " networkidle, the default, when no request of the page has been open for half a second.",
                         false),
                 new FetcherOption(SELECTOR, ArgumentType.TEXT, "A CSS selector the page must match before it is"
-                        + " taken, waited for after wait within the time of the attempt.", false));
+                        + " taken, waited for after wait within the time of the attempt.", false),
+                new FetcherOption(ENGINE, ArgumentType.TEXT, "The browser: lightpanda, the default, which renders"
+                        + " pages, or chromium, which opens the browser session of a journey.", false));
     }
 
     @Override
@@ -107,6 +118,9 @@ public final class BrowserFetcherProvider implements FetcherProvider {
             problems.add("the option selector is a CSS selector of at most " + MOST_SELECTOR + " characters, not"
                     + " blank and without a control character");
         }
+        if (options.get(ENGINE) instanceof String engine && Engine.of(engine) == null) {
+            problems.add("the option engine is " + Engine.names() + ", one of them");
+        }
         return problems;
     }
 
@@ -114,6 +128,11 @@ public final class BrowserFetcherProvider implements FetcherProvider {
     static boolean selector(String selector) {
         return !selector.isBlank() && selector.length() <= MOST_SELECTOR
                 && selector.chars().noneMatch(Character::isISOControl);
+    }
+
+    @Override
+    public boolean sessions() {
+        return true;
     }
 
     @Override
@@ -127,9 +146,12 @@ public final class BrowserFetcherProvider implements FetcherProvider {
             LOG.error("The fetcher browser cannot be opened: {}", e.getMessage());
             throw e;
         }
-        String key = settings.endpoints() + " " + settings.slotsPerEndpoint();
-        SlotPool pool = pools.computeIfAbsent(key, _ -> new SlotPool(settings.endpoints(),
-                settings.slotsPerEndpoint()));
-        return new BrowserFetcher(pool, settings, context);
+        SlotPool pool = settings.endpoints().isEmpty() ? null : pools.computeIfAbsent(
+                settings.endpoints() + " " + settings.slotsPerEndpoint(),
+                _ -> new SlotPool(settings.endpoints(), settings.slotsPerEndpoint()));
+        // a Chromium opens one session at a time
+        SlotPool chromium = settings.chromium().isEmpty() ? null : pools.computeIfAbsent(
+                "chromium " + settings.chromium(), _ -> new SlotPool(settings.chromium(), 1));
+        return new BrowserFetcher(pool, chromium, settings, context);
     }
 }

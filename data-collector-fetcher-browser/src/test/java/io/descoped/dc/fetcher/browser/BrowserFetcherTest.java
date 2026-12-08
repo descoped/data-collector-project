@@ -6,6 +6,7 @@ import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.test.browser.ScriptedBrowser;
 import io.descoped.dc.test.browser.ScriptedBrowser.Decision;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -335,6 +337,101 @@ class BrowserFetcherTest {
                     failed::reason);
         }
         assertEquals(List.of(), site.paths());
+    }
+
+    @Test
+    void thatAChromiumEndpointIsTheHttpUrlOfItsDevToolsServer() {
+        BrowserFetcherProvider provider = new BrowserFetcherProvider();
+        for (String wrong : List.of("ws://chromium:9222/", "http://chromium", "http://chromium:9222/json",
+                "http://user@chromium:9222")) {
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> provider.open(
+                    new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
+                            Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, wrong))), wrong);
+            assertTrue(refused.getMessage().contains(BrowserSettings.CHROMIUM_ENDPOINTS));
+            assertFalse(refused.getMessage().contains("chromium:"), "the value is not shown");
+        }
+        assertTrue(provider.sessions());
+        assertEquals(1, provider.check(Map.of("engine", "firefox")).size());
+        assertEquals(List.of(), provider.check(Map.of("engine", "chromium")));
+    }
+
+    // Chromium opens sessions, Lightpanda renders pages: each engine is asked only for its own
+    @Test
+    void thatEachEngineDoesItsOwnWork() {
+        Fetcher chromiumOnly = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
+                1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
+        opened.add(chromiumOnly);
+        FetchFailedException noLightpanda = assertThrows(FetchFailedException.class,
+                () -> chromiumOnly.fetch(request("/", Map.of())));
+        assertTrue(noLightpanda.reason().contains(BrowserSettings.ENDPOINTS), noLightpanda::reason);
+        assertThrows(FetchFailedException.class, () -> chromiumOnly.fetch(request("/", Map.of("engine", "chromium"))));
+        assertThrows(FetchFailedException.class, () -> chromiumOnly.session(new SessionRequest(site.url("/"),
+                Map.of())), "a session needs engine = 'chromium'");
+        assertThrows(FetchFailedException.class, () -> chromiumOnly.session(new SessionRequest(site.url("/"),
+                Map.of("engine", "chromium", "wait", "load"))), "wait is a page's");
+
+        FetchFailedException noChromium = assertThrows(FetchFailedException.class, () -> fetcher().session(
+                new SessionRequest(site.url("/"), Map.of("engine", "chromium"))));
+        assertTrue(noChromium.reason().contains(BrowserSettings.CHROMIUM_ENDPOINTS), noChromium::reason);
+        assertEquals(0, browser.connections());
+        assertEquals(List.of(), site.paths());
+    }
+
+    // no session opens without the operator's egress proxy, nor at a URL dc's guard refuses: before a browser is asked
+    @Test
+    void thatASessionFailsClosed() {
+        Fetcher noProxy = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
+                1024, url -> true, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
+        opened.add(noProxy);
+        FetchFailedException closed = assertThrows(FetchFailedException.class, () -> noProxy.session(
+                new SessionRequest(site.url("/"), Map.of("engine", "chromium"))));
+        assertTrue(closed.reason().contains(BrowserSettings.CHROMIUM_EGRESS), closed::reason);
+
+        Fetcher guarded = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
+                1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9",
+                BrowserSettings.CHROMIUM_EGRESS, "http://egress:3128")));
+        opened.add(guarded);
+        FetchFailedException refused = assertThrows(FetchFailedException.class, () -> guarded.session(
+                new SessionRequest(site.url("/"), Map.of("engine", "chromium"))));
+        assertTrue(refused.reason().contains("guard"), refused::reason);
+        assertThrows(IllegalArgumentException.class, () -> new BrowserFetcherProvider().open(new FetcherContext(
+                Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS,
+                "http://127.0.0.1:9", BrowserSettings.CHROMIUM_EGRESS, "egress:3128"))));
+    }
+
+    // a Chromium that cannot be reached fails the opening within its time, and its endpoint is free again
+    @Test
+    void thatAChromiumThatCannotBeReachedFailsTheOpening() throws Exception {
+        int closedPort;
+        try (Site gone = Site.start()) {
+            closedPort = gone.url("/").getPort();
+        }
+        SlotPool pool = new SlotPool(List.of(URI.create("http://127.0.0.1:" + closedPort)), 1);
+        FetcherContext context = new FetcherContext(Duration.ofSeconds(2), USER_AGENT, 1024, url -> true, Map.of());
+        try (java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient()) {
+            FetchFailedException failed = assertThrows(FetchFailedException.class, () -> ChromiumSession.open(pool,
+                    URI.create("http://egress:3128"), client, new SessionRequest(site.url("/"), Map.of()), context,
+                    _ -> {
+                    }));
+            assertFalse(failed.reason().contains(String.valueOf(closedPort)), failed::reason);
+        }
+        assertEquals(0, pool.used());
+    }
+
+    // the rule of the protocol: a session enables no domain and asks the browser to report nothing a page does
+    @Test
+    void thatASessionSendsNoCommandThatMakesTheBrowserReport() {
+        for (String command : ChromiumSession.COMMANDS) {
+            assertFalse(command.endsWith(".enable"), command);
+            String domain = command.substring(0, command.indexOf('.'));
+            assertFalse(Set.of("Network", "Fetch", "Log", "Console", "DOM", "DOMStorage", "Audits", "Security",
+                    "Performance", "Debugger", "Profiler").contains(domain), command);
+        }
+        for (String reporting : List.of("Target.setDiscoverTargets", "Target.setAutoAttach", "Page.enable",
+                "Page.setLifecycleEventsEnabled", "Runtime.enable", "Runtime.evaluate", "Fetch.enable",
+                "DOM.getDocument", "Page.captureScreenshot")) {
+            assertFalse(ChromiumSession.COMMANDS.contains(reporting), reporting);
+        }
     }
 
     @Test

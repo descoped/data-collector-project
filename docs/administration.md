@@ -485,9 +485,11 @@ its key does not take fails every request of the run through it, and the log nam
 
 | Key | Code default | Meaning |
 |---|---|---|
-| `data.collector.browser.endpoints` | required | The CDP endpoints of the browsers, each a `ws://` or `wss://` URL (`ws://lightpanda:9222/`), joined with `,`. |
+| `data.collector.browser.endpoints` | not set | The CDP endpoints of the Lightpanda browsers that render pages, each a `ws://` or `wss://` URL (`ws://lightpanda:9222/`), joined with `,`. This list or the next is set. |
 | `data.collector.browser.slots-per-endpoint` | 5 | The pages each endpoint renders at once; start Lightpanda with `--cdp-max-connections` of the same number. |
 | `data.collector.browser.page-requests` | 100 | The most requests a page may make besides its document; the rest are failed. 0 lets a page make none. |
+| `data.collector.browser.chromium.endpoints` | not set | The DevTools servers of the Chromium browsers that open the sessions of journeys (`engine = 'chromium'`), each an `http://` URL with a host and a port and nothing else (`http://chromium:9222`), joined with `,`; one session at a time each. |
+| `data.collector.browser.chromium.egress-proxy` | not set | The egress proxy every request of a session goes out through, an `http://` URL with a host and a port as the browser reaches it (`http://egress:3128`). Without it no session opens. |
 
 Lightpanda runs in containers of its own, from its official image pinned by its digest, never in dc's image:
 
@@ -526,6 +528,39 @@ docker run -d --rm --name dc-lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true -p 
 DC_BROWSER_ENDPOINT=ws://127.0.0.1:9222/ ./mvnw verify -pl data-collector-fetcher-browser -am
 docker stop dc-lightpanda
 ```
+
+#### Chromium, for journeys
+
+A [journey](language/journey.md) runs in a Chromium of its own, from the `chromedp/headless-shell` image pinned by its
+digest and unchanged, never in dc's image ([A journey's session](architecture.md#a-journeys-session-in-chromium)). dc
+uses each browser once: when a session ends it closes the browser, whose process ends, and the orchestrator starts a
+fresh one. So:
+
+- Run each browser with `restart: always` (compose) or as a Deployment, one endpoint each. Docker waits longer before
+  each restart of a container that ran less than ten seconds (from 100 ms, doubling), and Kubernetes backs off a
+  container that exits often: runs of journeys in quick succession wait for it. More browsers, each an endpoint of
+  `data.collector.browser.chromium.endpoints`, take more sessions at once and wait less.
+- Put the browser on a network of its own that reaches nothing but the egress proxy (compose: `internal: true`), and
+  publish its port nowhere: CDP has no authentication, and whoever reaches it drives the browser. dc reaches it by
+  name; Chromium answers only a `Host` that is an address, so dc connects to the address the name resolves to.
+- The egress proxy is the session's only way out, and dc sets it on each session's browser context
+  (`data.collector.browser.chromium.egress-proxy`). It allows the hosts the journeys go to, the source and its identity
+  providers (a bank's BankID, an OIDC issuer), and refuses loopback, private, link-local, shared and metadata
+  addresses whatever name leads there; it logs no URL. The [compose setup](../examples/README.md#a-journey-through-a-browser)
+  has one (Squid, `ubuntu/squid:7.2-26.04_stable`, `egress/squid.conf`). Start the browser with
+  `--proxy-server` of the same proxy and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, so its own
+  traffic and WebRTC do not go around it.
+
+```sh
+docker run -d --name chromium --network browser --restart always \
+  chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
+  --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
+  --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
+```
+
+`ChromiumTest` runs against a Chromium behind its egress proxy, and is skipped without `DC_CHROMIUM_ENDPOINT` (the
+DevTools server, `http://127.0.0.1:9223`, published at a fixed port, which a restart keeps); `DC_CHROMIUM_EGRESS` is
+the proxy as the browser reaches it (`http://egress:3128`, the default). CI's step Chromium shows how to start both.
 
 ### Secrets in logs, messages and health
 
