@@ -68,11 +68,15 @@ services:
     build:
       context: ../../../data-collector-server
     environment:
-      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+      - DC_http.authentication.secrets.provider=mounted
+      - DC_http.authentication.secrets.mounted.directory=/dc-secrets
+      - DC_http.authentication.bearer.secret=bearer-token
     ports:
       - 127.0.0.1:${DC_PORT:-9990}:9990
     volumes:
       - ./conf:/conf:ro
+      # the bearer token, the secret file secrets/bearer-token
+      - ./secrets:/dc-secrets:ro
       - rawdata:/rawdata
       - secrets:/secrets:ro
     networks:
@@ -92,12 +96,11 @@ services:
   # as a task of dc and says how it ended. It runs the site's image, which has a shell and curl.
   journey:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
-    environment:
-      - DC_TOKEN=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
     entrypoint: [sh, /journey/journey.sh]
     volumes:
       - ./journey.sh:/journey/journey.sh:ro
       - ./journey.dc:/journey/journey.dc:ro
+      - ./secrets:/dc-secrets:ro
     networks:
       - browser
     depends_on:

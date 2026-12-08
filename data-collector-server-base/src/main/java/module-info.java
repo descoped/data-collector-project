@@ -6,6 +6,9 @@ module io.descoped.dc.application {
     requires transitive io.descoped.dynamic.config;
     requires transitive io.descoped.dc.api;
 
+    requires io.descoped.secrets.api;
+    requires io.descoped.service.provider.api;
+    requires io.descoped.safe;
     requires org.slf4j;
     requires io.github.classgraph;
     requires com.fasterxml.jackson.databind;

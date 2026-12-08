@@ -1852,9 +1852,10 @@ public class ApiKeyAuthenticator implements Authenticator {
 
     @Override
     public void initialize(DynamicConfiguration configuration) {
-        // fail closed: the server must not start without the key
-        keyDigest = sha256(configuration.find("http.authentication.api-key").orElseThrow(
-                () -> new IllegalStateException("http.authentication.api-key is not set")));
+        // fail closed: the server must not start without the key. The key is a secret, so the configuration only
+        // names it: read it with the secrets client, keep its digest, close it (as BearerTokenAuthenticator does)
+        keyDigest = digestOfSecret(configuration.find("http.authentication.api-key.secret").orElseThrow(
+                () -> new IllegalStateException("http.authentication.api-key.secret is not set")));
     }
 
     @Override
@@ -1873,8 +1874,10 @@ public class ApiKeyAuthenticator implements Authenticator {
 It is a service provider: `provides io.descoped.dc.application.spi.Authenticator with ...ApiKeyAuthenticator;` in its
 `module-info.java` and the class name in `META-INF/services/io.descoped.dc.application.spi.Authenticator`, on the
 server's module path or class path. `authenticate` runs on a worker thread, so it may block, and it never logs the
-credentials it reads. The test server of data-collector-testutils uses the provider `test`: the bearer token for dc's
-endpoints, with the mock source under `/api` open, and `TestClient` sends the token.
+credentials it reads. What proves a caller is a secret, never a value of the configuration, which workers and plug-ins
+are given. The test server of data-collector-testutils uses the provider `test`: a bearer token for dc's endpoints that
+the test server makes up and gives in `test.server.token` (a test needs no secrets provider for it), with the mock
+source under `/api` open, and `TestClient` sends the token.
 
 ### Health and metrics resources
 

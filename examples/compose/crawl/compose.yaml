@@ -58,11 +58,15 @@ services:
     build:
       context: ../../../data-collector-server
     environment:
-      - DC_http.authentication.bearer.token=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
+      - DC_http.authentication.secrets.provider=mounted
+      - DC_http.authentication.secrets.mounted.directory=/dc-secrets
+      - DC_http.authentication.bearer.secret=bearer-token
     ports:
       - 127.0.0.1:${DC_PORT:-9990}:9990
     volumes:
       - ./conf:/conf:ro
+      # the bearer token, the secret file secrets/bearer-token
+      - ./secrets:/dc-secrets:ro
       # the topics and the files of what was collected
       - rawdata:/rawdata
     depends_on:
@@ -74,12 +78,11 @@ services:
   # image, which has a shell and curl.
   crawl:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
-    environment:
-      - DC_TOKEN=${DC_TOKEN:?set DC_TOKEN, for example in a file .env here}
     entrypoint: [sh, /crawl/crawl.sh]
     volumes:
       - ./crawl.sh:/crawl/crawl.sh:ro
       - ./crawl.dc:/crawl/crawl.dc:ro
+      - ./secrets:/dc-secrets:ro
       - rawdata:/rawdata:ro
     depends_on:
       - dc

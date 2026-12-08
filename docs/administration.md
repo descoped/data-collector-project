@@ -82,7 +82,9 @@ Read by `data-collector-server-base` at start-up.
 | `http.port` | `9990` | none, required | HTTP port. |
 | `http.max-body-bytes` | not set | `16777216` (16 MiB) | The largest body the server reads for a specification (`PUT /tasks`, `POST /specifications/validate`, `POST /specifications/dry-run`); a larger one is answered `413` without being read further. A whole number from 1 to 2147483647; the server does not start with any other value. |
 | `http.authentication.provider` | not set | `bearer` | The authenticator every request passes: the name of a provider of `io.descoped.dc.application.spi.Authenticator`. The server does not start when no provider has the name. |
-| `http.authentication.bearer.token` | not set | none, required by `bearer` | The token of the `bearer` provider: a request is authenticated by `Authorization: Bearer <token>`. The server does not start without it, or with a token shorter than 32 characters (`openssl rand -hex 16` gives 32). Give it as `DC_http.authentication.bearer.token`, or in `/conf/application-override.properties`; never in a file of the image. |
+| `http.authentication.bearer.secret` | not set | none, required by `bearer` | The name of the secret that holds the token of the `bearer` provider: a request is authenticated by `Authorization: Bearer <token>`. See [The server's token](#the-servers-token). |
+| `http.authentication.secrets.*` | not set | none, required by `bearer` | The secrets provider the token is read with, and its settings without the prefix: `http.authentication.secrets.provider=mounted` is the provider's `secrets.provider` (see [Secret stores](#secret-stores)). |
+| `http.authentication.safe.*` | not set | safe-buffers' defaults | The guarded memory the token is read into, as `safe.*` (`memory.guard`, `memory.lock`). |
 | `http.cors.allow.origin` | not set | not set: CORS is off | Comma-separated regular expressions. An `Origin` that one of them matches in full is allowed. Setting it turns CORS on. |
 | `http.cors.allow.methods` | not set | `POST,GET,PUT,DELETE,HEAD` | Methods a preflight may ask for. |
 | `http.cors.allow.header` | not set | `Content-Type,Authorization` | Headers a preflight may ask for; also sent as `Access-Control-Expose-Headers`. |
@@ -92,6 +94,28 @@ Read by `data-collector-server-base` at start-up.
 
 How authentication and the CORS handler apply these is described in [REST API: authentication and
 CORS](rest-api.md#authentication-and-cors).
+
+#### The server's token
+
+The token every endpoint requires is a secret, so it is never a value of dc's configuration, where every worker and
+plug-in, `/health?config` and the environment of the process would hold it. `http.authentication.bearer.secret` names
+it, and the server reads it at start with the secrets client of `http.authentication.secrets.*`, keeps only its SHA-256
+digest, made in guarded memory, and closes it. One final line break after the token is left out. The server does not
+start without a secret named, with a provider no provider has the name of, with a secret that is not found, or with a
+token shorter than 32 bytes; the messages name the keys and the secret, never the token. With a directory of secret
+files (a Kubernetes or Docker secret, a bind mount):
+
+```sh
+mkdir -p dc-secrets && openssl rand -hex 32 > dc-secrets/bearer-token   # once; the container's user must read it
+```
+
+```properties
+http.authentication.secrets.provider=mounted
+http.authentication.secrets.mounted.directory=/dc-secrets
+http.authentication.bearer.secret=bearer-token
+```
+
+The clients send the file's content: `curl -H "Authorization: Bearer $(cat dc-secrets/bearer-token)" ...`.
 
 ### Content store
 
@@ -609,7 +633,13 @@ dc keeps secrets out of its logs, exception messages, `/health` and message mani
 - **A signer** (`signed by`): its arguments and the names they read are secret everywhere, and a signer that fails is
   told by its name and the class of what it threw, never its message.
 - **URLs** in logs and messages keep scheme, host, path and the names of query parameters; query values and user
-  information become `****`, and the fragment is left out.
+  information become `****`, and the fragment is left out. What a secret name, a setting or a call wrote into a
+  request's URL, in its path too, is `****` there, as in a dry run. The manifest keeps the URL as it was sent, but
+  with `****` for what reads a secret (a `secret '...'`, a name that holds one, a call that reads one); a redirect from
+  such a URL is given by its origin alone. A header value or a URL the HTTP client refuses is named by the header, or by the reason and the
+  place in the URL, never by its value.
+- **The server's token** is never in dc's configuration: it is a secret, read at start ([The server's
+  token](#the-servers-token)), so what workers and plug-ins are given of the configuration holds no secret.
 - **Bodies and documents** are given by their length and content type, never their content: a failed HTTP status, a
   failed jq, XPath or regular expression query, and a retry. The body of a failed HTTP
   status is logged at `DEBUG` by `io.descoped.dc.core.engine.Acceptance`, for an operator who turns

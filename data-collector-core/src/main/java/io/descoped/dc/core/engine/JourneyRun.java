@@ -498,7 +498,9 @@ final class JourneyRun {
         DocumentKind kind = DocumentKind.of(TEXT_HTML, body);
         FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), at, at, 0,
                 java.util.OptionalInt.empty(), Map.of(), Map.of(), TEXT_HTML, nanos, Map.of(), kind.label());
-        return new Fetched(response, info, null, Doc.response(body, kind));
+        // a journey's URLs read no secret, setting or call, so they are shown as they are
+        return new Fetched(response, info, info.finalUrl(), new Fetched.Shown(info.url(), info.finalUrl()), null,
+                Doc.response(body, kind));
     }
 
     // the page as a function's response: in memory, within the most of a body, its kind from its type or its bytes
@@ -512,7 +514,9 @@ final class JourneyRun {
         FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), url.toString(),
                 page.finalUrl().toString(), 0, page.status(), Map.of(), settings.masking().headers(headers).asMap(),
                 contentType, nanos, page.details(), kind.label());
-        return new Fetched(response, info, null, Doc.response(body, kind));
+        // a journey's URLs read no secret, setting or call, so they are shown as they are
+        return new Fetched(response, info, info.finalUrl(), new Fetched.Shown(info.url(), info.finalUrl()), null,
+                Doc.response(body, kind));
     }
 
     // the bytes of the page, read from its file when it gave one, which is deleted

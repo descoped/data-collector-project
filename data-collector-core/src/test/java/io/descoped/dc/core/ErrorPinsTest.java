@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -242,7 +243,9 @@ class ErrorPinsTest {
         }
     }
 
-    // D14, X29: a filled URL that is not a URI (a space) fails the step before any request, without retries
+    // D14, X29: a filled URL that is not a URI (a space) fails the step before any request, without retries; the
+    // failure gives the reason and the place, not the URL, which may hold a secret, and not the JDK's exception, which
+    // quotes it
     @Test
     @Tag("odd")
     @Timeout(120)
@@ -262,7 +265,8 @@ class ErrorPinsTest {
 
             assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
             assertEquals(List.of(), engineCase.source().lines(), "no request");
-            assertEquals(List.of("IllegalArgumentException", "URISyntaxException"), ending.kinds(), ending.causes()::toString);
+            assertEquals(List.of("IllegalArgumentException"), ending.kinds(), ending.causes()::toString);
+            assertFalse(ending.causes().toString().contains("q=a b"), ending.causes()::toString);
         }
     }
 

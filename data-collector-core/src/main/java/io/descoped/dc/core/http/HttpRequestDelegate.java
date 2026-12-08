@@ -2,6 +2,7 @@ package io.descoped.dc.core.http;
 
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.time.Duration;
@@ -138,6 +139,23 @@ public class HttpRequestDelegate implements Request {
             return this;
         }
 
+        // a builder for the URL; the JDK's refusal of a URL quotes it, and a URL may hold a secret, so it is replaced by
+        // one that gives the reason and the place only, without the JDK's exception as its cause
+        private static HttpRequest.Builder newBuilder(String url) {
+            URI uri;
+            try {
+                uri = new URI(url);
+            } catch (URISyntaxException e) {
+                throw new IllegalArgumentException("The URL of the request is not a URI: " + e.getReason()
+                        + " at index " + e.getIndex());
+            }
+            try {
+                return HttpRequest.newBuilder(uri);
+            } catch (IllegalArgumentException _) {
+                throw new IllegalArgumentException("The URL of the request is not an http or https URL with a host");
+            }
+        }
+
         private void validate(Object... objects) {
             if (!Arrays.stream(objects).allMatch(Objects::nonNull)) {
                 throw new IllegalArgumentException("Null value");
@@ -148,7 +166,7 @@ public class HttpRequestDelegate implements Request {
         public Request build() {
             validate(url, method);
 
-            HttpRequest.Builder httpRequestBuilder = HttpRequest.newBuilder(URI.create(url));
+            HttpRequest.Builder httpRequestBuilder = newBuilder(url);
 
             switch (method) {
                 case PUT:
@@ -196,9 +214,18 @@ public class HttpRequestDelegate implements Request {
                     throw new IllegalStateException("Unsupported method: " + method);
             }
 
-            // copy request-headers to HttpRequest
+            // copy request-headers to HttpRequest; the JDK's refusal quotes the value, which may be a secret, so it is
+            // replaced by one that names the header only, without the JDK's exception as its cause
             for (Map.Entry<String, List<String>> entry : headers.asMap().entrySet()) {
-                entry.getValue().forEach(value -> httpRequestBuilder.header(entry.getKey(), value));
+                for (String value : entry.getValue()) {
+                    try {
+                        httpRequestBuilder.header(entry.getKey(), value);
+                    } catch (IllegalArgumentException _) {
+                        throw new IllegalArgumentException("The header " + entry.getKey() + " cannot be sent: its"
+                                + " name is not allowed, or its value holds a control character (a line break, say)"
+                                + " or a character above U+00FF");
+                    }
+                }
             }
 
             httpRequestBuilder.expectContinue(enableExpectContinue);

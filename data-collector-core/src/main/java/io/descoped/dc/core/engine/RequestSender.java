@@ -36,6 +36,7 @@ import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.RequestSigning;
+import io.descoped.dc.core.value.SecretText;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -240,6 +241,8 @@ final class RequestSender {
     private final Credentials credentials;
     private final EngineEvents events;
     private final Shown shown;
+    // the names each function makes secret, which a URL shown or stored masks
+    private final Secrets secrets;
     private final RunLimits limits;
     // the fetchers of the run, or null in a dry run, which calls none
     private final RunFetchers fetchers;
@@ -271,7 +274,8 @@ final class RequestSender {
     RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
                   RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
-                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard) {
+                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,
+                  Secrets secrets) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -289,6 +293,7 @@ final class RequestSender {
         this.limits = limits;
         this.fetchers = fetchers;
         this.guard = guard;
+        this.secrets = secrets;
     }
 
     /**
@@ -446,7 +451,7 @@ final class RequestSender {
             return fetch(prepared, request, session, null, toFile
                     ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
         } catch (RuntimeException e) {
-            events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
+            events.getFailed(prepared == null ? "" : Masking.url(prepared.shown(prepared.url)), e);
             throw e;
         }
     }
@@ -541,7 +546,7 @@ final class RequestSender {
                     ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
-                events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
+                events.getFailed(prepared == null ? "" : Masking.url(prepared.shown(prepared.url)), e);
             }
             if (prepared != null) {
                 // its login may have failed before anything was sent
@@ -637,15 +642,17 @@ final class RequestSender {
             String filled = values.fill(value, variables, "headers[" + name + "]", secrets::add);
             own.add(new Line(name, filled, Set.copyOf(secrets)));
         }));
-        String url = url(values.fill(function.url(), variables, "url", read.url::add));
+        Values.Filled filled = values.fillStored(function.url(), variables, "url", read.url::add);
+        String url = url(filled.text());
+        String stored = url(filled.stored());
         Set<String> secrets = read.all(own);
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
             throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
             requireBound(secrets, url);
-            return new Prepared(function, accept, variables, body, List.of(), own, url, function.signer(), null, true,
-                    read);
+            return new Prepared(function, accept, variables, body, List.of(), own, url, stored, function.signer(), null,
+                    true, read);
         }
         boolean toSource = credentials.origins().toSource(url);
         // the source's headers go to its origin only; without a source, the worker's go with every request; neither
@@ -669,7 +676,8 @@ final class RequestSender {
         Fetching fetching = fetchWith(function, signer, own, variables, read.options::add);
         secrets.addAll(read.options);
         requireBound(secrets, url);
-        return new Prepared(function, accept, variables, body, shared, own, url, signer, fetching, false, read);
+        return new Prepared(function, accept, variables, body, shared, own, url, stored, signer, fetching, false,
+                read);
     }
 
     /**
@@ -834,7 +842,7 @@ final class RequestSender {
         long started = System.nanoTime();
         Response response;
         try {
-            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking());
+            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking(), prepared::shown);
             attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh, refreshing);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
@@ -850,7 +858,7 @@ final class RequestSender {
             Fetched.delete(attempts.file);
             // the failure of the last attempt is the cause, so the run's failure says why
             throw new IllegalStateException("No response received. An unhandled error occurred: "
-                    + Masking.url(attempts.request.url()), attempts.lastFailure);
+                    + Masking.url(prepared.shown(attempts.request.url())), attempts.lastFailure);
         }
         Masking masking = settings.masking();
         Request sent = attempts.request;
@@ -861,16 +869,20 @@ final class RequestSender {
                     : given.firstValue("content-type").orElse("application/octet-stream");
             DocumentKind kind = kind(response, attempts.file);
             return new Fetched(response, new FetchInfo(prepared.fetching.fetcher(), List.of(),
-                    sent.url(), fetched.url(), attempts.hops, fetched.status(),
+                    prepared.stored(sent.url()), prepared.stored(fetched.url()), attempts.hops, fetched.status(),
                     masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details,
-                    kind.label()), attempts.file, Doc.response(response.body(), kind));
+                    kind.label()), fetched.url(), new Fetched.Shown(prepared.shown(sent.url()),
+                    prepared.shown(fetched.url())), attempts.file, Doc.response(response.body(), kind));
         }
         DocumentKind kind = kind(response, attempts.file);
-        FetchInfo info = FetchInfo.http(List.of(), sent.url(), response.statusCode(),
+        FetchInfo info = FetchInfo.http(List.of(), prepared.stored(sent.url()), response.statusCode(),
                 masking.headers(sent.headers().asMap()), masking.headers(response.headers().asMap()), duration)
                 .ofKind(kind.label());
-        return new Fetched(response, attempts.hops == 0 ? info : info.redirected(attempts.finalUrl, attempts.hops),
-                attempts.file, Doc.response(response.body(), kind));
+        String finalUrl = attempts.hops == 0 ? sent.url() : attempts.finalUrl;
+        return new Fetched(response, attempts.hops == 0 ? info
+                : info.redirected(prepared.stored(attempts.finalUrl), attempts.hops), finalUrl,
+                new Fetched.Shown(prepared.shown(sent.url()), prepared.shown(finalUrl)), attempts.file,
+                Doc.response(response.body(), kind));
     }
 
     // the kind of the document of an answer: of its body, or of the first bytes of the file of an item stream
@@ -942,6 +954,8 @@ final class RequestSender {
         private final List<Map.Entry<String, String>> shared;
         private final List<Line> own;
         private final String url;
+        // the URL as the stream keeps it: what a secret wrote in it masked (Values.fillStored)
+        private final String storedUrl;
         private final Signer signer;
         // the fetch through another fetcher than http, or null for http
         private final Fetching fetching;
@@ -957,10 +971,12 @@ final class RequestSender {
         private LoginCookies cookies;
         // of a request of a crawl: how the crawl sends it; else null
         private Crawling crawling;
+        // its URL as it is shown and stored (shown), made once
+        private String shownUrl;
 
         Prepared(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
                  RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
-                 Signer signer, Fetching fetching, boolean ofALogin, Read read) {
+                 String storedUrl, Signer signer, Fetching fetching, boolean ofALogin, Read read) {
             this.function = function;
             this.accept = accept;
             this.variables = variables;
@@ -968,10 +984,47 @@ final class RequestSender {
             this.shared = shared;
             this.own = own;
             this.url = url;
+            this.storedUrl = storedUrl;
             this.signer = signer;
             this.fetching = fetching;
             this.ofALogin = ofALogin;
             this.read = read;
+        }
+
+        /*
+         * A URL of the request as a log, a message and the stream are given it: its own URL with what a secret name, a
+         * setting or a call wrote in it masked, as a dry run shows it; any other URL of a request whose URL reads
+         * such a value (a hop a redirect gave, which may carry it on) as its origin alone. A URL that reads none is
+         * given as it is. A log or a message masks the query's values on top (Masking.url). The stream keeps less
+         * masked: stored.
+         */
+        String shown(String at) {
+            if (shownUrl == null) {
+                Masking names = secrets.in(function.id());
+                shownUrl = RequestSender.this.url(Values.masked(function.url(), variables,
+                        name -> names.isSecret(name) || variables.get(name) instanceof SecretText, "url"));
+            }
+            if (at == null || shownUrl.equals(url)) {
+                return at;
+            }
+            if (at.equals(url)) {
+                return shownUrl;
+            }
+            io.descoped.dc.api.plan.Origin origin = io.descoped.dc.api.plan.Origin.of(at);
+            return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
+        }
+
+        // a URL of the request as the stream keeps it: its own URL with what a secret wrote in it masked, any other URL
+        // of a request whose URL reads a secret as its origin alone, and every URL of one that reads none as it is
+        String stored(String at) {
+            if (at == null || storedUrl.equals(url)) {
+                return at;
+            }
+            if (at.equals(url)) {
+                return storedUrl;
+            }
+            io.descoped.dc.api.plan.Origin origin = io.descoped.dc.api.plan.Origin.of(at);
+            return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
         }
 
         // the request as it goes to its own URL, with everything it has
@@ -1205,7 +1258,7 @@ final class RequestSender {
                     if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
                         events.attemptFailed(kind(function), function.id(), attempt);
                         throw new IllegalStateException("No response received. The retry budget of the host is spent,"
-                                + " or it blocked dc, so the request is not tried again: " + Masking.url(request.url()),
+                                + " or it blocked dc, so the request is not tried again: " + Masking.url(prepared.shown(request.url())),
                                 e);
                     }
                     failed(attempt, count);
@@ -1215,7 +1268,7 @@ final class RequestSender {
                     }
                     if (LOG.isErrorEnabled()) {
                         LOG.error("Request error occurred - retrying {} of {}: {} ({})", attempt, count,
-                                Masking.url(request.url()), failure(e));
+                                Masking.url(prepared.shown(request.url())), failure(e));
                     }
                     // a busy source's wait is set only when another attempt follows; the nap follows every failure
                     if (busy != null) {
@@ -1263,7 +1316,7 @@ final class RequestSender {
                     refusal = e;
                 }
                 throw new RefusedAnswerException(status, "The answer has the status " + status + ", which is not"
-                        + " tried again: " + Masking.url(request.url()), refusal);
+                        + " tried again: " + Masking.url(prepared.shown(request.url())), refusal);
             }
             if (moreAttempts && (isBusy(status) || fresh != null && triedAgainAfter(status)) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
@@ -1298,14 +1351,14 @@ final class RequestSender {
                 }
                 throw new IllegalStateException("The source answered " + status + " and asks, with Retry-After,"
                         + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
-                        + " not sent again: " + Masking.url(request.url()), refusal);
+                        + " not sent again: " + Masking.url(prepared.shown(request.url())), refusal);
             }
             Duration wait = told != null ? Duration.ZERO : backoff();
             if (LOG.isInfoEnabled()) {
                 LOG.info("The source answered {}{}; attempt {} is sent {}: {}", status,
                         told != null ? " with Retry-After" : "", attempt + 1,
                         told != null ? "when the host's pause ends" : "in " + wait.toMillis() + " ms",
-                        Masking.url(request.url()));
+                        Masking.url(prepared.shown(request.url())));
             }
             return wait;
         }
@@ -1327,7 +1380,7 @@ final class RequestSender {
         private void failed(int attempt, int count) {
             events.attemptFailed(kind(function), function.id(), attempt);
             if (attempt < count) {
-                events.requestRetried(Masking.url(request.url()), attempt);
+                events.requestRetried(Masking.url(prepared.shown(request.url())), attempt);
             }
         }
 
@@ -1337,7 +1390,7 @@ final class RequestSender {
             while (!statusless && response.statusCode() == retry.status()) {
                 if (LOG.isInfoEnabled()) {
                     LOG.info("Retry in {} cause {} @ {}", retry.every(), Masking.body(response.body(), response.headers()),
-                            Masking.url(request.url()));
+                            Masking.url(prepared.shown(request.url())));
                 }
                 sleep(retry.every());
                 response = attempt(false);
@@ -1354,7 +1407,7 @@ final class RequestSender {
                 nonceGiven = true;
                 if (LOG.isInfoEnabled()) {
                     LOG.info("The source asks the login '{}' for its DPoP nonce: sent again once with it: {}",
-                            function.login(), Masking.url(request.url()));
+                            function.login(), Masking.url(prepared.shown(request.url())));
                 }
                 return attempt(check);
             }
@@ -1368,7 +1421,7 @@ final class RequestSender {
                 renewed = true;
                 if (LOG.isInfoEnabled()) {
                     LOG.info("The login '{}' runs again after a 401 from {}", function.login(),
-                            Masking.url(request.url()));
+                            Masking.url(prepared.shown(request.url())));
                 }
                 try {
                     session = logins.renew(function.login(), session, RequestSender.this);

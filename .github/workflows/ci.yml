@@ -179,7 +179,7 @@ jobs:
       # with the secrets client from files mounted in /secrets, so the image must give the client native access and
       # the container enough locked memory, or the server does not start. Each image must have OpenSSL 3
       # (libssl.so.3), which the Google and AWS secret stores need. Every endpoint requires the bearer token, which the
-      # run makes for itself.
+      # run makes for itself and the server reads as a secret file from /secrets, as the content key.
       # Before it is started, each image checks three specification files with its second command (/opt/dc/check.args):
       # a valid example and a crawl through the fetcher browser, which the image ships, each of which must print its
       # valid line and end with 0, and one with a call of a function no provider gives, which must print the call's
@@ -207,7 +207,8 @@ jobs:
           }
           mkdir -p secrets && chmod 755 secrets
           openssl rand 32 > secrets/content-key
-          chmod 644 secrets/content-key
+          printf '%s\n' "$token" > secrets/bearer-token
+          chmod 644 secrets/content-key secrets/bearer-token
           probe=data-collector-server/src/test/resources/image-plugin
           mkdir -p plugin-classes plugins/probe
           javac --release 27 -proc:none --module-path data-collector-server/target/dependency -d plugin-classes \
@@ -234,7 +235,9 @@ jobs:
             fi
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 "${mount[@]}" \
-              --env "DC_http.authentication.bearer.token=$token" --ulimit memlock=8388608 \
+              --env DC_http.authentication.secrets.provider=mounted \
+              --env DC_http.authentication.secrets.mounted.directory=/secrets \
+              --env DC_http.authentication.bearer.secret=bearer-token --ulimit memlock=8388608 \
               --volume "$PWD/examples/profile/filesystem-secrets/conf:/conf:ro" --volume "$PWD/secrets:/secrets:ro" \
               --volume "$PWD/image-$target:/target" \
               "data-collector:$target"

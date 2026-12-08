@@ -434,7 +434,8 @@ final class Logins {
                     request.method() == Method.GET ? request.retry() : null, cookies);
             try {
                 // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
-                cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
+                // the answer's own URL: the record of the fetch masks what a secret wrote in it
+                cookies.take(fetched.finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
                 Doc document = fetched.document();
                 for (Next next : request.next()) {
                     variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document,
@@ -1112,10 +1113,11 @@ final class Logins {
         try {
             credentials.write(name, given);
         } catch (RuntimeException e) {
+            // dc's own failure names the secret only; another one is the provider's, whose message is not dc's to show
+            String why = e instanceof EvaluationException ? e.getMessage() : e.getClass().getSimpleName();
             throw new ExecutionException("The login '" + id + "' got a new refresh token from its issuer and could not"
                     + " write it to the worker's secrets provider: the secret '" + name + "' holds a used refresh"
-                    + " token, which the issuer may refuse, and the new access token is not used ("
-                    + e.getMessage() + ")");
+                    + " token, which the issuer may refuse, and the new access token is not used (" + why + ")");
         }
         if (LOG.isInfoEnabled()) {
             LOG.info("The login '{}' wrote the refresh token its issuer rotated to the secret '{}'", id, name);

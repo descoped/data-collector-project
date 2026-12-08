@@ -3,8 +3,11 @@
 # /journey/journey.dc as a task of dc, waits until it has ended, and says how it ended.
 set -eu
 
+# the bearer token dc requires: the secret file it reads too, mounted from secrets/bearer-token
+token=$(cat /dc-secrets/bearer-token)
+
 api() {
-    curl --silent --show-error --fail-with-body --header "Authorization: Bearer $DC_TOKEN" "$@"
+    curl --silent --show-error --fail-with-body --header "Authorization: Bearer $token" "$@"
 }
 
 # the status the proxy gives a URL, as the browser would get it; 000 when nothing answers

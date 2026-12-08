@@ -450,7 +450,7 @@ public final class ModelEngine {
         }
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
-                limits, fetchers, setup.guard());
+                limits, fetchers, setup.guard(), secrets);
         EntryLimit limit = new EntryLimit(setup.limit(), setup.entryCount());
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(), limit, new Places(settings.places()),
                 events, settings.batch());

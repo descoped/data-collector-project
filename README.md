@@ -27,9 +27,9 @@ You need JDK 27 and Docker with Compose v2.
 cd data-collector-server && ./build-dev.sh
 
 # Start it with the filesystem profile; content is written under examples/target. Every endpoint requires the
-# bearer token, which make keeps in examples/.dc-token
+# bearer token, a secret file that make makes in examples/.dc-secrets
 cd ../examples && make start-filesystem-dev
-export DC_TOKEN="$(cat .dc-token)"
+export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
 
 # Run a specification: the public Enhetsregisteret API (data.brreg.no)
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i localhost:9990/tasks -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc

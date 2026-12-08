@@ -6,8 +6,11 @@ set -eu
 # The topic of crawl.dc, as files: data.collector.rawdata.dump.* in conf/application.properties.
 files=/rawdata/files/demo-site
 
+# the bearer token dc requires: the secret file it reads too, mounted from secrets/bearer-token
+token=$(cat /dc-secrets/bearer-token)
+
 api() {
-    curl --silent --show-error --fail-with-body --header "Authorization: Bearer $DC_TOKEN" "$@"
+    curl --silent --show-error --fail-with-body --header "Authorization: Bearer $token" "$@"
 }
 
 records() {

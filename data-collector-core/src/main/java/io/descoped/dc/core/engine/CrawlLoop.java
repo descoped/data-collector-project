@@ -738,8 +738,9 @@ final class CrawlLoop {
 
     // the canonical URL an answer was redirected to, or null when it was not
     private static String finalUrl(Fetched fetched) {
-        return fetched.info().redirects() > 0 && fetched.info().finalUrl() != null
-                ? CanonicalUrl.of(fetched.info().finalUrl()) : null;
+        // the answer's own URL: the record of the fetch masks what a secret wrote in it
+        return fetched.info().redirects() > 0 && fetched.finalUrl() != null
+                ? CanonicalUrl.of(fetched.finalUrl()) : null;
     }
 
     // whether an answer says that what dc asked about has not changed: a 304 from the URL asked with the conditions

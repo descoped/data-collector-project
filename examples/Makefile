@@ -3,9 +3,10 @@ SHELL=/bin/bash
 DC_RELEASE_IMAGE=descoped/data-collector:latest
 DC_LOCAL_IMAGE=data-collector:dev
 DC_PORT=9990
-# The bearer token the server requires (http.authentication.bearer.token), and Prometheus sends: made once and kept in
-# .dc-token, which git ignores. Write your own token there to use another.
-DC_TOKEN := $(shell [ -s .dc-token ] || (umask 077 && openssl rand -hex 32 > .dc-token); cat .dc-token)
+# The bearer token the server requires, and Prometheus sends: made once as the secret file .dc-secrets/bearer-token,
+# which git ignores, and which the server reads with the secrets provider mounted from /dc-secrets. Write your own
+# token there to use another. The directory and the file can be read by all, as the container's user (10001) must.
+DC_TOKEN := $(shell [ -s .dc-secrets/bearer-token ] || (mkdir -p .dc-secrets && openssl rand -hex 32 > .dc-secrets/bearer-token && chmod 755 .dc-secrets && chmod 644 .dc-secrets/bearer-token); cat .dc-secrets/bearer-token)
 export DC_TOKEN
 
 .PHONY: default
@@ -328,7 +329,7 @@ list-tasks: ## List running tasks
 
 .PHONY: cancel-task
 cancel-task: ## Cancel running tasks 'make cancel-task'
-	@echo "curl -H 'Authorization: Bearer $$(cat .dc-token)' -X DELETE -i localhost:${DC_PORT}/tasks/TASK_ID"
+	@echo "curl -H 'Authorization: Bearer $$(cat .dc-secrets/bearer-token)' -X DELETE -i localhost:${DC_PORT}/tasks/TASK_ID"
 
 .PHONY: health
 health: ## Health

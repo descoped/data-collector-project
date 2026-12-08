@@ -19,9 +19,6 @@
         <!-- Undertow and the Prometheus client (client_java) are automatic modules: javac warns on every
              requires of them, which this module cannot change. -->
         <lint.exclusions>,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
-        <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
-             of its test JVM -->
-        <native-access.argLine/>
     </properties>
 
     <dependencies>
@@ -34,6 +31,17 @@
             <groupId>io.descoped.config</groupId>
             <artifactId>dynamic-configuration</artifactId>
             <version>${dynamic-configuration.version}</version>
+        </dependency>
+        <!-- the bearer token, a secret read with the secrets client; its digest made in guarded memory -->
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-client-api</artifactId>
+            <version>${secrets-client-api.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.safe</groupId>
+            <artifactId>safe-buffers</artifactId>
+            <version>${safe-buffers.version}</version>
         </dependency>
         <dependency>
             <groupId>io.github.classgraph</groupId>
@@ -104,6 +112,13 @@
             <groupId>org.fusesource.jansi</groupId>
             <artifactId>jansi</artifactId>
             <version>${jansi.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the tokens of the tests: a directory of secret files -->
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-mounted</artifactId>
+            <version>${secrets-provider.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

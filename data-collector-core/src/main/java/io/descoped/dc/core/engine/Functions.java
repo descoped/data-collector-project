@@ -306,7 +306,7 @@ final class Functions {
             }
         } catch (RuntimeException e) {
             if (get) {
-                events.getFailed(Masking.url(frame.response().info().url()), e);
+                events.getFailed(Masking.url(frame.response().shown().url()), e);
             }
             throw e;
         }
@@ -428,7 +428,8 @@ final class Functions {
         }
         String variables = secrets.in(function).variables(frame.variables()).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
-        String url = Masking.url(frame.response().response().url());
+        // the URL as it is shown, so what a secret, a setting or a call wrote in it is masked
+        String url = Masking.url(frame.response().shown().finalUrl());
         int status = frame.response().response().statusCode();
         byte[] body = frame.body();
         LOG.info("\nState:\n\tURL [{}]: {}\n\tVariables: {}\n\tBody: {}", status, url, variables,
