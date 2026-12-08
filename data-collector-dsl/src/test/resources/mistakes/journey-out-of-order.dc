@@ -1,0 +1,14 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, journey 1, css 1, browser 1
+  topic "mistakes"
+  source "https://www.example-bank.no"
+
+  journey login "/logg-inn" {
+    click css 'button'
+    fetch with browser(engine = 'chromium')
+    items css '.account' key css '.number' {
+      store item
+    }
+    wait for css '.done' up to 10s
+  }
+}

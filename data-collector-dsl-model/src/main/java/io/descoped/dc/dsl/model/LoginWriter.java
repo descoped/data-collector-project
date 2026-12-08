@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.FunctionCall;
+import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
@@ -10,6 +11,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Bind;
@@ -62,7 +64,17 @@ final class LoginWriter {
         return switch (login) {
             case RequestLogin requests -> requests(requests);
             case OAuthLogin oauth -> oauth(oauth);
+            case JourneyLogin journey -> fromJourney(journey);
         };
+    }
+
+    // a login from a journey: on one line, or with a block of its origins when it lists some
+    private AuthFrom fromJourney(JourneyLogin login) {
+        StepAddress at = StepAddress.login(login.id());
+        List<LoginOrigin> origins = origins(login.origins(), at, Printing.named("login", login.id()));
+        return new AuthFrom(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"),
+                printing.name(login.journey(), at, "journey", "the journey"), origins,
+                origins.isEmpty() ? null : Leading.NONE);
     }
 
     private OAuth oauth(OAuthLogin login) {

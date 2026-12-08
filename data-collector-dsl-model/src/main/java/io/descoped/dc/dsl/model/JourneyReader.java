@@ -1,0 +1,107 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.model.Click;
+import io.descoped.dc.api.model.Fetch;
+import io.descoped.dc.api.model.GoTo;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyStep;
+import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Secret;
+import io.descoped.dc.api.model.SelectOption;
+import io.descoped.dc.api.model.TypeSecret;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.WaitFor;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.syntax.FetchWith;
+import io.descoped.dc.dsl.syntax.JourneyLine;
+import io.descoped.dc.dsl.syntax.Span;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A journey: its URL, the fetcher of its session, its steps in the browser and its steps on the page. Its places, under
+ * the journey's {@code StepAddress.of(id)}: {@code .part("url")}; the <code>fetch with</code> line {@code .part("fetch")},
+ * with its options under it as a request's are; each step in the browser {@code .part("browserSteps").index(i)}, with
+ * its URL {@code .part("url")}, its selector {@code .part("target")}, the secret of a <code>type</code>
+ * {@code .part("secret")}, the option of a <code>select</code> {@code .part("option")}, what a <code>wait for</code>
+ * waits for {@code .part("until")} and its longest wait {@code .part("upTo")} under it; and its steps on the page under
+ * the journey, as a request's are. A longest wait of zero, below or too long is reported
+ * ({@link ModelCodes#OUT_OF_RANGE}).
+ */
+final class JourneyReader {
+
+    private static final String TARGET = "target";
+
+    private JourneyReader() {
+    }
+
+    /**
+     * The journey, whose own place and name the function reader has put at its address.
+     */
+    static Journey journey(Reading reading, io.descoped.dc.dsl.syntax.Journey journey, StepAddress at) {
+        reading.put(at.part("url"), journey.url().span());
+        Value url = ValueReader.value(reading, journey.url());
+        Fetch fetch = null;
+        List<JourneyStep> browserSteps = new ArrayList<>();
+        Map<String, Span> seen = new HashMap<>();
+        for (JourneyLine line : journey.lines()) {
+            if (line instanceof FetchWith written) {
+                if (reading.once(seen, "fetch", written.span())) {
+                    fetch = FetchReader.read(reading, written, at.part("fetch"));
+                }
+            } else {
+                StepAddress place = at.part("browserSteps").index(browserSteps.size());
+                reading.put(place, line.span());
+                browserSteps.add(step(reading, line, place));
+            }
+        }
+        // the parser refuses a journey without its fetch with
+        return new Journey(journey.name().text(), url, fetch, browserSteps,
+                new StepReader(reading).steps(journey.steps(), at));
+    }
+
+    private static JourneyStep step(Reading reading, JourneyLine line, StepAddress at) {
+        return switch (line) {
+            case io.descoped.dc.dsl.syntax.GoTo go -> {
+                reading.put(at.part("url"), go.url().span());
+                yield new GoTo(ValueReader.value(reading, go.url()));
+            }
+            case io.descoped.dc.dsl.syntax.TypeSecret type -> {
+                Query target = QueryReader.query(reading, type.target(), at.part(TARGET));
+                reading.put(at.part("secret"), type.secret().span());
+                yield new TypeSecret(target, (Secret) ValueReader.value(reading, type.secret()));
+            }
+            case io.descoped.dc.dsl.syntax.Click click -> new Click(QueryReader.query(reading, click.target(),
+                    at.part(TARGET)));
+            case io.descoped.dc.dsl.syntax.SelectOption select -> {
+                Query target = QueryReader.query(reading, select.target(), at.part(TARGET));
+                reading.put(at.part("option"), select.option().span());
+                yield new SelectOption(target, ValueReader.value(reading, select.option()));
+            }
+            case io.descoped.dc.dsl.syntax.WaitFor wait -> waitFor(reading, wait, at);
+            case FetchWith _ -> throw new IllegalStateException("a fetch with is not a step in the browser");
+        };
+    }
+
+    private static WaitFor waitFor(Reading reading, io.descoped.dc.dsl.syntax.WaitFor wait, StepAddress at) {
+        StepAddress until = at.part("until");
+        WaitFor.Until condition = switch (wait.kind()) {
+            case URL -> {
+                reading.put(until, wait.value().span());
+                yield new WaitFor.Url(ValueReader.value(reading, wait.value()));
+            }
+            case TEXT -> {
+                reading.put(until, wait.value().span());
+                yield new WaitFor.Text(ValueReader.value(reading, wait.value()));
+            }
+            case ELEMENT -> new WaitFor.Element(QueryReader.query(reading, wait.element(), until));
+        };
+        reading.put(at.part("upTo"), wait.upTo().span());
+        Duration upTo = RequestLineReader.duration(reading, wait.upTo(), "a wait for");
+        return new WaitFor(condition, upTo);
+    }
+}

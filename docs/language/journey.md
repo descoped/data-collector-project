@@ -1,0 +1,282 @@
+# journey 1: a journey through a web site
+
+<!-- generated about -->
+| | |
+|---|---|
+| Feature | `journey` |
+| Version | 1 |
+| Kind | domain |
+| Uses line | `uses journey 1` |
+| Builds on | `api` |
+| JSON document | [`journey-1.json`](journey-1.json) |
+<!-- end generated about -->
+
+`journey` is the feature of a path through a web site in a browser, step by step, as a person walks it: logged in,
+perhaps with the person there to approve the login in an app. A journey is a function that opens a browser session at
+its URL, runs its steps in the browser one at a time (`go to`, `type`, `click`, `select`, `wait for`), then runs
+[`api`](api.md)'s steps on the page the browser ends on. `api` calls, `crawl` explores, `journey` walks a path.
+
+`journey` builds on `api`: the source, its headers and its `limits` are `api`'s, and the block of a journey takes
+`api`'s `fetch with`, the fetcher of the browser session, and `api`'s steps (`call`, `items`, `each`, `store`,
+`process`), which stay `api`'s, so a text with a journey names `api` too (`uses api 1, journey 1`). Its selectors are
+queries of [`css`](css.md), which the browser evaluates (`css 1` on the `uses` line). [`auth`](auth.md) adds a login
+from a journey, `auth name from journey`, whose session is the cookies the journey's browser holds when its steps in
+the browser end.
+
+dc reads and checks a journey, and runs none yet: a specification with a journey builds no worker
+(`lower.journey-not-built`), and a dry run refuses one ([A run](#a-run)).
+
+- [An example](#an-example)
+- [Grammar](#grammar)
+- [The rules of a text](#the-rules-of-a-text)
+- [The model](#the-model)
+- [The steps in the browser](#the-steps-in-the-browser)
+- [A login from a journey](#a-login-from-a-journey)
+- [Secrets](#secrets)
+- [The session of a fetcher](#the-session-of-a-fetcher)
+- [A run](#a-run)
+- [Checks on the model](#checks-on-the-model)
+- [Blocks and words](#blocks-and-words)
+- [Codes](#codes)
+
+## An example
+
+A bank's website: the person's national identity number is typed from the vault, the person approves the login in
+the BankID app, the accounts on the page the browser ends on are stored, and the transactions of each account are read
+from the bank's API with the session the login ended with.
+
+```
+specification BANK "Balances" {
+  uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
+  topic "bank-${run}"
+  parameter run = "2026-12-08"
+
+  source "https://www.example-bank.no"
+  auth bank from login
+
+  journey login "/logg-inn" {
+    fetch with browser()
+    type css '#ssn' from secret 'bank.ssn'
+    click css 'button[type=submit]'
+    wait for url "/oversikt" up to 2m // the person approves in the BankID app
+    items css '.account' key css '.number' {
+      store item
+      call transactions(account = css '.number')
+    }
+  }
+
+  get transactions(account) "/api/konto/${account}/transaksjoner" {
+    auth bank
+    items jq '.[]' key jq '.id' {
+      store item
+    }
+  }
+}
+```
+
+The journey is the first function, where the run starts. Its steps in the browser run first; then its `items` read
+the accounts from the rendered page, and each account calls `transactions`, whose requests send the session of
+`auth bank`: the journey's cookies for the source's origin.
+
+## Grammar
+
+In the notation of [the core's grammar](core.md#grammar). `journey` adds a journey to the `function` of
+[`api`](api.md#grammar):
+
+```
+function     = journey ;
+journey      = "journey" name value "{" fetch { journey-step } { step } "}" ;
+journey-step = "go" "to" value
+             | "type" query "from" "secret" raw
+             | "click" query
+             | "select" query "option" value
+             | "wait" "for" ( "url" value | "text" value | query ) "up" "to" duration ;
+```
+
+`fetch` is [`api`'s](api.md#grammar) `fetch with` line, and `step` and `query` are `api`'s. `value`, `raw` and
+`duration` are the core's. [`auth`](auth.md#grammar) adds `login = "auth" name "from" name [ "{" { "for" value } "}" ]`.
+
+## The rules of a text
+
+The order of the grammar is a rule: `fetch with` first, then the steps in the browser in the order they run, then the
+steps on the page (`syntax.out-of-order`, read all the same).
+
+**What a block must have, and what stands once.** A journey has its `fetch with`, once (`syntax.missing`,
+`syntax.repeated`); its steps repeat. The [table of words](#words) says it for each word.
+
+**A journey is the start of its specification** (`journey.not-start`): its first function, where a run starts. A run
+opens one browser, at its start, and closes it when the journey's steps on the page end; a specification has one
+journey at most. A journey takes no parameters; the specification's parameters fill its values, and the functions it
+calls run after its steps in the browser, with the session of a login from it.
+
+**One rule for `/`.** Every URL of a journey that starts with `/` (its URL, a `go to`, a `wait for url`) is the
+source's URL followed by it, as a URL of `api` is. A specification without a source has no such value
+(`check.no-source`).
+
+**Only a secret is typed.** A `type` takes `from secret '...'` and nothing else: never a literal, a parameter, a
+setting or a call (`syntax.expected`). No other value of a journey reads a secret, a setting or a call
+(`journey.secret`): its URLs, the option of a `select` and the text of a `wait for` are not secret, and go where
+the browser takes them.
+
+**A selector is css.** The selector of a `type`, a `click`, a `select` and a `wait for` is one query of `css`, without
+`|` or `input` (`journey.selector-not-css`), which the browser evaluates against the page as it stands. The queries of
+the steps on the page are `api`'s, of any language the `uses` line names, and dc evaluates them on the rendered page.
+
+**A wait has a bound.** `up to` is a duration (`15s`, `2m`, `1h`); one of zero, or one too long for dc, is
+`model.out-of-range`.
+
+**Conformance.** A word of `journey` needs `journey` on the `uses` line (`spec.not-in-uses`, at the first such word),
+and a journey needs `api` too. The fetcher of `fetch with` is a feature of its own, named on the `uses` line; a
+fetcher that offers no sessions is `journey.no-sessions`.
+
+## The model
+
+A journey is a `Journey` of `io.descoped.dc.api.model`, a `Function` beside `Request`, `Feed` and `Crawl`:
+
+| Record | Holds |
+|---|---|
+| `Journey` | `id`; `url`, the URL the session opens first; `fetch`, the fetcher of the session (a `Fetch` of `api`); `browserSteps`, the steps in the browser, in order; `steps`, `api`'s steps on the page, in order |
+| `JourneyStep` | sealed: `GoTo` (`url`), `TypeSecret` (`target`, a query; `secret`, a `Secret` by its name), `Click` (`target`), `SelectOption` (`target`; `option`, a value), `WaitFor` (`until`; `upTo`, a duration longer than zero) |
+| `WaitFor.Until` | sealed: `WaitFor.Url` (`url`, the start of the URL of the page), `WaitFor.Text` (`text`), `WaitFor.Element` (`selector`, a query) |
+| `JourneyLogin` | a `Login` of [`auth`](auth.md): `id`; `journey`, the id of the journey; `origins`, those beside the source's |
+
+The source map gives each line its place: a journey's `fetch with` line is its `.part("fetch")`, each option under it
+as a request's; each step in the browser `.part("browserSteps").index(i)` (`login:browserSteps[1]`), with its URL
+`.part("url")`, its selector `.part("target")` (a `wait for`'s `.part("until")`), the option of a `select`
+`.part("option")`, the secret of a `type` `.part("secret")` and the bound of a `wait for` `.part("upTo")` under it; its
+steps on the page are under the journey as a request's are (`login[0]`). A login from a journey is at
+`StepAddress.login(id)`, its journey `.part("journey")` and each origin `.part("origins").index(i)`.
+
+## The steps in the browser
+
+| Step | What the browser does |
+|---|---|
+| `go to value` | Opens the URL in the session, and waits until the page has loaded. |
+| `type query from secret 'name'` | Types the secret into the first element the selector matches, as a person types it. |
+| `click query` | Clicks the first element the selector matches. |
+| `select query option value` | Chooses the option of the value in the first `select` element the selector matches. |
+| `wait for url value up to d` | Waits until the URL of the page starts with the URL. |
+| `wait for text value up to d` | Waits until the page shows the text. |
+| `wait for query up to d` | Waits until the page has an element the selector matches. |
+
+The steps run one at a time, in the order written, each under dc's deadline. A selector that matches nothing fails the
+step, and the run. Past the bound of a `wait for` the run fails. dc never automates an approval (a
+BankID, a one-time code, a CAPTCHA): it waits for the person, at most the bound. In a journey the browser follows its
+own redirects (a bank's login, BankID, OpenID Connect and SAML go through many), not hop by hop by dc as in a crawl.
+It still reaches no loopback, private or metadata address: dc checks every URL the journey opens, and the browser runs
+behind the operator's egress filter, which refuses those addresses and allows only listed hosts; without one, no session
+opens.
+
+## A login from a journey
+
+`auth bank from login` is a login of [`auth`](auth.md) whose session is the journey's: when the journey's steps in the
+browser end, dc reads the cookies of the browser for the origin of the source's URL and the origins the login lists
+with `for`, once, and keeps them as a login by requests keeps the cookies of its own answers (`LoginCookies`): in
+memory for the run, never stored, never logged, and sent only where both a cookie's own rules and the login's origins
+allow. A request or a feed names the login with `auth bank`, as any other.
+
+```
+  auth bank from login {
+    for "https://api.example-bank.no"
+  }
+```
+
+A journey's session is not renewed in a run: a `401` on a request that sends it ends the run, and a later run resumes
+from the pages committed before it. A login that needed a person is never run again without one. A login names a
+journey of the specification (`auth.not-a-journey`).
+
+## Secrets
+
+- A value typed is always `from secret '...'`: a secret of the worker's secrets provider, read into guarded memory, and
+  given to the fetcher's session as a `SecretInput`, which hands its bytes over inside a callback and never as a
+  `String`.
+- The secret goes only to a page and a frame of an origin the operator binds it to
+  (`data.collector.credentials.<name>.origins`): before it types, the session checks the origin of the frame that holds
+  the field and of the top document against the secret's origins, and types nothing when either is not one.
+- Nothing of a login is recorded: no screenshot, no page dump and no traffic of the browser in a log, a message or a
+  manifest; what is stored is what the steps on the page store.
+
+## The session of a fetcher
+
+A journey runs in the browser session of a fetcher plug-in ([The SDK](../sdk.md)): a `FetcherProvider` whose
+`sessions()` is `true` opens one for a run with `Fetcher.session(SessionRequest)`, at the journey's URL with the
+options of `fetch with`. The `Session` (`io.descoped.dc.api.fetch`) takes the steps one at a time, with JDK types only:
+`go(URI)`, `type(selector, SecretInput)`, `click(selector)`, `select(selector, value)`,
+`waitFor(SessionWait, Duration)`, `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
+`close()`. dc closes the session when the journey ends, however it ends.
+
+## A run
+
+dc reads and checks a journey, and runs none yet: the compile's last step reports `lower.journey-not-built` when no
+step before it found an error, so a specification with a journey builds no worker, and a dry run of a journey is
+refused.
+
+## Checks on the model
+
+dc checks a journey before it runs, with the checks of [`api`](api.md#checks-on-the-model) (`check.no-source` on each
+URL that starts with `/`, and the checks of its steps on the page, which a call path from the journey reaches).
+
+- **`journey.not-start`**: a journey that is not the start of its specification, its first function.
+- **`journey.selector-not-css`**: a selector of a step in the browser that is not one query of `css`, without `|` or
+  `input`.
+- **`journey.secret`**: a URL of a journey, the option of a `select` or the text of a `wait for` that reads a secret, a
+  setting or a call, directly, through a parameter, or, when it starts with `/`, through the source's URL.
+- **`journey.no-sessions`**: the fetcher of `fetch with` offers no browser sessions.
+- **`fetch.unknown`** and **`fetch.options`**: the fetcher of `fetch with` is `http` or one dc does not have, or its
+  options are not the fetcher's.
+- **`auth.not-a-journey`**: a login from a name that is not a journey of the specification.
+- **`model.out-of-range`**: the bound of a `wait for` of zero, or too long, when the text is read.
+- **`lower.journey-not-built`**: a journey that passes every check: dc runs none yet.
+
+## Blocks and words
+
+### Blocks
+
+<!-- generated blocks -->
+| Block | What it is | Its lines, in order | Has one at least of |
+|---|---|---|---|
+| `journey` | The fetcher of the session, the steps that run in the browser in the order written, then the steps of api that run on the page the browser ends on. | the fetcher, then the steps of the browser, then the steps on the page |  |
+<!-- end generated blocks -->
+
+### Words
+
+<!-- generated words -->
+| Word | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|
+| `journey` | `specification`, the functions | `"journey" name value "{" journey-block "}"` |  | A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. |
+| `go` | `journey`, the steps of the browser | `"go" "to" value` |  | Opens the URL in the session, and waits until the page has loaded. |
+| `type` | `journey`, the steps of the browser | `"type" query "from" "secret" raw` |  | Types the secret into the first element the selector matches, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page and a frame of an origin the operator binds it to (data.collector.credentials.&lt;name>.origins). |
+| `click` | `journey`, the steps of the browser | `"click" query` |  | Clicks the first element the selector matches. |
+| `select` | `journey`, the steps of the browser | `"select" query "option" value` |  | Chooses the option of the value in the first select element the selector matches. |
+| `wait` | `journey`, the steps of the browser | `"wait" "for" ( "url" value \| "text" value \| query ) "up" "to" duration` |  | Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code. |
+<!-- end generated words -->
+
+### Words of api it takes
+
+<!-- generated takes -->
+| Word | Of | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|---|
+| `fetch` | `api` | `journey`, the fetcher | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | required; once | The fetcher whose browser session the journey runs in, with its options: one that offers sessions. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects, behind the operator's egress filter. A journey through it has no login and no signer. |
+| `call` | `api` | `journey`, the steps on the page | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
+| `items` | `api` | `journey`, the steps on the page | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
+| `each` | `api` | `journey`, the steps on the page | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |
+| `store` | `api` | `journey`, the steps on the page | `"store" ( name \| value ) [ "with" "{" with-block "}" ]` |  | Buffers content under the position of the item it is in: the item itself directly in items, else the response of its function. |
+| `process` | `api` | `journey`, the steps on the page | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
+<!-- end generated takes -->
+
+## Codes
+
+<!-- generated codes -->
+| Code | What is wrong |
+|---|---|
+| `model.duplicate-function` | Two functions with the same id. |
+| `model.out-of-range` | A wait for whose longest wait is zero or too long. |
+| `model.blank-text` | The blank name of the secret of a type. |
+| `check.no-source` | A URL written with / first in a specification without a source. |
+| `journey.not-start` | A journey that is not the start of its specification, its first function: a run opens one browser, at its start, and a specification has one journey at most. |
+| `journey.selector-not-css` | A selector of a type, a click, a select or a wait for that is not one query of css: the browser evaluates it. |
+| `journey.secret` | A URL of a journey, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret. |
+| `journey.no-sessions` | A journey whose fetcher offers no browser sessions. |
+| `fetch.unknown` | A fetch with that names http, or a name that is not a fetcher dc has. |
+| `fetch.options` | A fetch with whose options its fetcher does not take. |
+<!-- end generated codes -->

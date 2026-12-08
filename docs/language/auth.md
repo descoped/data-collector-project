@@ -91,7 +91,8 @@ request-line
 crawl-line = "auth" name ;
 login      = "auth" name "{" login-request { login-request } "header" data-name "=" value
              { "header" data-name "=" value } { "for" value } "}"
-           | "auth" name "oauth" "{" { oauth-line } "}" ;
+           | "auth" name "oauth" "{" { oauth-line } "}"
+           | "auth" name "from" name [ "{" { "for" value } "}" ] ;
 login-request
            = method value "{" { request-line } { login-step } "}" ;
 login-step = next | "expires" "after" query "seconds" ;
@@ -109,7 +110,10 @@ oauth-line = "issuer" value
 
 `method`, `request-line`, `next`, `query` and `value` are `api`'s and the core's. In a request of a login, the
 `request-line` is `api`'s (`header`, `signed by`, `body` or `part`, `retry`, `accept`) and `auth name`, the login it
-uses; it has no `fetch with`.
+uses; it has no `fetch with`. After `from` stands the id of a journey of [`journey`](journey.md): the login's session
+is the cookies the journey's browser holds when its steps in the browser end
+([A login from a journey](journey.md#a-login-from-a-journey)); its block, which it has only when it lists origins,
+holds its `for` lines.
 
 ## The rules of a text
 
@@ -559,6 +563,7 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
   (`check.not-for-host`);
 - a `for` line written whole that is not an origin (`check.not-an-origin`);
 - logins that use each other in a ring (`auth.cycle`, at the first of them);
+- a login from a name that is not a journey of the specification (`auth.not-a-journey`);
 - a `claim` that dc sets itself, or `scope` or `resource` (`auth.reserved-claim`), or a `claim` in a login whose
   grant is not `jwt bearer` (`auth.claim-not-here`);
 - a JWT bearer grant whose client line is `client secret` or `client tls`, which cannot sign it
@@ -579,6 +584,7 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth` | A login by requests: its requests, at least one, then the headers it gives, then the origins beside the source's that those headers may go to. | the requests, then the headers, then the origins | a request |
 | `auth-request` | The lines of a request of a login, the login it uses among them, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
 | `oauth` | A standard OAuth 2.0 login: the issuer and the client, the grant, what the grant asks for, how its token is bound and the profile it meets, then the origins beside the source's that its session may go to. | the issuer and the client, then the grant, then what the grant asks for, then the binding and the profile, then the origins |  |
+| `auth-from` | The origins beside the source's whose cookies of the journey's session the login takes, and that its session may go to. | the origins |  |
 <!-- end generated blocks -->
 
 ### Words
@@ -586,7 +592,7 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 <!-- generated words -->
 | Word | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|
-| `auth` | `specification`, the headers | `"auth" name ( "{" auth-block "}" \| "oauth" "{" oauth-block "}" )` |  | A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request. Its session goes only to the origin of the source's URL and to those the login lists. |
+| `auth` | `specification`, the headers | `"auth" name ( "{" auth-block "}" \| "oauth" "{" oauth-block "}" \| "from" name [ "{" auth-from-block "}" ] )` |  | A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists. |
 | `auth` | `request`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `auth` | `feed`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `auth` | `crawl`, the login | `"auth" name` | once | The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it goes to the origin of the source's URL or to one the login lists. |
@@ -602,6 +608,7 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `bind` | `oauth`, the binding and the profile | `"bind" ( "dpop" \| "tls" )` | once | Binds the token to dc, so that it is of no use to whoever takes it: dpop, DPoP (RFC 9449), a key dc makes in memory for the run that signs a new proof for every request and every attempt, the token sent as Authorization: DPoP; tls, certificate-bound tokens (RFC 8705), bound to the certificate of client tls, which the source's certificate offers at the resource server too. |
 | `profile` | `oauth`, the binding and the profile | `"profile" "fapi" number` | once | The login must meet the FAPI 2.0 Security Profile: the grant client credentials or refresh token, the client proving itself with a key, a certificate or mutual TLS, a bound token, and only PS256, ES256 or EdDSA; dc checks the text before the run, the issuer's metadata and the key at its start, and every answer. |
 | `for` | `oauth`, the origins | `"for" value` |  | An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent. |
+| `for` | `auth-from`, the origins | `"for" value` |  | An origin beside the source's whose cookies of the journey's session the login takes and that its session may go to; a request that names the login and goes to any other origin fails before it is sent. |
 <!-- end generated words -->
 
 ### Words of api it takes
@@ -644,4 +651,5 @@ Besides `api`'s [checks](api.md#checks-on-the-model), which check a request of a
 | `auth.fapi-client-proof` | A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls. |
 | `auth.fapi-unbound` | A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls. |
 | `auth.cycle` | Logins that use each other in a ring. |
+| `auth.not-a-journey` | A login from a name that is not a journey of the specification. |
 <!-- end generated codes -->

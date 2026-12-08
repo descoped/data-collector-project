@@ -6,15 +6,18 @@ import java.util.List;
 import static io.descoped.dc.dsl.language.Part.choice;
 import static io.descoped.dc.dsl.language.Part.keyword;
 import static io.descoped.dc.dsl.language.Part.opens;
+import static io.descoped.dc.dsl.language.Part.option;
 import static io.descoped.dc.dsl.language.Part.sign;
 import static io.descoped.dc.dsl.language.Part.slot;
 import static io.descoped.dc.dsl.language.WordBuilder.word;
 
 /**
  * The feature {@code auth 1}: the logins, which give a request the credentials a source asks for, and the line of a
- * request that uses one. A login is one of two kinds: a login by requests, whose requests and headers the text writes,
- * and {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
- * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}). It builds on {@code api} and
+ * request that uses one. A login is one of three kinds: a login by requests, whose requests and headers the text
+ * writes; {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
+ * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}); and a login {@code from} a journey
+ * of {@code journey}, whose session is the cookies the journey's browser holds when its browser steps end. It builds
+ * on {@code api} and
  * {@code crawl}: a request, a feed and a crawl take its {@code auth} line, and the blocks of a login by requests take
  * {@code api}'s request words, which stay {@code api}'s, so a text with such a login names {@code api} too.
  */
@@ -49,6 +52,16 @@ public final class AuthFeature {
      * The word after the name of a login that makes it a standard OAuth 2.0 login, and the name of its block.
      */
     public static final String OAUTH = "oauth";
+
+    /**
+     * The keyword after the name of a login that makes it a login from a journey: <code>auth bank from login</code>.
+     */
+    public static final String FROM = "from";
+
+    /**
+     * The block of a login from a journey, which it has only when it lists origins.
+     */
+    public static final String FROM_JOURNEY = "auth-from";
 
     /**
      * The word of an origin a login lists: <code>for "https://files.example.no"</code>.
@@ -135,6 +148,7 @@ public final class AuthFeature {
     private static final String FAPI_CLIENT_PROOF = "auth.fapi-client-proof";
     private static final String FAPI_UNBOUND = "auth.fapi-unbound";
     private static final String CYCLE = "auth.cycle";
+    private static final String NOT_A_JOURNEY = "auth.not-a-journey";
     private static final String VALUE = "value";
     private static final String NAME_SLOT = "name";
     private static final String QUERY_SLOT = "query";
@@ -159,14 +173,17 @@ public final class AuthFeature {
     private static Feature feature() {
         List<Word> words = new ArrayList<>();
         words.add(word(AUTH, CoreFeature.SPECIFICATION, "header", 1)
-                .follows(slot(NAME_SLOT, "the name of the login"), choice(List.of(opens(LOGIN)),
-                        List.of(keyword(OAUTH), opens(OAUTH))))
+                .follows(slot(NAME_SLOT, "the name of the login"), choice(List.of(List.of(opens(LOGIN)),
+                        List.of(keyword(OAUTH), opens(OAUTH)),
+                        List.of(keyword(FROM), slot(NAME_SLOT, "the id of a journey"),
+                                option(opens(FROM_JOURNEY))))))
                 .means("A login: by requests, a block of the requests that get a token and the headers the token"
-                        + " gives, with the cookies its own responses set; or oauth, a standard OAuth 2.0 login whose"
+                        + " gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose"
                         + " token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each"
-                        + " request. Its session goes only to the origin of the source's URL and to those the login"
-                        + " lists.")
-                .codes("model.duplicate-auth").build());
+                        + " request; or from a journey, whose session is the cookies the journey's browser holds"
+                        + " when its browser steps end, read once and kept as a login by requests keeps its own. Its"
+                        + " session goes only to the origin of the source's URL and to those the login lists.")
+                .codes("model.duplicate-auth", NOT_A_JOURNEY).build());
         for (String in : List.of(ApiFeature.REQUEST, ApiFeature.FEED)) {
             words.add(word(AUTH, in, REQUEST_LINE, 0).once()
                     .follows(slot(NAME_SLOT, "the name of a login"))
@@ -265,10 +282,17 @@ public final class AuthFeature {
                 .follows(slot(VALUE, AN_ORIGIN))
                 .means(ORIGIN_MEANING)
                 .codes("check.not-an-origin").build());
+        // a login from a journey
+        words.add(word(FOR, FROM_JOURNEY, LOGIN_ORIGIN, 0)
+                .follows(slot(VALUE, AN_ORIGIN))
+                .means("An origin beside the source's whose cookies of the journey's session the login takes and"
+                        + " that its session may go to; a request that names the login and goes to any other origin"
+                        + " fails before it is sent.")
+                .codes("check.not-an-origin").build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "Logins",
-                "The logins: what gives a request the credentials a source asks for, by requests the text writes or"
-                        + " by a standard OAuth 2.0 grant dc makes, and the line of a request, a feed or a crawl that"
-                        + " uses one.",
+                "The logins: what gives a request the credentials a source asks for, by requests the text writes,"
+                        + " by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the"
+                        + " line of a request, a feed or a crawl that uses one.",
                 List.of(ApiFeature.NAME, CrawlFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(),
                 List.of(), List.of(), List.of(), codes());
     }
@@ -310,7 +334,10 @@ public final class AuthFeature {
                         + " grant, what the grant asks for, how its token is bound and the profile it meets, then the"
                         + " origins beside the source's that its session may go to.", List.of("the issuer and the"
                         + " client", "the grant", "what the grant asks for", "the binding and the profile",
-                        "the origins"), null, List.of()));
+                        "the origins"), null, List.of()),
+                new Block(FROM_JOURNEY, "the login from a journey", "The origins beside the source's whose cookies"
+                        + " of the journey's session the login takes, and that its session may go to.",
+                        List.of("the origins"), null, List.of()));
     }
 
     private static List<DiagnosticCode> codes() {
@@ -343,6 +370,8 @@ public final class AuthFeature {
                         + " with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."),
                 new DiagnosticCode(FAPI_UNBOUND, "A login under profile fapi 2 whose token is not bound: FAPI 2.0"
                         + " needs bind dpop or bind tls."),
-                new DiagnosticCode(CYCLE, "Logins that use each other in a ring."));
+                new DiagnosticCode(CYCLE, "Logins that use each other in a ring."),
+                new DiagnosticCode(NOT_A_JOURNEY, "A login from a name that is not a journey of the"
+                        + " specification."));
     }
 }

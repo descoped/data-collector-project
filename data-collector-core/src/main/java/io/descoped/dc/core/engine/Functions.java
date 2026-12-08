@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Method;
 import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Request;
@@ -111,6 +112,9 @@ final class Functions {
                 case Crawl _ -> {
                     // a crawl sends its own requests (CrawlLoop)
                 }
+                case Journey _ -> {
+                    // a worker refuses a journey, which nothing runs yet (lower.journey-not-built)
+                }
             }
         });
     }
@@ -181,7 +185,14 @@ final class Functions {
             case Request request -> request(request, variables, caller, null, null);
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawl -> crawl(crawl);
+            case Journey journey -> throw notBuilt(journey);
         }
+    }
+
+    // a journey reaches no engine: the compile refuses it, and nothing calls it
+    private static IllegalStateException notBuilt(Journey journey) {
+        return new IllegalStateException("The journey " + journey.id() + " does not run: dc reads and checks a"
+                + " journey, and runs none yet");
     }
 
     // a crawl, the start function of its specification, the only one
@@ -357,6 +368,7 @@ final class Functions {
                     arguments, start(feed, arguments, Frame.start(arguments, parameters))));
             case Crawl function -> throw new IllegalStateException("The crawl " + function.id() + " is the only"
                     + " function of its specification: nothing calls it");
+            case Journey journey -> throw notBuilt(journey);
         };
     }
 

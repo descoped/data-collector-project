@@ -27,7 +27,8 @@ import java.util.Map;
 
 /**
  * The headers of the specification: <code>topic</code> and <code>source</code> once each, the parameters, and the
- * logins, by requests ({@link LoginReader}) or <code>oauth</code> ({@link OAuthReader}), each by a name of its own
+ * logins, by requests or from a journey ({@link LoginReader}) or <code>oauth</code> ({@link OAuthReader}), each by a
+ * name of its own
  * among the logins. In the block of the source, the <code>header</code> lines of
  * the same name collect into that name's list, in order, <code>certificate</code> is there once, and so is
  * <code>signed by</code>, and the <code>limits</code> block of the source's own host ({@link LimitsReader}); each
@@ -57,6 +58,7 @@ final class HeaderReader {
                 case io.descoped.dc.dsl.syntax.Source sourceLine -> source(sourceLine);
                 case Auth auth -> login(auth.name(), new LoginReader(reading).read(auth));
                 case OAuth oauth -> login(oauth.name(), new OAuthReader(reading, oauth).read());
+                case io.descoped.dc.dsl.syntax.AuthFrom from -> login(from.name(), new LoginReader(reading).read(from));
             }
         }
     }

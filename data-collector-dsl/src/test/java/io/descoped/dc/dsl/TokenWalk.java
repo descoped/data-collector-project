@@ -2,87 +2,91 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Argument;
+import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
+import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Binding;
+import io.descoped.dc.dsl.syntax.BlockedBody;
+import io.descoped.dc.dsl.syntax.BlockedStatus;
 import io.descoped.dc.dsl.syntax.Body;
 import io.descoped.dc.dsl.syntax.BodyTerm;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
+import io.descoped.dc.dsl.syntax.BusyStatus;
 import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
-import io.descoped.dc.dsl.syntax.LoginOrigin;
-import io.descoped.dc.dsl.syntax.FetchWith;
-import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.Certificate;
 import io.descoped.dc.dsl.syntax.Claim;
+import io.descoped.dc.dsl.syntax.Click;
 import io.descoped.dc.dsl.syntax.ClientId;
-import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Code;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.Crawl;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Each;
-import io.descoped.dc.dsl.syntax.FollowLinks;
-import io.descoped.dc.dsl.syntax.Keep;
-import io.descoped.dc.dsl.syntax.Pages;
-import io.descoped.dc.dsl.syntax.Revisit;
-import io.descoped.dc.dsl.syntax.RobotsAllow;
-import io.descoped.dc.dsl.syntax.RobotsSitemaps;
-import io.descoped.dc.dsl.syntax.SitemapUrl;
-import io.descoped.dc.dsl.syntax.Sitemaps;
-import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.Expires;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.FeedLine;
+import io.descoped.dc.dsl.syntax.FetchWith;
+import io.descoped.dc.dsl.syntax.FollowLinks;
 import io.descoped.dc.dsl.syntax.Function;
+import io.descoped.dc.dsl.syntax.GoTo;
+import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.ItemVariable;
 import io.descoped.dc.dsl.syntax.Items;
+import io.descoped.dc.dsl.syntax.Journey;
+import io.descoped.dc.dsl.syntax.JourneyLine;
 import io.descoped.dc.dsl.syntax.JsonItemsTerm;
+import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.LanguageTerm;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.LimitLine;
+import io.descoped.dc.dsl.syntax.Limits;
 import io.descoped.dc.dsl.syntax.LiteralTerm;
+import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.Next;
+import io.descoped.dc.dsl.syntax.OAuth;
+import io.descoped.dc.dsl.syntax.OAuthLine;
+import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Part;
 import io.descoped.dc.dsl.syntax.Process;
+import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.Query;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
-import io.descoped.dc.dsl.syntax.Retry;
-import io.descoped.dc.dsl.syntax.OAuth;
-import io.descoped.dc.dsl.syntax.OAuthLine;
-import io.descoped.dc.dsl.syntax.Profile;
 import io.descoped.dc.dsl.syntax.Resource;
+import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.Revisit;
+import io.descoped.dc.dsl.syntax.RobotsAllow;
+import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.SecretValue;
+import io.descoped.dc.dsl.syntax.SelectOption;
 import io.descoped.dc.dsl.syntax.SettingValue;
+import io.descoped.dc.dsl.syntax.SignedBy;
+import io.descoped.dc.dsl.syntax.SitemapUrl;
+import io.descoped.dc.dsl.syntax.Sitemaps;
 import io.descoped.dc.dsl.syntax.Source;
-import io.descoped.dc.dsl.syntax.AtMost;
-import io.descoped.dc.dsl.syntax.BlockedBody;
-import io.descoped.dc.dsl.syntax.BlockedStatus;
-import io.descoped.dc.dsl.syntax.BusyStatus;
-import io.descoped.dc.dsl.syntax.LimitLine;
-import io.descoped.dc.dsl.syntax.Limits;
-import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Specification;
-import io.descoped.dc.dsl.syntax.Uses;
-import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 import io.descoped.dc.dsl.syntax.Start;
+import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.StateEntry;
 import io.descoped.dc.dsl.syntax.Step;
 import io.descoped.dc.dsl.syntax.Stop;
@@ -91,7 +95,12 @@ import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.Term;
 import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.TypeSecret;
+import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
+import io.descoped.dc.dsl.syntax.WaitFor;
+import io.descoped.dc.dsl.syntax.WaitKind;
+import io.descoped.dc.dsl.syntax.Within;
 import io.descoped.dc.dsl.syntax.XmlItemsTerm;
 
 import java.util.ArrayList;
@@ -231,6 +240,16 @@ final class TokenWalk {
                 Own own = new Own(oauth.trivia()).token("auth").name(oauth.name()).token("oauth").token("{");
                 oauth.lines().forEach(this::oauthLine);
                 close(own, oauth.close());
+            }
+            case AuthFrom from -> {
+                Own own = new Own(from.trivia()).token("auth").name(from.name()).token("from").name(from.journey());
+                if (from.close() == null) {
+                    own.end();
+                } else {
+                    own.token("{");
+                    from.origins().forEach(this::oauthLine);
+                    close(own, from.close());
+                }
             }
             case Auth auth -> {
                 Own own = new Own(auth.trivia()).token("auth").name(auth.name()).token("{");
@@ -389,6 +408,47 @@ final class TokenWalk {
                 own.token("{");
                 crawl.lines().forEach(this::crawlLine);
                 close(own, crawl.close());
+            }
+            case Journey journey -> {
+                Own own = new Own(journey.trivia()).token("journey").name(journey.name());
+                value(own, journey.url());
+                own.token("{");
+                journey.lines().forEach(this::journeyLine);
+                journey.steps().forEach(this::step);
+                close(own, journey.close());
+            }
+        }
+    }
+
+    private void journeyLine(JourneyLine line) {
+        switch (line) {
+            case FetchWith fetch -> fetchWith(fetch);
+            case GoTo go -> valueLine(go.trivia(), "go", go.url(), "to");
+            case TypeSecret type -> {
+                Own own = new Own(type.trivia()).token("type");
+                query(own, type.target());
+                value(own.token("from"), type.secret());
+                own.end();
+            }
+            case Click click -> {
+                Own own = new Own(click.trivia()).token("click");
+                query(own, click.target());
+                own.end();
+            }
+            case SelectOption select -> {
+                Own own = new Own(select.trivia()).token("select");
+                query(own, select.target());
+                value(own.token("option"), select.option());
+                own.end();
+            }
+            case WaitFor wait -> {
+                Own own = new Own(wait.trivia()).token("wait").token("for");
+                if (wait.kind() == WaitKind.ELEMENT) {
+                    query(own, wait.element());
+                } else {
+                    value(own.token(wait.kind().word()), wait.value());
+                }
+                own.token("up").token("to").token(wait.upTo().written()).end();
             }
         }
     }

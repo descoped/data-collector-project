@@ -44,6 +44,8 @@ final class FunctionReader {
             case io.descoped.dc.dsl.syntax.Feed feed -> feed(feed);
             case io.descoped.dc.dsl.syntax.Crawl crawl -> CrawlReader.crawl(reading, crawl,
                     start(crawl.name().text(), crawl.span(), crawl.name().span()));
+            case io.descoped.dc.dsl.syntax.Journey journey -> JourneyReader.journey(reading, journey,
+                    start(journey.name().text(), journey.span(), journey.name().span()));
         };
     }
 

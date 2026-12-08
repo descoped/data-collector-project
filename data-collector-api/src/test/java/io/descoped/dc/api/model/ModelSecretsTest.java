@@ -83,6 +83,20 @@ class ModelSecretsTest {
         records.addAll(List.of(new Crawl("site", TEMPLATE, "login", FETCH, List.of(within),
                 List.of(new RobotsSitemaps(), sitemap), follow, List.of("html"), 10L, 7L, List.of(TEMPLATE)), within,
                 sitemap, new RobotsSitemaps(), follow));
+        // a selector, a URL and a value of a journey may each read a parameter; the name of the secret it types is
+        // not the secret
+        GoTo go = new GoTo(TEMPLATE);
+        TypeSecret type = new TypeSecret(QUERY, new Secret("bank.ssn"));
+        Click click = new Click(QUERY);
+        SelectOption select = new SelectOption(QUERY, TEMPLATE);
+        List<WaitFor> waits = List.of(new WaitFor(new WaitFor.Url(TEMPLATE), Duration.ofSeconds(1)),
+                new WaitFor(new WaitFor.Text(TEMPLATE), Duration.ofSeconds(1)),
+                new WaitFor(new WaitFor.Element(QUERY), Duration.ofSeconds(1)));
+        records.addAll(List.of(new Journey("walk", TEMPLATE, FETCH, List.of(go, type, click, select, waits.getFirst()),
+                List.of(new Items(QUERY, QUERY, Map.of(), List.of()))), go, type, click, select,
+                new JourneyLogin("bank", "walk", List.of(TEMPLATE))));
+        // a wait shows what it waits for, whose text holds no secret either
+        records.addAll(waits);
         return records;
     }
 

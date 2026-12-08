@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Step;
@@ -86,6 +87,7 @@ final class CallPaths {
             case Crawl _ -> {
                 // a crawl has no steps and calls nothing
             }
+            case Journey journey -> pushAll(journey.steps(), enter.at(), enter.context(), inherited);
         }
     }
 

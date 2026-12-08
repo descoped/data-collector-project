@@ -62,6 +62,7 @@ class LanguageControllerTest {
             "core 1 core /language/core/1",
             "api 1 domain /language/api/1",
             "crawl 1 domain /language/crawl/1",
+            "journey 1 domain /language/journey/1",
             "auth 1 domain /language/auth/1",
             "css 1 query-language /language/css/1",
             "jq 1 query-language /language/jq/1",

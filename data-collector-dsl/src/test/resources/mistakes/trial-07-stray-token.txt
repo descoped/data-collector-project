@@ -1,1 +1,1 @@
-15:3 [351-352] syntax.expected: expected a function (get, post, put, delete, feed, crawl) or '}', found ')'
+15:3 [351-352] syntax.expected: expected a function (get, post, put, delete, feed, crawl, journey) or '}', found ')'

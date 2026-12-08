@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Items;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
@@ -414,6 +415,7 @@ class SourceMapTest {
                     case Request request -> request.method().name().toLowerCase();
                     case Feed _ -> "feed";
                     case Crawl _ -> "crawl";
+                    case Journey _ -> "journey";
                 };
                 String head = word + " " + function.id();
                 String at = at(text, result.sourceMap().function(function.id()));
@@ -431,6 +433,7 @@ class SourceMapTest {
             case Request request -> request.steps();
             case Feed feed -> feed.steps();
             case Crawl _ -> List.of();
+            case Journey journey -> journey.steps();
         };
     }
 

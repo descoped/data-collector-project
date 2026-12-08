@@ -33,6 +33,14 @@ import io.descoped.dc.dsl.syntax.SitemapSource;
 import io.descoped.dc.dsl.syntax.SitemapUrl;
 import io.descoped.dc.dsl.syntax.Sitemaps;
 import io.descoped.dc.dsl.syntax.Within;
+import io.descoped.dc.dsl.syntax.AuthFrom;
+import io.descoped.dc.dsl.syntax.Click;
+import io.descoped.dc.dsl.syntax.GoTo;
+import io.descoped.dc.dsl.syntax.Journey;
+import io.descoped.dc.dsl.syntax.SelectOption;
+import io.descoped.dc.dsl.syntax.TypeSecret;
+import io.descoped.dc.dsl.syntax.WaitFor;
+import io.descoped.dc.dsl.syntax.WaitKind;
 import io.descoped.dc.dsl.syntax.Expires;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Feed;
@@ -108,8 +116,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Every production of the grammar has a test named for it, with its smallest valid form, each optional part and each
  * alternative. {@link #everyProductionOfTheGrammarHasATest()} reads the grammar from the documents of the language,
- * {@code docs/language/*.md} (the core's, {@code api}'s, {@code auth}'s, {@code crawl}'s, and the {@code term} of each
- * query language), and checks that none is missing:
+ * {@code docs/language/*.md} (the core's, {@code api}'s, {@code auth}'s, {@code crawl}'s, {@code journey}'s, and the
+ * {@code term} of each query language), and checks that none is missing:
  *
  * <table>
  *     <caption>Productions and their tests</caption>
@@ -135,6 +143,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>signed</td><td>{@link #signed()}</td><td>signer-arg</td><td>{@link #signerArg()}</td></tr>
  *     <tr><td>limit-line</td><td>{@link #limitLine()}</td><td>crawl</td><td>{@link #crawl()}</td></tr>
  *     <tr><td>crawl-line</td><td>{@link #crawlLine()}</td><td>sitemap</td><td>{@link #sitemap()}</td></tr>
+ *     <tr><td>journey</td><td>{@link #journey()}</td><td>journey-step</td><td>{@link #journeyStep()}</td></tr>
  * </table>
  */
 class GrammarTest {
@@ -432,6 +441,20 @@ class GrammarTest {
                 }""")).headers().getFirst();
         assertEquals(List.of("\"https://files.example.org\"", "\"${other}\""), forOrigins.origins().stream()
                 .map(origin -> written(origin.origin())).toList());
+
+        // a login from a journey, with no block, and with the origins of its block
+        AuthFrom from = (AuthFrom) specification(wrap("auth bank from login")).headers().getFirst();
+        assertEquals("bank", from.name().text());
+        assertEquals("login", from.journey().text());
+        assertEquals(List.of(), from.origins());
+        assertNull(from.close());
+        AuthFrom fromWithOrigins = (AuthFrom) specification(wrap("""
+                auth bank from login {
+                 for "https://api.example.org"
+                }""")).headers().getFirst();
+        assertEquals(List.of("\"https://api.example.org\""), fromWithOrigins.origins().stream()
+                .map(origin -> written(origin.origin())).toList());
+        assertNotNull(fromWithOrigins.close());
     }
 
     @Test
@@ -1204,6 +1227,87 @@ class GrammarTest {
                 }""")));
     }
 
+    // ---- the journey
+
+    @Test
+    void journey() {
+        Journey smallest = journey("fetch with browser()");
+        assertEquals("login", smallest.name().text());
+        assertEquals("\"/logg-inn\"", written(smallest.url()));
+        assertEquals(List.of(FetchWith.class), smallest.lines().stream().map(Object::getClass).toList());
+        assertEquals(List.of(), smallest.steps());
+
+        Journey full = journey("""
+                fetch with browser(engine = 'chromium')
+                type css '#ssn' from secret 'bank.ssn'
+                click css 'button[type=submit]'
+                wait for url "/oversikt" up to 2m
+                items css '.account' key css '.number' {
+                  store item
+                }""");
+        assertEquals(List.of(FetchWith.class, TypeSecret.class, Click.class, WaitFor.class), full.lines().stream()
+                .map(Object::getClass).toList());
+        assertEquals(List.of(Items.class), full.steps().stream().map(Object::getClass).toList());
+    }
+
+    @Test
+    void journeyStep() {
+        List<?> lines = journey("""
+                fetch with browser()
+                go to "/konto"
+                type css '#ssn' from secret 'bank.ssn'
+                click css 'button'
+                select css '#lang' option "nb"
+                wait for url "/oversikt" up to 2m
+                wait for text "Velkommen" up to 30s
+                wait for css '.account' up to 1m""").lines();
+        assertEquals("\"/konto\"", written(assertInstanceOf(GoTo.class, lines.get(1)).url()));
+        TypeSecret type = assertInstanceOf(TypeSecret.class, lines.get(2));
+        assertEquals("'#ssn'", assertInstanceOf(LanguageTerm.class, type.target().terms().getFirst()).text()
+                .written());
+        assertEquals("'bank.ssn'", type.secret().name().written());
+        assertInstanceOf(Click.class, lines.get(3));
+        SelectOption select = assertInstanceOf(SelectOption.class, lines.get(4));
+        assertEquals("\"nb\"", written(select.option()));
+        WaitFor url = assertInstanceOf(WaitFor.class, lines.get(5));
+        assertEquals(WaitKind.URL, url.kind());
+        assertEquals("\"/oversikt\"", written(url.value()));
+        assertEquals("2m", url.upTo().written());
+        assertEquals(WaitKind.TEXT, assertInstanceOf(WaitFor.class, lines.get(6)).kind());
+        WaitFor element = assertInstanceOf(WaitFor.class, lines.get(7));
+        assertEquals(WaitKind.ELEMENT, element.kind());
+        assertNull(element.value());
+        assertNotNull(element.element());
+
+        // a journey types a secret only, never a literal; it has its fetcher; its steps in the browser come before
+        // its steps on the page
+        assertEquals(List.of("7:26 " + SyntaxCodes.EXPECTED), mistakes(journeyText("""
+                fetch with browser()
+                type css '#ssn' from "12345678901\"""")));
+        assertEquals(List.of("5:3 " + SyntaxCodes.MISSING), mistakes(journeyText("click css 'button'")));
+        assertEquals(List.of("8:5 " + SyntaxCodes.OUT_OF_ORDER), mistakes(journeyText("""
+                fetch with browser()
+                items css '.a' key css '.b' {}
+                click css 'button'""")));
+    }
+
+    private static Journey journey(String lines) {
+        return (Journey) specification(journeyText(lines)).functions().getFirst();
+    }
+
+    // a specification of one journey, with its lines
+    private static String journeyText(String lines) {
+        StringBuilder text = new StringBuilder("""
+                specification S "s" {
+                  uses api 1, journey 1, css 1, browser 1
+                  topic "t"
+                  source "https://www.example.org"
+                  journey login "/logg-inn" {
+                """);
+        lines.lines().forEach(line -> text.append("    ").append(line).append('\n'));
+        return text.append("  }\n}\n").toString();
+    }
+
     // ---- no production is missing
 
     @Test
@@ -1217,7 +1321,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(47, productions.size(), productions::toString);
+        assertEquals(49, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

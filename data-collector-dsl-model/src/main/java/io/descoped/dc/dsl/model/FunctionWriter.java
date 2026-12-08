@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Request;
@@ -65,6 +66,7 @@ final class FunctionWriter {
             case Request request -> request(request);
             case Feed feed -> feed(feed);
             case Crawl crawl -> CrawlWriter.crawl(printing, crawl);
+            case Journey journey -> JourneyWriter.journey(printing, journey);
         };
     }
 

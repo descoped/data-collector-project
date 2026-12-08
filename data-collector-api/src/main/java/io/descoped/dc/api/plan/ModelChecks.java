@@ -2,6 +2,8 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.OAuthGrant;
@@ -33,7 +35,8 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>errors: the start is not one of the functions; a call names a function the specification does not have;
  *       functions call each other in a cycle; a request, a feed, a crawl or a request of a login names a login the
- *       specification does not have; logins use each other in a ring ({@code auth.cycle}); an {@code oauth} login
+ *       specification does not have; logins use each other in a ring ({@code auth.cycle}); a login from a name that
+ *       is not a journey ({@code auth.not-a-journey}); an {@code oauth} login
  *       whose issuer, written in full, is not an issuer identifier, with a claim dc sets itself or that has a
  *       line of its own, that binds its token to a certificate without the source's certificate being the bundle of
  *       its {@code client tls}, or under {@code profile fapi 2} with a grant, a client proof or no binding FAPI 2.0
@@ -116,6 +119,13 @@ public final class ModelChecks {
             switch (login) {
                 case RequestLogin requests -> shape.check(requests);
                 case OAuthLogin oauth -> oauth(oauth, model.certificate(), findings);
+                case JourneyLogin journey -> {
+                    if (!(model.functions().get(journey.journey()) instanceof Journey)) {
+                        findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
+                                + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
+                                + " journey of the specification: a login from a journey names one");
+                    }
+                }
             }
         }
         loginCycles(model.logins(), findings);

@@ -180,8 +180,25 @@ final class Models {
                 List.of(new LimitsFor(new Template("https://files.${host}"), new Limits(1, null, null, List.of(),
                         List.of(), null))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
-                List.of(signer, login),
-                functions(signIn, upload, formPost, loop, streamLoop, stream, site()), "sign-in");
+                List.of(signer, login, new JourneyLogin("bank", "walk", List.of(new Template("https://files.example")))),
+                functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk()), "sign-in");
+    }
+
+    // a journey, of every step; a journey is the start of a specification that runs, which the dump does not care
+    // about
+    private static Journey walk() {
+        LanguageQuery button = new LanguageQuery("css", "button[type=submit]", null, Map.of());
+        return new Journey("walk", new Template("/login"), new Fetch("browser",
+                ordered(entry("engine", new Template("chromium")))), List.of(
+                new GoTo(new Template("/start")),
+                new TypeSecret(new LanguageQuery("css", "#ssn", null, Map.of()), new Secret("bank.ssn")),
+                new SelectOption(new LanguageQuery("css", "#lang", null, Map.of()), new Template("nb")),
+                new Click(button),
+                new WaitFor(new WaitFor.Url(new Template("/overview")), Duration.ofMinutes(2)),
+                new WaitFor(new WaitFor.Text(new Template("Welcome")), Duration.ofSeconds(30)),
+                new WaitFor(new WaitFor.Element(button), Duration.ofSeconds(10))),
+                List.of(new Items(new LanguageQuery("css", ".account", null, Map.of()),
+                        new LanguageQuery("css", ".number", null, Map.of()), Map.of(), List.of(store("account")))));
     }
 
     // a crawl, of every line; a crawl is alone in a specification that runs, which the dump does not care about

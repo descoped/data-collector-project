@@ -1,11 +1,16 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.model.Each;
+import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.FunctionArgument;
+import io.descoped.dc.api.model.GoTo;
 import io.descoped.dc.api.model.Items;
+import io.descoped.dc.api.model.Journey;
+import io.descoped.dc.api.model.JourneyLogin;
+import io.descoped.dc.api.model.JourneyStep;
 import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
@@ -13,6 +18,7 @@ import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.RequestLogin;
+import io.descoped.dc.api.model.SelectOption;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.SitemapUrl;
@@ -23,7 +29,9 @@ import io.descoped.dc.api.model.Start;
 import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.TypeSecret;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.model.Within;
 import io.descoped.dc.core.security.Masking;
 
@@ -92,6 +100,19 @@ final class MaskedModel {
                             sitemaps.stream().map(source -> source instanceof SitemapUrl(var at)
                                     ? new SitemapUrl(url(at)) : source).toList(),
                             follow, keep, pages, revisit, robotsAllow.stream().map(this::url).toList());
+            // a journey's values read no secret (journey.secret), and a type names its secret only; its URLs are
+            // masked as every URL is
+            case Journey(var id, var url, var fetch, var browserSteps, var steps) ->
+                    new Journey(id, url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
+                            steps(steps));
+        };
+    }
+
+    private JourneyStep browserStep(JourneyStep step) {
+        return switch (step) {
+            case GoTo(var url) -> new GoTo(url(url));
+            case WaitFor(WaitFor.Url(var url), var upTo) -> new WaitFor(new WaitFor.Url(url(url)), upTo);
+            case TypeSecret _, Click _, SelectOption _, WaitFor _ -> step;
         };
     }
 
@@ -113,6 +134,7 @@ final class MaskedModel {
                     oauth.client(), oauth.grant(), oauth.refreshToken(), oauth.scope(), oauth.resources(),
                     values(oauth.claims()), oauth.binding(), oauth.profile(),
                     oauth.origins());
+            case JourneyLogin journey -> journey;
         };
     }
 

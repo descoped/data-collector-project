@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
+import io.descoped.dc.dsl.language.JourneyFeature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.language.Version;
@@ -210,7 +211,8 @@ class LanguageTest {
     @Test
     void aCrawlIsAWordOfCrawlWhoseBlockTakesTheAuthLineOfAuth() {
         Language language = Language.BUILT_IN;
-        assertEquals(List.of(CoreFeature.NAME, ApiFeature.NAME, CrawlFeature.NAME, AuthFeature.NAME),
+        assertEquals(List.of(CoreFeature.NAME, ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME,
+                        AuthFeature.NAME),
                 language.features().stream().map(Feature::name).toList());
         assertEquals(List.of(ApiFeature.NAME), CrawlFeature.FEATURE.buildsOn());
         assertEquals(List.of(ApiFeature.FETCH), CrawlFeature.FEATURE.takes().stream()
@@ -241,6 +243,43 @@ class LanguageTest {
                 noCrawl.get(0).message());
         assertTrue(noCrawl.get(1).message().startsWith("'auth' is a word of the feature auth"),
                 noCrawl.get(1).message());
+    }
+
+    // journey builds on api and takes its fetch line and its steps, which stay api's; auth adds a login from a journey;
+    // a journey, and a login from one, need their features on the uses line
+    @Test
+    void aJourneyIsAWordOfJourneyWhoseBlockTakesTheFetchAndTheStepsOfApi() {
+        Language language = Language.BUILT_IN;
+        assertEquals(List.of(ApiFeature.NAME), JourneyFeature.FEATURE.buildsOn());
+        assertEquals(List.of(ApiFeature.FETCH, "call", ApiFeature.ITEMS, ApiFeature.EACH, "store", "process"),
+                JourneyFeature.FEATURE.takes().stream().map(taken -> taken.word().word()).toList());
+        assertEquals(JourneyFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "journey")).name());
+        assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH)).name());
+        assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, ApiFeature.ITEMS)).name());
+        assertTrue(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH).required(), "a journey has its fetcher");
+        // in the order of the tables: journey's words, then the words taken
+        assertEquals(List.of("go", "type", "click", "select", "wait", "fetch", "call", "items", "each", "store",
+                "process"), language.words(JourneyFeature.JOURNEY).stream().map(Word::word).toList());
+        assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.FROM_JOURNEY, AuthFeature.FOR))
+                .name());
+
+        List<SyntaxDiagnostic> noJourney = SpecificationParser.parse("t.dc", """
+                specification S "s" {
+                  uses api 1, css 1, browser 1
+                  topic "t"
+                  auth bank from login
+                  journey login "https://example.org/" {
+                    fetch with browser()
+                    click css 'button'
+                  }
+                }
+                """).diagnostics();
+        assertEquals(List.of(SpecCodes.NOT_IN_USES, SpecCodes.NOT_IN_USES), noJourney.stream()
+                .map(SyntaxDiagnostic::code).toList());
+        assertTrue(noJourney.get(0).message().startsWith("'auth' is a word of the feature auth"),
+                noJourney.get(0).message());
+        assertTrue(noJourney.get(1).message().startsWith("'journey' is a word of the feature journey"),
+                noJourney.get(1).message());
     }
 
     // a domain feature named other, of one block, with the words and the taken words given

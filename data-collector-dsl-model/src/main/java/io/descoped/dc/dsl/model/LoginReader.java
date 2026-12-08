@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
@@ -7,6 +8,7 @@ import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Auth;
+import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Expires;
@@ -27,7 +29,9 @@ import java.util.Map;
  * <code>expires</code>; then its <code>header</code> lines, collected by name as a request's are; then its
  * <code>for</code> lines, the origins of its headers beside the source's. A login is at
  * {@code StepAddress.login(id)} in the source map, from its first word; its requests at
- * {@code .part("requests").index(i)}, its origins at {@code .part("origins").index(i)}.
+ * {@code .part("requests").index(i)}, its origins at {@code .part("origins").index(i)}. A login from a journey
+ * (<code>auth name from journey</code>) has its journey at {@code .part("journey")} and its origins as a login by
+ * requests has them.
  */
 final class LoginReader {
 
@@ -60,6 +64,19 @@ final class LoginReader {
         }
         // the parser refuses a login without a header
         return new RequestLogin(id, requests, headers, origins);
+    }
+
+    JourneyLogin read(AuthFrom from) {
+        String id = from.name().text();
+        StepAddress at = StepAddress.login(id);
+        reading.put(at, from.span());
+        reading.put(at.part("journey"), from.journey().span());
+        List<Value> origins = new ArrayList<>(from.origins().size());
+        for (LoginOrigin origin : from.origins()) {
+            reading.put(at.part("origins").index(origins.size()), origin.span());
+            origins.add(ValueReader.value(reading, origin.origin()));
+        }
+        return new JourneyLogin(id, from.journey().text(), origins);
     }
 
     private LoginRequest request(AuthRequest request, StepAddress at, Map<String, Span> nextNames) {

@@ -182,7 +182,7 @@ model, `CompiledModel.compile(model)` (`io.descoped.dc.core.compile`, not export
 parameters)` checks it for a worker that is given those values of its parameters, as a task gives them. It builds no worker,
 opens no topic, makes no HTTP client and resolves no processor or certificate bundle, so it can be run on any model, as
 often as wanted; it gives the diagnostics (`diagnostics()`) and whether one is an error (`hasErrors()`). The compile
-has five steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
+has six steps, and a step runs only when the one before it found no error, so such an error hides what a later step would
 find; the warnings of an earlier step come first:
 
 1. **The conformance of the specification** (`ModelFeatures`, codes `spec.*` of `SpecCodes`, data-collector-dsl): each
@@ -209,7 +209,10 @@ find; the warnings of an earlier step come first:
    crawl (`CrawlChecks`, codes `crawl.*` of `CrawlCodes`): a crawl is the only function, reads no secret, setting or
    call, its `within` and `except` lines are prefixes of URLs, and its URL, sitemaps and `robots allow` lines are in its
    scope, by the canonical form of a URL (`io.descoped.dc.core.crawl.CanonicalUrl`, rule 1) and `Scope`; see
-   [crawl](language/crawl.md#checks-on-the-model).
+   [crawl](language/crawl.md#checks-on-the-model). And the checks of a journey (`JourneyChecks`, codes `journey.*` of
+   `JourneyCodes`): a journey is the start, the selector of each step in the browser is one query of `css`, and no
+   value but the secret of a `type` reads a secret, a setting or a call; see
+   [journey](language/journey.md#checks-on-the-model).
 3. **The limits of dc** (`ModelLimits`, codes of `LimitCodes`, which start with `lower.`): what the engine cannot run
    although the records fit together. A query of a language the `uses` does not name (`spec.not-in-uses`, the one code of
    this step that is not a `lower.` code); a query of a language that reads the document (jq, XPath, CSS) with an
@@ -227,7 +230,8 @@ find; the warnings of an earlier step come first:
    `signed by` among the signers the deployment gives (`SignerProviders`), of a provider the `uses` names, with the
    arguments the signer takes, each once and none else; each `fetch with` among the fetchers the deployment gives
    (`FetcherProviders`), named by the `uses`, with the options the fetcher takes, of their types, and what its own
-   check finds, and with no login or signer on the request; and each query
+   check finds, and with no login or signer on the request (the fetcher of a journey offers browser sessions,
+   `journey.no-sessions`); and each query
    is compiled into the table a run reads, `CompiledQueries` (`io.descoped.dc.core.query`), by its language
    ([Query languages](#query-languages)). The functions looked at are those the start function reaches, each once,
    then the logins they use, then the topic, the source's URL, headers and signer, and the parameters' defaults. A value is
@@ -245,6 +249,8 @@ find; the warnings of an earlier step come first:
    `next` values of its requests before; its `for` lines against the parameters. The names the arguments of a signer
    read are checked as the request it signs sees them, the source's signer against the parameters, and the names the
    options of a fetcher read as the request it fetches sees them. See [Specification language](language/api.md#a-variable-that-is-not-set).
+6. **A journey**, which dc reads and checks and runs none yet (`lower.journey-not-built`), when no step before found
+   an error.
 
 A crawl's values that a parameter fills are checked when its run starts (`CrawlPlan`), with the same words, in a run
 and in a dry run.

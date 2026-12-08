@@ -4,7 +4,8 @@ import java.util.List;
 
 /**
  * The codes of the diagnostics about the logins of the feature {@code auth}: those {@link ModelChecks} gives about a
- * model ({@link #CYCLE}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
+ * model ({@link #CYCLE}, {@link #NOT_A_JOURNEY}, {@link #RESERVED_CLAIM}, {@link #CLAIM_NOT_HERE}, {@link
+ * #NOT_AN_ISSUER}, {@link #TLS_BUNDLE},
  * the checks of the profile {@code fapi 2} ({@link #FAPI_GRANT}, {@link #FAPI_CLIENT_PROOF}, {@link #FAPI_UNBOUND}),
  * and {@link #CLIENT_PROOF} for a proof the grant cannot use), and those the reading of a text gives, where the model
  * cannot hold what the text says ({@link #MISSING_LINE}, {@link #CLIENT_PROOF} for none or two,
@@ -75,6 +76,12 @@ public final class AuthCodes {
     public static final String CYCLE = "auth.cycle";
 
     /**
+     * A login from a name that is not a journey of the specification: <code>auth bank from login</code> names the
+     * journey whose session it is.
+     */
+    public static final String NOT_A_JOURNEY = "auth.not-a-journey";
+
+    /**
      * The claims dc sets itself in what it signs, which no {@code claim} line may name; {@code scope} and
      * {@code resource} have lines of their own.
      */
@@ -85,7 +92,8 @@ public final class AuthCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(MISSING_LINE, CLIENT_PROOF, DUPLICATE_CLAIM, RESERVED_CLAIM,
-            CLAIM_NOT_HERE, NOT_AN_ISSUER, TLS_BUNDLE, FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND, CYCLE);
+            CLAIM_NOT_HERE, NOT_AN_ISSUER, TLS_BUNDLE, FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND, CYCLE,
+            NOT_A_JOURNEY);
 
     private AuthCodes() {
     }

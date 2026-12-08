@@ -135,6 +135,46 @@ class FormatterTest {
         assertEquals(formatted, format(formatted));
     }
 
+    // a journey is a function like the others: its fetcher, its steps in the browser and its steps on the page, one
+    // statement per line; a login from it stands on one line, or opens a block for its origins
+    @Test
+    void aJourneyFormatsOneStatementPerLine() {
+        String text = """
+                specification BANK "Bank" { uses api 1, journey 1, auth 1, css 1, browser 1 topic "bank"
+                  source "https://www.example-bank.no" auth bank from login { for "https://api.example-bank.no" }
+                  journey login "/logg-inn" { fetch with browser(engine = 'chromium') type css '#ssn'
+                  from secret 'bank.ssn' click css 'button'   wait for url "/oversikt" up to 2m // the person approves
+                  items css '.account' key css '.number' { store item } } }
+                """;
+        String formatted = format(text);
+        assertEquals("""
+                specification BANK "Bank" {
+                  uses api 1, journey 1, auth 1, css 1, browser 1
+                  topic "bank"
+                  source "https://www.example-bank.no"
+                  auth bank from login {
+                    for "https://api.example-bank.no"
+                  }
+
+                  journey login "/logg-inn" {
+                    fetch with browser(engine = 'chromium')
+                    type css '#ssn' from secret 'bank.ssn'
+                    click css 'button'
+                    wait for url "/oversikt" up to 2m // the person approves
+                    items css '.account' key css '.number' {
+                      store item
+                    }
+                  }
+                }
+                """, formatted);
+        assertEquals(formatted, FormatCheck.assertFormats(text, Texts.valid(text).tree()));
+        assertEquals(formatted, format(formatted));
+        String alone = formatted.replace("auth bank from login {\n    for \"https://api.example-bank.no\"\n  }",
+                "auth bank from login");
+        assertEquals(alone, format(alone));
+        assertTrue(alone.contains("\n  auth bank from login\n"), alone);
+    }
+
     @Test
     void theRulesInTheDocumentEachHaveTheirGoldenFiles() {
         Matcher matcher = Pattern.compile("(?m)^(\\d+)\\. \\*\\*([^*]+)\\.\\*\\*").matcher(formattingSection());

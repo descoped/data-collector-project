@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The features whose words the parser reads, the core, {@code api}, {@code crawl} and {@code auth}, looked up by where a
- * word stands.
+ * The features whose words the parser reads, the core, {@code api}, {@code crawl}, {@code journey} and {@code auth},
+ * looked up by where a word stands.
  * Each word has one owner: no feature defines a word of the core or of another feature, which the constructor checks.
  * A feature that builds on another ({@link Feature#buildsOn()}) may add lines to that feature's blocks, and its own
  * blocks may take named words of it ({@link Feature#takes()}); such a word keeps its owner, and a text that uses it
@@ -19,10 +19,10 @@ import java.util.Set;
 public final class Language {
 
     /**
-     * The features the parser reads: the core, {@code api}, {@code crawl} and {@code auth}.
+     * The features the parser reads: the core, {@code api}, {@code crawl}, {@code journey} and {@code auth}.
      */
     public static final Language BUILT_IN = new Language(List.of(CoreFeature.FEATURE, ApiFeature.FEATURE,
-            CrawlFeature.FEATURE, AuthFeature.FEATURE));
+            CrawlFeature.FEATURE, JourneyFeature.FEATURE, AuthFeature.FEATURE));
 
     private final List<Feature> features;
     private final Map<String, Block> blocks = new LinkedHashMap<>();
