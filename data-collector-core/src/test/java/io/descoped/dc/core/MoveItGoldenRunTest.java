@@ -3,9 +3,10 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.MoveItSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.MoveItSimulator;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,7 @@ class MoveItGoldenRunTest {
 
     @BeforeEach
     void reset() {
-        Simulator.moveIt().reset();
+        ClosedSources.moveIt().reset();
     }
 
     Map<String, String> configuration() {
@@ -90,7 +91,7 @@ class MoveItGoldenRunTest {
     }
 
     static List<String> pageRequests() {
-        return Simulator.moveIt().requests().stream().filter(request -> request.startsWith("GET " + FILES + "?")).toList();
+        return ClosedSources.moveIt().requests().stream().filter(request -> request.startsWith("GET " + FILES + "?")).toList();
     }
 
     static String page(int page) {
@@ -104,7 +105,7 @@ class MoveItGoldenRunTest {
         try (ContentStore contentStore = store()) {
             run(contentStore, null);
             assertEquals(List.of(page(1), page(2), page(3), page(4), page(5)), pageRequests());
-            assertEquals(2 + 5 + 23, Simulator.moveIt().requests().size(), Simulator.moveIt().requests().toString());
+            assertEquals(2 + 5 + 23, ClosedSources.moveIt().requests().size(), ClosedSources.moveIt().requests().toString());
             assertGolden(contentStore, "moveit-test", "stream.txt");
             assertGolden(contentStore, "moveit-test-pages", "pages.txt");
         }

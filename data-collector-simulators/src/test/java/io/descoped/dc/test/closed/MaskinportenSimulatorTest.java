@@ -1,4 +1,4 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.test.server.TestServer;
@@ -41,7 +41,7 @@ class MaskinportenSimulatorTest {
 
     @BeforeEach
     void reset() {
-        Simulator.maskinporten().reset();
+        ClosedSources.maskinporten().reset();
     }
 
     HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
@@ -65,7 +65,7 @@ class MaskinportenSimulatorTest {
             assertEquals("https://" + host + "/token", metadata.get("token_endpoint"));
             assertEquals(List.of(MaskinportenSimulator.GRANT_TYPE), metadata.get("grant_types_supported"));
         }
-        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
     }
 
     // the old host, ver2, and the old path, /token/v1/token, are not Maskinporten's any more: 404, and the reason kept
@@ -77,7 +77,7 @@ class MaskinportenSimulatorTest {
         assertEquals(404, send(request("/" + TEST + "/token/v1/token").POST(HttpRequest.BodyPublishers.ofString(form)))
                 .statusCode());
         assertEquals(List.of("the host ver2.maskinporten.no is not Maskinporten's",
-                "no endpoint at /token/v1/token of " + ISSUER), Simulator.maskinporten().refusals());
+                "no endpoint at /token/v1/token of " + ISSUER), ClosedSources.maskinporten().refusals());
     }
 
     // a grant that is not a signed JWT is refused with 400 and Digdir's error
@@ -89,7 +89,7 @@ class MaskinportenSimulatorTest {
                         + "&assertion=not-a-jwt")));
         assertEquals(400, response.statusCode());
         assertTrue(response.body().contains("\"error\":\"invalid_grant\""), response::body);
-        assertEquals(List.of("the assertion is not a signed JWT"), Simulator.maskinporten().refusals());
+        assertEquals(List.of("the assertion is not a signed JWT"), ClosedSources.maskinporten().refusals());
     }
 
     static Map<String, Object> claims() {

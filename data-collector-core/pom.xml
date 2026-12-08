@@ -121,6 +121,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the closed sources the example specifications read, simulated; not published -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulators</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- the tests read each example's text into the model -->
         <dependency>
             <groupId>io.descoped.dc</groupId>

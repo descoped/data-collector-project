@@ -11,12 +11,12 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.dsl.model.SpecificationReader;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -378,7 +378,7 @@ class LoginTest {
     @Timeout(120)
     void thatAnOAuthLoginGetsItsTokenAndALoginThatUsesItExchangesIt() throws Exception {
         TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        Simulator.maskinporten().reset();
+        ClosedSources.maskinporten().reset();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir).maskinporten(testServer)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/");
@@ -391,9 +391,9 @@ class LoginTest {
             Ending ending = engineCase.run(OAUTH);
 
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of(), Simulator.maskinporten().refusals());
-            assertEquals(1, Simulator.maskinporten().grants().size());
-            MaskinportenSimulator.Grant grant = Simulator.maskinporten().grants().getFirst();
+            assertEquals(List.of(), ClosedSources.maskinporten().refusals());
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
+            MaskinportenSimulator.Grant grant = ClosedSources.maskinporten().grants().getFirst();
             assertEquals(Set.of("aud", "iss", "iat", "exp", "jti", "scope", "resource"), grant.claims().keySet());
             assertEquals("https://test.maskinporten.no/", grant.claims().get("aud"));
             assertEquals("client-1", grant.claims().get("iss"));
@@ -406,7 +406,7 @@ class LoginTest {
             assertEquals(List.of("GET /exchange", "GET /page"), lines.subList(0, 2));
             assertEquals(4, lines.size(), lines::toString);
             String bearer = lines(engineCase, "GET /exchange").getFirst().header("Authorization");
-            assertEquals(Optional.of("read"), Simulator.maskinporten().scopeOf(bearer));
+            assertEquals(Optional.of("read"), ClosedSources.maskinporten().scopeOf(bearer));
             String expected = "Bearer exchanged-" + bearer;
             assertEquals(expected, lines(engineCase, "GET /page").getFirst().header("Authorization"));
             lines(engineCase, "GET /detail/").forEach(detail -> assertEquals(expected, detail.header("Authorization")));
@@ -419,7 +419,7 @@ class LoginTest {
     @Timeout(120)
     void thatAnIssuerTheMetadataDoesNotNameFailsTheLogin() throws Exception {
         TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        Simulator.maskinporten().reset();
+        ClosedSources.maskinporten().reset();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir).maskinporten(testServer)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/",
@@ -432,7 +432,7 @@ class LoginTest {
             assertEquals(Status.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("names another issuer"), causes);
-            assertEquals(List.of(), Simulator.maskinporten().grants());
+            assertEquals(List.of(), ClosedSources.maskinporten().grants());
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

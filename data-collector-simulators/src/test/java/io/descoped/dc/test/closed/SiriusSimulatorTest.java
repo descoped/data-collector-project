@@ -1,4 +1,4 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -30,7 +30,7 @@ class SiriusSimulatorTest {
 
     @BeforeEach
     void reset() {
-        Simulator.sirius().reset();
+        ClosedSources.sirius().reset();
     }
 
     HttpResponse<String> get(String uri) throws IOException, InterruptedException {

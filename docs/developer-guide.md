@@ -191,7 +191,7 @@ path.
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
-| `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data, and the scripted source of the engine tests written as text. See below. |
+| `Simulator` | `io.descoped.dc.test.simulator` | The simulated sources, served on `/simulated/<source>/` by `SimulatorController`: the scripted source, the web site a test lays out and the scripted OAuth provider, and those another module of tests adds (`SimulatedSources`). See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract` | `io.descoped.dc.test.contract` | The contracts of the plug-ins, one for each kind: a plug-in's test extends its kind's and passes. See [The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins). |
 | `CapturedLog` | `io.descoped.dc.test.log` | The lines dc logs while it is open, and with `open(loggers...)` every line of the named loggers at every level, so a test can assert that a secret never reaches the log. |
@@ -398,8 +398,10 @@ position.
 ### Simulated sources
 
 The sources most examples read (Maskinporten, Skatteetaten's FREG and Sirius, Toll, Altinn, MOVEit) cannot be reached
-from a test, and no answer captured from them may be in the repository. `Simulator` serves them on the test server
-instead, each on `/simulated/<source>/`, with made-up data. A simulated source follows the source's public
+from a test, and no answer captured from them may be in the repository. `data-collector-simulators` simulates them: a
+module of dc's own tests, which is not published, since a source of one agency or vendor is no part of the SDK. With it
+on the class path the test server serves each on `/simulated/<source>/`, with made-up data (`ClosedSources`, a
+`SimulatedSources` service of `data-collector-testutils`). A simulated source follows the source's public
 documentation where there is one, and its class names what it was built from; one without public documentation
 follows the shape the specification expects and is *regression only*: it shows the engine did not change, not that
 the specification matches its source. As with a recording, the specification is not edited:
@@ -415,12 +417,12 @@ the specification matches its source. As with a recording, the specification is 
   no claim Digdir does not list. Any other host (the old `ver2.maskinporten.no`) and any other path (the old
   `/token/v1/token`) get 404. It accepts any valid certificate, because it knows no client. An accepted grant gets an
   access token made from the client id and the scope; a refused one gets 400 with `error` and `error_description`.
-  `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
+  `ClosedSources.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
   `scopeOf(authorization)` tells another simulated source the scope of a bearer token. `answerNext(status, times)`
   answers the next token requests with a failure, as an endpoint that is down for a while, and `assertionIds()` gives
   the `jti` of every assertion it received, so a test can see that each attempt signs a grant of its own.
   `MaskinportenSimulatorTest`
-  (testutils) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
+  (data-collector-simulators) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
   certificate bundle from `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads
   them.
 - **Toll** (`TollSimulator`, regression only: Toll does not document the feed): the declaration clearance feed,

@@ -1,4 +1,4 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -32,7 +32,7 @@ class MoveItSimulatorTest {
 
     @BeforeEach
     void reset() {
-        Simulator.moveIt().reset();
+        ClosedSources.moveIt().reset();
     }
 
     HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {

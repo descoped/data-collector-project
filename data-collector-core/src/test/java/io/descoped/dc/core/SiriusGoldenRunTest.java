@@ -4,10 +4,11 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.SiriusSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.dc.test.simulator.SiriusSimulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +59,7 @@ class SiriusGoldenRunTest {
     @BeforeEach
     void bundles() throws IOException {
         TestCertificates.pemBundle(scanDir, "ske-test-certs", material);
-        Simulator.sirius().reset();
+        ClosedSources.sirius().reset();
     }
 
     Map<String, String> configuration() {
@@ -93,7 +94,7 @@ class SiriusGoldenRunTest {
     }
 
     static List<String> eventRequests() {
-        return Simulator.sirius().requests().stream().filter(request -> request.contains("/hendelser/")).toList();
+        return ClosedSources.sirius().requests().stream().filter(request -> request.contains("/hendelser/")).toList();
     }
 
     // pages of 100 and 50 events, then the empty list past the end; each event's tax return, of which some answer
@@ -107,7 +108,7 @@ class SiriusGoldenRunTest {
                     "GET " + EVENTS + "?fraSekvensnummer=1&antall=100",
                     "GET " + EVENTS + "?fraSekvensnummer=101&antall=100",
                     "GET " + EVENTS + "?fraSekvensnummer=151&antall=100"), eventRequests());
-            assertEquals(3 + 150, Simulator.sirius().requests().size());
+            assertEquals(3 + 150, ClosedSources.sirius().requests().size());
             assertGolden(contentStore, "sirius-person-fastsatt", "ske-sirius-person-fastsatt", "stream.txt");
         }
     }
@@ -117,7 +118,7 @@ class SiriusGoldenRunTest {
     void utkast() throws Exception {
         try (ContentStore contentStore = store()) {
             run(null, contentStore, null);
-            assertEquals(3 + 150, Simulator.sirius().requests().size());
+            assertEquals(3 + 150, ClosedSources.sirius().requests().size());
             assertGolden(contentStore, "sirius-person-utkast", "ske-sirius-person-utkast", "stream.txt");
         }
     }

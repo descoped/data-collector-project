@@ -3,12 +3,12 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -79,7 +79,7 @@ class JwtGrantPinTest {
     @BeforeEach
     void bundle() throws Exception {
         TestCertificates.pemBundle(scanDir, BUNDLE, material);
-        Simulator.maskinporten().reset();
+        ClosedSources.maskinporten().reset();
     }
 
     // a specification of one oauth login, which the page uses: its parameters, its issuer, its client id and lines
@@ -129,8 +129,8 @@ class JwtGrantPinTest {
 
     // the claims of each grant the simulator accepted; none was refused
     static List<Map<String, Object>> grantedClaims(int grants) {
-        assertEquals(List.of(), Simulator.maskinporten().refusals());
-        List<Map<String, Object>> claims = Simulator.maskinporten().grants().stream()
+        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
+        List<Map<String, Object>> claims = ClosedSources.maskinporten().grants().stream()
                 .map(MaskinportenSimulator.Grant::claims)
                 .toList();
         assertEquals(grants, claims.size());
@@ -150,12 +150,12 @@ class JwtGrantPinTest {
                     resource "https://resource.example/"
                         claim consumer_org = "999999999\""""));
             assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(java.util.Optional.of(SCOPE), Simulator.maskinporten().scopeOf(engineCase.source().requests()
+            assertEquals(java.util.Optional.of(SCOPE), ClosedSources.maskinporten().scopeOf(engineCase.source().requests()
                     .getFirst().header("Authorization")), "the kind sets the header, Bearer and the token");
         }
 
-        List<MaskinportenSimulator.Grant> grants = Simulator.maskinporten().grants();
-        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        List<MaskinportenSimulator.Grant> grants = ClosedSources.maskinporten().grants();
+        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
         assertEquals(1, grants.size());
         Map<String, Object> header = grants.getFirst().header();
         Map<String, Object> claims = grants.getFirst().claims();
@@ -224,7 +224,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatATokenEndpointThatIsDownForAWhileIsTriedAgainWithANewGrant() throws Exception {
-        Simulator.maskinporten().answerNext(503, 1);
+        ClosedSources.maskinporten().answerNext(503, 1);
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
@@ -232,7 +232,7 @@ class JwtGrantPinTest {
         }
 
         grantedClaims(1);
-        List<String> ids = Simulator.maskinporten().assertionIds();
+        List<String> ids = ClosedSources.maskinporten().assertionIds();
         assertEquals(2, ids.size(), ids::toString);
         assertEquals(2, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
     }
@@ -241,7 +241,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatATokenEndpointDownForEveryAttemptFailsTheLogin() throws Exception {
-        Simulator.maskinporten().answerNext(503, 3);
+        ClosedSources.maskinporten().answerNext(503, 3);
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
@@ -251,8 +251,8 @@ class JwtGrantPinTest {
             assertEquals(List.of(), engineCase.source().lines(), "the page is not sent");
         }
 
-        assertEquals(List.of(), Simulator.maskinporten().grants());
-        List<String> ids = Simulator.maskinporten().assertionIds();
+        assertEquals(List.of(), ClosedSources.maskinporten().grants());
+        List<String> ids = ClosedSources.maskinporten().assertionIds();
         assertEquals(3, ids.size(), ids::toString);
         assertEquals(3, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
     }
@@ -333,8 +333,8 @@ class JwtGrantPinTest {
     void thatAClaimMaskinportenDoesNotTakeIsRefused() throws Exception {
         assertEquals(Status.FAILED, run(specification(CLIENT_ID_LINE, CLIENT, "claim tenant = \"t\"")).status());
 
-        assertEquals(List.of(), Simulator.maskinporten().grants());
-        List<String> refusals = Simulator.maskinporten().refusals();
+        assertEquals(List.of(), ClosedSources.maskinporten().grants());
+        List<String> refusals = ClosedSources.maskinporten().refusals();
         assertEquals(1, refusals.size(), "a refused grant is final: " + refusals);
         assertTrue(refusals.stream().allMatch(reason -> reason.contains("the claim tenant is not one Maskinporten"
                 + " takes")), refusals::toString);
@@ -357,8 +357,8 @@ class JwtGrantPinTest {
         assertEquals("EvaluationException: " + what + " in " + field + (what.startsWith("The setting")
                         ? " is not set" : " is null") + ": a null cannot be written into a text",
                 ending.causes().getLast(), ending.causes()::toString);
-        assertEquals(List.of(), Simulator.maskinporten().grants());
-        assertEquals(List.of(), Simulator.maskinporten().refusals());
+        assertEquals(List.of(), ClosedSources.maskinporten().grants());
+        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
     }
 
     // as the examples have it: the client id is a setting

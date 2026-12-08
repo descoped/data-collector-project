@@ -1,5 +1,7 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
+import io.descoped.dc.test.simulator.SimulatedSource;
+import io.descoped.dc.test.simulator.Simulator;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.test.server.TestUriResolver;

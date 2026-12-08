@@ -4,10 +4,11 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.AltinnSimulator;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.AltinnSimulator;
-import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,8 +57,8 @@ class AltinnGoldenRunTest {
     @BeforeEach
     void bundles() throws IOException {
         TestCertificates.pemBundle(scanDir, "ssb-test-certs", material);
-        Simulator.maskinporten().reset();
-        Simulator.altinn().reset();
+        ClosedSources.maskinporten().reset();
+        ClosedSources.altinn().reset();
     }
 
     Map<String, String> configuration() {
@@ -86,8 +87,8 @@ class AltinnGoldenRunTest {
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(true)
                     .build());
-            assertEquals(1, Simulator.maskinporten().grants().size());
-            List<String> requests = Simulator.altinn().requests();
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
+            List<String> requests = ClosedSources.altinn().requests();
             assertEquals("GET /authentication/api/v1/exchange/maskinporten", requests.getFirst());
             assertEquals("GET " + STORAGE + "?org=ssb&appId=ssb/simulert-skjema", requests.get(1));
             assertEquals(2 + 12 + 4, requests.size(), requests.toString());

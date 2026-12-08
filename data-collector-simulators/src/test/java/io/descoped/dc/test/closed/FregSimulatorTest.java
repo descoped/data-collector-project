@@ -1,4 +1,4 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -33,7 +33,7 @@ class FregSimulatorTest {
 
     @BeforeEach
     void reset() {
-        Simulator.freg().reset();
+        ClosedSources.freg().reset();
     }
 
     HttpResponse<String> get(String uri, String... headers) throws IOException, InterruptedException {

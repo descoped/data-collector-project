@@ -75,7 +75,8 @@ Import `data-collector-bom` to align their versions.
 | [data-collector-fetcher-browser](data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
-| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness: embedded test server with mock data, test client |
+| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness: embedded test server with mock data, test client, simulated sources, the contracts of the plug-ins |
+| [data-collector-simulators](data-collector-simulators) | (class path) | The closed sources the examples read, simulated for dc's tests; not published |
 | [data-collector-samples](data-collector-samples) | (class path) | Example specifications run as tests; not published |
 | [data-collector-bom](data-collector-bom) | | Bill of materials for the published modules |
 

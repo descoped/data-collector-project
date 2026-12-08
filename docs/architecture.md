@@ -50,6 +50,7 @@ except `data-collector-testutils` is a named JPMS module.
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health, Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: tasks, the check and the dry run of specifications, the features of the language (`/language`), integrity check (LMDB), recovery of topics, raw data dump. The `main` class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | JUnit harness: embedded test server with mock data, test client, configuration profiles, the check of the language's documents against their JSON Schema (`JsonSchemaCheck`), and the contracts of the plug-ins (`io.descoped.dc.test.contract`: `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract`; see [The SDK](sdk.md#the-contracts-of-the-plug-ins)). |
+| `data-collector-simulators` | none (class path) | The closed sources the examples read (Maskinporten, FREG, Sirius, Toll, Altinn, MOVEit), simulated for dc's own tests. Not published. |
 | `data-collector-samples` | none | Example specifications run as tests. Not published. |
 
 ### Module dependencies
@@ -57,7 +58,8 @@ except `data-collector-testutils` is a named JPMS module.
 Solid arrows are `requires` in `module-info.java` (and compile dependencies in the POM). Dashed arrows are Maven
 `test` scope dependencies, and the server's `runtime` dependencies on the providers `css` and `browser`, which dc
 finds with `ServiceLoader` (`uses` of `QueryLanguage` and `FetcherProvider` in the API) and no module requires.
-`data-collector-testutils` and `data-collector-samples` are not JPMS modules; their arrows are Maven dependencies.
+`data-collector-testutils`, `data-collector-simulators` and `data-collector-samples` are not JPMS modules; their arrows
+are Maven dependencies.
 
 ```mermaid
 flowchart BT
@@ -72,6 +74,7 @@ flowchart BT
     base["data-collector-server-base<br/>io.descoped.dc.application"]
     server["data-collector-server<br/>io.descoped.dc.server"]
     testutils["data-collector-testutils<br/>(class path)"]
+    simulators["data-collector-simulators<br/>(not published)"]
     samples["data-collector-samples<br/>(not published)"]
 
     dslmodel -->|requires transitive| api
@@ -87,8 +90,10 @@ flowchart BT
     server -->|requires| rawdata
     server -->|requires| dslmodel
     testutils --> base
+    simulators --> testutils
     samples --> server
     core -.->|test| testutils
+    core -.->|test| simulators
     core -.->|test| discarding
     core -.->|test| rawdata
     core -.->|test| dslmodel

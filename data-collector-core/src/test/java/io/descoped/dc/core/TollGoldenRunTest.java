@@ -4,11 +4,12 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.MaskinportenSimulator;
+import io.descoped.dc.test.closed.TollSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.dc.test.simulator.TollSimulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,8 +63,8 @@ class TollGoldenRunTest {
     void bundles() throws IOException {
         TestCertificates.pemBundle(scanDir, "ssb-test-certs", material);
         TestCertificates.pemBundle(scanDir, "toll-test-certs", material);
-        Simulator.maskinporten().reset();
-        Simulator.toll().reset();
+        ClosedSources.maskinporten().reset();
+        ClosedSources.toll().reset();
     }
 
     Map<String, String> configuration() {
@@ -98,8 +99,8 @@ class TollGoldenRunTest {
     }
 
     static void assertOnlyFeedRequests() {
-        assertTrue(Simulator.toll().requests().stream().allMatch(request -> request.startsWith("GET /api/declaration/declaration-clearance-feed/atom?")),
-                Simulator.toll().requests().toString());
+        assertTrue(ClosedSources.toll().requests().stream().allMatch(request -> request.startsWith("GET /api/declaration/declaration-clearance-feed/atom?")),
+                ClosedSources.toll().requests().toString());
     }
 
     // a token, then pages of 10: five with entries and the empty one that ends the feed
@@ -107,8 +108,8 @@ class TollGoldenRunTest {
     void tollTvinnTest() throws Exception {
         try (ContentStore contentStore = store()) {
             run("toll-tvinn-test", contentStore, null);
-            assertEquals(1, Simulator.maskinporten().grants().size());
-            assertEquals(6, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
+            assertEquals(6, ClosedSources.toll().requests().size(), ClosedSources.toll().requests().toString());
             assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-test", "pages.txt");
@@ -120,14 +121,14 @@ class TollGoldenRunTest {
     void tollTvinnTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
             run("toll-tvinn-test", contentStore, 11 * 2);
-            int firstRun = Simulator.toll().requests().size();
+            int firstRun = ClosedSources.toll().requests().size();
             run("toll-tvinn-test", contentStore, null);
-            assertEquals(2, Simulator.maskinporten().grants().size(), "one grant for each run");
+            assertEquals(2, ClosedSources.maskinporten().grants().size(), "one grant for each run");
             assertEquals(3, firstRun, "two pages and the third, cut before its first entry");
             // the second run starts after the newest entry of page 2 (the 20th), the marker of page 3
             assertEquals("GET /api/declaration/declaration-clearance-feed/atom?marker=" + TOLL_ID_20 + "&limit=10&direction=forward",
-                    Simulator.toll().requests().get(firstRun));
-            assertEquals(firstRun + 4, Simulator.toll().requests().size(), "pages 3, 4 and 5, and the empty page");
+                    ClosedSources.toll().requests().get(firstRun));
+            assertEquals(firstRun + 4, ClosedSources.toll().requests().size(), "pages 3, 4 and 5, and the empty page");
             assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-test", "pages.txt");
@@ -139,8 +140,8 @@ class TollGoldenRunTest {
     void tollTvinnApiTest() throws Exception {
         try (ContentStore contentStore = store()) {
             run("toll-tvinn-api-test", contentStore, null);
-            assertEquals(0, Simulator.maskinporten().grants().size());
-            assertEquals(3, Simulator.toll().requests().size(), Simulator.toll().requests().toString());
+            assertEquals(0, ClosedSources.maskinporten().grants().size());
+            assertEquals(3, ClosedSources.toll().requests().size(), ClosedSources.toll().requests().toString());
             assertOnlyFeedRequests();
             assertGolden(contentStore, "tvinn-test", "toll-tvinn-api-test", "stream.txt");
             assertGolden(contentStore, "tvinn-test-pages", "toll-tvinn-api-test", "pages.txt");

@@ -1,4 +1,4 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -29,8 +29,8 @@ class AltinnSimulatorTest {
 
     @BeforeEach
     void reset() {
-        Simulator.maskinporten().reset();
-        Simulator.altinn().reset();
+        ClosedSources.maskinporten().reset();
+        ClosedSources.altinn().reset();
     }
 
     int status(String uri, String... headers) throws IOException, InterruptedException {
@@ -47,9 +47,9 @@ class AltinnSimulatorTest {
     void thatOnlyIssuedTokensAreTaken() throws Exception {
         assertEquals(401, status(AltinnSimulator.EXCHANGE));
         assertEquals(401, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer not-from-maskinporten"));
-        Simulator.maskinporten().issue("write-only", "altinn:serviceowner/instances.write");
+        ClosedSources.maskinporten().issue("write-only", "altinn:serviceowner/instances.write");
         assertEquals(401, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer write-only"), "a token without instances.read");
-        Simulator.maskinporten().issue("read", AltinnSimulator.SCOPE_READ);
+        ClosedSources.maskinporten().issue("read", AltinnSimulator.SCOPE_READ);
         assertEquals(200, status(AltinnSimulator.EXCHANGE, "Authorization", "Bearer read"));
         assertEquals(401, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb&appId=" + AltinnSimulator.APP_ID));
         assertEquals(401, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb&appId=" + AltinnSimulator.APP_ID,
@@ -58,7 +58,7 @@ class AltinnSimulatorTest {
 
     @Test
     void thatStorageRefusesBadQueriesAndUnknownData() throws Exception {
-        Simulator.altinn().issue("test-token");
+        ClosedSources.altinn().issue("test-token");
         String[] auth = {"Authorization", "Bearer test-token"};
         assertEquals(200, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb&appId=" + AltinnSimulator.APP_ID, auth));
         assertEquals(400, status(AltinnSimulator.INSTANCES_PATH + "?org=ssb", auth));

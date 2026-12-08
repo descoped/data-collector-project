@@ -4,10 +4,11 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.ClosedSources;
+import io.descoped.dc.test.closed.FregSimulator;
+import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.FregSimulator;
-import io.descoped.dc.test.simulator.MaskinportenSimulator;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.test.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,8 +67,8 @@ class FregGoldenRunTest {
         for (String bundle : List.of("ske-test-certs", "ske-p12-certs", "ssb-test-certs")) {
             TestCertificates.pemBundle(scanDir, bundle, material);
         }
-        Simulator.maskinporten().reset();
-        Simulator.freg().reset();
+        ClosedSources.maskinporten().reset();
+        ClosedSources.freg().reset();
     }
 
     Map<String, String> configuration() {
@@ -116,7 +117,7 @@ class FregGoldenRunTest {
     void konsumentTest() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-konsument-test", contentStore, null, Map.of());
-            assertEquals(2 + 25 + 25, Simulator.freg().requests().size(), Simulator.freg().requests().toString());
+            assertEquals(2 + 25 + 25, ClosedSources.freg().requests().size(), ClosedSources.freg().requests().toString());
             assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream.txt");
             assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages.txt");
         }
@@ -129,9 +130,9 @@ class FregGoldenRunTest {
     void konsumentTestStopAndContinue() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-konsument-test", contentStore, 11, Map.of());
-            int firstRun = Simulator.freg().requests().size();
+            int firstRun = ClosedSources.freg().requests().size();
             run("ske-freg-konsument-test", contentStore, null, Map.of());
-            assertEquals("GET " + OMH + "/hendelser/feed/?seq=1", Simulator.freg().requests().get(firstRun));
+            assertEquals("GET " + OMH + "/hendelser/feed/?seq=1", ClosedSources.freg().requests().get(firstRun));
             assertGolden(contentStore, "freg-konsument-test", "ske-freg-konsument-test", "stream.txt");
             assertGolden(contentStore, "freg-konsument-test-pages", "ske-freg-konsument-test", "pages.txt");
         }
@@ -141,7 +142,7 @@ class FregGoldenRunTest {
     void playground() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-playground", contentStore, null, Map.of());
-            assertEquals(2 + 25 + 25, Simulator.freg().requests().size(), Simulator.freg().requests().toString());
+            assertEquals(2 + 25 + 25, ClosedSources.freg().requests().size(), ClosedSources.freg().requests().toString());
             assertGolden(contentStore, "freg-playground", "ske-freg-playground", "stream.txt");
             assertGolden(contentStore, "freg-playground-pages", "ske-freg-playground", "pages.txt");
         }
@@ -152,7 +153,7 @@ class FregGoldenRunTest {
     void brsvKonsumentTest() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-brsv-konsument-test", contentStore, null, Map.of());
-            assertEquals(1, Simulator.maskinporten().grants().size());
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
             assertGolden(contentStore, "freg-brsv-konsument-test", "ske-freg-brsv-konsument-test", "stream.txt");
             assertGolden(contentStore, "freg-brsv-konsument-test-pages", "ske-freg-brsv-konsument-test", "pages.txt");
         }
@@ -160,7 +161,7 @@ class FregGoldenRunTest {
 
     // the requests to the register, with job ids and document ids as <job> and <doc>, and the parts left out
     static List<String> fregRequests() {
-        return Simulator.freg().requests().stream()
+        return ClosedSources.freg().requests().stream()
                 .map(request -> request.replaceAll("uttrekk/[0-9a-f-]{36}/", "uttrekk/<job>/")
                         .replaceAll("arkiv/[0-9a-f]{32}\\?.*", "arkiv/<doc>"))
                 .toList();
@@ -216,7 +217,7 @@ class FregGoldenRunTest {
     void brsvBulkUttrekk() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of());
-            assertEquals(1, Simulator.maskinporten().grants().size());
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
             assertEquals(extractRequests(BRSV, 0, 25), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream.txt");
         }
@@ -227,7 +228,7 @@ class FregGoldenRunTest {
     void brsvBulkUttrekkFromTheLastEvent() throws Exception {
         try (ContentStore contentStore = store()) {
             run("ske-freg-brsv-bulk-uttrekk", contentStore, null, Map.of("fromFeedSequence", "25"));
-            assertEquals(1, Simulator.maskinporten().grants().size());
+            assertEquals(1, ClosedSources.maskinporten().grants().size());
             assertEquals(extractRequests(BRSV, 25, 10), sortedFregRequests());
             assertGolden(contentStore, "freg-brsv-uttrekk-komplett", "ske-freg-brsv-bulk-uttrekk", "stream-feedsekvensnr-25.txt");
         }
