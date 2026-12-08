@@ -282,6 +282,26 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
     }
 
     /**
+     * The secret a journey's {@code type} types, which must be bound to origins: read once into guarded memory, given
+     * to the browser session with a workspace of guarded memory, and going only to the origins it is bound to. The
+     * caller closes it when the step ends.
+     *
+     * @param name the name of the secret
+     * @return the secret, to close
+     * @throws EvaluationException when it is bound to no origin, or cannot be read; the message names it, never its
+     *                             value
+     */
+    public TypedSecret typing(String name) {
+        Set<Origin> bound = origins.get(name);
+        if (bound == null) {
+            throw new EvaluationException("The secret '" + name + "' is bound to no origin (" + CREDENTIALS_PREFIX
+                    + name + ORIGINS_SUFFIX + ")");
+        }
+        Secret secret = reading(name, () -> client().read(name));
+        return new TypedSecret(secret, secretsConfiguration, origin -> bound.contains(Origin.of(origin.toString())));
+    }
+
+    /**
      * A login's credential ({@code client secret "name"}, {@code refresh token "name"}), which is bound to issuers and
      * checked against them before the run starts: a copy in guarded memory, which the caller reads inside its callbacks
      * and closes. It is read as UTF-8 once here, so a value that is not fails as a secret that cannot be read does; a

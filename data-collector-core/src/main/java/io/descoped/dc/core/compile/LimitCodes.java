@@ -42,12 +42,6 @@ public final class LimitCodes {
      */
     public static final String OUT_OF_RANGE = "lower.out-of-range";
 
-    /**
-     * A {@code type} of a journey: dc types no secret yet, because the connection that writes one from guarded memory
-     * to the browser is not built; a journey without a {@code type} runs.
-     */
-    public static final String TYPE_NOT_BUILT = "lower.type-not-built";
-
     private LimitCodes() {
     }
 }

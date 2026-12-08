@@ -113,12 +113,16 @@ takes a connection only under the name it was started with.
 through a browser: dc built from this repository, a Chromium (`chromedp/headless-shell`) on a network of its own that
 reaches nothing but the egress proxy, the proxy (Squid), which lets the browser reach the site alone and refuses
 loopback, private, link-local, shared and metadata addresses, and a site to log in to, with
-[`journey.dc`](compose/journey/journey.dc), which chooses an account, logs in, stores the accounts on the page the
-browser ends on, and reads the transactions with the session's cookie. The one-time container `journey` shows what the
-proxy lets the browser reach, then runs `journey.dc` as a task of dc. The topic is encrypted, as a journey that gives a
-login its session requires: the one-time container `secrets` makes the password and the salt of its key once, in the
-volume `secrets`. dc allows the browser the origin `http://site` alone (`data.collector.journey.allowed-origins` in
-[`conf/application.properties`](compose/journey/conf/application.properties)).
+[`journey.dc`](compose/journey/journey.dc), which chooses an account, types the password from the secret
+`demo.password`, logs in, stores the accounts on the page the browser ends on, and reads the transactions with the
+session's cookie. The one-time container `journey` shows what the proxy lets the browser reach, then runs `journey.dc`
+as a task of dc. The topic is encrypted, as a journey that types a secret or gives a login its session requires: the
+one-time container `secrets` makes the password and the salt of its key once, and the password the journey types, in
+the volume `secrets`, which dc reads with the secrets provider `mounted`. The typed password is bound to the origin
+`http://site` (`data.collector.credentials.demo.password.origins`), and dc allows the browser that origin alone
+(`data.collector.journey.allowed-origins`, both in
+[`conf/application.properties`](compose/journey/conf/application.properties)). The login page's password field is
+required, so the browser sends the form only once the password is typed.
 
 ```sh
 # from the root of the repository: the jars of the server, which the image is made of

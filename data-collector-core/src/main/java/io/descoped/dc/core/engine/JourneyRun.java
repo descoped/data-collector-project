@@ -21,6 +21,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.WaitFor;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.TypedSecret;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.ResponseRefusedException;
 import io.descoped.dc.core.executor.TerminationException;
@@ -63,7 +64,10 @@ import java.util.concurrent.TimeoutException;
  * Every step runs on one thread of the journey's own, the same for each, under dc's deadline: the opening under twice
  * the time of an attempt ({@code data.collector.http.request.timeout.seconds}: it takes a browser and opens the first
  * page), a {@code wait for} under its bound and the time of an attempt (its last look takes a step's time), and the
- * others under the time of an attempt. A step past its deadline is interrupted, and the run fails with
+ * others under the time of an attempt. A {@code type} reads its secret on that thread into guarded memory
+ * ({@link CredentialStore#typing}), gives it to the session, which types it only into a page and a field of an origin
+ * the operator binds it to, and wipes it when the step ends, however it ends. A step past its deadline is interrupted,
+ * and the run fails with
  * {@value #TIMEOUT}; so does a {@code wait for} the page never matched within its bound. A step that fails fails the
  * run. A login from the journey that the browser holds no cookie for, of its origins, fails the run when the steps
  * end ({@value #NO_SESSION}), before anything reads the source.
@@ -125,7 +129,7 @@ final class JourneyRun {
 
     // a step in the browser, filled in: what it does, and its deadline
     private record Step(String kind, JourneyStep step, URI url, String selector, String value, SessionWait until,
-                        Duration upTo) {
+                        Duration upTo, String secret) {
         @Override
         public String toString() {
             return "Step[" + kind + "]";
@@ -181,18 +185,19 @@ final class JourneyRun {
             String what = "the step " + (i + 1);
             steps.add(switch (written) {
                 case GoTo(var to) -> new Step("go to", written, url(journey, to, source, values, parameters, field,
-                        what, allowed), null, null, null, step);
-                case Click(var target) -> new Step("click", written, null, selector(target), null, null, step);
+                        what, allowed), null, null, null, step, null);
+                case Click(var target) -> new Step("click", written, null, selector(target), null, null, step, null);
                 case SelectOption(var target, var option) -> new Step("select", written, null, selector(target),
-                        values.fillPublic(option, parameters, field + ".option"), null, step);
-                case TypeSecret _ -> new Step("type", written, null, null, null, null, step);
+                        values.fillPublic(option, parameters, field + ".option"), null, step, null);
+                case TypeSecret(var target, var secret) -> new Step("type", written, null, selector(target), null,
+                        null, step, secret.name());
                 case WaitFor(var until, var upTo) -> new Step("wait for", written, null, null, null, switch (until) {
                     case WaitFor.Url(var prefix) -> new SessionWait.Url(url(journey, prefix, source, values,
                             parameters, field + ".until", what, allowed));
                     case WaitFor.Text(var text) -> new SessionWait.Text(values.fillPublic(text, parameters,
                             field + ".until"));
                     case WaitFor.Element(var selector) -> new SessionWait.Element(selector(selector));
-                }, upTo.plus(step));
+                }, upTo.plus(step), null);
             });
         }
         return new JourneyRun(journey, start, List.copyOf(steps), settings, fetchers, logins, origins, values,
@@ -378,8 +383,14 @@ final class JourneyRun {
                 session.select(step.selector(), step.value());
                 return null;
             }, step.upTo(), what);
-            case TypeSecret _ -> throw new IllegalStateException("The journey " + journey.id() + " types a secret,"
-                    + " which the compile refuses before the run (lower.type-not-built)");
+            // the secret is read on the journey's thread, given to the session in guarded memory, and wiped when the
+            // step ends, however it ends
+            case TypeSecret _ -> call(thread, () -> {
+                try (TypedSecret secret = credentials.typing(step.secret())) {
+                    session.type(step.selector(), secret);
+                }
+                return null;
+            }, step.upTo(), what);
             case WaitFor(var _, var upTo) -> {
                 boolean matched = call(thread, () -> session.waitFor(step.until(), upTo), step.upTo(), what);
                 if (!matched) {

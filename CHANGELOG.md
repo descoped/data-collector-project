@@ -12,6 +12,25 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **A journey types its secrets.** `type css '...' from secret 'name'` runs: the secret is read from the worker's
+  secrets provider into guarded memory for its step and wiped when the step ends, must be bound to origins
+  (`data.collector.credentials.<name>.origins`, or the run is refused before anything is sent) and is typed only into a
+  field of the top document (never one in a frame) when that document is of such an origin; a run with a `type`
+  stores to an encrypted topic. The fetcher `browser` opens a second, short connection of its own, to the page's
+  WebSocket, written by hand over a `SocketChannel`, before it checks the field, so only the one message
+  `Input.insertText` lies between the check and the typing; that message is built in a workspace of guarded memory and
+  written from it in place, so no copy of the secret is made on the Java heap. After it typed, the session checks that
+  the document, its origin and the focused field are the ones checked, and fails the run when one is not; a page that
+  moves the focus or its document in that moment has had the secret by then
+  ([A typed secret](docs/architecture.md#a-typed-secret)). Once a step has typed into a document, the page and the
+  cookies are given only when the browser is on another document: a wait that matched on the page typed into no
+  longer makes it readable, since a script of the page may have copied the secret into it. `lower.type-not-built` is
+  gone. The plug-in API's `SecretInput.withSegment` now takes the size of a workspace and gives the secret's bytes and
+  the workspace to one `Use`, which may throw an `IOException`. `FetcherContract` holds every fetcher that offers
+  sessions to the typing rules (`sessionOptions`, and the session pages of `ContractSite`), and data-collector-testutils
+  has a heap canary (`HeapCanary`, `HeapDump`: a child JVM that reads a random value, dumps its heap and has it
+  searched), until secrets-client publishes its own; `ChromiumTest` and `JourneyRunTest` prove with it that a typed
+  secret is on no part of the heap. `examples/compose/journey` types a password from a mounted secret.
 - **Recrawls.** A crawl can compare with an earlier crawl and store only what changed: the task setting
   `previous=<topic>` (`PUT /tasks`, `WorkerBuilder.previous`) names the topic of an ended crawl of the same name, and
   an entry whose document that crawl has is `unchanged`, without the document and with where it is, when the source

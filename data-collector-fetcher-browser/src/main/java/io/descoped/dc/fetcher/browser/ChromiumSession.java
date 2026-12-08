@@ -46,8 +46,22 @@ import java.util.function.Consumer;
  *     page's scripts ({@code Page.createIsolatedWorld}), which a script of the page cannot change, with the selector
  *     or the text as an argument, never spliced into code; it gives back a code, coordinates or a yes or no, never
  *     what the page holds.</li>
- *     <li><b>The page after a wait.</b> Once a step has typed, or tried to, the page and the cookies are read only after
- *     a {@code wait for} has matched since.</li>
+ *     <li><b>A secret typed over a connection of its own.</b> A {@code type} opens a second connection, to the page's
+ *     own WebSocket ({@link TypingConnection}), whose one message carrying the secret is built in guarded memory and
+ *     written from there: the JDK's WebSocket would copy it into the heap. With the connection open, it focuses its
+ *     field with a function of the plug-in's, which gives back the origin of the top document and the time the
+ *     document began ({@code performance.timeOrigin}); the secret may go to that origin ({@link SecretInput#mayGoTo}),
+ *     or nothing is typed. Only a field of the top document is typed into: the function finds its field with the top
+ *     document's {@code querySelector}, which does not look into a frame. The secret is then typed by
+ *     {@code Input.insertText}, the one message between the check and the typing, and a second function checks that
+ *     the document, its origin and the focused element are still the ones checked; when one is not, the step fails,
+ *     and neither that document nor the one checked is read. The browser types into what has the focus when the
+ *     message comes, so a page that moves the focus or leaves its document in that moment has the secret before the
+ *     check after finds out: the check makes the run fail, it cannot take the secret back.</li>
+ *     <li><b>The page after the document changed.</b> Once a step has typed into a document, the page and the cookies
+ *     are read only when the top document is another one: a script of the page may copy what was typed into the page,
+ *     so a wait that matched on it does not make it safe to read. The page's function itself gives nothing of a
+ *     document typed into, so the check and the reading are one call.</li>
  * </ul>
  * What a session reaches is held two ways. Its browser context goes out through the operator's egress proxy
  * ({@code data.collector.browser.chromium.egress-proxy}), which allows the hosts the operator lists and refuses
@@ -74,6 +88,8 @@ final class ChromiumSession implements Session {
             "Page.navigate", "Page.createIsolatedWorld",
             "Runtime.callFunctionOn",
             "Input.dispatchMouseEvent",
+            // on the typing connection alone, to the page's WebSocket: the one message that carries a secret
+            "Input.insertText",
             "Storage.getCookies");
 
     private static final String TYPE = "text/html; charset=utf-8";
@@ -123,8 +139,40 @@ final class ChromiumSession implements Session {
               element.dispatchEvent(new Event('change', {bubbles: true}));
               return 'ok';
             }""";
-    private static final String PAGE = """
+    // the field of a type, in the top document, chosen and focused and kept in the session's world: the origin of the
+    // document and the time it began; what the field held is selected, so what is typed replaces it
+    private static final String FOCUS = """
+            function (selector) {
+              let element;
+              try { element = document.querySelector(selector); } catch (e) { return 'selector'; }
+              if (element === null) return 'none';
+              const text = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+              if (!text && !element.isContentEditable) return 'not-field';
+              if (element.disabled || element.readOnly) return 'not-editable';
+              element.scrollIntoView({block: 'center', inline: 'center'});
+              element.focus();
+              if (document.activeElement !== element) return 'not-focused';
+              if (text && typeof element.select === 'function') element.select();
+              globalThis.typedField = element;
+              return [location.origin, performance.timeOrigin];
+            }""";
+    // after a type: the origin of the document, the time it began, and whether the field focused is still the focused
+    // element; in another document, the session's world is a new one, which holds no field
+    private static final String TYPED = """
             function () {
+              const field = globalThis.typedField;
+              globalThis.typedField = undefined;
+              return [location.origin, performance.timeOrigin,
+                field !== undefined && field.isConnected && document.activeElement === field];
+            }""";
+    // whether the document is one a step typed into: the times the documents typed into began are the arguments
+    private static final String TYPED_INTO = """
+            function (...typed) {
+              return typed.some(began => Math.abs(performance.timeOrigin - began) < 0.001);
+            }""";
+    private static final String PAGE = """
+            function (...typed) {
+              if (typed.some(began => Math.abs(performance.timeOrigin - began) < 0.001)) return 'typed';
               const type = document.doctype;
               const root = document.documentElement;
               return [location.href, (type ? new XMLSerializer().serializeToString(type) : '')
@@ -137,21 +185,23 @@ final class ChromiumSession implements Session {
     private final String target;
     private final String session;
     private final String product;
+    private final Consumer<String> heard;
     private URI opened;
     private int world;
-    // a step typed, or tried to, and no wait has matched since: the page and the cookies are not read
-    private boolean typed;
+    // the times the documents a step typed into began: the page and the cookies of these are not read
+    private final List<Double> typedInto = new ArrayList<>();
     private volatile boolean stopped;
     private volatile boolean closed;
 
     private ChromiumSession(ChromiumBrowser browser, FetcherContext context, String browserContext, String target,
-                            String session, String product) {
+                            String session, String product, Consumer<String> heard) {
         this.browser = browser;
         this.context = context;
         this.browserContext = browserContext;
         this.target = target;
         this.session = session;
         this.product = product;
+        this.heard = heard;
     }
 
     /**
@@ -200,7 +250,7 @@ final class ChromiumSession implements Session {
             String agent = (userAgent.isEmpty() ? "" : userAgent + " ") + context.userAgent();
             browser.command("Emulation.setUserAgentOverride", Cdp.params().put("userAgent", agent), session, deadline);
             opened = new ChromiumSession(browser, context, browserContext, target, session,
-                    product.isEmpty() ? null : product);
+                    product.isEmpty() ? null : product, heard);
             opened.go(request.url());
             return opened;
         } catch (IOException | InterruptedException | RuntimeException e) {
@@ -245,10 +295,32 @@ final class ChromiumSession implements Session {
     @Override
     public void type(String selector, SecretInput secret) throws IOException, InterruptedException {
         step(() -> {
-            typed = true;
-            // the typing connection, which writes the secret from guarded memory in one frame of its own, is not
-            // built yet: nothing is typed, and the secret is not read
-            throw new FetchFailedException("The browser session types no secret yet");
+            long deadline = stepDeadline();
+            // the connection is open before the check, so only the one message lies between the check and the typing
+            try (TypingConnection typing = TypingConnection.open(browser.webSocket(), target, deadline, heard)) {
+                JsonNode focused = run(FOCUS, deadline, selector);
+                if (!focused.isArray()) {
+                    throw new FetchFailedException(switch (focused.asText()) {
+                        case "none" -> "No element matches the selector of a type";
+                        case "not-field" -> "The element of a type is no field: an input, a text area or an editable"
+                                + " element";
+                        case "not-editable" -> "The field of a type is disabled or read-only";
+                        case "not-focused" -> "The field of a type does not take the focus";
+                        default -> "The browser does not read the selector of a type";
+                    });
+                }
+                // the document is one typed into from here on, whatever follows
+                String checked = focused.path(0).asText("");
+                double began = focused.path(1).asDouble();
+                typedInto.add(began);
+                URI origin = origin(checked);
+                if (origin == null || !secret.mayGoTo(origin)) {
+                    throw new FetchFailedException("The secret of a type may not go to the origin of the page it would"
+                            + " be typed into");
+                }
+                typing.type(secret, deadline);
+                typedWhereChecked(checked, began, deadline);
+            }
         });
     }
 
@@ -304,7 +376,6 @@ final class ChromiumSession implements Session {
                 }
                 JsonNode value = condition(until, stepDeadline());
                 if (value != null && value.isBoolean() && value.asBoolean()) {
-                    typed = false;
                     matched[0] = true;
                     return;
                 }
@@ -324,8 +395,10 @@ final class ChromiumSession implements Session {
     public Fetched page() throws IOException, InterruptedException {
         Fetched[] page = new Fetched[1];
         step(() -> {
-            afterTheLogin();
-            JsonNode read = run(PAGE, stepDeadline());
+            JsonNode read = run(PAGE, stepDeadline(), typedInto.toArray());
+            if (!read.isArray()) {
+                throw typedInto();
+            }
             byte[] html = read.path(1).asText("").getBytes(StandardCharsets.UTF_8);
             if (html.length > context.maxBodyBytes()) {
                 throw new BodyTooLargeException("The page of the journey is larger than the most of a body");
@@ -346,7 +419,9 @@ final class ChromiumSession implements Session {
     public List<HttpCookie> cookies(List<URI> origins) throws IOException, InterruptedException {
         List<HttpCookie> cookies = new ArrayList<>();
         step(() -> {
-            afterTheLogin();
+            if (!typedInto.isEmpty() && run(TYPED_INTO, stepDeadline(), typedInto.toArray()).asBoolean(true)) {
+                throw typedInto();
+            }
             JsonNode held = browser.command("Storage.getCookies", Cdp.params().put("browserContextId",
                     browserContext), null, stepDeadline()).path("cookies");
             long now = System.currentTimeMillis() / 1000;
@@ -403,10 +478,38 @@ final class ChromiumSession implements Session {
         return System.nanoTime() + context.timeout().toNanos();
     }
 
-    private void afterTheLogin() throws FetchFailedException {
-        if (typed) {
-            throw new FetchFailedException("The page and the cookies of a session that typed are read only after a"
-                    + " wait for has matched since");
+    // the document, its origin and the focused field after a type are the ones checked before it, or the step fails;
+    // a document that is another one is not read either, as the secret may have been typed into it
+    private void typedWhereChecked(String checked, double began, long deadline) throws IOException,
+            InterruptedException {
+        JsonNode after = run(TYPED, deadline);
+        double now = after.path(1).asDouble(-1);
+        boolean same = Math.abs(now - began) < 0.001;
+        if (!same && now >= 0) {
+            typedInto.add(now);
+        }
+        if (!after.isArray() || !same || !checked.equals(after.path(0).asText(null))
+                || !after.path(2).asBoolean(false)) {
+            throw new FetchFailedException("The page changed while a secret was typed: its document, its origin or"
+                    + " the focused field is not the one checked before, and the secret may have gone to it");
+        }
+    }
+
+    private static FetchFailedException typedInto() {
+        return new FetchFailedException("The page and the cookies of a session are not read while the top document is"
+                + " one a step typed into: a script of the page may have copied what was typed");
+    }
+
+    // the origin a function of the session gave, as a URL; null for an opaque origin ("null") or what is not one
+    private static URI origin(String origin) {
+        if (!origin.startsWith("http://") && !origin.startsWith("https://")) {
+            return null;
+        }
+        try {
+            URI url = new URI(origin);
+            return url.getHost() == null || url.getRawPath() != null && !url.getRawPath().isEmpty() ? null : url;
+        } catch (URISyntaxException _) {
+            return null;
         }
     }
 
@@ -460,7 +563,7 @@ final class ChromiumSession implements Session {
 
     // a function of the session's, run in its own world of the page's document with the arguments as values; the
     // world is made again when the document has changed
-    private JsonNode run(String function, long deadline, String... arguments) throws IOException,
+    private JsonNode run(String function, long deadline, Object... arguments) throws IOException,
             InterruptedException {
         for (int attempt = 0; ; attempt++) {
             if (world == 0) {
@@ -471,8 +574,11 @@ final class ChromiumSession implements Session {
             ObjectNode call = Cdp.params().put("functionDeclaration", function).put("executionContextId", world)
                     .put("returnByValue", true).put("awaitPromise", false);
             ArrayNode values = call.putArray("arguments");
-            for (String argument : arguments) {
-                values.addObject().put("value", argument);
+            for (Object argument : arguments) {
+                switch (argument) {
+                    case Double number -> values.addObject().put("value", number);
+                    default -> values.addObject().put("value", argument.toString());
+                }
             }
             JsonNode answer;
             try {

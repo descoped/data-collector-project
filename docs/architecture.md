@@ -221,8 +221,7 @@ find; the warnings of an earlier step come first:
    (`lower.body-not-sent`); a retry on a request that is not a `get` (`lower.retry-not-taken`); a part of a multipart
    body that names a charset the
    JDK does not have (`lower.unknown-charset`); a time between the tries of a retry that is not a whole number, that
-   an `int` holds, of one time unit (`lower.out-of-range`); a `type` of a journey, which dc does not type yet
-   (`lower.type-not-built`, on the step). Every function and every
+   an `int` holds, of one time unit (`lower.out-of-range`). Every function and every
    login is looked at, reached from the start function or not; a request of a login has the limits of a request
    function.
 4. **The values and queries a run evaluates** (`ModelTexts`, codes `function.*`, `signer.*`, `fetch.*`, `query.*` and
@@ -998,9 +997,11 @@ A [journey](language/journey.md) is the start of its specification, and its run 
    for (`wait for url`) is filled in, the source's URL before one that starts with `/`, and its origin must be one of
    `data.collector.journey.allowed-origins`, the operator's list of the sites and their identity providers; one that
    is not, or a list that is not set, refuses the run (`journey.origin-not-allowed`). A journey that gives a login its
-   session (`auth name from journey`) stores what that session reads: its run requires an encrypted topic,
-   `rawdata.encryption.key` and `rawdata.encryption.salt` (`journey.not-encrypted`). A secret an option of its fetcher
-   reads must be bound to the origin of the journey's URL.
+   session (`auth name from journey`) stores what that session reads, and one that types a secret stores what follows
+   it: the run of either requires an encrypted topic, `rawdata.encryption.key` and `rawdata.encryption.salt`
+   (`journey.not-encrypted`). A secret an option of its fetcher reads must be bound to the origin of the journey's URL,
+   and the secret of each `type` must be bound to origins (`data.collector.credentials.<name>.origins`), as every
+   `secret '...'` is, or the run is refused before anything is sent.
 2. **The steps in the browser.** The fetcher opens the session (`Fetcher.session`) at the journey's URL with the
    options of `fetch with`, and every step runs on one thread of the journey's own (`dc-journey-<id>`), in order,
    under dc's deadline: the opening under twice the time of an attempt (`data.collector.http.request.timeout.seconds`,
@@ -1008,8 +1009,11 @@ A [journey](language/journey.md) is the start of its specification, and its run 
    last look takes a step's time), any other step under the time of an attempt. A step past its deadline is
    interrupted, and the run fails with `journey.timeout`; so does a `wait for` the page did not match within its bound.
    A step that fails fails the run; its failure names the step by its number and kind, and carries the session's
-   reason, which names no selector, URL or value. A stop of the run interrupts the step. `type` is refused before the
-   run (`lower.type-not-built`) until dc's typing connection is built.
+   reason, which names no selector, URL or value. A stop of the run interrupts the step. A `type` reads its secret on
+   the journey's thread, from the worker's secrets provider into guarded memory (`CredentialStore.typing`, a
+   `TypedSecret`), gives it to the session as a `SecretInput`, which hands the session its bytes and a workspace of
+   guarded memory inside one callback, and asks of an origin whether the secret is bound to it; the secret is wiped
+   when the step ends, however it ends ([A typed secret](#a-typed-secret)).
 3. **The page and the cookies.** The page the browser ends on (`Session.page`) is the journey's response: no status,
    its type (`text/html`), its kind from its type or its first bytes, held to the most of a body
    (`response.too-large`). Then, for each login from the journey, the cookies the browser would send to the origin of
@@ -1081,26 +1085,83 @@ that copies a typed value everywhere it can:
 So the session enables no domain: it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
 `.setDownloadBehavior`, `.close`; `Target.getBrowserContexts`, `.createBrowserContext`, `.createTarget`,
 `.attachToTarget`; `Emulation.setUserAgentOverride`; `Page.navigate`, `.createIsolatedWorld`; `Runtime.callFunctionOn`;
-`Input.dispatchMouseEvent`; `Storage.getCookies`), and drops what the browser sends unasked. A step runs a function of
+`Input.dispatchMouseEvent`; `Storage.getCookies`; and `Input.insertText`, on the typing connection alone), and drops what the browser sends unasked. A step runs a function of
 the plug-in's own in a world of its own beside the page's scripts (`Page.createIsolatedWorld`), which no script of the
 page can change, with the selector or text as an argument (never spliced into code), and gets back a code,
 coordinates or a yes or no, never what the page holds. A click is a press and a release of the mouse at the middle of
 the element (one that has no size, or that another element covers, fails the click); a choice sets the option and
 fires `input` and `change`. A wait looks every 100 ms; a page the browser could not load (Chromium's error page) or one
-that answered 400 or more fails it. Once a step has typed, or tried to, the page and the cookies are read only after a
-wait has matched since. The page (`page()`) is the document's HTML with its doctype, as the browser has it, without a
+that answered 400 or more fails it. The page (`page()`) is the document's HTML with its doctype, as the browser has it, without a
 status, and the cookies (`cookies(origins)`) are those of the session's browser context the browser would send to the
 origins (`Storage.getCookies`), each with its domain as the browser holds it (a leading dot for a domain cookie, none
 for a host's alone). The browser sends a `User-Agent` of Chromium's followed by dc's: it says it is Chromium, and that
-dc drives it. `type` types nothing yet: dc's typing connection, which writes the secret from guarded memory in one
-frame of a connection of its own, comes next; until then dc refuses a journey with a `type` before the run
-(`lower.type-not-built`), and the session's `type` fails and stops the session.
+dc drives it.
+
+#### A typed secret
+
+A `type` puts a secret (a password, a national identity number) into a login page, and the secret stays off the Java
+heap on its way there. End to end:
+
+1. **Read.** The worker's secrets provider reads the secret into guarded memory (secrets-client: locked, guard pages,
+   left out of core dumps); `mounted` reads its file straight into it. dc makes no `String`, `char[]` or `byte[]` of
+   it.
+2. **A connection of its own.** The JDK's WebSocket copies a text into heap buffers it reuses and never wipes, and
+   encodes it on a thread of its own after the callback has returned, so the secret does not go over the session's
+   connection. The session first opens a second, short connection, to the page's own WebSocket
+   (`/devtools/page/<target>`, `TypingConnection`): an RFC 6455 handshake over a blocking `SocketChannel`.
+3. **Where it may go.** With that connection open, the session runs a function of its own in its isolated world that
+   chooses the field in the top document (an `input`, a `textarea` or an editable element, neither disabled nor
+   read-only; the top document's `querySelector` does not look into a frame, so a field in a frame, of the same
+   origin or another, is never typed into), focuses it, keeps it in the world, selects what it held, and gives back
+   the origin of the document and the time the document began (`performance.timeOrigin`). The secret must be bound to
+   that origin (`SecretInput.mayGoTo`, from `data.collector.credentials.<name>.origins`), or nothing is typed and the
+   step fails without reading it.
+4. **Typed.** Then the one message that carries the secret, `Input.insertText`, which the browser types into the
+   focused field: it is the only thing between the check and the typing. It does not
+   attach to the page from the browser's WebSocket: `Target.attachToTarget` is answered with the page's title and URL
+   (`Target.attachedToTarget`), which a script may have filled with what was typed before (a second `type` on the same
+   page; `ChromiumTest` saw it). Inside `SecretInput.withSegment` the message is built in a workspace of guarded memory: a text frame's
+   header, its mask, and the payload masked in place, the secret written into the JSON string byte by byte (a quote,
+   a backslash and a control character escaped). The frame is written from the workspace as a direct buffer, which
+   NIO writes in place, without a copy on the heap; the workspace is wiped, and secrets-client wipes and frees it and
+   the secret's copy after the callback. The browser's answer carries nothing of what it typed; the connection closes.
+5. **Checked after.** A second function checks, in one call, that the document (its `timeOrigin`), its origin and
+   the focused element are still the ones checked. When one is not, the step fails, and with it the run, and the
+   document the browser is on now is not read either. This check finds out, it does not prevent: the browser types
+   into whatever has the focus when the message comes, so a page that moves the focus to another field, or leaves its
+   document for another, in the moment between the check and the message has the secret before the check after runs.
+   The window is one message long, and what can take the secret in it is a page of an origin the secret is bound to,
+   or a page that page opened; the proxy holds where that page can send it. The run fails, so nothing of that page is
+   stored.
+6. **In the browser.** From there the secret is in the kernel's socket buffer and in Chromium, whose page scripts read
+   it and send it to the site. The egress proxy limits where it can go; the browser ends with the session.
+7. **Never read back.** A script of the page may copy what was typed into the page, its title, its URL or storage. So
+   once a step has typed into a document, the session gives neither the page nor the cookies while the top document
+   is that document, even after a wait on it matched: the page's function gets the times the documents typed into
+   began and gives nothing of one of them, so the check and the reading are one call in the browser; the cookies are
+   read only when the document is another. A journey that types ends on another page (a click that sends the form, a
+   `wait for url`), or fails.
+
+What is not kept off the heap, and why: a script of the login page that puts the secret into a cookie, or into what
+the next page shows (from `localStorage`, say), puts it into what dc reads after the login, as the cookies of the
+session and the page; and a site that sends a form with `GET` puts it into a URL the browser shows. A secret is
+typed only into pages of origins the operator binds it to, so such a site is the operator's choice.
+
+**Proven by tests.** `ChromiumTest` types a canary of 48 letters and digits, read from its file into native memory,
+in a JVM of its own, into a real Chromium's page that copies it everywhere it can, sends the form and reads the page
+and the cookies after the login; the JVM then dumps its heap, and the dump holds no copy of the canary, as bytes,
+UTF-16, hex or Base64 (`HeapCanary` of data-collector-testutils). `JourneyRunTest` does the same with a whole worker,
+whose secrets provider `mounted` reads the canary, against the scripted Chromium. A copy put on the heap on purpose
+is found. `FetcherContract` holds every fetcher that offers sessions to the same: a secret read only for an origin it
+may go to, once, on the thread that types; no page or cookies of a document typed into; the secret in no message or
+log line.
 
 **Tests.** `ChromiumTest` runs against the pinned image behind the egress proxy CI starts (`DC_CHROMIUM_ENDPOINT`;
 skipped without it): a login by a choice and a click that ends with its page and its `HttpOnly` cookie, and a fresh
-browser after; a value typed over a second connection into a page that copies it into an attribute, a text node, the
-console, an exception, the title, the URL, `localStorage`, a `fetch` body and header, an image's URL and an `alert`,
-of which nothing comes back over the session's connection; a form posted to an origin the proxy refuses, and a
+browser after; a secret typed into a page that copies it into an attribute, a text node, the console, an exception,
+the title, the URL, `localStorage`, a `fetch` body and header, an image's URL and an `alert`, of which nothing comes
+back over the session's connections, and which is on no part of the typing JVM's heap; a page typed into that is not
+read after a wait on it matched; a secret not typed into an origin it is not bound to; a form posted to an origin the proxy refuses, and a
 metadata address refused by dc's guard and by the proxy, each failing its step; a `go to` the guard refuses; and steps
 that fail without naming their selector.
 
@@ -1123,6 +1184,7 @@ secret, and a token bound with `bind dpop` or `bind tls` is of no use to who rea
 
 | Secret | Outside the heap | On the heap, wiped by dc | On the heap, not wiped: until when it is garbage |
 |---|---|---|---|
+| A secret a journey types (`type ... from secret`) | read into guarded memory for its step, typed from a workspace of guarded memory over a connection of its own, and closed when the step ends | | none, unless the login page copies it into a cookie or into the page after the login, which dc reads ([A typed secret](#a-typed-secret)) |
 | A `secret '...'` value | read into guarded memory each time a text is filled in, and closed at once | the array a text is put together in; the bytes of a body that reads it, when its request is over (every attempt and redirect) | in a URL or a header: `String`s of the request, until the request is over. Given to a signer or a function: the plug-in's `String` and what it makes of it. In a multipart body: the publisher's parts |
 | A client secret (`client secret`) | opened for each attempt of a token request, held until the login ends, then closed | the arrays `Authorization: Basic` is made in | the `Authorization: Basic` header of the token request, a `String`, until the login ends |
 | A refresh token | held from the read under the lock until the login ends, then closed; a rotated one goes back through an array that is wiped | the bytes of the token request's form, when the attempt is over; the bytes of the answer; the array a rotated one is written from | the rotated one as the answer's JSON gives it, a `String`, until the login ends |

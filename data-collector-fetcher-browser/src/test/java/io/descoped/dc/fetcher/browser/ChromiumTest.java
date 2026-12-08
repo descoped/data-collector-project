@@ -1,6 +1,5 @@
 package io.descoped.dc.fetcher.browser;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.Fetched;
@@ -10,49 +9,59 @@ import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
+import io.descoped.dc.test.heap.HeapCanary;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.lang.foreign.MemorySegment;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
-import java.util.function.Function;
 import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The browser session of a journey against a real Chromium, the pinned image CI starts behind its egress proxy: a login
  * by a choice and a click that ends with its page and its cookies, nothing a login page does with what is typed coming
- * back over the session's connection, a page that posts to an origin the proxy refuses, a browser used once, and steps
- * that fail without naming what they looked for. It runs only when {@code DC_CHROMIUM_ENDPOINT} names the DevTools
- * server of the browser ({@code http://127.0.0.1:9223}); {@code DC_BROWSER_SITE_HOST} is the host the browser reaches
+ * back over the session's connections, a secret typed only where it may go and never read back from the page it was
+ * typed into, and never on the heap of the JVM that typed it ({@link HeapCanary}), a page that posts to an origin the
+ * proxy refuses, a browser used once, and steps that fail without naming what they looked for. It runs only when
+ * {@code DC_CHROMIUM_ENDPOINT} names the DevTools server of the browser ({@code http://127.0.0.1:9223}); {@code DC_BROWSER_SITE_HOST} is the host the browser reaches
  * this machine by ({@code host.docker.internal}, the one host the proxy lets through), and {@code DC_BROWSER_SITE_BIND}
  * the address the test's site listens on ({@code 127.0.0.1} by default), and {@code DC_CHROMIUM_EGRESS} the proxy as
  * the browser reaches it ({@code http://egress:3128}, {@code src/test/egress/squid.conf}), which the session puts its
  * browser context behind. The browser is started with {@code restart: always} and its port published at a fixed
  * number: each session ends its browser, and the next waits for the fresh one.
+ * <p>
+ * Each session ends its browser, and Docker starts the next one after a delay that doubles with each restart that
+ * comes within ten seconds of the last (100 ms, 200 ms, ... a minute and more). The test that waits for the browser to
+ * be started again runs first, while the delay is short; the others wait for a fresh browser as long as a session's
+ * opening does.
  */
 @Timeout(300)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ChromiumTest {
 
     private static final String ENDPOINT = System.getenv("DC_CHROMIUM_ENDPOINT");
@@ -67,6 +76,9 @@ class ChromiumTest {
     private static Site site;
     private final List<Session> sessions = new ArrayList<>();
     private final List<Fetcher> fetchers = new ArrayList<>();
+
+    @TempDir
+    Path folder;
 
     @BeforeAll
     static void startSite() {
@@ -115,6 +127,21 @@ class ChromiumTest {
                             div.textContent = 'arrived';
                             document.body.appendChild(div);
                           }, 300);
+                        </script></body></html>
+                        """))
+                // a field that hands the focus to another as soon as it takes it, in a microtask: after the session's
+                // function has returned, before anything else comes
+                .answer("/moves-focus", Site.Answer.html("""
+                        <html><body><form>
+                          <input id="pw" type="password"><input id="other" name="other">
+                        </form>
+                        <script>
+                          const pw = document.getElementById('pw');
+                          const other = document.getElementById('other');
+                          pw.addEventListener('focus', () => queueMicrotask(() => other.focus()));
+                          other.addEventListener('input', () => {
+                            fetch('/beacon', {method: 'POST', body: 'other ' + other.value.length}).catch(() => {});
+                          });
                         </script></body></html>
                         """))
                 .answer("/beacon", Site.Answer.of("text/plain", new byte[0]))
@@ -168,6 +195,7 @@ class ChromiumTest {
     }
 
     @Test
+    @Order(1)
     void thatALoginByAChoiceAndAClickEndsWithItsPageAndItsCookies() throws Exception {
         Session session = open(site.url("/login"));
         String before = browserWebSocket();
@@ -225,16 +253,22 @@ class ChromiumTest {
     }
 
     // what a login page does with a typed value (copied into the page, logged, thrown, posted, put in the title, the
-    // URL and a dialog) never comes back over the session's connection: the session asks for none of it. The value is
-    // typed as B3's typing connection will type it, over a second connection of its own
+    // URL and a dialog) never comes back over the session's connections: the session asks for none of it, and its
+    // typing connection is given only the answers to its two commands
     @Test
     void thatNothingALoginPageDoesWithWhatIsTypedComesBack() throws Exception {
         List<String> heard = Collections.synchronizedList(new ArrayList<>());
         SlotPool pool = new SlotPool(List.of(URI.create(ENDPOINT)), 1);
         try (HttpClient client = HttpClient.newHttpClient()) {
             try (Session session = ChromiumSession.open(pool, URI.create(EGRESS), client,
-                    new SessionRequest(site.url("/login"), Map.of()), context(), heard::add)) {
-                walk(client, session);
+                    new SessionRequest(site.url("/login"), Map.of()), context(), heard::add);
+                 NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+                walk(session, secret);
+                assertEquals(2, secret.reads(), "the secret is read once each time it is typed");
+                assertEquals(2, secret.asked(), "the secret is asked of the top document's origin each time");
+                assertTrue(new String(session.page().bytes().orElseThrow(), StandardCharsets.UTF_8)
+                        .contains("class=\"account\""), "the page the login ends on is read");
+                assertEquals(1, session.cookies(List.of(URI.create(site.origin()))).size());
             }
             assertTrue(received("/beacon").stream().anyMatch(request -> request.body().equals(CANARY)),
                     "the page posted the value");
@@ -249,10 +283,16 @@ class ChromiumTest {
         }
     }
 
-    // the value typed, the page's copies of it seen, the form sent, and its page reached
-    private static void walk(HttpClient client, Session session) throws Exception {
-        typeOnASecondConnection(client, "#pw", CANARY);
+    private boolean isTheSite(URI origin) {
+        return URI.create(site.origin()).equals(origin);
+    }
+
+    // the value typed, the page's copies of it seen (in its title and its URL too), typed again into the page that
+    // holds them, the form sent, and its page reached
+    private static void walk(Session session, NativeSecret secret) throws Exception {
+        session.type("#pw", secret);
         assertTrue(session.waitFor(new SessionWait.Element("[data-copy]"), Duration.ofSeconds(10)));
+        session.type("#pw", secret);
         session.click("#go");
         assertTrue(session.waitFor(new SessionWait.Url(site.url("/overview")), Duration.ofSeconds(20)));
         Thread.sleep(500);
@@ -294,31 +334,85 @@ class ChromiumTest {
         assertThrows(FetchFailedException.class, () -> session.click("#go"), "the session has stopped");
     }
 
-    // B2 types nothing: the secret is not read, and the session stops
+    // the page and the cookies of the document a secret was typed into are not read, even after a wait on it matched:
+    // its scripts copied the secret into it
     @Test
-    void thatTypingIsNotBuiltYet() throws Exception {
-        Session session = open(site.url("/login"));
-        SecretInput secret = new SecretInput() {
-            @Override
-            public long length() {
-                return CANARY.length();
-            }
+    void thatThePageTypedIntoIsNotRead() throws Exception {
+        try (NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+            Session session = open(site.url("/login"));
+            session.type("#pw", secret);
+            assertTrue(session.waitFor(new SessionWait.Element("[data-copy]"), Duration.ofSeconds(10)),
+                    "the page copied it");
+            FetchFailedException page = assertThrows(FetchFailedException.class, session::page);
+            assertFalse(page.reason().contains(CANARY), page::reason);
+            session.close();
 
-            @Override
-            public <R> R withSegment(Function<? super MemorySegment, ? extends R> action) {
-                return fail("the secret is read");
-            }
+            Session other = open(site.url("/login"));
+            other.type("#pw", secret);
+            assertTrue(other.waitFor(new SessionWait.Text(CANARY.substring(0, 6)), Duration.ofSeconds(10)));
+            assertThrows(FetchFailedException.class, () -> other.cookies(List.of(URI.create(site.origin()))));
+        }
+    }
 
-            @Override
-            public boolean mayGoTo(URI origin) {
-                return fail("the secret is asked");
-            }
-        };
+    // a secret goes only to the origins it may go to: asked of the top document's, and not read when it is not one; a
+    // field that is none is not typed into, and neither failure names the selector
+    @Test
+    void thatASecretIsTypedOnlyWhereItMayGo() throws Exception {
+        try (NativeSecret elsewhere = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8),
+                origin -> origin.getHost().equals("elsewhere.test"));
+             NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+            Session session = open(site.url("/login"));
+            FetchFailedException refused = assertThrows(FetchFailedException.class,
+                    () -> session.type("#pw", elsewhere));
+            assertTrue(refused.reason().contains("may not go"), refused::reason);
+            assertEquals(0, elsewhere.reads(), "the secret is not read");
+            assertTrue(elsewhere.asked() > 0);
+            assertThrows(FetchFailedException.class, session::page, "the session has stopped");
+            session.close();
 
-        FetchFailedException none = assertThrows(FetchFailedException.class,
-                () -> session.type("#secret-name-of-a-field", secret));
-        assertFalse(none.reason().contains("secret-name"), none::reason);
-        assertThrows(FetchFailedException.class, () -> session.page());
+            Session other = open(site.url("/login"));
+            FetchFailedException none = assertThrows(FetchFailedException.class,
+                    () -> other.type("#secret-name-of-a-field", secret));
+            assertFalse(none.reason().contains("secret-name"), none::reason);
+            assertEquals(0, secret.reads(), "the secret is not read");
+            assertTrue(received("/beacon").stream().noneMatch(request -> request.body().contains(CANARY)));
+        }
+    }
+
+    // a page that moves the focus between the check and the typing gets the secret in the other field, as the browser
+    // types into what has the focus: the check after the typing finds it and fails the step, and the page is not read
+    @Test
+    void thatAPageThatMovesTheFocusWhileASecretIsTypedFailsTheStep() throws Exception {
+        try (NativeSecret secret = NativeSecret.of(CANARY.getBytes(StandardCharsets.UTF_8), this::isTheSite)) {
+            Session session = open(site.url("/moves-focus"));
+            FetchFailedException changed = assertThrows(FetchFailedException.class, () -> session.type("#pw", secret));
+            assertTrue(changed.reason().contains("changed while a secret was typed"), changed::reason);
+            assertFalse(changed.reason().contains(CANARY));
+            assertEquals(1, secret.reads());
+            assertThrows(FetchFailedException.class, session::page, "the session has stopped");
+            session.close();
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (received("/beacon").stream().noneMatch(request -> request.body().equals("other " + CANARY.length()))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            assertTrue(received("/beacon").stream().anyMatch(request -> request.body().equals("other "
+                    + CANARY.length())), "the secret went to the field the page moved the focus to");
+        }
+    }
+
+    // the secret, read from its file into native memory and typed into a page that copies it everywhere it can, is on
+    // no part of the heap of the JVM that typed it: not in what the browser answered, not in the page or the cookies
+    // it read after the login, and not in what was garbage
+    @Test
+    void thatTheTypedSecretIsNotOnTheHeap() throws Exception {
+        HeapCanary canary = HeapCanary.create(folder, "typed.secret");
+        HeapCanary.Run run = canary.run(TypingSubject.class, canary.file().toString(), ENDPOINT, EGRESS,
+                site.url("/login").toString(), SITE_HOST, site.url("/overview").toString());
+        run.assertClean();
+        assertTrue(received("/beacon").stream().anyMatch(request -> request.body().equals(canary.value())),
+                "the page was typed into, and copied what was typed");
+        assertTrue(received("/submit").stream().anyMatch(request -> request.body().contains(canary.value())));
     }
 
     // the WebSocket of the browser, as its DevTools server names it now; null while it starts
@@ -336,22 +430,4 @@ class ChromiumTest {
         }
     }
 
-    // types a text into a field of the session's page over a connection of the test's own
-    private static void typeOnASecondConnection(HttpClient client, String selector, String text) throws Exception {
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        try (Cdp cdp = Cdp.connect(client, URI.create(browserWebSocket()), deadline, 1L << 20)) {
-            String target = null;
-            for (JsonNode info : cdp.call("Target.getTargets", Cdp.params(), null, deadline).path("targetInfos")) {
-                if ("page".equals(info.path("type").asText()) && info.path("url").asText().startsWith(site.origin())) {
-                    target = info.path("targetId").asText();
-                }
-            }
-            assertTrue(target != null, "the session's page");
-            String session = cdp.call("Target.attachToTarget", Cdp.params().put("targetId", target)
-                    .put("flatten", true), null, deadline).path("sessionId").asText();
-            cdp.call("Runtime.evaluate", Cdp.params().put("expression", "document.querySelector('" + selector
-                    + "').focus()"), session, deadline);
-            cdp.call("Input.insertText", Cdp.params().put("text", text), session, deadline);
-        }
-    }
 }
