@@ -226,7 +226,9 @@ public final class CanonicalUrl {
         }
         try {
             host = IDN.toASCII(host).toLowerCase(Locale.ROOT);
-        } catch (IllegalArgumentException _) {
+        } catch (RuntimeException _) {
+            // an IllegalArgumentException for what is no name; the JDK's Punycode throws a plain RuntimeException for
+            // a label of more than 1 000 characters, and a site writes what it likes
             return null;
         }
         if (host.isEmpty() || host.startsWith(".") || host.endsWith(".") || host.contains("..")) {

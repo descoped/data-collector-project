@@ -213,6 +213,14 @@ class CanonicalUrlTest {
     }
 
     @Test
+    void aHostWithAVeryLongLabelIsNone() {
+        // java.net.IDN gives up on a label this long with no IllegalArgumentException
+        String host = "é".repeat(1001);
+        assertNull(CanonicalUrl.of("https://" + host + "/"));
+        assertNull(CanonicalUrl.resolve("https://example.org/", "//" + host + "/a"));
+    }
+
+    @Test
     void aReferenceWithoutABaseIsNone() {
         assertNull(CanonicalUrl.resolve(null, "/a"));
         assertNull(CanonicalUrl.resolve("/b", "/a"));
