@@ -164,7 +164,9 @@ jobs:
       # The tag was built and tested by release:prepare; nothing tests it again. The signing key and the Portal token
       # exist only in this step: the key in a keyring under RUNNER_TEMP, the token in settings.xml, which sends it only
       # to the Portal (repositoryOrigins, credentialScope strict). The bundle is built first without the upload and
-      # checked: the SDK's modules and nothing else, every file signed; only then is it built again and uploaded. A dry
+      # checked: the SDK's modules and nothing else, every file signed; only then is it built again and uploaded (the
+      # plugin uploads only the bundle it builds: the second build is trusted to give the same set, from the same
+      # reactor and POMs, and its bytes, a reproducible build, but for the new signatures). A dry
       # run gets no token, so it can never upload, whatever happens to skipUpload.
       - name: Sign, check and upload
         if: steps.published.outputs.yes != 'true'

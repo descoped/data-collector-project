@@ -281,7 +281,7 @@
                                  SHA-512, two more files per artifact on the namespace's monthly file count. -->
                             <checksums>required</checksums>
                             <!-- The Portal publishes the deployment by itself once it is validated: a release is
-                                 started on Ove's word, with nothing to press. The deploy waits only until the Portal
+                                 started on the owner's word, with nothing to press. The deploy waits only until the Portal
                                  has validated it (the default waitUntil), so a rejected bundle fails the Release
                                  workflow, but no runner waits the 10 to 60 minutes Central takes to publish; the
                                  images and the GitHub release come after it. -->

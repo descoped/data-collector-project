@@ -81,7 +81,9 @@ next=4.0.1-SNAPSHOT        # the development version after it
 
 ### 1. Prepare: version, tag
 
-On a clean checkout of `master`, as it is on GitHub, with `JAVA_HOME` at a JDK 27:
+On a clean checkout of `master`, as it is on GitHub, with `JAVA_HOME` at a JDK 27. CI must have passed on its last
+commit; if that commit changed only Markdown (as the pull request that dates the CHANGELOG section does), CI did not
+run on it: `gh workflow run ci.yml --ref master`, and wait until it passes.
 
 ```sh
 ./mvnw -B release:prepare -DreleaseVersion="${version:?}" -DdevelopmentVersion="${next:?}"
