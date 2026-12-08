@@ -20,6 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.ECPrivateKey;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
@@ -89,13 +90,26 @@ final class Dpop {
      * @return the proof
      */
     String proof(String method, String url, String accessToken) {
+        return boundProof(method, url, accessToken == null ? null : ath(accessToken));
+    }
+
+    /**
+     * A new proof for a request, bound to an access token by its hash, which is all a proof holds of it.
+     *
+     * @param method the method
+     * @param url    the URL the request goes to
+     * @param ath    the hash of the access token the request carries ({@link #ath}), or {@code null} for a request to
+     *               the token endpoint
+     * @return the proof
+     */
+    String boundProof(String method, String url, String ath) {
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(Instant.now()))
                 .claim("htm", method)
                 .claim("htu", htu(url));
-        if (accessToken != null) {
-            claims.claim("ath", ath(accessToken));
+        if (ath != null) {
+            claims.claim("ath", ath);
         }
         Origin origin = Origin.of(url);
         String nonce = origin == null ? null : nonces.get(origin.toString());
@@ -153,11 +167,13 @@ final class Dpop {
      * @return the hash
      */
     static String ath(String accessToken) {
+        byte[] token = accessToken.getBytes(StandardCharsets.US_ASCII);
         try {
-            return Base64URL.encode(MessageDigest.getInstance("SHA-256")
-                    .digest(accessToken.getBytes(StandardCharsets.US_ASCII))).toString();
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(token)).toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
+        } finally {
+            Arrays.fill(token, (byte) 0);
         }
     }
 

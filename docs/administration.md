@@ -606,11 +606,14 @@ See [Client certificates](#client-certificates).
 
 A specification reads a secret with `secret 'name'`, and an `oauth` login names its key, client secret or refresh
 token with `client key "name"`, `client secret "name"` or `grant refresh token "name"`
-([auth 1](language/auth.md#the-client)): each is read from the worker's secrets provider, into guarded memory, when a request is made with it, and closed when its text has been copied into
-that request. Every named credential is bound by the operator, and fails closed without a binding: a secret to the
+([auth 1](language/auth.md#the-client)): each is read from the worker's secrets provider, into guarded memory. A
+secret and a key are read when a request is made with them, and closed when the text is copied into the request or the
+signature is made; a login's client secret and refresh token are held there until the login ends. Every named
+credential is bound by the operator, and fails closed without a binding: a secret to the
 origins of the requests it may go into (`.origins`), a signer's key to the origins of the requests it may sign
-(`.origins`), a login's credential to the issuers it may go to (`.issuers`). The text of a secret then lives in the request being sent (its URL, a header or its body) until that
-attempt is done with; it never reaches a variable of the run, the stream, a page mark, a query, a log or a dry run's
+(`.origins`), a login's credential to the issuers it may go to (`.issuers`). The text of a secret then lives in the
+request being sent (its URL, a header or its body) until the request is done with, and on the Java heap longer than
+that where Java cannot wipe it ([Secrets in memory](architecture.md#secrets-in-memory)); it never reaches a variable of the run, the stream, a page mark, a query, a log or a dry run's
 answer (which shows `****`). A key is read again for each signature and closed when it is made. The secrets client is
 opened at a run's first read and closed when the run ends. dc writes to the provider only the refresh token an issuer
 rotated, as a new version of its secret, before the new access token is used; a login with the refresh token grant

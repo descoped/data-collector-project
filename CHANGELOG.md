@@ -1275,6 +1275,13 @@ may change. Every such change is listed here.
 
 ### Security
 
+- **Secrets that must pass the Java heap are copied late and wiped where dc can.** A client secret and a refresh token
+  stay in guarded memory while their login runs, and are never made a `String` of their own; a token request is made as
+  bytes, wiped when the attempt is over; the bytes of a login's answers, the body of a request that reads a
+  `secret '...'`, and the pieces a response arrives in are wiped once used; a DPoP login's session no longer keeps a
+  second copy of its access token. [Secrets in memory](docs/architecture.md#secrets-in-memory) says where each secret
+  is, for how long, and what Java keeps that cannot be wiped.
+
 - **The address guard** (`io.descoped.dc.core.http.AddressGuard`). Before each hop of a request to a host the text
   does not write is sent, the first hop included (a host a value, a setting or a call fills in, such as a link from
   the source's answer, or one a redirect leads to), its name is resolved and the hop is refused (`address.refused`,

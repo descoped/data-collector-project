@@ -52,6 +52,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -326,17 +327,38 @@ final class RequestSender {
      * offers the login's certificate bundle in TLS ({@code client tls}).
      *
      * @param function   the request, as a function
-     * @param variables  what gives its variables, for each attempt
+     * @param attempts   what gives its variables and its form, for each attempt
      * @param via        the client it is sent with, or {@code null} for the run's
      * @param refreshing the renewal of a refresh token the request is, or {@code null} for any other
      * @return the answer, accepted
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
-    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<Map<String, Object>> variables,
+    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<OAuthAttempt> attempts,
                          Client via, Refreshing refreshing) {
-        Prepared prepared = prepare(function, AcceptDefaults.JSON, variables.get(), true);
+        OAuthAttempt attempt = attempts.get();
+        Prepared prepared = prepare(function, AcceptDefaults.JSON, attempt.variables(), true, attempt.form());
         prepared.via = via;
-        return fetch(prepared, first(prepared, null), null, null, null, variables, refreshing);
+        return fetch(prepared, first(prepared, null), null, null, null, attempts, refreshing);
+    }
+
+    /**
+     * What one attempt of a request dc makes for an {@code oauth} login is made of.
+     *
+     * @param variables the variables of the request
+     * @param form      the form of a token request, encoded, which is sent as its body and wiped when the attempt is
+     *                  over; {@code null} for a request without one
+     */
+    record OAuthAttempt(Map<String, Object> variables, byte[] form) {
+
+        /**
+         * Shows that there is one, never a variable or the form.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "OAuthAttempt";
+        }
     }
 
     /**
@@ -481,6 +503,10 @@ final class RequestSender {
             if (function.method() == Method.GET) {
                 events.getFailed(prepared == null ? "" : Masking.url(prepared.url), e);
             }
+            if (prepared != null) {
+                // its login may have failed before anything was sent
+                prepared.wipe();
+            }
             throw e;
         }
     }
@@ -533,11 +559,38 @@ final class RequestSender {
     // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
     private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin) {
+        return prepare(function, accept, variables, ofALogin, null);
+    }
+
+    // form: the body of a token request of an oauth login, which dc made itself, else null
+    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+                             boolean ofALogin, byte[] form) {
         Read read = new Read();
         RequestBodies.Body body = switch (function.method()) {
-            case POST, PUT -> bodies.body(function.body(), variables, read.body::add);
+            case POST, PUT -> form != null ? RequestBodies.form(form)
+                    : bodies.body(function.body(), variables, read.body::add);
             case GET, DELETE -> null;
         };
+        try {
+            return prepare(function, accept, variables, ofALogin, read, body);
+        } catch (RuntimeException e) {
+            // nothing is sent
+            wipe(body, read, ofALogin);
+            throw e;
+        }
+    }
+
+    // the bytes of a body that holds a secret, of a request of a login or one that reads a secret, are wiped once the
+    // request is over: java.net.http sends copies of them, which dc cannot reach. A dry run reads no secret, and shows
+    // the body it made
+    private void wipe(RequestBodies.Body body, Read read, boolean ofALogin) {
+        if (body != null && shown == null && (ofALogin || !read.body.isEmpty())) {
+            body.wipe();
+        }
+    }
+
+    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+                             boolean ofALogin, Read read, RequestBodies.Body body) {
         List<Line> own = new ArrayList<>();
         function.headers().forEach((name, written) -> written.forEach(value -> {
             Set<String> secrets = new LinkedHashSet<>();
@@ -728,14 +781,14 @@ final class RequestSender {
     }
 
     // the attempts of the request; the file of an item stream is deleted when the request fails; fresh, for a request
-    // dc makes for an oauth login, gives its variables anew for each attempt
+    // dc makes for an oauth login, gives its variables and its form anew for each attempt
     private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
-                          FileBodyHandler file, Supplier<Map<String, Object>> fresh) {
+                          FileBodyHandler file, Supplier<OAuthAttempt> fresh) {
         return fetch(prepared, request, session, retry, file, fresh, null);
     }
 
     private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
-                          FileBodyHandler file, Supplier<Map<String, Object>> fresh, Refreshing refreshing) {
+                          FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
         io.descoped.dc.api.model.Request function = prepared.function;
         Attempts attempts = null;
         long started = System.nanoTime();
@@ -747,6 +800,9 @@ final class RequestSender {
         } catch (RuntimeException | Error e) {
             Fetched.delete(attempts == null ? file : attempts.file);
             throw e;
+        } finally {
+            // every attempt is over
+            (attempts == null ? prepared : attempts.prepared).wipe();
         }
         long duration = System.nanoTime() - started;
         events.requestDone(kind(function), function.id(), Duration.ofNanos(duration));
@@ -896,6 +952,15 @@ final class RequestSender {
             return hop.carriesBody() ? bodyBytes() : new byte[0];
         }
 
+        // wipes the body, and the bytes read of it for a signer or a fetcher (which keep copies of their own), when it
+        // holds a secret: the request is over
+        void wipe() {
+            RequestSender.this.wipe(body, read, ofALogin);
+            if (bodyBytes != null && shown == null && (ofALogin || !read.body.isEmpty())) {
+                Arrays.fill(bodyBytes, (byte) 0);
+            }
+        }
+
         // the headers in the order a hop sends them, without a signature: the body's Content-Type, the source's, the
         // login's, the request's own, the cookies of the login a request of a login is of, then dc's defaults (not in
         // a dry run, which shows the headers the text gives)
@@ -1014,8 +1079,8 @@ final class RequestSender {
         private final Acceptance acceptance;
         private Map<String, Object> variables;
         private final Retry retry;
-        // of a request dc makes for an oauth login: its variables, made new for each attempt; else null
-        private final Supplier<Map<String, Object>> fresh;
+        // of a request dc makes for an oauth login: its variables and form, made new for each attempt; else null
+        private final Supplier<OAuthAttempt> fresh;
         // of a token request of the refresh token grant: its secret and the lock of its renewal; else null
         private final Refreshing refreshing;
         // the status of the answer to the attempt sent last, or -1 when it has none
@@ -1050,7 +1115,7 @@ final class RequestSender {
         private boolean sessionSent;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
-                 FileBodyHandler file, Supplier<Map<String, Object>> fresh, Refreshing refreshing) {
+                 FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
             this.prepared = prepared;
             this.function = prepared.function;
             this.request = request;
@@ -1074,7 +1139,9 @@ final class RequestSender {
                     if (fresh != null && attempt > 1) {
                         // a request dc makes for an oauth login is made anew: a grant is never sent twice
                         Client via = prepared.via;
-                        prepared = prepare(function, prepared.accept, fresh.get(), true);
+                        prepared.wipe();
+                        OAuthAttempt next = fresh.get();
+                        prepared = prepare(function, prepared.accept, next.variables(), true, next.form());
                         prepared.via = via;
                         variables = prepared.variables;
                         request = prepared.build(null, Map.of());

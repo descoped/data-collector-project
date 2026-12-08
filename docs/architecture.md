@@ -980,6 +980,43 @@ tests and its `FetcherContract` run against it. `LightpandaTest` runs the fetche
 that CI starts (`DC_BROWSER_ENDPOINT`; skipped without it): real scripts that add links, a redirect, a navigation by a
 script and by a `meta refresh`, a window, a request to a metadata address, a PDF, and a selector.
 
+## Secrets in memory
+
+A secret dc reads from a secrets provider (secrets-client) is in guarded native memory, outside the Java heap, until
+dc reads it inside a callback. Java's HTTP client and TLS take a header and a URL as a `String` and a body as bytes, so
+a secret that goes into a request is on the heap for a while. dc copies it as late as it can, and wipes the arrays that
+are its own once they are used. It cannot wipe the rest.
+
+**What can never be wiped.** A `String` cannot be overwritten; it is garbage once nothing refers to it, and its
+characters stay in memory until the memory is used again (a copying collector may leave a copy behind too). The JDK
+and the libraries make copies dc cannot reach: `java.net.http` holds the headers and the URL of a request as `String`s
+and copies a body into buffers of its own; TLS encrypts and decrypts through buffers on the heap; a compressed answer
+is decoded through buffers of the decoder; Jackson, which reads a token endpoint's answer and jq's input, makes a
+`String` of each value and reuses its parse buffers without wiping them. A heap dump, `/proc/<pid>/mem` or an
+out-of-memory dump of a server with a run in progress, or soon after one, can therefore hold what the table says is on
+the heap. A client that proves itself with a key (`client key`, `client certificate`, `client tls`) sends no client
+secret, and a token bound with `bind dpop` or `bind tls` is of no use to who reads it.
+
+| Secret | Outside the heap | On the heap, wiped by dc | On the heap, not wiped: until when it is garbage |
+|---|---|---|---|
+| A `secret '...'` value | read into guarded memory each time a text is filled in, and closed at once | the array a text is put together in; the bytes of a body that reads it, when its request is over (every attempt and redirect) | in a URL or a header: `String`s of the request, until the request is over. Given to a signer or a function: the plug-in's `String` and what it makes of it. In a multipart body: the publisher's parts |
+| A client secret (`client secret`) | opened for each attempt of a token request, held until the login ends, then closed | the arrays `Authorization: Basic` is made in | the `Authorization: Basic` header of the token request, a `String`, until the login ends |
+| A refresh token | held from the read under the lock until the login ends, then closed; a rotated one goes back through an array that is wiped | the bytes of the token request's form, when the attempt is over; the bytes of the answer; the array a rotated one is written from | the rotated one as the answer's JSON gives it, a `String`, until the login ends |
+| The access token of an `oauth` login | | the bytes of the token endpoint's answer, once it is read | the `String`s of the answer's JSON, until the login ends; the `Authorization` header of the session, until the login is renewed or the run ends (of a DPoP login the session keeps the header and the token's hash) |
+| What a login by requests gets: tokens, `next` values | | the bytes of each answer, once its `next` values and `expires` are read; the bytes of its requests' bodies, when each is over | the `next` values, until the login ends; the session's headers, until the login is renewed or the run ends |
+| Login cookies, session cookies | | the bytes of the answers, as above | the cookies of the session and its `Cookie` headers, `String`s, until the login is renewed or the run ends; never written anywhere |
+| Signed grants, client assertions, DPoP proofs | | the bytes of the token request's form | `String`s, until the login or the request is over; a grant and an assertion hold for 60 seconds |
+| A signing key (`client key`, a signer's `key`) | read into guarded memory for each signature, and closed | the copy secrets-client hands over | the key parsed for the signature (a `String` of a JWK or of a PEM, its DER, the key objects of the JDK), until the signature is made |
+| The DPoP key | | | made on the heap, there for the run |
+| A certificate bundle: key, passphrase | read into guarded memory when the bundle is loaded, and closed: the passphrase, and from a secrets provider the whole bundle (the files of a scanned directory are read straight into arrays) | the passphrase, PEM and PKCS#12 arrays, once the `SSLContext` is built | the private key in the `SSLContext` and its bundle, for as long as the worker |
+| The content encryption key and salt (`rawdata.encryption.*`) | read into guarded memory, and closed once the key is derived | the arrays the key is derived from | the derived key, and what the JDK's key derivation keeps, for as long as the content store |
+| The password of the store of host state `postgres` | held for as long as the store | | a `String` while a connection opens, as the JDBC driver takes one (the driver wipes the arrays it makes of it, not the `String`) |
+| The server's API token (`http.authentication.bearer.token`) | | | in dc's configuration, for as long as the server; the server compares its SHA-256 |
+
+What a secrets provider does to fetch a secret before it is in guarded memory is secrets-client's own. Values from
+`setting '...'` and the configuration are not secrets in this sense: they are `String`s of the configuration for as
+long as the server.
+
 ## The server
 
 ### The application (data-collector-server-base)

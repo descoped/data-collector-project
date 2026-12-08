@@ -14,6 +14,7 @@ import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -43,8 +44,10 @@ import java.util.regex.Pattern;
  *       one through a name: the text of the secret is read from the worker's secrets provider ({@link SecretSource})
  *       only where a text of a request is filled in ({@link #fill}), which tells the name of each secret it reads, so
  *       that the request is checked against the origins the secret is bound to; it is read into guarded memory that
- *       is closed once the text is copied into the request. A text that is written to the stream or names where a
- *       request goes ({@link #fillPublic}), and {@link ValueText}, refuse it.</li>
+ *       is closed once the text is copied into the request. The text is put together in an array that is wiped
+ *       ({@link WipedText}), and a body is made without a {@code String} of it ({@link #fillBytes}). A text that is
+ *       written to the stream or names where a request goes ({@link #fillPublic}), and {@link ValueText}, refuse
+ *       it.</li>
  *   <li>A {@link FunctionCall} gives what its function gives for the values of its arguments, in order: a name its
  *       value with its type, a whole number a {@code Long}, a boolean a {@code Boolean}, a text a {@code String} and a
  *       setting its text or {@code null}. A function that throws fails the step, with a message that names the
@@ -204,6 +207,34 @@ public final class Values {
     }
 
     /**
+     * A value as the bytes of a body: what {@link #fill} gives, encoded, with no {@code String} of what a template or
+     * a secret gives. The caller wipes the array when it is done with it. What a function of a provider gives is a
+     * {@code String} before it is encoded.
+     *
+     * @param value   the value
+     * @param names   the names the value sees
+     * @param field   what the value is, named in a failure
+     * @param read    told the name of each secret the value reads, before it is read; it may throw to refuse it
+     * @param charset the charset of the bytes
+     * @return the bytes, in an array of their own
+     * @throws EvaluationException as {@link #fill}
+     */
+    public byte[] fillBytes(Value value, Map<String, ?> names, String field, Consumer<String> read,
+                            Charset charset) {
+        try (WipedText text = new WipedText()) {
+            switch (value) {
+                case Template template when template.hasPlaceholders() -> fill(template, names, field, read, text);
+                case Secret secret -> {
+                    read.accept(secret.name());
+                    secrets.append(secret.name(), text);
+                }
+                default -> text.append(fill(value, names, field, read));
+            }
+            return text.bytes(charset);
+        }
+    }
+
+    /**
      * The names of the secrets a value reads with the names it sees: a secret's own, and those a name that holds a
      * {@link SecretText} reads, in a template or as an argument of a call. Nothing is read or called.
      *
@@ -282,7 +313,19 @@ public final class Values {
         if (!template.hasPlaceholders()) {
             return template.text();
         }
-        StringBuilder text = new StringBuilder();
+        // a template that is one name that holds a text gives that text itself: no copy of it is made
+        if (template.parts().size() == 1 && template.parts().getFirst() instanceof Template.Name(var name)
+                && names.get(name) instanceof String only) {
+            return only;
+        }
+        try (WipedText text = new WipedText()) {
+            fill(template, names, field, read, text);
+            return text.text();
+        }
+    }
+
+    // the parts of a template, appended to a text that is wiped once what is made of it is made
+    private void fill(Template template, Map<String, ?> names, String field, Consumer<String> read, WipedText text) {
         for (Template.Part part : template.parts()) {
             switch (part) {
                 case Template.Plain plain -> text.append(plain.text());
@@ -291,6 +334,8 @@ public final class Values {
                     if (named instanceof SecretText(Secret(var secret), _, _)) {
                         read.accept(secret);
                         secrets.append(secret, text);
+                    } else if (named instanceof SecretText held && held.value() instanceof Template inner) {
+                        fill(inner, held.names(), field, read, text);
                     } else if (named instanceof SecretText held) {
                         text.append(text(reveal(held, field, read), "The name " + name.name() + " in " + field
                                 + " is null"));
@@ -302,7 +347,6 @@ public final class Values {
                         + called(call.call()) + " in " + field + " gives nothing"));
             }
         }
-        return text.toString();
     }
 
     // what a value that reads a secret gives, filled in now with the names it saw: a secret its text, a template its

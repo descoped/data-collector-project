@@ -183,7 +183,12 @@ dc writes of its own has no request and the resource type `record`. The
   login's client key and client secret)
   are read with the secrets client into guarded memory, used inside a `Secret`'s callback and closed; they are never in
   dc's configuration, whose `rawdata.encryption.*` and `data.collector.sslBundle.*` keys (and `data.collector.secrets.*` for a run's secrets) name the secrets and configure
-  the provider. (Known violations in the 2.x code are being fixed PR by PR; new code must not add any.)
+  the provider. What must pass the heap is copied as late as it
+  can be and wiped where dc owns the array: a text that may hold a secret is put together in a `WipedText`, never a
+  `StringBuilder`; a login's client secret and refresh token are `Secret`s until the login ends and never a `String`; the
+  body of a request that reads a secret or belongs to a login, and a login's answers, are wiped once used.
+  `docs/architecture.md` (*Secrets in memory*) lists where each secret is on the heap; a change to a secret's path changes
+  that table (`SecretsWipedTest`). (Known violations in the 2.x code are being fixed PR by PR; new code must not add any.)
 - **Always the latest stable version** of every library, plugin, action, base image and engine (PostgreSQL 18), except
   where a rule above or in `renovate.json` holds one back. Pre-releases only on request. Old and outdated code and
   configuration is removed, not carried along.
