@@ -144,7 +144,7 @@ class JourneyOAuthTest {
     // browser
     private SpecificationCase records() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
-        Files.writeString(secrets, "content.key=a-key-of-the-test\ncontent.salt=a-salt-of-the-test\n",
+        Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Path mounted = Files.createDirectories(folder.resolve("mounted"));
         Files.writeString(mounted.resolve(KEY), new ECKey.Builder(Curve.P_256, (ECPublicKey) ec.getPublic())
@@ -154,8 +154,7 @@ class JourneyOAuthTest {
                 .map(OAuthProvider.hostMapping(testServer))
                 .configure("rawdata.encryption.secrets.provider", "safe-configuration")
                 .configure("rawdata.encryption.secrets.property-resource-path", secrets.toString())
-                .configure("rawdata.encryption.key", "content.key")
-                .configure("rawdata.encryption.salt", "content.salt")
+                .configure("rawdata.encryption.keys", "content.key")
                 .configure("data.collector.secrets.provider", "mounted")
                 .configure("data.collector.secrets.mounted.directory", mounted.toString())
                 .bindIssuers(KEY, OAuthProvider.ISSUER)

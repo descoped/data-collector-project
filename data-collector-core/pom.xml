@@ -38,6 +38,12 @@
             <artifactId>secrets-client-api</artifactId>
             <version>${secrets-client-api.version}</version>
         </dependency>
+        <!-- Secret and SecretMemory; pinned for secrets-client and encryption-util alike -->
+        <dependency>
+            <groupId>io.descoped.safe</groupId>
+            <artifactId>safe-buffers</artifactId>
+            <version>${safe-buffers.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.descoped.secrets</groupId>
             <artifactId>secrets-provider-safe-configuration</artifactId>

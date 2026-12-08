@@ -64,8 +64,7 @@ class FregKomplettUttrekkTest {
                 .value("data.collector.sslBundle.passphrase", "ssb-prod-p12-passphrase")
                 .value("rawdata.encryption.secrets.provider", "google-secret-manager")
                 .value("rawdata.encryption.secrets.project-id", "descoped-team")
-                .value("rawdata.encryption.key", "rawdata-prod-freg-encryption-key")
-                .value("rawdata.encryption.salt", "rawdata-prod-freg-encryption-salt")
+                .value("rawdata.encryption.keys", "rawdata-prod-freg-encryption-key")
                 .environment("DC_")
                 .build();
 

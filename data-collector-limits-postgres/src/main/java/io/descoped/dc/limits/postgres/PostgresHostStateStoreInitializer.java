@@ -2,7 +2,7 @@ package io.descoped.dc.limits.postgres;
 
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreInitializer;
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.service.provider.api.ProviderException;
 

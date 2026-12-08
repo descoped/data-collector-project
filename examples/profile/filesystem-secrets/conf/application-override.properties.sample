@@ -25,11 +25,10 @@ data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 
 #
-# The content encryption key and salt from Google Secret Manager instead of the files in /secrets: the names of the
-# two secrets, read with the same credentials.
+# The content encryption keys from Google Secret Manager instead of the file in /secrets: the names of their secrets,
+# newest first, read with the same credentials.
 #
 #rawdata.encryption.secrets.provider=google-secret-manager
 #rawdata.encryption.secrets.project-id=
 #rawdata.encryption.secrets.credentials-path=/certs/application_default_credentials.json
-#rawdata.encryption.key=
-#rawdata.encryption.salt=
+#rawdata.encryption.keys=

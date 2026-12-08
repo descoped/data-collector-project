@@ -24,8 +24,8 @@ Prerequisites:
 
 - JDK 27. Every class file targets Java 27 (`maven.compiler.release` 27), and CI builds and tests on JDK 27.
   JDK 27's preview features are on (`--enable-preview`), for structured concurrency. A JVM that reads secrets (the
-  encryption key and salt, a certificate bundle) gives the secrets client native access
-  (`--enable-native-access=io.descoped.secrets.api`), which keeps them in guarded native memory.
+  encryption keys, a certificate bundle) gives the secrets client native access
+  (`--enable-native-access=io.descoped.safe`), which keeps them in guarded native memory.
 - Docker with Compose v2, to build and run the server image and the setups in [`examples/`](../examples/README.md).
   The image (`data-collector-server/Dockerfile`) is a `jlink` runtime of Eclipse Temurin 27 on distroless Debian 13
   with OpenSSL 3, for amd64 and arm64.
@@ -127,9 +127,9 @@ The Descoped libraries each module requires:
 | `io.descoped.dc.api` | none | |
 | `io.descoped.dc.dsl` | none | |
 | `io.descoped.dc.dsl.model` | none | |
-| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.secrets.api` | secrets `safe-configuration` |
+| `io.descoped.dc.core` | `io.descoped.service.provider.api`, `io.descoped.safe`, `io.descoped.secrets.api` | secrets `safe-configuration` |
 | `io.descoped.dc.content.discarding` | none | |
-| `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.secrets.api` | |
+| `io.descoped.dc.content.rawdata` | `io.descoped.service.provider.api`, `io.descoped.rawdata.api` (transitive), `io.descoped.encryption.util`, `io.descoped.safe` (transitive), `io.descoped.secrets.api` | |
 | `io.descoped.dc.query.css` | none (`io.descoped.dc.api` and jsoup's `org.jsoup`) | |
 | `io.descoped.dc.fetcher.browser` | none (`io.descoped.dc.api`, Jackson, SLF4J and `java.net.http`) | |
 | `io.descoped.dc.application` | `io.descoped.dynamic.config` (transitive) | |
@@ -913,14 +913,19 @@ The `rawdata` connector:
 - Writes a page document to `<topic>-pages` and publishes it at once when the engine commits the page (when the page
   is complete).
 - `discard(topic, positions...)` and `discard(topic)` drop buffered content without writing it.
-- Encrypts content and manifest with AES-256 (encryption-util) when encryption is configured. The password and the
-  salt are two secrets, named by `rawdata.encryption.key` and `rawdata.encryption.salt`, that secrets-client reads
-  into guarded memory from the provider named by `rawdata.encryption.secrets.provider` (`mounted`,
-  `google-secret-manager`, `aws-secrets-manager`, `safe-configuration`), configured with the
-  `rawdata.encryption.secrets.*` keys; they are never in dc's configuration. Without any `rawdata.encryption.*` key,
+- Encrypts content and manifest with XAES-256-GCM (encryption-util 4's format 3, through OpenSSL) when encryption is
+  configured (`ContentKeys`): with the first of the keys `rawdata.encryption.keys` names, newest first, which each
+  ciphertext names by its id; each content bound, as associated data, to its place (the topic, the position, the
+  content's name, each with its length before it), so a ciphertext moved to another place does not decrypt. A
+  ciphertext is decrypted with the key it names, and one that names a key not listed fails the read, no other key
+  tried. The keys are secrets that secrets-client reads into guarded memory from the provider named by
+  `rawdata.encryption.secrets.provider` (`mounted`, `google-secret-manager`, `aws-secrets-manager`,
+  `safe-configuration`), configured with the `rawdata.encryption.secrets.*` keys, and copied (or decoded from Base64)
+  into the store's guarded memory; they are never in dc's configuration. Without any `rawdata.encryption.*` key,
   content is not encrypted; once one is set, encryption fails closed: no provider or an unknown one, a provider that
-  cannot start, or a key or salt that is not named, not found or empty stops the store from being created. See
-  [Administration](administration.md#encryption-of-rawdata-content).
+  cannot start, no key named, or a key that is not found or not 32 bytes stops the store from being created. A copy
+  (`ContentStreamProducer.copy`, a recovery's) is decrypted at the topic it was read from and encrypted again for the
+  one it goes to. See [Administration](administration.md#encryption-of-rawdata-content).
 - Keeps a lock per topic, so concurrent publishes to a topic are serialized.
 
 The server's defaults select the `rawdata` connector with the rawdata-client `memory` provider. The rawdata providers
@@ -1011,8 +1016,7 @@ A [journey](language/journey.md) is the start of its specification, and its run 
    `data.collector.journey.allowed-origins`, the operator's list of the sites and their identity providers; one that
    is not, or a list that is not set, refuses the run (`journey.origin-not-allowed`). A journey that gives a login its
    session (`auth name from journey`) stores what that session reads, and one that types a secret stores what follows
-   it: the run of either requires an encrypted topic, `rawdata.encryption.key` and `rawdata.encryption.salt`
-   (`journey.not-encrypted`). A secret an option of its fetcher reads must be bound to the origin of the journey's URL,
+   it: the run of either requires an encrypted topic, `rawdata.encryption.keys` (`journey.not-encrypted`). A secret an option of its fetcher reads must be bound to the origin of the journey's URL,
    and the secret of each `type` must be bound to origins (`data.collector.credentials.<name>.origins`), as every
    `secret '...'` is, or the run is refused before anything is sent.
 2. **The steps in the browser.** The fetcher opens the session (`Fetcher.session`) at the journey's URL with the
@@ -1237,7 +1241,7 @@ secret, and a token bound with `bind dpop` or `bind tls` is of no use to who rea
 | A signing key (`client key`, a signer's `key`) | read into guarded memory for each signature, and closed | the copy secrets-client hands over | the key parsed for the signature (a `String` of a JWK or of a PEM, its DER, the key objects of the JDK), until the signature is made |
 | The DPoP key | | | made on the heap, there for the run |
 | A certificate bundle: key, passphrase | read into guarded memory when the bundle is loaded, and closed: the passphrase, and from a secrets provider the whole bundle (the files of a scanned directory are read straight into arrays) | the passphrase, PEM and PKCS#12 arrays, once the `SSLContext` is built | the private key in the `SSLContext` and its bundle, for as long as the worker |
-| The content encryption key and salt (`rawdata.encryption.*`) | read into guarded memory, and closed once the key is derived | the arrays the key is derived from | the derived key, and what the JDK's key derivation keeps, for as long as the content store |
+| The content encryption keys (`rawdata.encryption.keys`) | read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (safe-buffers) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes | | |
 | The password of the store of host state `postgres` | held for as long as the store | | a `String` while a connection opens, as the JDBC driver takes one (the driver wipes the arrays it makes of it, not the `String`) |
 | The server's API token (`http.authentication.bearer.token`) | | | in dc's configuration, for as long as the server; the server compares its SHA-256 |
 
@@ -1313,7 +1317,7 @@ The server registers these classes in `META-INF/services`:
 |---|---|---|
 | Component | `BusinessSSLResourceComponent` | When `data.collector.sslBundle.secrets.provider` is set, holds a `BusinessSSLResourceSupplier` that reads the certificate bundle from that secrets provider (`SecretManagerSSLResource`); else null. |
 | Component | `ContentStoreComponent` | Creates the server's one `ContentStore` from `content.stream.connector`. |
-| Component | `RecoveryContentStoreComponent` | A second `ContentStore` for recovery, created without the encryption key and salt, so encrypted messages are copied as they are. |
+| Component | `RecoveryContentStoreComponent` | A second `ContentStore` for recovery, with the same encryption keys, so an encrypted message is decrypted at the topic it was read from and encrypted again for the one it is copied to. |
 | Service | `WorkerService` | Creates and tracks workers. |
 | Service | `RawdataFileSystemService` | Enabled by `data.collector.rawdata.dump.enabled`: consumes a topic and writes its messages to files. |
 | Service | `IntegrityCheckService` | Integrity check jobs. |

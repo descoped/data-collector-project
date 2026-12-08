@@ -182,15 +182,14 @@ class JourneyRunTest {
     // scripted Chromium and the origins the operator allows
     private Map<String, String> configuration() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
-        Files.writeString(secrets, "content.key=a-key-of-the-test\ncontent.salt=a-salt-of-the-test\n",
+        Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.stream.connector", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
         configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
-        configuration.put("rawdata.encryption.key", "content.key");
-        configuration.put("rawdata.encryption.salt", "content.salt");
+        configuration.put("rawdata.encryption.keys", "content.key");
         configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());

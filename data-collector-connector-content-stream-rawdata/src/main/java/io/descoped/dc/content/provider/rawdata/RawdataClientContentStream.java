@@ -12,7 +12,6 @@ import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.UnaryOperator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -22,7 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class RawdataClientContentStream implements ContentStream {
 
     private final RawdataClient client;
-    private final UnaryOperator<byte[]> tryEncryptContent;
+    // null when the stream does not encrypt
+    private final ContentKeys keys;
     private final RawdataLimits limits;
     // the last position this stream has written to each topic: known when the write returns, and kept when the
     // topic's producer closes, so the answer never goes back to what the client could see before an upload
@@ -42,27 +42,27 @@ public class RawdataClientContentStream implements ContentStream {
     }
 
     /**
-     * Creates a stream whose producers pass content and manifests through {@code tryEncryptContent}, for a client with
-     * the default limits ({@link RawdataLimits#DEFAULT}).
+     * Creates a stream whose producers encrypt manifests and copies with {@code keys}, for a client with the default
+     * limits ({@link RawdataLimits#DEFAULT}).
      *
      * @param client            the rawdata client
-     * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
+     * @param keys              the keys of the store; {@code null} when it does not encrypt
      */
-    public RawdataClientContentStream(RawdataClient client, UnaryOperator<byte[]> tryEncryptContent) {
-        this(client, tryEncryptContent, RawdataLimits.DEFAULT);
+    public RawdataClientContentStream(RawdataClient client, ContentKeys keys) {
+        this(client, keys, RawdataLimits.DEFAULT);
     }
 
     /**
-     * Creates a stream for a client with the given limits, whose producers pass content and manifests through
-     * {@code tryEncryptContent}.
+     * Creates a stream for a client with the given limits, whose producers encrypt manifests and copies with
+     * {@code keys}.
      *
      * @param client            the rawdata client
-     * @param tryEncryptContent encrypts content, or returns it as given; {@code null} for none
+     * @param keys              the keys of the store; {@code null} when it does not encrypt
      * @param limits            the client's limits, as its provider is configured ({@link RawdataLimits#of})
      */
-    public RawdataClientContentStream(RawdataClient client, UnaryOperator<byte[]> tryEncryptContent, RawdataLimits limits) {
+    public RawdataClientContentStream(RawdataClient client, ContentKeys keys, RawdataLimits limits) {
         this.client = client;
-        this.tryEncryptContent = tryEncryptContent;
+        this.keys = keys;
         this.limits = Objects.requireNonNull(limits, "limits");
     }
 
@@ -95,7 +95,7 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, tryEncryptContent, limits,
+        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, keys, limits,
                 lastPositions::put));
     }
 

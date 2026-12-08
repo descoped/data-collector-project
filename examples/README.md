@@ -45,7 +45,7 @@ Run `make` to list every target. Run only one setup at a time: they all use port
 | Setup | Compose file | Content is written to | Notes |
 |---|---|---|---|
 | Filesystem | `docker-compose-filesystem.yml` | `target/avro/` in this folder | The simplest setup for trying dc. |
-| Filesystem with encryption | `docker-compose-filesystem-secrets.yml` | `target/avro/` | Content is encrypted. Its key and salt are the files `profile/filesystem-secrets/secrets/key` and `salt`, mounted read-only on `/secrets` and read with the secrets-client provider `mounted`; the start targets create them with random values the first time (ignored by Git). For a client certificate bundle from Google Secret Manager, copy `profile/filesystem-secrets/conf/application-override.properties.sample` to `application-override.properties`, fill it in, and copy the file `gcloud auth application-default login` writes to `profile/filesystem-secrets/certs/application_default_credentials.json`. |
+| Filesystem with encryption | `docker-compose-filesystem-secrets.yml` | `target/avro/` | Content is encrypted. Its key is the file `profile/filesystem-secrets/secrets/content-key`, mounted read-only on `/secrets` and read with the secrets-client provider `mounted`; the start targets create it with 32 random bytes the first time (ignored by Git). For a client certificate bundle from Google Secret Manager, copy `profile/filesystem-secrets/conf/application-override.properties.sample` to `application-override.properties`, fill it in, and copy the file `gcloud auth application-default login` writes to `profile/filesystem-secrets/certs/application_default_credentials.json`. |
 | PostgreSQL | `docker-compose-postgres.yml` | PostgreSQL 18 (`rdc` database, port 15432) | Also starts adminer (port 8980), Prometheus (9090) and Grafana (3000). |
 | Google Cloud Storage | `docker-compose-gcs.yml` | A GCS bucket | Copy `profile/gcs/conf/application.properties.sample` to `application.properties`, set `gcs.bucket-name`, and put the service account key in `certs/gcs-secret/gcs_sa_test.json`. |
 | Amazon S3 | `docker-compose-s3.yml` | An S3 bucket | Copy `profile/s3/conf/application.properties.sample` to `application.properties` and set `s3.bucket-name` and `s3.region`. Start it from a shell with AWS credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, which the compose file passes on. |
@@ -53,7 +53,7 @@ Run `make` to list every target. Run only one setup at a time: they all use port
 Each compose file mounts `profile/<profile>/conf` as `/conf` and `certs/` as `/certs`, except the setup with
 encryption, which mounts `profile/filesystem-secrets/certs` as `/certs` and `profile/filesystem-secrets/secrets` as
 `/secrets`, and raises the container's locked-memory limit (`ulimits: memlock`), as the secrets client locks the
-memory that holds the key and salt. The two filesystem setups also
+memory that holds the key. The two filesystem setups also
 pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which logs at `INFO`.
 
 ## A crawl through a browser
@@ -117,7 +117,7 @@ loopback, private, link-local, shared and metadata addresses, and a site to log 
 `demo.password`, logs in, stores the accounts on the page the browser ends on, and reads the transactions with the
 session's cookie. The one-time container `journey` shows what the proxy lets the browser reach, then runs `journey.dc`
 as a task of dc. The topic is encrypted, as a journey that types a secret or gives a login its session requires: the
-one-time container `secrets` makes the password and the salt of its key once, and the password the journey types, in
+one-time container `secrets` makes its key once, and the password the journey types, in
 the volume `secrets`, which dc reads with the secrets provider `mounted`. The typed password is bound to the origin
 `http://site` (`data.collector.credentials.demo.password.origins`), and dc allows the browser that origin alone
 (`data.collector.journey.allowed-origins`, both in
@@ -165,7 +165,7 @@ private address is let through. `docker compose down -v` stops it and deletes wh
 | Profile | Rawdata provider | Notes |
 |---|---|---|
 | `filesystem` | `filesystem` | Avro segments under `/target/avro`. |
-| `filesystem-secrets` | `filesystem` | Content encrypted, with the key and salt from mounted files (`rawdata.encryption.*`); optionally a client certificate bundle from Google Secret Manager (`data.collector.sslBundle.*`, in `application-override.properties`). |
+| `filesystem-secrets` | `filesystem` | Content encrypted, with the key from a mounted file (`rawdata.encryption.*`); optionally a client certificate bundle from Google Secret Manager (`data.collector.sslBundle.*`, in `application-override.properties`). |
 | `postgres` | `postgres` | `init-db-and-user.sql` creates the `rdc` user and database the first time the database container starts. `docker-postgres-init-db.bash` runs it again by hand. `application-sample_moveit.properties` is a template for the MoveIt specification. |
 | `gcs` | `gcs` | A sample only; see the table above. |
 | `s3` | `s3` | A sample only; see the table above. |

@@ -4,20 +4,22 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.spi.RawdataLimits;
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Creates the {@code rawdata} content store from the configuration: the rawdata client provider and, optionally, the
- * secrets provider that holds the encryption key and salt.
+ * secrets provider that holds the keys the content is encrypted with.
  */
 public class RawdataClientContentStoreInitializer implements ContentStoreInitializer {
 
@@ -37,9 +39,10 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
 
     private static final String ENCRYPTION = "rawdata.encryption.";
     private static final String SECRETS = ENCRYPTION + "secrets.";
+    // the guarded memory the secrets client and the content keys are kept in (safe-buffers)
+    private static final String MEMORY = ENCRYPTION + "safe.";
     private static final String ENCRYPTION_PROVIDER = SECRETS + "provider";
-    private static final String ENCRYPTION_KEY = ENCRYPTION + "key";
-    private static final String ENCRYPTION_SALT = ENCRYPTION + "salt";
+    private static final String ENCRYPTION_KEYS = ENCRYPTION + "keys";
 
     @Override
     public Set<String> configurationKeys() {
@@ -49,17 +52,21 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
     /*
      * Encryption of content, optional:
      *
-     * rawdata.encryption.secrets.provider = the secrets-client provider that holds the key and the salt
+     * rawdata.encryption.secrets.provider = the secrets-client provider that holds the keys
      *                                       (safe-configuration, mounted, google-secret-manager, aws-secrets-manager)
      * rawdata.encryption.secrets.*        = the provider's own keys, given to it as secrets.* (secrets.mounted.directory,
-     *                                       secrets.project-id, secrets.region, secrets.memory.lock, ...)
-     * rawdata.encryption.key              = the name of the secret that holds the password
-     * rawdata.encryption.salt             = the name of the secret that holds the salt
+     *                                       secrets.project-id, secrets.region, ...)
+     * rawdata.encryption.safe.*           = guarded memory, of the secrets client and the content keys, as safe.*
+     *                                       (safe.memory.guard, safe.memory.lock)
+     * rawdata.encryption.keys             = the names of the secrets that hold the keys, newest first, separated by
+     *                                       commas: the first encrypts, each decrypts what names it; a name is the
+     *                                       key's id in each ciphertext
      *
      * Without any rawdata.encryption.* key the content is not encrypted. Once any is set, encryption fails closed: no
-     * provider, an unknown provider, a provider that cannot start, or a key or salt that is not named, not found or
-     * empty stops the store from being created; content is never written in clear instead. The values stay in the
-     * provider's guarded memory until the content key is derived from them, and are never in dc's configuration.
+     * provider, an unknown provider, a provider that cannot start, no key named, a name given twice, or a key that is
+     * not found or is not 32 bytes (or 44 characters of Base64 of 32 bytes) stops the store from being created;
+     * content is never written in clear instead. The keys go from the provider's guarded memory to the store's, and
+     * are never in dc's configuration or on the Java heap.
      */
 
     @Override
@@ -73,40 +80,68 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
 
         RawdataLimits limits = RawdataLimits.of(configuration);
         if (!isEncryptionConfigured(configuration)) {
-            return new RawdataClientContentStore(RawdataClient.create(configuration), null, null, limits);
+            return new RawdataClientContentStore(RawdataClient.create(configuration), limits, null);
         }
 
         Map<String, String> secretsConfiguration = secretsConfiguration(configuration);
         if (!secretsConfiguration.containsKey("secrets.provider")) {
             throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_PROVIDER + " is not set");
         }
-        String keyName = configuration.get(ENCRYPTION_KEY);
-        String saltName = configuration.get(ENCRYPTION_SALT);
-        if (keyName == null || keyName.isBlank() || saltName == null || saltName.isBlank()) {
-            throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEY + " and " + ENCRYPTION_SALT
-                    + " are not both set");
-        }
+        List<String> keyNames = keyNames(configuration.get(ENCRYPTION_KEYS));
         if (LOG.isInfoEnabled()) {
-            LOG.info("Rawdata encryption: key and salt from the secrets provider {}", secretsConfiguration.get("secrets.provider"));
+            LOG.info("Rawdata encryption: {} key(s) from the secrets provider {}, writing with {}", keyNames.size(),
+                    secretsConfiguration.get("secrets.provider"), keyNames.getFirst());
         }
 
-        // the rawdata client is opened before the secrets are read, so the callbacks below only derive the key; it is
-        // closed when the store is not made
-        RawdataClient rawdataClient = RawdataClient.create(configuration);
-        try (SecretManagerClient secrets = client(secretsConfiguration);
-             Secret key = read(secrets, keyName, "key");
-             Secret salt = read(secrets, saltName, "salt")) {
-            // the password and the salt reach the heap only as the arrays of these callbacks, which the library
-            // wipes when they return: the JDK derives the content key from a char[] and a byte[] (PBEKeySpec)
-            return key.withChars(password -> salt.withBytes(saltBytes ->
-                    new RawdataClientContentStore(rawdataClient, password, saltBytes, limits)));
+        // the keys are read and copied into the store's guarded memory before the rawdata client is opened, so a key
+        // that is refused leaves nothing open
+        ContentKeys keys = keys(secretsConfiguration, keyNames);
+        try {
+            return new RawdataClientContentStore(RawdataClient.create(configuration), limits, keys);
         } catch (RuntimeException | Error e) {
-            try {
-                rawdataClient.close();
-            } catch (RuntimeException closing) {
-                e.addSuppressed(closing);
-            }
+            keys.close();
             throw e;
+        }
+    }
+
+    // the names of rawdata.encryption.keys, in their order; none, an empty one or one given twice stops the store
+    static List<String> keyNames(String listed) {
+        if (listed == null || listed.isBlank()) {
+            throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEYS + " names no key");
+        }
+        List<String> names = new ArrayList<>();
+        for (String name : listed.split(",", -1)) {
+            String trimmed = name.strip();
+            if (trimmed.isEmpty()) {
+                throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEYS
+                        + " has an empty name");
+            }
+            if (names.contains(trimmed)) {
+                throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEYS
+                        + " names the key " + trimmed + " twice");
+            }
+            names.add(trimmed);
+        }
+        return names;
+    }
+
+    // each named key from the provider, copied into guarded memory of the store's; the provider's copies are closed
+    private static ContentKeys keys(Map<String, String> secretsConfiguration, List<String> names) {
+        Map<String, Secret> read = new LinkedHashMap<>();
+        try (SecretManagerClient secrets = client(secretsConfiguration)) {
+            try {
+                for (String name : names) {
+                    read.put(name, read(secrets, name));
+                }
+                return ContentKeys.of(memoryConfiguration(secretsConfiguration), read);
+            } catch (IllegalArgumentException e) {
+                // the message names the key's id, never the key, and the refusal has no cause
+                String message = e.getMessage();
+                throw new IllegalStateException("Rawdata encryption is configured, but "
+                        + Character.toLowerCase(message.charAt(0)) + message.substring(1));
+            } finally {
+                read.values().forEach(Secret::close);
+            }
         }
     }
 
@@ -115,11 +150,12 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
         return configuration.keySet().stream().anyMatch(key -> key.startsWith(ENCRYPTION));
     }
 
-    // the configuration of the secrets client: every rawdata.encryption.secrets.* key, as secrets.*
+    // the configuration of the secrets client and of guarded memory: every rawdata.encryption.secrets.* and .safe.*
+    // key, as secrets.* and safe.*
     static Map<String, String> secretsConfiguration(Map<String, String> configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();
         configuration.forEach((key, value) -> {
-            if (key.startsWith(SECRETS)) {
+            if (key.startsWith(SECRETS) || key.startsWith(MEMORY)) {
                 secrets.put(key.substring(ENCRYPTION.length()), value);
             }
         });
@@ -135,18 +171,23 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
         }
     }
 
-    // a secret that is not found or is empty stops the store; the message names the setting, never the secret
-    private static Secret read(SecretManagerClient secrets, String name, String what) {
-        Secret secret;
+    // a key that is not found stops the store; the message names the key's name, never the key
+    private static Secret read(SecretManagerClient secrets, String name) {
         try {
-            secret = secrets.read(name);
+            return secrets.read(name);
         } catch (SecretNotFoundException _) {
-            throw new IllegalStateException("Rawdata encryption is configured, but its " + what + " is missing or empty");
+            throw new IllegalStateException("Rawdata encryption is configured, but the key " + name + " is not found");
         }
-        if (secret.length() == 0) {
-            secret.close();
-            throw new IllegalStateException("Rawdata encryption is configured, but its " + what + " is missing or empty");
-        }
-        return secret;
+    }
+
+    // the safe.* keys of the secrets client's configuration: the store's guarded memory is configured as the client's
+    private static Map<String, String> memoryConfiguration(Map<String, String> secretsConfiguration) {
+        Map<String, String> memory = new LinkedHashMap<>();
+        secretsConfiguration.forEach((key, value) -> {
+            if (key.startsWith("safe.")) {
+                memory.put(key, value);
+            }
+        });
+        return memory;
     }
 }

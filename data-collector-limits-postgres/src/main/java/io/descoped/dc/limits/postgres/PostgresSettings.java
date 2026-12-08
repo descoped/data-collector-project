@@ -62,6 +62,8 @@ record PostgresSettings(String host, int port, String database, String user, Str
     static final String TIMEOUT = PREFIX + "timeout";
     static final String PASSWORD = PREFIX + "password";
     static final String SECRETS = PREFIX + "secrets.";
+    // the guarded memory the secrets client keeps the password in (safe-buffers)
+    static final String MEMORY = PREFIX + "safe.";
     static final String HOSTS_KEPT = "data.collector.limits.hosts-kept";
     static final String LEASE = "data.collector.limits.lease";
 
@@ -97,7 +99,7 @@ record PostgresSettings(String host, int port, String database, String user, Str
         String password = value(configuration, PASSWORD);
         Map<String, String> secrets = new LinkedHashMap<>();
         configuration.forEach((key, value) -> {
-            if (key.startsWith(SECRETS)) {
+            if (key.startsWith(SECRETS) || key.startsWith(MEMORY)) {
                 secrets.put(key.substring(PREFIX.length()), value);
             }
         });

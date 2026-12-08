@@ -5,7 +5,7 @@ import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

@@ -17,6 +17,11 @@ hs_err_pid*
 *.iml
 .sonarlint/
 .vscode/
+# the project files of Eclipse JDT, which the Java language server writes into every module
+.project
+.classpath
+.settings/
+.factorypath
 **/.DS_Store
 
 # Never commit certificates, keys, secrets or local configuration. Business certificates, service-account keys and

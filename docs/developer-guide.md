@@ -19,12 +19,12 @@ in the [specification language](language/README.md).
 - JDK 27. The build compiles with `release 27`, and the enforcer plugin fails the build on a Java older than 27.
   JDK 27's preview features are on: the build gives `--enable-preview` to javac, Javadoc and every test JVM
   (`preview.argLine` in the root POM). dc uses them only for structured concurrency (`StructuredTaskScope`).
-- The secrets client (secrets-client 3.1) keeps secret values in guarded native memory and needs native access: every
-  test JVM of a module whose tests read secrets gets `--enable-native-access=io.descoped.secrets.api`
+- The secrets client (secrets-client 3.2, on safe-buffers) keeps secret values in guarded native memory and needs native access: every
+  test JVM of a module whose tests read secrets gets `--enable-native-access=io.descoped.safe`
   (`native-access.argLine` in the root POM; the modules whose tests create no secrets client set it empty). The tests
   run with guarded memory on, as the server does, on macOS and on Linux: their key, salt and bundles are files under
   a JUnit `@TempDir`, read with the `mounted` and `safe-configuration` providers; none sets
-  `secrets.memory.guard=off`, and none reaches a cloud.
+  `safe.memory.guard=off`, and none reaches a cloud.
 - Maven comes with the Maven Wrapper, `./mvnw`. The enforcer plugin requires Maven 3.6.3 or later and below 4.
 - Docker with Compose v2, only to build and run the server image. See [Getting started](getting-started.md).
 
@@ -722,7 +722,7 @@ plug-ins from a folder ([Installing a plug-in](sdk.md#installing-a-plug-in)); it
 dc is compiled with JDK 27's preview features on (structured concurrency): start the JVM that runs it with
 `--enable-preview`, as the server's `java.args` does. A worker whose content store encrypts, or that reads a
 certificate bundle (a directory of `secret.properties` or a secrets provider), reads secrets with secrets-client: give
-the JVM `--enable-native-access=io.descoped.secrets.api` too (`ALL-UNNAMED` on the class path), or the secrets client
+the JVM `--enable-native-access=io.descoped.safe` too (`ALL-UNNAMED` on the class path), or the secrets client
 refuses to start.
 
 ### Running a specification
@@ -883,7 +883,7 @@ The content store decides where published positions go:
   positions; see [architecture](architecture.md)). Use it for tests and dry runs.
 - `rawdata` with `rawdata.client.provider` set to a rawdata-client provider (`memory`, `discard`, `filesystem`,
   `postgres`, `gcs`, `s3`, if on the path) and that provider's configuration. Add `rawdata.encryption.*` keys to encrypt
-  content, with the key and salt from a secrets provider (a secrets-client provider on the path); see
+  content, with the keys from a secrets provider (a secrets-client provider on the path); see
   [Administration](administration.md#encryption-of-rawdata-content).
 
 Create the store once with `ContentStoreInitializer.open(name, configuration)`, pass

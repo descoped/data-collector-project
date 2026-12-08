@@ -1,6 +1,6 @@
 package io.descoped.dc.core.certificate;
 
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
@@ -27,6 +27,8 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
 
     private static final String BUNDLE = "data.collector.sslBundle.";
     private static final String SECRETS = BUNDLE + "secrets.";
+    // the guarded memory the secrets client keeps the bundle in (safe-buffers)
+    private static final String MEMORY = BUNDLE + "safe.";
 
     private final Map<String, String> configuration;
     private final SecretManagerClient secretManagerClient;
@@ -63,11 +65,12 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
         }
     }
 
-    // the configuration of the secrets client: every data.collector.sslBundle.secrets.* key, as secrets.*
+    // the configuration of the secrets client: every data.collector.sslBundle.secrets.* and .safe.* key, as secrets.*
+    // and safe.*
     static Map<String, String> secretsConfiguration(Map<String, String> configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();
         configuration.forEach((key, value) -> {
-            if (key.startsWith(SECRETS)) {
+            if (key.startsWith(SECRETS) || key.startsWith(MEMORY)) {
                 secrets.put(key.substring(BUNDLE.length()), value);
             }
         });

@@ -117,12 +117,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 **Platform and image** ([administration])
 
 - Java 27 (2.x ran on Java 17). Whoever starts the jars with their own `java` must give it `--enable-preview`, and
-  `--enable-native-access=io.descoped.secrets.api` where secrets are used.
+  `--enable-native-access=io.descoped.safe` where secrets are used.
 - The server image `descoped/data-collector`, for `linux/amd64` and `linux/arm64`, comes as regular (with a shell),
   distroless and debug, signed with cosign, with an SBOM and the build's provenance. It runs as uid 10001, the server
   cannot write in `/opt/dc`, and what it writes goes to `/var/lib/dc` and `/rawdata`.
 - JVM options and system properties, proxies included, are given in `JAVA_TOOL_OPTIONS`. JMX is off.
-- The secrets client locks memory, so a container may need a higher limit (`--ulimit memlock=...`).
+- The secrets client and the content store lock memory, so a container may need a higher limit
+  (`--ulimit memlock=...`), or `safe.memory.lock=preferred` under the prefix of the secrets
+  (`rawdata.encryption.safe.memory.lock`, for example).
 - A release is the image. No jar is released, and nothing is published to Maven Central; SNAPSHOT jars are at
   `https://maven.descoped.io/`.
 - All modules are in one repository with one version, with a BOM, `data-collector-bom`.
@@ -147,8 +149,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - With `filesystem`, `gcs` and `s3`, `local-temp-folder` must be on durable storage, or a crash silently loses what
   was not yet uploaded ([storage]).
 - The manifest of a stored response tells its kind, size and SHA-256, and where redirects ended.
-- Encrypted content is in the format of encryption-util 3, which encryption-util 2.0.1 cannot read. The key is
-  derived from the password and the salt as in 2.x.
+- Encrypted content is in encryption-util 4's format 3 (XAES-256-GCM), which no earlier version reads. The keys are
+  random 256-bit keys, not a password and a salt: `rawdata.encryption.keys` names their secrets, newest first, so a key
+  can be changed. Each ciphertext names its key and is bound to its topic, position and content name
+  ([encryption]).
 
 **The server** ([REST API])
 
@@ -207,7 +211,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   when it types a secret or logs in, to an encrypted topic.
 - **TLS chains are verified.** A server outside the JDK's trust store is trusted through the bundle's trust anchors.
 - **Encryption fails closed.** Once any `rawdata.encryption.*` key is set, the server does not start without a working
-  secrets provider, key and salt. `rawdata.encryption.key` and `.salt` name secrets; they never hold them.
+  secrets provider and keys of 32 bytes. `rawdata.encryption.keys` names secrets; it never holds them. The keys stay
+  off the Java heap. A ciphertext moved to another place, changed, or naming a key not listed fails the read.
 - **Secrets are masked** in logs, error messages, `/health`, manifests and dry runs, and kept in guarded memory where
   Java allows ([secrets in memory]). Error messages give a document's size and type, never its content. The task
   setting `debug` logs whole documents, and `data.collector.print-specification` logs a secret written into a body or
@@ -233,6 +238,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [instances]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#several-instances-of-dc-on-one-host
 [storage]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#content-store
 [guard]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#redirects-and-the-address-guard
+[encryption]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/administration.md#encryption-of-rawdata-content
 [secrets in memory]: https://github.com/descoped/data-collector-project/blob/4.0.0/docs/architecture.md#secrets-in-memory
 
 ## 2.x

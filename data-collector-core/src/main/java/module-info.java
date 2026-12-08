@@ -16,6 +16,7 @@ module io.descoped.dc.core {
     requires transitive io.descoped.dc.api;
     requires io.descoped.dc.dsl; // the tables of the language: its features, words and codes
     requires io.descoped.service.provider.api;
+    requires io.descoped.safe;
     requires io.descoped.secrets.api;
 
     requires java.logging;

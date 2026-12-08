@@ -1,6 +1,6 @@
 package io.descoped.dc.core.security;
 
-import io.descoped.secrets.api.Secret;
+import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import org.slf4j.Logger;

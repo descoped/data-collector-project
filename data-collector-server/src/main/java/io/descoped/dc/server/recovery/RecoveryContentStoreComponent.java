@@ -11,7 +11,8 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The content store a recovery writes to: messages are copied as they are, without encryption keys.
+ * The content store a recovery writes to, with the primary store's encryption keys: an encrypted message is decrypted
+ * where it was stored and encrypted again for the topic it is copied to.
  */
 @SuppressWarnings("try") // Component.close() is declared to throw Exception
 public class RecoveryContentStoreComponent implements Component {
@@ -48,9 +49,8 @@ public class RecoveryContentStoreComponent implements Component {
         }
         Map<String, String> configMap = new LinkedHashMap<>(this.configuration.asMap());
 
-        // the recovery store copies content that is already encrypted, so it is configured without encryption: every
-        // rawdata.encryption.* key is removed (the primary store has no way to turn its own encryption off)
-        configMap.keySet().removeIf(key -> key.startsWith("rawdata.encryption."));
+        // the recovery store has the primary store's keys: a copy is decrypted where it was stored and encrypted again
+        // for the topic it is copied to, with the newest key, since each content is bound to its topic
 
         // custom rule to ensure that producer writes that to recovery folder
         String gscRecoveryFolder = configuration.find("local-temp-folder").orElse(null);

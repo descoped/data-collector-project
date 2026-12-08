@@ -175,7 +175,7 @@ jobs:
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example with encryption until it is ready: a Dockerfile or a runtime that
       # misses a module is found here, not at a release. The example writes rawdata under /target, which the
-      # container's user (10001) must be able to write. Its content store reads the encryption key and salt at start,
+      # container's user (10001) must be able to write. Its content store reads the encryption key at start,
       # with the secrets client from files mounted in /secrets, so the image must give the client native access and
       # the container enough locked memory, or the server does not start. Each image must have OpenSSL 3
       # (libssl.so.3), which the Google and AWS secret stores need. Every endpoint requires the bearer token, which the
@@ -206,9 +206,8 @@ jobs:
             echo "The $target image checks $file: $output"
           }
           mkdir -p secrets && chmod 755 secrets
-          printf '%s' "$(openssl rand -hex 32)" > secrets/key
-          printf '%s' "$(openssl rand -hex 16)" > secrets/salt
-          chmod 644 secrets/key secrets/salt
+          openssl rand 32 > secrets/content-key
+          chmod 644 secrets/content-key
           probe=data-collector-server/src/test/resources/image-plugin
           mkdir -p plugin-classes plugins/probe
           javac --release 27 -proc:none --module-path data-collector-server/target/dependency -d plugin-classes \
