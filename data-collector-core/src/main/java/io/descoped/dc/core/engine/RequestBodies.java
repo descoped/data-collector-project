@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -32,9 +33,9 @@ import java.util.function.Consumer;
  * it names, and a file part is the value in the platform's charset, with no
  * {@code Content-Type} of its own. A request without a body sends an empty one.
  * <p>
- * A text and a form are made as bytes, with no {@code String} of a secret they read, and the request that sends them
- * wipes them when it is over ({@link Body#wipe}). A multipart body is its publisher's: its parts are copies it keeps,
- * which cannot be wiped.
+ * A text and a form are made as bytes, with no {@code String} of a secret they read, published as they are with no
+ * copy ({@link InPlace}), and the request that sends them wipes them when it is over ({@link Body#wipe}). A multipart
+ * body is its publisher's: its parts are copies it keeps, which cannot be wiped.
  */
 final class RequestBodies {
 
@@ -193,11 +194,73 @@ final class RequestBodies {
      * @return the body
      */
     static Body form(byte[] bytes) {
-        return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), FORM, bytes);
+        return new Body(new InPlace(bytes), FORM, bytes);
     }
 
     private Body bytes(Value value, Map<String, Object> variables, String contentType, Consumer<String> read) {
         byte[] bytes = values.fillBytes(value, variables, "text", read, Charset.defaultCharset());
-        return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), contentType, bytes);
+        return new Body(new InPlace(bytes), contentType, bytes);
+    }
+
+    /**
+     * Publishes an array as it is, with no copy, as one buffer for each subscriber. {@code java.net.http}'s publisher of
+     * an array copies it into buffers of its own for each subscriber, which nothing wipes, so the array dc wipes when
+     * the request is over would not be the body's one copy on the heap. The client writes the buffer to its connection
+     * as it is (in plain HTTP the JDK copies it into native memory to write it; TLS encrypts it into buffers of its
+     * own).
+     */
+    static final class InPlace implements HttpRequest.BodyPublisher {
+
+        private final byte[] bytes;
+
+        /**
+         * The publisher of an array, which it never copies.
+         *
+         * @param bytes the array, which the caller wipes when the request is over
+         */
+        InPlace(byte[] bytes) {
+            this.bytes = Objects.requireNonNull(bytes, "bytes");
+        }
+
+        @Override
+        public long contentLength() {
+            return bytes.length;
+        }
+
+        @Override
+        public void subscribe(Flow.Subscriber<? super ByteBuffer> subscriber) {
+            AtomicBoolean done = new AtomicBoolean();
+            subscriber.onSubscribe(new Flow.Subscription() {
+                @Override
+                public void request(long n) {
+                    if (!done.compareAndSet(false, true)) {
+                        return;
+                    }
+                    if (n <= 0) {
+                        subscriber.onError(new IllegalArgumentException("A subscriber requests at least one buffer"));
+                        return;
+                    }
+                    if (bytes.length > 0) {
+                        subscriber.onNext(ByteBuffer.wrap(bytes));
+                    }
+                    subscriber.onComplete();
+                }
+
+                @Override
+                public void cancel() {
+                    done.set(true);
+                }
+            });
+        }
+
+        /**
+         * The size, never the bytes.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "InPlace[" + bytes.length + " bytes]";
+        }
     }
 }
