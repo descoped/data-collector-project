@@ -3,14 +3,14 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Run;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.CapacityModel;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -146,7 +146,7 @@ class HostLimiterTest {
 
             Ending ending = engineCase.run(documents("settles", "", "/docs/${id}"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(positions(90), engineCase.positions("settles"));
             List<Received> requests = engineCase.source().requests();
             List<Received> settled = requests.subList(requests.size() / 3, requests.size());
@@ -175,7 +175,7 @@ class HostLimiterTest {
                     at most 3 at once
                           at most 20 per second"""), "/docs/${id}"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(engineCase.source().maxInFlight() <= 3, "at most three: " + engineCase.source().maxInFlight());
             List<Received> requests = engineCase.source().requests();
             for (Received from : requests) {
@@ -210,7 +210,7 @@ class HostLimiterTest {
 
             Ending ending = engineCase.run(documents("paused", "", "/docs/${id}"));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Instant told = engineCase.source().requests().stream().filter(request -> request.path().equals("/docs/5"))
                     .findFirst().orElseThrow().at();
             for (Received request : engineCase.source().requests()) {
@@ -248,7 +248,7 @@ class HostLimiterTest {
             Ending ending = blocked.awaitEnd();
             Ending otherEnding = other.awaitEnd();
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
                     + " holds")), ending.causes()::toString);
@@ -258,7 +258,7 @@ class HostLimiterTest {
                     .filter(request -> Duration.between(challenge, request.at()).toMillis() > 300).count();
             assertEquals(0, later, "no request to the host starts after the block");
             assertEquals(List.of("source.test: a cf-mitigated header"), limits.blocked);
-            assertEquals(Status.COMPLETED, otherEnding.status(), otherEnding.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, otherEnding.status(), otherEnding.causes()::toString);
             assertEquals(positions(30), engineCase.positions("other"));
         }
     }
@@ -278,7 +278,7 @@ class HostLimiterTest {
 
             Ending ending = engineCase.run(documents("budget", "", "/docs/${id}"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of("GET /items", "GET /items", "GET /items", "GET /items"), engineCase.source().lines());
             assertTrue(ending.causes().getFirst().startsWith("IllegalStateException: No response received. The retry"
                     + " budget of the host is spent, or it blocked dc, so the request is not tried again: "
@@ -302,7 +302,7 @@ class HostLimiterTest {
             Ending ending = engineCase.run(documents("html", "header Accept = \"application/json\"",
                     "/docs/${id}"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
                     ending.causes()::toString);
@@ -323,7 +323,7 @@ class HostLimiterTest {
             Ending ending = engineCase.run(documents("htmltype", "header Accept = \"application/json\"",
                     "/docs/${id}"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
                     ending.causes()::toString);
@@ -345,8 +345,8 @@ class HostLimiterTest {
                     .replace("get list \"/items\"", "get list \"/a/items\""));
             Run second = engineCase.start(documents("fair-b", limit, "/b/docs/${id}")
                     .replace("get list \"/items\"", "get list \"/b/items\""));
-            assertEquals(Status.COMPLETED, first.awaitEnd().status());
-            assertEquals(Status.COMPLETED, second.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, first.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, second.awaitEnd().status());
 
             List<Received> a = documentRequests(engineCase, "/a/docs/");
             List<Received> b = documentRequests(engineCase, "/b/docs/");
@@ -420,7 +420,7 @@ class HostLimiterTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, engineCase.source().maxInFlight(), "one at once, the login's requests too");
             assertEquals(2, logins.get(), "one login, and one renewal");
             assertEquals(positions(12), engineCase.positions("login-one"));
@@ -472,7 +472,7 @@ class HostLimiterTest {
                     }
                     """);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, engineCase.source().maxInFlight());
             assertEquals(positions(24), engineCase.positions("ahead"));
         }
@@ -510,24 +510,24 @@ class HostLimiterTest {
 
             Run a = engineCase.start(documentsAt("block-a", "", "a"));
             EngineCase.await(() -> documentRequests(engineCase, "/a/docs/").size() >= 5, "the long run works");
-            assertEquals(Status.FAILED, engineCase.run(documentsAt("block-t1", "", "t1")).status());
+            assertEquals(WorkerStatus.FAILED, engineCase.run(documentsAt("block-t1", "", "t1")).status());
             assertEquals(1, limits.blocked.size(), "the first block");
             Run b = engineCase.start(documentsAt("block-b", "", "b"));
             EngineCase.await(() -> !documentRequests(engineCase, "/b/docs/").isEmpty(), "the block cooled down");
-            assertEquals(Status.FAILED, engineCase.run(documentsAt("block-t2", "", "t2")).status());
+            assertEquals(WorkerStatus.FAILED, engineCase.run(documentsAt("block-t2", "", "t2")).status());
             Ending ofA = a.awaitEnd();
             Ending ofB = b.awaitEnd();
 
-            assertEquals(Status.FAILED, ofA.status());
+            assertEquals(WorkerStatus.FAILED, ofA.status());
             assertTrue(ofA.causes().stream().anyMatch(cause -> cause.equals("HostBlockedException: The host"
                     + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
                     + " holds, and it holds for the rest of the run")), ofA.causes()::toString);
             assertTrue(documentRequests(engineCase, "/a/docs/").size() < 400, "the long run ended early");
-            assertEquals(Status.COMPLETED, ofB.status(), ofB.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ofB.status(), ofB.causes()::toString);
             assertEquals(positions(10), engineCase.positions("block-b"));
 
             Ending ofC = engineCase.run(documentsAt("block-c", "", "c"));
-            assertEquals(Status.COMPLETED, ofC.status(), ofC.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ofC.status(), ofC.causes()::toString);
             assertEquals(positions(10), engineCase.positions("block-c"));
             assertEquals(2, limits.blocked.size(), "two blocks: " + limits.blocked);
         }
@@ -544,12 +544,12 @@ class HostLimiterTest {
                     : Answer.json("{}").after(Duration.ofMillis(20)));
 
             engineCase.configure("data.collector.worker.threads", "1");
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("first", "", "first")).status());
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("one", limits("at most 1 at once"), "one")).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(documentsAt("first", "", "first")).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(documentsAt("one", limits("at most 1 at once"), "one")).status());
             engineCase.configure("data.collector.worker.threads", "8");
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("eight", limits("at most 8 at once"), "eight"))
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(documentsAt("eight", limits("at most 8 at once"), "eight"))
                     .status());
-            assertEquals(Status.COMPLETED, engineCase.run(documentsAt("none", "", "none")).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(documentsAt("none", "", "none")).status());
 
             for (String path : List.of("/eight/docs/", "/none/docs/")) {
                 int most = documentRequests(engineCase, path).stream().mapToInt(Received::inFlight).max().orElse(0);
@@ -605,7 +605,7 @@ class HostLimiterTest {
                     """;
 
             for (int run = 1; run <= 3; run++) {
-                assertEquals(Status.FAILED, engineCase.run(text.formatted("refused-" + run)).status());
+                assertEquals(WorkerStatus.FAILED, engineCase.run(text.formatted("refused-" + run)).status());
             }
 
             assertEquals(6, logins.get(), "each run logs in, and renews its login once");

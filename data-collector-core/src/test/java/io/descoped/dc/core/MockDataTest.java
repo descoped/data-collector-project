@@ -1,9 +1,9 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +30,7 @@ class MockDataTest {
     void thatAcceptXmlContent() throws Exception {
         try (EngineCase engineCase = EngineCase.of(server)) {
             engineCase.settings().header("Accept", "application/xml");
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification MOCK "the mock feed" {
                       uses api 1, jq 1, xpath 1, regex 1
                       topic "mock"

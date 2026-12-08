@@ -79,6 +79,11 @@
                 <artifactId>data-collector-testutils</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>io.descoped.dc</groupId>
+                <artifactId>data-collector-testkit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 

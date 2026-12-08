@@ -2,14 +2,15 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
-import io.descoped.dc.core.EngineCase.Ending;
 import io.descoped.dc.core.EngineCase.Observer;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -158,7 +159,7 @@ class RunEndPinsTest {
     // one run of the pages of EngineEdgePinsTest (the document of 1002 refused the given number of times) on the case's
     // store wrapped; the calls written down, and the observer's end. With a held target, the run is stopped (as the
     // server stops a task) while the source holds that request.
-    List<String> runEnd(int refusals, boolean closeTopics, String heldTarget, Status expected) throws InterruptedException {
+    List<String> runEnd(int refusals, boolean closeTopics, String heldTarget, WorkerStatus expected) throws InterruptedException {
         List<String> calls = new CopyOnWriteArrayList<>();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> EngineEdgePinsTest.pages(request, refusals));
@@ -170,7 +171,7 @@ class RunEndPinsTest {
             }
             ScriptedSource.Hold hold = heldTarget == null ? null : engineCase.source().hold("GET", heldTarget);
             Set<Thread> before = Set.copyOf(Thread.getAllStackTraces().keySet());
-            EngineCase.Run run = engineCase.start(EngineEdgePinsTest.SPECIFICATION, recording(engineCase.store(), calls, before));
+            Run run = engineCase.start(EngineEdgePinsTest.SPECIFICATION, recording(engineCase.store(), calls, before));
             if (hold != null) {
                 try {
                     assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);
@@ -192,11 +193,12 @@ class RunEndPinsTest {
     @Test
     @Timeout(120)
     void thatARunThatCompletesFailsOrIsStoppedClosesInThisOrder() throws Exception {
-        for (Status status : Status.values()) {
+        for (WorkerStatus status : List.of(WorkerStatus.COMPLETED, WorkerStatus.FAILED, WorkerStatus.CANCELED)) {
             List<String> calls = switch (status) {
                 case COMPLETED -> runEnd(0, true, null, status);
                 case FAILED -> runEnd(3, true, null, status);
                 case CANCELED -> runEnd(0, true, EngineEdgePinsTest.SECOND_PAGE, status);
+                case RUNNING -> throw new AssertionError("a run does not end as running");
             };
             assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC,
                     CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "finish " + status), calls, status.name());
@@ -209,7 +211,7 @@ class RunEndPinsTest {
     @Timeout(120)
     void thatARunThatKeepsItsStoreOpenClosesNoTopic() throws Exception {
         assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, THREADS_ENDED, DISCARD + TOPIC, "finish COMPLETED"),
-                runEnd(0, false, null, Status.COMPLETED));
+                runEnd(0, false, null, WorkerStatus.COMPLETED));
     }
 
     // ---- temporary files ----
@@ -261,7 +263,7 @@ class RunEndPinsTest {
 
     // a request whose items are split with json-items, so its body is streamed to a file; fail=n: the source answers
     // 500 the first n times. Each run has a topic of its own, named for n.
-    static Status download(EngineCase engineCase, String run, int fail) throws InterruptedException {
+    static WorkerStatus download(EngineCase engineCase, String run, int fail) throws InterruptedException {
         return engineCase.run("""
                 specification RUN-END "download" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -285,15 +287,15 @@ class RunEndPinsTest {
             engineCase.source().script(RunEndPinsTest::array);
 
             String completed = UUID.randomUUID().toString();
-            assertEquals(Status.COMPLETED, download(engineCase, completed, 0));
+            assertEquals(WorkerStatus.COMPLETED, download(engineCase, completed, 0));
             assertEquals(left, countAndDelete(tempFilesHolding(completed)), "a completed run leaves no file");
 
             String retried = UUID.randomUUID().toString();
-            assertEquals(Status.COMPLETED, download(engineCase, retried, 1));
+            assertEquals(WorkerStatus.COMPLETED, download(engineCase, retried, 1));
             assertEquals(left, countAndDelete(tempFilesHolding(retried)), "a retry leaves no file");
 
             String failed = UUID.randomUUID().toString();
-            assertEquals(Status.FAILED, download(engineCase, failed, 3));
+            assertEquals(WorkerStatus.FAILED, download(engineCase, failed, 3));
             assertEquals(left, countAndDelete(tempFilesHolding(failed)),
                     "a run whose request is refused on every attempt leaves no file");
 

@@ -3,9 +3,8 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.RSAKey;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
@@ -16,6 +15,9 @@ import io.descoped.dc.test.simulator.OAuthProvider.Client;
 import io.descoped.dc.test.simulator.OAuthProvider.Received;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -138,7 +140,7 @@ class OAuthClientTest {
     }
 
     static void assertIssued(EngineCase engineCase, Ending ending) {
-        assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         assertEquals(List.of(), Simulator.oauth().refusals());
         String authorization = engineCase.source().requests().getLast().header("Authorization");
         assertTrue(Simulator.oauth().issued(authorization), authorization);
@@ -223,7 +225,7 @@ class OAuthClientTest {
                         .secrets(directory, Map.of(KEY, pkcs8(key.getValue().getPrivate())));
                 // the provider knows the key by the kid dc gives it: the thumbprint, read from the first refusal
                 Ending refused = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
-                assertEquals(Status.FAILED, refused.status());
+                assertEquals(WorkerStatus.FAILED, refused.status());
                 assertEquals(1, tokenRequests().size(), refused.causes()::toString);
                 String kid = (String) decoded(tokenRequests().getFirst().form("client_assertion"), 0).get("kid");
                 assertEquals(key.getKey(), decoded(tokenRequests().getFirst().form("client_assertion"), 0).get("alg"));
@@ -329,7 +331,7 @@ class OAuthClientTest {
 
                 Ending ending = engineCase.run(specification("client tls \"tls-certs\"", "client credentials"));
 
-                assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
+                assertEquals(WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
                 assertTrue(ending.causes().toString().contains("The login 'provider' failed"),
                         ending.causes()::toString);
                 assertTrue(Simulator.oauth().requests().stream().noneMatch(Received::tls),
@@ -366,7 +368,7 @@ class OAuthClientTest {
 
                 Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 String causes = ending.causes().toString();
                 assertTrue(causes.contains("is not bound to its issuer"), causes);
                 assertTrue(causes.contains("data.collector.credentials.client-key.issuers"), causes);
@@ -392,7 +394,7 @@ class OAuthClientTest {
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("takes no algorithm its key signs with"),
                     ending.causes()::toString);
             assertEquals(List.of(), tokenRequests());
@@ -407,7 +409,7 @@ class OAuthClientTest {
 
                 Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 assertTrue(ending.causes().toString().contains("cannot sign"), ending.causes()::toString);
                 assertEquals(List.of(), tokenRequests());
                 assertFalse(ending.causes().toString().contains("c2VjcmV0"), ending.causes()::toString);
@@ -461,7 +463,7 @@ class OAuthClientTest {
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("refused it: 400 invalid_client"), causes);
             assertFalse(causes.contains("you sent"), causes);
@@ -482,7 +484,7 @@ class OAuthClientTest {
 
             Ending ending = engineCase.run(specification("client secret \"client-pw\"", "client credentials"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(log.lines().stream().anyMatch(line -> line.contains("the secret **** is wrong")),
                     log.lines()::toString);
             log.lines().forEach(line -> assertFalse(line.contains("s3cr3t"), line));
@@ -502,7 +504,7 @@ class OAuthClientTest {
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("a redirect, which dc does not follow"),
                     ending.causes()::toString);
             assertEquals(1, tokenRequests().size());
@@ -537,13 +539,13 @@ class OAuthClientTest {
                     .bindOrigins("source.password", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
 
-            EngineCase.Run run = engineCase.start(text);
+            Run run = engineCase.start(text);
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("key " + secret, engineCase.source().requests().getFirst().header("X-Key"));
             assertEquals("password=" + secret, engineCase.source().requests().getFirst().bodyText());
-            for (EngineCase.Message message : engineCase.messages("secret")) {
+            for (Message message : engineCase.messages("secret")) {
                 for (String key : message.contents().keySet()) {
                     assertFalse(message.text(key).contains(secret), () -> key + ": " + message.text(key));
                 }
@@ -584,7 +586,7 @@ class OAuthClientTest {
             engineCase.settings().bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("no secrets provider"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().requests());
         }
@@ -592,7 +594,7 @@ class OAuthClientTest {
             engineCase.settings().secrets(directory, Map.of("other", "x")).bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("The secret 'absent'"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().requests());
         }

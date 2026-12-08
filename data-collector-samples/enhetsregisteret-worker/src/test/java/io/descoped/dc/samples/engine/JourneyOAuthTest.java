@@ -2,14 +2,11 @@ package io.descoped.dc.samples.engine;
 
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
-import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.browser.ScriptedChromium;
+import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
@@ -18,7 +15,7 @@ import io.descoped.dc.test.simulator.OAuthProvider.Received;
 import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.SpecificationCase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,22 +48,22 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A login of the authorization code grant: a person logs in at the issuer in the browser of a journey, dc pushes its
  * request (PAR), catches the issuer's redirect there, checks it and exchanges the code with the PKCE verifier, checks
  * the ID token, and reads the source with the token, renewing it with the refresh token it holds in memory. The issuer
- * is the simulated one of the tests ({@link OAuthProvider}, of HelseID's shape: a client key, DPoP with its nonce); the
- * browser is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the scripted Chromium,
- * which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream, the requests
- * the issuer and the source got, what the browser was asked, and how the run ended.
+ * is the simulated one of the tests ({@link OAuthProvider}, given {@link HelseIdShape}: a client key, DPoP with its
+ * nonce); the browser is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the scripted
+ * Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
+ * the requests the issuer and the source got, what the browser was asked, and how the run ended.
  */
 @ExtendWith(TestServerExtension.class)
 @Timeout(120)
@@ -133,7 +130,7 @@ class JourneyOAuthTest {
         Simulator.site().reset();
         Simulator.oauth().reset();
         Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
-        Simulator.oauth().helseId();
+        HelseIdShape.apply(Simulator.oauth());
         Simulator.site().serve(SITE + "/api/records", Page.of("application/json", ITEMS));
     }
 
@@ -142,54 +139,29 @@ class JourneyOAuthTest {
         Simulator.oauth().reset();
     }
 
-    // the run's configuration: an encrypted topic in memory, the site and the issuer behind the test server, the
-    // client's key in a mounted folder bound to the issuer, and the issuer's origin allowed to the journey's browser
-    private Map<String, String> configuration() throws IOException {
+    // a case of the run: the site and the issuer behind the test server, a topic its configuration says is encrypted,
+    // the client's key in a mounted folder bound to the issuer, and the issuer's origin allowed to the journey's
+    // browser
+    private SpecificationCase records() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
         Files.writeString(secrets, "content.key=a-key-of-the-test\ncontent.salt=a-salt-of-the-test\n",
                 StandardCharsets.UTF_8);
         Path mounted = Files.createDirectories(folder.resolve("mounted"));
         Files.writeString(mounted.resolve(KEY), new ECKey.Builder(Curve.P_256, (ECPublicKey) ec.getPublic())
                 .privateKey((ECPrivateKey) ec.getPrivate()).keyID(KID).build().toJSONString(), StandardCharsets.UTF_8);
-        Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
-        configuration.put("rawdata.client.provider", "memory");
-        configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
-        configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
-        configuration.put("rawdata.encryption.key", "content.key");
-        configuration.put("rawdata.encryption.salt", "content.salt");
-        configuration.put("data.collector.secrets.provider", "mounted");
-        configuration.put("data.collector.secrets.mounted.directory", mounted.toString());
-        configuration.put("data.collector.credentials." + KEY + ".issuers", OAuthProvider.ISSUER);
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE) + ";"
-                + OAuthProvider.hostMapping(testServer));
-        configuration.put("data.collector.http.request.timeout.seconds", "5");
-        configuration.put("data.collector.journey.allowed-origins", OAuthProvider.ISSUER);
-        return configuration;
-    }
-
-    private static void run(String text, Map<String, String> configuration, ContentStore store) {
-        Worker.newBuilder()
-                .specification(ExampleSpecifications.read("records.dc", text))
-                .configuration(configuration)
-                .contentStore(store)
-                .keepContentStoreOpenOnWorkerCompletion(true)
-                .readAhead(0)
-                .build()
-                .run();
-    }
-
-    private static List<String> positions(ContentStore store) throws InterruptedException {
-        return StreamSnapshot.read(store, TOPIC).lines().filter(line -> line.startsWith("position "))
-                .map(line -> line.substring("position ".length())).toList();
-    }
-
-    private static String messages(Throwable failure) {
-        StringBuilder text = new StringBuilder();
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            text.append(cause.getMessage()).append(" | ");
-        }
-        return text.toString();
+        return SpecificationCase.of(testServer)
+                .map(SimulatedSite.hostMapping(testServer, SITE))
+                .map(OAuthProvider.hostMapping(testServer))
+                .configure("rawdata.encryption.secrets.provider", "safe-configuration")
+                .configure("rawdata.encryption.secrets.property-resource-path", secrets.toString())
+                .configure("rawdata.encryption.key", "content.key")
+                .configure("rawdata.encryption.salt", "content.salt")
+                .configure("data.collector.secrets.provider", "mounted")
+                .configure("data.collector.secrets.mounted.directory", mounted.toString())
+                .bindIssuers(KEY, OAuthProvider.ISSUER)
+                .configure("data.collector.http.request.timeout.seconds", "5")
+                .configure("data.collector.journey.allowed-origins", OAuthProvider.ISSUER)
+                .worker(builder -> builder.readAhead(0));
     }
 
     private static List<Received> requests(String line) {
@@ -197,21 +169,19 @@ class JourneyOAuthTest {
     }
 
     // a run that fails: the stream holds nothing, and its message has the text
-    private void fails(String text, Map<String, String> configuration, String expected) throws Exception {
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
-            assertTrue(messages(failure).contains(expected), messages(failure));
-            assertEquals(List.of(), positions(store));
+    private void fails(String text, String expected) throws Exception {
+        try (SpecificationCase records = records()) {
+            records.run(text).assertFailed(expected);
+            assertEquals(List.of(), records.positions(TOPIC));
         }
         assertEquals(List.of(), Simulator.site().requests(), "the source is never read");
     }
 
     @Test
     void aPersonsLoginGivesTheTokenThatReadsTheSource() throws Exception {
-        Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            run(RECORDS, configuration, store);
-            assertEquals(List.of("r1", "r2"), positions(store));
+        try (SpecificationCase records = records()) {
+            records.run(RECORDS).assertCompleted();
+            assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }
         assertEquals(List.of(), Simulator.oauth().refusals());
 
@@ -249,10 +219,9 @@ class JourneyOAuthTest {
     @Test
     void aTokenThatEndsIsRenewedWithTheRefreshTokenInMemoryAndNeverByAPersonAgain() throws Exception {
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
-        Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            run(RECORDS, configuration, store);
-            assertEquals(List.of("r1", "r2"), positions(store));
+        try (SpecificationCase records = records()) {
+            records.run(RECORDS).assertCompleted();
+            assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }
         List<String> grants = requests("POST /token").stream().map(token -> token.form("grant_type")).distinct()
                 .toList();
@@ -266,17 +235,14 @@ class JourneyOAuthTest {
         reset();
         Simulator.oauth().refreshWithCode(false);
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(RECORDS, configuration,
-                    store));
-            assertTrue(messages(failure).contains("login.expired"), messages(failure));
+        try (SpecificationCase records = records()) {
+            records.run(RECORDS).assertFailed("login.expired");
         }
     }
 
     // the redirect is checked as RFC 9207 and OAuth require: of the issuer, with its iss, and with a code
     @Test
     void aRedirectOfAnotherIssuerWithoutItsIssOrWithAnErrorFails() throws Exception {
-        Map<String, String> configuration = configuration();
         Map<UnaryOperator<String>, String> spoiled = new LinkedHashMap<>();
         spoiled.put(redirect -> redirect.replace("iss=https%3A%2F%2Fissuer.test", "iss=https%3A%2F%2Fother.test"),
                 "is of another issuer (iss, RFC 9207)");
@@ -286,7 +252,7 @@ class JourneyOAuthTest {
         for (Map.Entry<UnaryOperator<String>, String> each : spoiled.entrySet()) {
             reset();
             Simulator.oauth().redirect(each.getKey());
-            fails(RECORDS, configuration, each.getValue());
+            fails(RECORDS, each.getValue());
             assertEquals(List.of(), requests("POST /token").stream()
                     .filter(token -> "authorization_code".equals(token.form("grant_type"))).toList(),
                     "no code is exchanged");
@@ -297,7 +263,7 @@ class JourneyOAuthTest {
     @Test
     void aRedirectWithAnotherStateIsNeverCaught() throws Exception {
         Simulator.oauth().redirect(redirect -> redirect.replaceFirst("state=[^&]*", "state=another"));
-        fails(RECORDS.replace("up to 10s", "up to 1s"), configuration(), "journey.timeout");
+        fails(RECORDS.replace("up to 10s", "up to 1s"), "journey.timeout");
         assertEquals(List.of(), requests("POST /token"));
     }
 
@@ -305,7 +271,6 @@ class JourneyOAuthTest {
     // an algorithm of a public key
     @Test
     void anIdTokenThatFailsItsChecksFailsTheLogin() throws Exception {
-        Map<String, String> configuration = configuration();
         Map<Runnable, String> spoiled = new LinkedHashMap<>();
         spoiled.put(() -> Simulator.oauth().idToken(claims -> {
             claims.put("nonce", "another");
@@ -324,7 +289,7 @@ class JourneyOAuthTest {
         for (Map.Entry<Runnable, String> each : spoiled.entrySet()) {
             reset();
             each.getKey().run();
-            fails(RECORDS, configuration, each.getValue());
+            fails(RECORDS, each.getValue());
         }
     }
 
@@ -336,19 +301,13 @@ class JourneyOAuthTest {
     @Test
     void thePushedRequestTheExchangeOfTheCodeAndTheRenewalAreWiped() throws Exception {
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
-        Map<String, String> configuration = configuration();
-        WorkerSeams.Recording recording;
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            Worker.WorkerBuilder builder = Worker.newBuilder()
-                    .specification(ExampleSpecifications.read("records.dc", RECORDS))
-                    .configuration(configuration)
-                    .contentStore(store)
-                    .keepContentStoreOpenOnWorkerCompletion(true)
-                    .readAhead(0);
-            recording = WorkerSeams.record(builder);
-            builder.build().run();
-            assertEquals(List.of("r1", "r2"), positions(store));
+        AtomicReference<WorkerSeams.Recording> recorded = new AtomicReference<>();
+        try (SpecificationCase records = records()) {
+            records.worker(builder -> recorded.set(WorkerSeams.record(builder)));
+            records.run(RECORDS).assertCompleted();
+            assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }
+        WorkerSeams.Recording recording = recorded.get();
         assertEquals(List.of("authorization_code", "refresh_token"), requests("POST /token").stream()
                 .map(token -> token.form("grant_type")).distinct().toList());
         List<Exchange> wiped = new ArrayList<>(recording.exchanges("/par"));
@@ -404,19 +363,18 @@ class JourneyOAuthTest {
     // key that is not there the second time fails the login
     @Test
     void theIssuersKeysAreReadOnceAgainWhenNoneHasTheKid() throws Exception {
-        Map<String, String> configuration = configuration();
         AtomicInteger served = new AtomicInteger();
         Simulator.oauth().jwks(keys -> served.getAndIncrement() == 0 ? new LinkedHashMap<>(Map.of("keys", List.of()))
                 : keys);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-            run(RECORDS, configuration, store);
-            assertEquals(List.of("r1", "r2"), positions(store));
+        try (SpecificationCase records = records()) {
+            records.run(RECORDS).assertCompleted();
+            assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }
         assertEquals(2, requests("GET /jwks").size());
 
         reset();
         Simulator.oauth().jwks(_ -> new LinkedHashMap<>(Map.of("keys", List.of())));
-        fails(RECORDS, configuration, "names no key of its issuer's jwks_uri");
+        fails(RECORDS, "names no key of its issuer's jwks_uri");
         assertEquals(2, requests("GET /jwks").size(), "read once again, and no more");
     }
 
@@ -424,9 +382,26 @@ class JourneyOAuthTest {
     // is refused before the request is pushed, so the issuer is never asked
     @Test
     void anAuthorizationEndpointTheOperatorDoesNotAllowIsRefusedBeforeThePush() throws Exception {
-        Map<String, String> configuration = configuration();
-        configuration.put("data.collector.journey.allowed-origins", "https://elsewhere.test");
-        fails(RECORDS, configuration, "journey.origin-not-allowed");
+        try (SpecificationCase records = records()) {
+            records.configure("data.collector.journey.allowed-origins", "https://elsewhere.test");
+            records.run(RECORDS).assertFailed("journey.origin-not-allowed");
+        }
+        assertEquals(List.of(), requests("POST /par"));
+        assertEquals(List.of(), requests("POST /token"));
+    }
+
+    // an authorization endpoint at an origin the case does not map, though the operator allows it, is refused by the
+    // case's destination check before the request is pushed: the test reaches no real issuer
+    @Test
+    void anAuthorizationEndpointTheCaseDoesNotMapIsRefusedBeforeThePush() throws Exception {
+        Simulator.oauth().metadata(metadata -> {
+            metadata.put("authorization_endpoint", "https://login.elsewhere.test/authorize");
+            return metadata;
+        });
+        try (SpecificationCase records = records()) {
+            records.configure("data.collector.journey.allowed-origins", "https://login.elsewhere.test");
+            records.run(RECORDS).assertFailed("address.refused: https://login.elsewhere.test may not be reached");
+        }
         assertEquals(List.of(), requests("POST /par"));
         assertEquals(List.of(), requests("POST /token"));
     }
@@ -439,15 +414,14 @@ class JourneyOAuthTest {
         try (ScriptedChromium chromium = ScriptedChromium.start()) {
             chromium.route(OAuthProvider.ISSUER + OAuthProvider.AUTHORIZE, url -> ScriptedChromium.Page.of(
                     url.toString(), APPROVE).onClick("#approve", Simulator.oauth().authorize(url).orElseThrow()));
-            Map<String, String> configuration = configuration();
-            configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
-            configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
             String text = RECORDS.replace("scripted 1", "css 1, browser 1")
                     .replace("fetch with scripted()", "fetch with browser(engine = 'chromium')\n    click css"
                             + " '#approve'");
-            try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
-                run(text, configuration, store);
-                assertEquals(List.of("r1", "r2"), positions(store));
+            try (SpecificationCase records = records()) {
+                records.configure("data.collector.browser.chromium.endpoints", chromium.endpoint().toString())
+                        .configure("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
+                records.run(text).assertCompleted();
+                assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
             }
             assertEquals(1, chromium.opened().size(), chromium.opened()::toString);
             URI opened = URI.create(chromium.opened().getFirst());

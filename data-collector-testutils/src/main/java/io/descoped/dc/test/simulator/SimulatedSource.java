@@ -7,7 +7,7 @@ import java.io.IOException;
 /**
  * One simulated source: it answers the requests under its base path.
  */
-interface SimulatedSource {
+public interface SimulatedSource {
 
     /**
      * Answers a request.

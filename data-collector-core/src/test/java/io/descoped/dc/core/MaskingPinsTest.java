@@ -1,9 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -11,6 +9,8 @@ import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,7 +65,7 @@ class MaskingPinsTest {
 
             Ending ending = engineCase.run(PAGE.formatted(items));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             List<String> causes = ending.causes();
             assertFalse(causes.stream().anyMatch(cause -> cause.contains(TOKEN)), causes::toString);
             assertFalse(CommonUtils.captureStackTrace(ending.failure()).contains(TOKEN));
@@ -154,7 +154,7 @@ class MaskingPinsTest {
                 }
             }
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals("Bearer s3cr3t-token", engineCase.source().requests().getFirst().header("Authorization"), "it is sent");
             String health = String.valueOf(monitor.get().build().requestInfo.requestHeaders);
             assertFalse(health.contains("s3cr3t-token"), health);

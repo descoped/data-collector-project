@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -165,7 +165,7 @@ class DocumentsTest {
                     : Map.of("Last-Modified", "Mon, 07 Dec 2026 10:00:00 GMT", "ETag", "\"v1\""));
             Ending ending = engineCase.run(STORE);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Message message = engineCase.messages(TOPIC).getFirst();
             assertArrayEquals(pdf, message.contents().get("file"));
             String manifest = message.text(MANIFEST);
@@ -187,7 +187,7 @@ class DocumentsTest {
             listAndFile(engineCase, contentType, workbook);
             Ending ending = engineCase.run(STORE);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Message message = engineCase.messages(TOPIC).getFirst();
             assertArrayEquals(workbook, message.contents().get("file"));
             assertTrue(message.text(MANIFEST).contains("\"kind\":\"xlsx\""), message.text(MANIFEST));
@@ -207,7 +207,7 @@ class DocumentsTest {
                     : Map.of(ENCODING, coding));
             Ending ending = engineCase.run(STORE);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Message message = engineCase.messages(TOPIC).getFirst();
             assertArrayEquals(text, message.contents().get("file"));
             String manifest = message.text(MANIFEST);
@@ -226,7 +226,7 @@ class DocumentsTest {
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, coding));
             Ending ending = engineCase.run(SPLIT);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
             assertEquals("gzip, deflate", engineCase.source().requests().getFirst().header("Accept-Encoding"));
         }
@@ -241,7 +241,7 @@ class DocumentsTest {
             listAndFile(engineCase, "application/gzip", file);
             Ending ending = engineCase.run(STORE);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Message message = engineCase.messages(TOPIC).getFirst();
             assertArrayEquals(file, message.contents().get("file"));
             assertTrue(message.text(MANIFEST).contains("\"kind\":\"gzip\""), message.text(MANIFEST));
@@ -279,7 +279,7 @@ class DocumentsTest {
                     }
                     """.formatted(written, next));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("query.binary-document: A query does not read a binary document, and this one is "
                     + kind), causes);
@@ -331,7 +331,7 @@ class DocumentsTest {
     private void assertTooLarge(EngineCase engineCase, String specification, String setting) throws Exception {
         Ending ending = engineCase.run(specification);
 
-        assertEquals(Status.FAILED, ending.status());
+        assertEquals(WorkerStatus.FAILED, ending.status());
         String causes = ending.causes().toString();
         assertTrue(causes.contains("response.too-large: The answer from https://source.test is larger than the "), causes);
         assertTrue(causes.contains("(" + setting + ")"), causes);
@@ -392,7 +392,7 @@ class DocumentsTest {
             answer(engineCase, "application/gzip", gzip(body));
             Ending ending = engineCase.run(STREAM);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, engineCase.positions(TOPIC).size());
         }
     }
@@ -406,7 +406,7 @@ class DocumentsTest {
             answer(engineCase, "application/json", json);
             Ending ending = engineCase.run(SPLIT);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         }
     }
 
@@ -438,7 +438,7 @@ class DocumentsTest {
                     }
                     """);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("response.too-large: The answer from https://source.test is"
                     + " larger than the 1048576 bytes dc reads of it (the most of an answer to a login)"),
                     ending.causes()::toString);
@@ -457,7 +457,7 @@ class DocumentsTest {
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, coding));
             Ending ending = engineCase.run(SPLIT);
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("response.coding: The answer from https://source.test"),
                     ending.causes()::toString);
             assertEquals(1, engineCase.source().requests().size(), "not tried again");
@@ -475,7 +475,7 @@ class DocumentsTest {
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, "gzip"));
             Ending ending = engineCase.run(SPLIT);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2, engineCase.source().requests().size());
         }
     }
@@ -492,7 +492,7 @@ class DocumentsTest {
                     ? Map.of(ENCODING, "br", "Location", "/moved") : Map.of());
             Ending ending = engineCase.run(SPLIT);
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         }
     }
 
@@ -504,7 +504,7 @@ class DocumentsTest {
             answer(engineCase, "application/json", utf8("{\"items\": [{\"id\": \"1\"}]}"));
             Ending ending = engineCase.run(SPLIT.replace("items\" {", "items\" {\n    header Accept-Encoding = \"identity\""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("identity", engineCase.source().requests().getFirst().header("Accept-Encoding"));
         }
     }
@@ -526,7 +526,7 @@ class DocumentsTest {
                                 }
                               }"""));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         }
     }
 }

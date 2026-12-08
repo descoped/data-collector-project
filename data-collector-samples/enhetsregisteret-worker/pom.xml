@@ -36,6 +36,20 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the test kit, which the sample plug-ins are tested with -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the simulated closed sources and HelseID's shape of the scripted issuer -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulators</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.xerial.snappy</groupId>
             <artifactId>snappy-java</artifactId>

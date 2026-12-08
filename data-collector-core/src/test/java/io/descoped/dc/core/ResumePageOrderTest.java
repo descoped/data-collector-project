@@ -1,12 +1,13 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -81,7 +82,7 @@ class ResumePageOrderTest {
             engineCase.settings().readAhead(10);
             engineCase.source().script(ResumePageOrderTest::source);
             ScriptedSource.Hold fourth = engineCase.source().hold(StopPinsTest.GET, DOC_4);
-            AtomicReference<EngineCase.Run> run = new AtomicReference<>();
+            AtomicReference<Run> run = new AtomicReference<>();
             Ending stopped;
             try {
                 run.set(engineCase.start(SPECIFICATION, RunEndPinsTest.stoppingAt(engineCase.store(), TOPIC, "5", () -> run.get().stop())));
@@ -91,11 +92,11 @@ class ResumePageOrderTest {
                 fourth.release();
             }
             stopped = run.get().awaitEnd();
-            assertEquals(Status.CANCELED, stopped.status(), stopped.causes()::toString);
+            assertEquals(WorkerStatus.CANCELED, stopped.status(), stopped.causes()::toString);
 
             Ending resumed = engineCase.run(SPECIFICATION);
 
-            assertEquals(Status.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
             assertEquals(List.of("1", "2", "3", "4", "5", "6"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }

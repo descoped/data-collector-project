@@ -52,6 +52,7 @@ class EmbeddingApiTest {
     static final Set<String> TYPES = Set.of(
             "certificate.BusinessSSLResource",
             "certificate.SecretManagerSSLResource",
+            "executor.DestinationCheck",
             "executor.DryRun",
             "executor.DryRun$CrawledEntry",
             "executor.DryRun$CrawledLink",

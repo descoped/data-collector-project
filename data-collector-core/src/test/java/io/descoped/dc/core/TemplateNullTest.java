@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,7 +61,7 @@ class TemplateNullTest {
     // cause holds the secret
     static String failure(EngineCase engineCase, String text) throws InterruptedException {
         Ending ending = engineCase.run(text);
-        assertEquals(Status.FAILED, ending.status());
+        assertEquals(WorkerStatus.FAILED, ending.status());
         List<String> causes = ending.causes();
         assertFalse(causes.stream().anyMatch(cause -> cause.contains(SECRET)), causes::toString);
         return causes.stream()

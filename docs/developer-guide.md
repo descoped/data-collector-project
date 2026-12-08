@@ -179,7 +179,8 @@ jq -c 'select(.event == "window") | [.limit, .next, .p50Ms, .p90Ms, .baselineMs,
 
 `data-collector-testutils` is a class path library (no `module-info.java`). It starts an `UndertowApplication` from
 `data-collector-server-base` as a test server, with the controllers, services and components found on the test class
-path.
+path. A test of a specification, or of a plug-in a specification uses, is written with the test kit on top of it
+(`data-collector-testkit`, [The test kit](sdk.md#the-test-kit)).
 
 | Class | Package | Role |
 |---|---|---|
@@ -191,7 +192,7 @@ path.
 | `ConfigurationOverride` | `io.descoped.dc.test.config` | Annotation with key and value pairs that override the configuration. Only method-level annotations are read. |
 | `MockDataController` | `io.descoped.dc.test.controller` | The mock data API on `/api`, registered in `META-INF/services/io.descoped.dc.application.spi.Controller`. |
 | `RecordedSource` | `io.descoped.dc.test.recorded` | Recorded answers of a source, served on `/recorded/<name>/` by `RecordedSourceController`, so a specification runs offline. See below. |
-| `Simulator` | `io.descoped.dc.test.simulator` | Simulated closed sources, served on `/simulated/<source>/` by `SimulatorController`, with made-up data, and the scripted source of the engine tests written as text. See below. |
+| `Simulator` | `io.descoped.dc.test.simulator` | The simulated sources, served on `/simulated/<source>/` by `SimulatorController`: the scripted source, the web site a test lays out and the scripted OAuth provider, and those another module of tests adds (`SimulatedSources`). See below. |
 | `RefusingContentStore` | `io.descoped.dc.test.content` | A store that fails at a named position, for resume tests. See below. |
 | `FetcherContract`, `QueryLanguageContract`, `FunctionProviderContract`, `SignerProviderContract`, `EngineObserverContract`, `ContentStoreContract`, `HostStateStoreContract` | `io.descoped.dc.test.contract` | The contracts of the plug-ins, one for each kind: a plug-in's test extends its kind's and passes. See [The contracts of the plug-ins](sdk.md#the-contracts-of-the-plug-ins). |
 | `CapturedLog` | `io.descoped.dc.test.log` | The lines dc logs while it is open, and with `open(loggers...)` every line of the named loggers at every level, so a test can assert that a secret never reaches the log. |
@@ -398,8 +399,10 @@ position.
 ### Simulated sources
 
 The sources most examples read (Maskinporten, Skatteetaten's FREG and Sirius, Toll, Altinn, MOVEit) cannot be reached
-from a test, and no answer captured from them may be in the repository. `Simulator` serves them on the test server
-instead, each on `/simulated/<source>/`, with made-up data. A simulated source follows the source's public
+from a test, and no answer captured from them may be in the repository. `data-collector-simulators` simulates them: a
+module of dc's own tests, which is not published, since a source of one agency or vendor is no part of the SDK. With it
+on the class path the test server serves each on `/simulated/<source>/`, with made-up data (`ClosedSources`, a
+`SimulatedSources` service of `data-collector-testutils`). A simulated source follows the source's public
 documentation where there is one, and its class names what it was built from; one without public documentation
 follows the shape the specification expects and is *regression only*: it shows the engine did not change, not that
 the specification matches its source. As with a recording, the specification is not edited:
@@ -415,12 +418,12 @@ the specification matches its source. As with a recording, the specification is 
   no claim Digdir does not list. Any other host (the old `ver2.maskinporten.no`) and any other path (the old
   `/token/v1/token`) get 404. It accepts any valid certificate, because it knows no client. An accepted grant gets an
   access token made from the client id and the scope; a refused one gets 400 with `error` and `error_description`.
-  `Simulator.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
+  `ClosedSources.maskinporten()` gives the grants it accepted and the reasons it refused (the 404s among them), and
   `scopeOf(authorization)` tells another simulated source the scope of a bearer token. `answerNext(status, times)`
   answers the next token requests with a failure, as an endpoint that is down for a while, and `assertionIds()` gives
   the `jti` of every assertion it received, so a test can see that each attempt signs a grant of its own.
   `MaskinportenSimulatorTest`
-  (testutils) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
+  (data-collector-simulators) holds its refusals; `JwtGrantPinTest` in data-collector-core runs an `oauth` login against it with a
   certificate bundle from `TestCertificates` (core's test sources), which makes bundles as `CertificateScanner` reads
   them.
 - **Toll** (`TollSimulator`, regression only: Toll does not document the feed): the declaration clearance feed,
@@ -483,11 +486,13 @@ the specification matches its source. As with a recording, the specification is 
 **An engine test is written against the text of a specification and what a caller can see**, never against the
 engine's classes: a test written as text holds what dc does, however the engine does it.
 
-`EngineCase` (data-collector-core's tests) is the harness of such a test, a case:
+`EngineCase` (data-collector-core's tests) is the harness of such a test, a case. It is the case of the test kit
+(`SpecificationCase`, [The test kit](sdk.md#the-test-kit)) with what only dc's own tests ask of the engine; core cannot
+depend on the kit, which depends on core, so core's POM compiles the kit's sources into core's test classes.
 
 - The specification is text, in the test as a text block. The case reads it with `SpecificationReader` and gives the
   model to `Worker.newBuilder().specification(model)`; a text with a diagnostic fails the test. One method,
-  `EngineCase.worker`, builds every worker, and every run of a case asserts that the engine found every text and
+  `SpecificationCase.build`, builds every worker, and every run of a case asserts that the engine found every text and
   query it evaluated in the compiled tables.
 - The source is the scripted source, at `https://source.test` in the text (`EngineCase.ORIGIN`); the worker is sent
   there by `data.collector.http.hostMapping`.
@@ -499,14 +504,13 @@ engine's classes: a test written as text holds what dc does, however the engine 
 - `start(text)` runs on a thread of its own; `Run.stop()` stops it as the server stops a task, at a moment the test
   chooses (once the stream holds n entries, while the source holds a request). Nothing waits without a bound:
   `awaitEnd()` waits at most 30 seconds, `EngineCase.await(condition, what)` at most 20, and no test sleeps to wait
-  for a state. A run that hangs is shown with a bounded wait, `Run.endsWithin(duration)`, and the test then frees it
-  (answers what the source holds, or interrupts the run's thread). A test that shows that something does **not**
+  for a state. A run that hangs is shown with a bounded wait on its thread (`Run.thread()`), and the test then frees
+  it (answers what the source holds, or interrupts the thread). A test that shows that something does **not**
   happen (no further request while the read-ahead holds the pages back) looks for a fixed, short time and says so
   in its comment (`ConcurrencyPinsTest.window`); that is not a wait for a state.
 - `configure(key, value)` sets a configuration key for the runs a case starts after it, such as the number of worker
-  threads or the request timeout (the short form of `settings().configure(key, value)`, which gives the case back).
-- `buildOnly(text)` builds a worker with the case's settings and does not run it, for what a build alone does or
-  refuses.
+  threads or the request timeout (also `settings().configure(key, value)`, which gives the settings back).
+- `build(text)` builds a worker with the case's settings and does not run it, for what a build alone does or refuses.
 - Every run of a case shares the JVM's host limiters, as the server's tasks do (`WorkerBuilder.shareHostLimits()`):
   two runs of a case on one host press it together. A case starts them from nothing (`HostLimiters.shared().clear()`),
   and asserts when it closes that every place a run took at a host was given back. A test whose runs must not share
@@ -565,7 +569,7 @@ void thatAPageIsPublishedInOrder() throws Exception {
                   }
                 }
                 """);
-        assertEquals(Status.COMPLETED, ending.status());
+        assertEquals(WorkerStatus.COMPLETED, ending.status());
         assertEquals(List.of("1", "2"), engineCase.positions("example"));
         assertEquals(List.of("GET /items"), engineCase.source().lines());
     }
@@ -575,7 +579,8 @@ void thatAPageIsPublishedInOrder() throws Exception {
 ### Made-up cases
 
 `GeneratedCasesTest` (data-collector-core) runs made-up cases on the engine and requires that each keeps the
-guarantees of the stream (`StreamGuarantees`): a run without a fault completes and its stream holds every entry of the
+guarantees of the stream (`CaseGuarantees`, which takes what holds of any specification from the test kit's
+`StreamGuarantees`): a run without a fault completes and its stream holds every entry of the
 feed once, in the source's order; the stream of a run with a fault is a prefix of the stream without it (one message
 per position, in order, no position twice, nothing at or after a refused publish); a page is in `<topic>-pages` once,
 in order, and only when every entry of it is in the stream; and the resume completes the stream.
@@ -618,7 +623,7 @@ resumed on the same topic, on the site without the fault.
 
 The reference (`CrawlOracle`) computes on one thread, from the site and the text alone, what the stream and the page
 topic must hold by the rules of `crawl 1`: F, each entry's record with the fates of its links, its document, and each
-commit record. `StreamGuarantees` requires each run to give the reference's stream and page topic, message for
+commit record. `CaseGuarantees` requires each run to give the reference's stream and page topic, message for
 message (a prefix of them after a stop or a block), with each commit record at its mark, in order, every entry of a
 committed batch in the stream and the stream at most one batch past the last commit, and the resume to complete both
 as the reference does. A crawl that breaks a guarantee is made smaller and printed with its seed, number, text, site
@@ -798,6 +803,7 @@ public class Collect {
 | `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
 | `previous(String)` | A crawl's `previous` (`PUT /tasks?previous=`): the topic of an earlier, ended crawl in the same content store, which this run compares with and stores only what changed since ([A recrawl](language/crawl.md#a-recrawl)). `build()` refuses it for a specification that is not a crawl, a name that is not a topic name and the run's own topic. |
 | `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
+| `destinationCheck(DestinationCheck)` | Refuse origins of the application's own choosing, before anything is sent to them, beside what dc's address guard refuses; it can only refuse ([The embedding API](sdk.md#the-embedding-api)). |
 | `shareHostLimits()` | Share the limiters of the hosts with every other worker of the JVM that shares them, as the server's tasks do. Without it, the worker has limiters of its own. |
 | `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
 

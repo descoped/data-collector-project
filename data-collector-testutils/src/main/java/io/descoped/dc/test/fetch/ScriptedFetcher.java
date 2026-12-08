@@ -67,6 +67,8 @@ import java.util.concurrent.locks.LockSupport;
  *     {@code Location}: the fetcher follows no redirect, dc does;</li>
  *     <li>{@code endsAt}: the URL every other URL's fetch says it ended at, as a fetcher whose source moved it there
  *     without a redirect it gives;</li>
+ *     <li>{@code asks}: a URL the fetcher asks dc about ({@link FetcherContext#mayReach}) before it answers, as one
+ *     that makes requests of its own does; the journal keeps what dc said ({@link Journal#reached()});</li>
  *     <li>{@code etag}: the {@code ETag} of the answer, as a fetcher gives the validators of its source's document;</li>
  *     <li>{@code tooLarge}: {@code true} throws a {@link BodyTooLargeException}, as a fetcher that stops reading at
  *     the most of a body.</li>
@@ -146,6 +148,7 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("failures", ArgumentType.WHOLE_NUMBER, "how many first calls fail", false),
                 new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false),
                 new FetcherOption("endsAt", ArgumentType.TEXT, "the URL every other URL's fetch ends at", false),
+                new FetcherOption("asks", ArgumentType.TEXT, "a URL it asks dc whether it may reach", false),
                 new FetcherOption("etag", ArgumentType.TEXT, "the ETag of the answer", false),
                 new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false),
                 new FetcherOption("cookiesFail", ArgumentType.BOOLEAN, "whether a session fails to read its cookies",
@@ -164,7 +167,7 @@ public final class ScriptedFetcher implements FetcherProvider {
         if (context.configuration(FAIL_OPEN_KEY).map(Boolean::parseBoolean).orElse(false)) {
             throw new IllegalStateException("the scripted fetcher is told not to open");
         }
-        return new Scripted(journal);
+        return new Scripted(journal, context);
     }
 
     /**
@@ -178,6 +181,7 @@ public final class ScriptedFetcher implements FetcherProvider {
         private final AtomicInteger sessionCloses = new AtomicInteger();
         private final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
         private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
+        private final List<Boolean> reached = Collections.synchronizedList(new ArrayList<>());
 
         private Journal() {
         }
@@ -226,6 +230,17 @@ public final class ScriptedFetcher implements FetcherProvider {
         public List<Call> calls() {
             synchronized (calls) {
                 return List.copyOf(calls);
+            }
+        }
+
+        /**
+         * What dc said of each URL the fetcher asked it about ({@code asks}), in the order it asked.
+         *
+         * @return a copy of the answers
+         */
+        public List<Boolean> reached() {
+            synchronized (reached) {
+                return List.copyOf(reached);
             }
         }
 
@@ -351,8 +366,11 @@ public final class ScriptedFetcher implements FetcherProvider {
         private final Journal journal;
         private final Map<String, AtomicInteger> counts = new ConcurrentHashMap<>();
 
-        Scripted(Journal journal) {
+        private final FetcherContext context;
+
+        Scripted(Journal journal, FetcherContext context) {
             this.journal = journal;
+            this.context = context;
         }
 
         @Override
@@ -361,6 +379,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             journal.calls.add(new Call(url, request.headers(), request.attempt(), System.nanoTime()));
             int call = counts.computeIfAbsent(url, _ -> new AtomicInteger()).getAndIncrement();
             Map<String, Object> options = request.options();
+            if (options.get("asks") instanceof String asked) {
+                journal.reached.add(context.mayReach(URI.create(asked)));
+            }
             if (call < whole(options.get("failures"), 0)) {
                 throw new FetchFailedException("The scripted fetcher fails call " + (call + 1));
             }

@@ -10,6 +10,7 @@ import io.descoped.dc.core.CrawlRunner.CrawlOutcome;
 import io.descoped.dc.core.CrawlRunner.CrawlRun;
 import io.descoped.dc.core.crawl.CrawlMark;
 import io.descoped.dc.core.engine.PageMark;
+import io.descoped.dc.testkit.StreamGuarantees;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,7 +20,9 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
- * What dc guarantees of the stream of a made-up case, on any engine, however its first run ends:
+ * What dc guarantees of the stream of a made-up case, on any engine, however its first run ends. The test kit's
+ * {@link StreamGuarantees} holds what three runs of any specification keep; here is what the shape of a made-up case
+ * says besides:
  * <ul>
  * <li>a run without a fault completes, and its stream holds every entry of the feed once, in the source's order;</li>
  * <li>the stream of a run with a fault is a prefix of the stream without it: one message per position, in the
@@ -45,9 +48,9 @@ import java.util.stream.IntStream;
  * as they are, and the rest is the crawl of the site without the fault.</li>
  * </ul>
  */
-final class StreamGuarantees {
+final class CaseGuarantees {
 
-    private StreamGuarantees() {
+    private CaseGuarantees() {
     }
 
     /**
@@ -70,36 +73,27 @@ final class StreamGuarantees {
         }
         CaseFault fault = generated.fault();
         CaseRun first = outcome.first();
-        check(broken, isPrefix(first.stream(), plain.stream(), fault),
-                "the stream of the run with the fault is a prefix of the stream without it: " + first.positions());
+        CaseRun resume = outcome.resume();
+        broken.addAll(StreamGuarantees.broken(stored(plain, fault), stored(first, fault), stored(resume, fault),
+                StreamMessage::position));
         if (fault.kind() == Kind.STORE_REFUSES) {
             check(broken, first.positions().stream().allMatch(position -> Integer.parseInt(position) < fault.at()),
                     "nothing at or after a refused publish: " + first.positions());
         }
         pages(broken, "the run with the fault", shape, first);
-        CaseRun resume = outcome.resume();
         check(broken, CaseRun.COMPLETED.equals(resume.end()), "the resume completes: " + resume.end() + " " + resume.causes());
-        check(broken, resume.stream().size() == plain.stream().size() && isPrefix(resume.stream(), plain.stream(), fault),
-                "the resume completes the stream: " + resume.positions());
         pages(broken, "the resume", shape, resume);
         return broken;
     }
 
-    // whether a stream is a prefix of the stream without the fault, as stored (StreamMessage.stored); the document a
-    // taken status hit differs
-    private static boolean isPrefix(List<StreamMessage> stream, List<StreamMessage> plain, CaseFault fault) {
-        if (stream.size() > plain.size()) {
-            return false;
-        }
-        for (int i = 0; i < stream.size(); i++) {
-            StreamMessage message = stream.get(i).stored();
-            StreamMessage expected = plain.get(i).stored();
-            boolean taken = fault.kind() == Kind.ACCEPTED_STATUS && message.position().equals(String.valueOf(fault.at()));
-            if (taken ? !message.position().equals(expected.position()) : !message.equals(expected)) {
-                return false;
-            }
-        }
-        return true;
+    // the stream of a run as it is compared: each message as stored (StreamMessage.stored); of the document a taken
+    // status hit, which differs, the position alone
+    private static List<StreamMessage> stored(CaseRun run, CaseFault fault) {
+        return run.stream().stream().map(StreamMessage::stored)
+                .map(message -> fault.kind() == Kind.ACCEPTED_STATUS
+                        && message.position().equals(String.valueOf(fault.at()))
+                        ? new StreamMessage(message.position(), List.of()) : message)
+                .toList();
     }
 
     // each kept page once, in order, under the mark of the feed, and every entry of it in the stream; one get keeps

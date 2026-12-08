@@ -3,12 +3,12 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,7 +56,7 @@ class CallSitePinsTest {
     @Timeout(120)
     void thatEachCallSiteFillsItsText() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification PINS "call sites" {
                       uses api 1, jq 1
                       topic "pins"
@@ -126,7 +126,7 @@ class CallSitePinsTest {
     @Timeout(120)
     void thatAFeedsStartSeesItsParametersAndTheSpecifications() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
                       uses api 1, jq 1
                       topic "pins"

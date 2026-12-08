@@ -1,13 +1,14 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,7 +172,7 @@ class ConcurrencyPinsTest {
             engineCase.source().script(request -> items(request, ids(0, count), false));
             int expected = Math.min(count, POOL);
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(JQ_ITEMS));
+            Run run = engineCase.start(SPECIFICATION.formatted(JQ_ITEMS));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= expected, "the documents are in flight");
                 window();
@@ -181,7 +182,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(count + 1, engineCase.source().requests().size());
             assertEquals(positions(0, count), engineCase.positions(TOPIC));
         }
@@ -195,7 +196,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "4");
             engineCase.source().script(request -> items(request, ids(0, 20), false));
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(JQ_ITEMS));
+            Run run = engineCase.start(SPECIFICATION.formatted(JQ_ITEMS));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 4, "four documents are in flight");
                 window();
@@ -204,7 +205,7 @@ class ConcurrencyPinsTest {
                 hold.release();
             }
 
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
     }
@@ -223,7 +224,7 @@ class ConcurrencyPinsTest {
                 // holds the pages back
                 engineCase.settings().configure(THREADS, "16").readAhead(readAhead);
                 ScriptedSource.Hold hold = holdDocuments(engineCase);
-                EngineCase.Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
+                Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
                 List<String> whileHeld;
                 try {
                     EngineCase.await(() -> engineCase.source().inFlight() >= pages * 2, "the documents of the pages read ahead are in flight");
@@ -236,7 +237,7 @@ class ConcurrencyPinsTest {
                         IntStream.range(0, pages).mapToObj(page -> PAGE_REQUEST + page)).sorted().toList();
                 assertEquals(expected, whileHeld, "read-ahead " + readAhead);
 
-                assertEquals(Status.COMPLETED, run.awaitEnd().status());
+                assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
                 assertEquals(IntStream.rangeClosed(0, 20).mapToObj(page -> PAGE_REQUEST + page).toList(),
                         engineCase.source().lines().stream().filter(line -> line.startsWith("GET /items")).toList());
                 assertEquals(positions(0, 40), engineCase.positions(TOPIC));
@@ -254,7 +255,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "8").readAhead(1000);
             engineCase.source().script(ConcurrencyPinsTest::pagesOfTwo);
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
+            Run run = engineCase.start(PAGES.formatted(JQ_ITEMS, NEXT));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 8, "the places are taken");
                 window();
@@ -264,7 +265,7 @@ class ConcurrencyPinsTest {
                 hold.release();
             }
 
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 40), engineCase.positions(TOPIC));
         }
     }
@@ -278,7 +279,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "4");
             engineCase.source().script(request -> items(request, ids(0, 20), true));
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
+            Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 2, "two documents are in flight");
                 window();
@@ -286,14 +287,14 @@ class ConcurrencyPinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
         try (EngineCase engineCase = quietCase()) {
             engineCase.settings().configure(THREADS, "2").readAhead(1);
             engineCase.source().script(request -> items(request, ids(0, 20), true));
             ScriptedSource.Hold hold = holdDocuments(engineCase);
-            EngineCase.Run run = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT));
+            Run run = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT));
             try {
                 EngineCase.await(() -> engineCase.source().inFlight() >= 1, "a document is in flight");
                 window();
@@ -301,7 +302,7 @@ class ConcurrencyPinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
     }
@@ -316,7 +317,7 @@ class ConcurrencyPinsTest {
             engineCase.source().script(request -> items(request, ids(0, 2), true));
             Ending ending = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT)).awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST + 0, DOC + 0, DOC + 1), engineCase.source().lines());
             assertEquals(positions(0, 2), engineCase.positions(TOPIC));
             assertEquals(1, engineCase.source().maxInFlight(), "one place, one request at once");
@@ -333,7 +334,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "8");
             engineCase.source().script(request -> items(request, ids(1, 2501), true));
             ScriptedSource.Hold hold = engineCase.source().hold("GET", "/doc/1");
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
+            Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
             try {
                 EngineCase.await(() -> engineCase.source().lines().size() >= 1001, "the page and the first thousand documents are asked for");
                 window();
@@ -344,7 +345,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2501, engineCase.source().lines().size());
             assertEquals(positions(1, 2501), engineCase.positions(TOPIC));
         }
@@ -360,7 +361,7 @@ class ConcurrencyPinsTest {
             engineCase.settings().configure(THREADS, "8");
             engineCase.source().script(request -> items(request, ids(1, 2501), true));
             ScriptedSource.Hold hold = engineCase.source().hold("GET", "/doc/1");
-            EngineCase.Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
+            Run run = engineCase.start(SPECIFICATION.formatted(JSON_ITEMS));
             try {
                 EngineCase.await(() -> engineCase.source().lines().size() >= 1001, "the page and the first thousand documents are asked for");
                 run.stop();
@@ -369,7 +370,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(Status.CANCELED, ending.status());
+            assertEquals(WorkerStatus.CANCELED, ending.status());
             assertTrue(ending.isStopped(), ending.causes()::toString);
             assertEquals(1001, engineCase.source().lines().size(), "no item after the first thousand is asked for");
             assertEquals(List.of(), engineCase.positions(TOPIC));

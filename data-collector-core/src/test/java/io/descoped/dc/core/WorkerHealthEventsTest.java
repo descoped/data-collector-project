@@ -2,14 +2,14 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Run;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -108,7 +108,7 @@ class WorkerHealthEventsTest {
             engineCase.source().script(WorkerHealthPinTest::pages);
             engineCase.settings().readAhead(5);
             Run run = engineCase.start(WorkerHealthPinTest.SPECIFICATION);
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
 
             HealthWorkerResource live = engineCase.health(run);
             assertNotNull(live, "the run has its health");
@@ -131,7 +131,7 @@ class WorkerHealthEventsTest {
             engineCase.settings().readAhead(1);
             Run run = engineCase.start(EngineEdgePinsTest.SPECIFICATION);
             Ending ending = run.awaitEnd();
-            assertEquals(Status.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
 
             ObjectNode health = rendered(engineCase.health(run));
             assertEquals("FAILED", health.get("status").asText());
@@ -176,8 +176,8 @@ class WorkerHealthEventsTest {
             engineCase.source().script(WorkerHealthEventsTest::events);
             Run first = engineCase.start(EVENTS.formatted(FIRST_WORKER, 20));
             Run second = engineCase.start(EVENTS.formatted(SECOND_WORKER, 50));
-            assertEquals(Status.COMPLETED, first.awaitEnd().status());
-            assertEquals(Status.COMPLETED, second.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, first.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, second.awaitEnd().status());
 
             JsonNode firstHealth = timeless(engineCase.health(first));
             JsonNode secondHealth = timeless(engineCase.health(second));

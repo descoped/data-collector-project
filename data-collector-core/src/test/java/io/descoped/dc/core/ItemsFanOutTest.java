@@ -1,12 +1,13 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -88,7 +89,7 @@ class ItemsFanOutTest {
         try (EngineCase engineCase = feedCase()) {
             engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "2");
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/1");
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification FAN-OUT "a page" {
                       uses api 1, xpath 1
                       topic "fan-out"
@@ -114,7 +115,7 @@ class ItemsFanOutTest {
             } finally {
                 hold.release();
             }
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
 
             List<String> requests = engineCase.source().lines();
             assertEquals(FIRST_PAGE, requests.getFirst());
@@ -171,7 +172,7 @@ class ItemsFanOutTest {
 
     // the run failed with the refusal of an entry, as the last cause; in a feed the failure is wrapped once more
     static void assertEveryEntryFailed(EngineCase engineCase, Ending ending, boolean inAFeed) throws InterruptedException {
-        assertEquals(Status.FAILED, ending.status());
+        assertEquals(WorkerStatus.FAILED, ending.status());
         List<String> chain = ending.causes();
         assertEquals(inAFeed ? 3 : 2, chain.size(), chain::toString);
         assertEquals(inAFeed, chain.getFirst().startsWith("CompletionException: java.lang.IllegalStateException: No response received"),
@@ -233,7 +234,7 @@ class ItemsFanOutTest {
     List<String> limitedRun() throws InterruptedException {
         try (EngineCase engineCase = feedCase()) {
             engineCase.settings().stopAtNumberOfIterations(12).readAhead(5);
-            assertEquals(Status.COMPLETED, engineCase.run(LIMITED).status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(LIMITED).status());
             return engineCase.positions(TOPIC);
         }
     }

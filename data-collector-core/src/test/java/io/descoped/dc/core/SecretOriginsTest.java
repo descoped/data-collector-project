@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -113,7 +113,7 @@ class SecretOriginsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted(request));
 
-            assertEquals(Status.FAILED, ending.status(), how);
+            assertEquals(WorkerStatus.FAILED, ending.status(), how);
             assertTrue(ending.causes().toString().contains("The secret k may not go to " + SOURCE),
                     ending.causes()::toString);
             assertFalse(ending.causes().toString().contains(SECRET), ending.causes()::toString);
@@ -135,7 +135,7 @@ class SecretOriginsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted(request));
 
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertFalse(engineCase.source().lines().isEmpty(), how);
         }
     }
@@ -150,7 +150,7 @@ class SecretOriginsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted("get page \"/page\" {\n  }"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("The secret 'k' in parameters[p] is bound to no origin"),
                     ending.causes()::toString);
             assertTrue(ending.causes().toString().contains("data.collector.credentials.k.origins"),
@@ -169,7 +169,7 @@ class SecretOriginsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted("get page \"/page\" {\n  }"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("is bound to no origin"), ending.causes()::toString);
             assertTrue(ending.causes().toString().contains("bound to issuers"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().lines());

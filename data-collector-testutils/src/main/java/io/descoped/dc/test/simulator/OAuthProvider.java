@@ -106,8 +106,6 @@ import java.util.function.UnaryOperator;
  *     <li>certificate-bound tokens (RFC 8705, {@link #bindTls}): a token issued at the TLS endpoint is bound to the
  *     client's certificate ({@code x5t#S256}), and a resource on the TLS endpoint ({@link #RESOURCE}, {@code GET
  *     /resource...}) answers only a request that carries it over TLS with that certificate;</li>
- *     <li>a preset of HelseID's shape ({@link #helseId}): {@code private_key_jwt} alone, of {@code typ}
- *     {@code client-authentication+jwt}, PS256, ES256 or EdDSA, and DPoP with the server's nonce;</li>
  *     <li>errors a test scripts ({@link #script}), headers of every answer ({@link #answerHeaders}), and a record of
  *     every request it got ({@link #requests}).</li>
  * </ul>
@@ -148,7 +146,7 @@ public final class OAuthProvider implements SimulatedSource {
     public static final String REFRESH_TOKEN = "refresh_token";
 
     /**
-     * The algorithms of HelseID's shape: those FAPI 2.0 allows.
+     * The algorithms FAPI 2.0 allows.
      */
     public static final Set<String> FAPI_ALGORITHMS = Set.of("PS256", "ES256", "EdDSA");
 
@@ -230,7 +228,6 @@ public final class OAuthProvider implements SimulatedSource {
     private final AtomicLong nonceCount = new AtomicLong();
     private final AtomicReference<String> forcedType = new AtomicReference<>();
     private final AtomicBoolean tlsBound = new AtomicBoolean();
-    private final AtomicBoolean helse = new AtomicBoolean();
     private final AtomicBoolean issuerOverTls = new AtomicBoolean();
     private final AtomicReference<Map<String, String>> extraHeaders = new AtomicReference<>(Map.of());
     // the pushed requests by request_uri, the codes, and how a test spoils the redirect and the ID token
@@ -488,13 +485,13 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     /**
-     * Changes the metadata served: the change is given the metadata as the provider makes it, and gives what is
-     * served.
+     * Changes the metadata served: the change is given the metadata as the provider and the changes before it make
+     * it, and gives what is served, until {@link #reset()}.
      *
      * @param change the change
      */
     public void metadata(UnaryOperator<Map<String, Object>> change) {
-        metadataChange.set(Objects.requireNonNull(change, "change"));
+        add(metadataChange, change);
     }
 
     /**
@@ -503,7 +500,14 @@ public final class OAuthProvider implements SimulatedSource {
      * @param change the change
      */
     public void jwks(UnaryOperator<Map<String, Object>> change) {
-        jwksChange.set(Objects.requireNonNull(change, "change"));
+        add(jwksChange, change);
+    }
+
+    // one more change after the ones there are
+    private static void add(AtomicReference<UnaryOperator<Map<String, Object>>> changes,
+                            UnaryOperator<Map<String, Object>> change) {
+        Objects.requireNonNull(change, "change");
+        changes.updateAndGet(before -> served -> change.apply(before.apply(served)));
     }
 
     /**
@@ -739,19 +743,6 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     /**
-     * Makes the provider of HelseID's shape: client authentication by {@code private_key_jwt} alone, of {@code typ}
-     * {@code client-authentication+jwt}, signed with PS256, ES256 or EdDSA; a DPoP proof with every token request,
-     * with the provider's nonce.
-     */
-    public void helseId() {
-        helse.set(true);
-        algorithms(FAPI_ALGORITHMS);
-        requireType("client-authentication+jwt");
-        requireDpop(true);
-        requireNonce(true);
-    }
-
-    /**
      * Why a DPoP proof to a resource is refused, or empty when it is good: the checks of a proof to the token endpoint,
      * and {@code ath} the hash of the access token, which must be bound to the proof's key. Its {@code jti} is taken.
      *
@@ -805,7 +796,6 @@ public final class OAuthProvider implements SimulatedSource {
         nonceCount.set(0);
         forcedType.set(null);
         tlsBound.set(false);
-        helse.set(false);
         issuerOverTls.set(false);
         extraHeaders.set(Map.of());
         pushed.clear();
@@ -993,10 +983,10 @@ public final class OAuthProvider implements SimulatedSource {
         metadata.put("code_challenge_methods_supported", List.of("S256"));
         metadata.put("authorization_response_iss_parameter_supported", true);
         metadata.put("id_token_signing_alg_values_supported", List.of("ES256"));
-        metadata.put("grant_types_supported", helse.get() ? List.of(CLIENT_CREDENTIALS, REFRESH_TOKEN,
-                AUTHORIZATION_CODE) : List.of(CLIENT_CREDENTIALS, JWT_BEARER, REFRESH_TOKEN, AUTHORIZATION_CODE));
-        metadata.put("token_endpoint_auth_methods_supported", helse.get() ? List.of("private_key_jwt")
-                : List.of("client_secret_basic", "private_key_jwt", "tls_client_auth"));
+        metadata.put("grant_types_supported",
+                List.of(CLIENT_CREDENTIALS, JWT_BEARER, REFRESH_TOKEN, AUTHORIZATION_CODE));
+        metadata.put("token_endpoint_auth_methods_supported",
+                List.of("client_secret_basic", "private_key_jwt", "tls_client_auth"));
         Set<String> taken = algorithms.get();
         metadata.put("token_endpoint_auth_signing_alg_values_supported", ALGORITHM_ORDER.stream()
                 .filter(taken::contains).toList());

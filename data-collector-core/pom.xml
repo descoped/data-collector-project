@@ -121,6 +121,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the closed sources the example specifications read, simulated; not published -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulators</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- the tests read each example's text into the model -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
@@ -155,6 +162,12 @@
                     <execution>
                         <id>default-testCompile</id>
                         <configuration>
+                            <!-- The tests use the test kit (data-collector-testkit), which depends on core, so core
+                                 cannot depend on it: its sources are compiled into core's test classes. -->
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.build.testSourceDirectory}</compileSourceRoot>
+                                <compileSourceRoot>${project.basedir}/../data-collector-testkit/src/main/java</compileSourceRoot>
+                            </compileSourceRoots>
                             <compilerArgs combine.children="append">
                                 <arg>-Xlint:-preview</arg>
                             </compilerArgs>

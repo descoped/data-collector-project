@@ -3,15 +3,16 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -63,7 +64,7 @@ class RunStartVariablesTest {
     @Timeout(120)
     void thatAStepBeforeAnyFeedSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
                       uses api 1
                       topic "variables"
@@ -88,7 +89,7 @@ class RunStartVariablesTest {
     void thatAParameterATaskGivesWinsAndIsNotEvaluated() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
             engineCase.settings().parameter("v", "${worker}").parameter("kind", "w");
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "worker variables" {
                       uses api 1, jq 1
                       topic "variables"
@@ -107,8 +108,8 @@ class RunStartVariablesTest {
 
             assertEquals(List.of("GET /items-w"), engineCase.source().lines());
             assertEquals("${worker}", engineCase.source().requests().getFirst().header("x-v"));
-            List<EngineCase.Message> messages = engineCase.messages(TOPIC);
-            assertEquals(List.of("1001", "1002"), messages.stream().map(EngineCase.Message::position).toList());
+            List<Message> messages = engineCase.messages(TOPIC);
+            assertEquals(List.of("1001", "1002"), messages.stream().map(Message::position).toList());
             assertTrue(messages.stream().allMatch(message -> message.text("manifest.json").contains("\"x-v\":\"${worker}\"")),
                     () -> messages.getFirst().text("manifest.json"));
         }
@@ -211,7 +212,7 @@ class RunStartVariablesTest {
     @Timeout(120)
     void thatTwoFeedsStartFromTheVariablesOfTheRunsStart() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "two feeds" {
                       uses api 1, jq 1
                       topic "variables"

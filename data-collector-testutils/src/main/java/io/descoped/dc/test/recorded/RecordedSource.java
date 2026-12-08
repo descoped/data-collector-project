@@ -37,6 +37,9 @@ import java.util.regex.Pattern;
  * <p>
  * The source's host is replaced by the test server with the setting {@code data.collector.http.hostMapping}, from
  * {@link #hostMapping(TestUriResolver, String, String)}; the manifest keeps the host the specification asked for.
+ * <p>
+ * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * adds to it.
  */
 public final class RecordedSource {
 

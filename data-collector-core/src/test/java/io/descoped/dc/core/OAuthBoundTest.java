@@ -6,14 +6,13 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Run;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.security.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
@@ -22,6 +21,8 @@ import io.descoped.dc.test.simulator.OAuthProvider.Received;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -174,7 +175,7 @@ class OAuthBoundTest {
     }
 
     static void assertCompleted(Ending ending) {
-        assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
         assertEquals(List.of(), Simulator.oauth().refusals());
     }
 
@@ -229,7 +230,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(refreshSpecification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("holds a used refresh token"), causes);
             assertTrue(causes.contains("the new access token is not used"), causes);
@@ -258,7 +259,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(refreshSpecification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("must be written back when the issuer rotates it"), causes);
             assertTrue(causes.contains("cannot write the secret '" + REFRESH + "'"), causes);
@@ -278,7 +279,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(refreshSpecification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("its refresh token '" + REFRESH
                     + "' is not bound to its issuer"), ending.causes()::toString);
             assertEquals(List.of(), Simulator.oauth().requests());
@@ -297,7 +298,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(refreshSpecification("bind dpop"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("is not a DPoP token"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().requests());
             assertFalse(secretsFile().contains(FIRST_REFRESH), "the rotated one is written");
@@ -318,7 +319,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(refreshSpecification(""));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("has no access_token"), ending.causes()::toString);
             assertTrue(secretsFile().contains(REFRESH + "=refresh-given-1"), "written before the access token's check");
 
@@ -357,7 +358,7 @@ class OAuthBoundTest {
 
                 Ending ending = engineCase.run(refreshSpecification(""));
 
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 String causes = ending.causes().toString();
                 assertTrue(causes.contains("the issuer may have used the refresh token '" + REFRESH + "'")
                         || causes.contains("longer wait than a renewal of the refresh token '" + REFRESH + "'"),
@@ -402,7 +403,7 @@ class OAuthBoundTest {
 
             Ending second = engineCase.run(refreshSpecification(""));
 
-            assertEquals(Status.FAILED, second.status());
+            assertEquals(WorkerStatus.FAILED, second.status());
             assertTrue(second.causes().toString().contains("another running task uses its refresh token '" + REFRESH
                     + "'"), second.causes()::toString);
             assertEquals(1, tokenRequests().size(), "the second sent nothing");
@@ -567,7 +568,7 @@ class OAuthBoundTest {
             Ending ending = engineCase.run(specification("client secret \"client-pw\"", "client credentials",
                     "bind dpop"));
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("is not a DPoP token"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().requests());
         }
@@ -637,7 +638,7 @@ class OAuthBoundTest {
 
                 Ending ending = engineCase.run(text);
 
-                assertEquals(Status.FAILED, ending.status());
+                assertEquals(WorkerStatus.FAILED, ending.status());
                 assertTrue(ending.causes().toString().contains("tls_client_certificate_bound_access_tokens"),
                         ending.causes()::toString);
                 assertEquals(1, tokenRequests().size(), "none more");
@@ -676,7 +677,7 @@ class OAuthBoundTest {
     @Timeout(120)
     void thatHelseIdsShapePassesFapi2() throws Exception {
         Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()), material.certificate()));
-        Simulator.oauth().helseId();
+        HelseIdShape.apply(Simulator.oauth());
         Simulator.oauth().startTls();
         try {
             tlsBundle();
@@ -713,7 +714,7 @@ class OAuthBoundTest {
 
             Ending ending = engineCase.run(fapiSpecification());
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("FAPI 2.0 takes TLS 1.2 or 1.3"),
                     ending.causes()::toString);
             assertEquals(List.of(), tokenRequests());
@@ -725,7 +726,7 @@ class OAuthBoundTest {
             Simulator.oauth().reset();
             Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
                     material.certificate()));
-            Simulator.oauth().helseId();
+            HelseIdShape.apply(Simulator.oauth());
             Simulator.oauth().metadata(served -> {
                 served.put(metadata.getKey(), metadata.getValue());
                 return served;
@@ -740,7 +741,7 @@ class OAuthBoundTest {
 
                     Ending ending = engineCase.run(fapiSpecification());
 
-                    assertEquals(Status.FAILED, ending.status(), metadata::toString);
+                    assertEquals(WorkerStatus.FAILED, ending.status(), metadata::toString);
                     String causes = ending.causes().toString();
                     assertTrue(causes.contains("FAPI 2.0 allows") || causes.contains("does not take DPoP with ES256"),
                             causes);

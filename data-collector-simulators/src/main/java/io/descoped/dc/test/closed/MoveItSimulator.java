@@ -1,5 +1,7 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.test.closed;
 
+import io.descoped.dc.test.simulator.Documents;
+import io.descoped.dc.test.simulator.SimulatedSource;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 

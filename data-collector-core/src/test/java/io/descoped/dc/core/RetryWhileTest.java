@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
@@ -47,7 +47,7 @@ class RetryWhileTest {
     void thatAGetWaitsAndAsksAgainWhileTheStatusIsTheRulesAndThenGoesOn() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(RetryWhileTest::feed);
-            assertEquals(Status.COMPLETED, engineCase.run("""
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
                     specification RETRY-WHILE "retry while" {
                       uses api 1, xpath 1
                       topic "retry-while"

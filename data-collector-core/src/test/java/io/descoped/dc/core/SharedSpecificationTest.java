@@ -4,12 +4,12 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.SpecificationDump;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.EngineCase.Run;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -61,7 +61,7 @@ class SharedSpecificationTest {
         for (String topic : List.of("shared-first", "shared-second")) {
             try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
                 engineCase.settings().topic(topic);
-                assertEquals(Status.COMPLETED, engineCase.start(specification).awaitEnd().status());
+                assertEquals(WorkerStatus.COMPLETED, engineCase.start(specification).awaitEnd().status());
 
                 assertEquals(REQUESTS, RecordedSource.requests(RecordedSourceTest.RECORDING), topic);
                 assertGoldenStream(engineCase, topic);
@@ -129,8 +129,8 @@ class SharedSpecificationTest {
         } finally {
             RecordedSource.release(RecordedSourceTest.RECORDING);
         }
-        assertEquals(Status.COMPLETED, first.awaitEnd().status());
-        assertEquals(Status.COMPLETED, second.awaitEnd().status());
+        assertEquals(WorkerStatus.COMPLETED, first.awaitEnd().status());
+        assertEquals(WorkerStatus.COMPLETED, second.awaitEnd().status());
 
         List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
         for (String request : REQUESTS) {

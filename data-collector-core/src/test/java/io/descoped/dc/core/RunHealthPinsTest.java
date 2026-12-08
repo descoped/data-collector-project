@@ -1,9 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Run;
-import io.descoped.dc.core.EngineCase.Status;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -11,6 +9,8 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Hold;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -80,7 +80,7 @@ class RunHealthPinsTest {
                     }
                     """, monitor).awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals("COMPLETED", monitor.get().status().name());
             assertEquals(1L, monitor.get().build().requestInfo.requestCount);
         }
@@ -108,7 +108,7 @@ class RunHealthPinsTest {
                     }
                     """, monitor).awaitEnd();
 
-            assertEquals(Status.COMPLETED, ending.status());
+            assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals("COMPLETED", monitor.get().status().name());
             assertEquals(List.of("GET /events?position=1&pageSize=1"), engineCase.source().lines());
         }
@@ -170,7 +170,7 @@ class RunHealthPinsTest {
             Ending ending = run.awaitEnd();
             hold.release();
 
-            assertEquals(Status.FAILED, ending.status());
+            assertEquals(WorkerStatus.FAILED, ending.status());
             assertEquals(List.of("GET /page"), engineCase.source().lines(), "one attempt only");
             assertEquals(0L, monitor.get().build().requestInfo.retryOnFailureCount);
         }

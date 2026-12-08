@@ -30,6 +30,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * (or)
  * <p>
  * Start a server per @ConfigurationProfile (default, overridden)
+ * <p>
+ * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * adds to it.
  */
 
 public class TestServerExtension implements BeforeAllCallback, BeforeEachCallback, BeforeTestExecutionCallback, ParameterResolver, AfterTestExecutionCallback {

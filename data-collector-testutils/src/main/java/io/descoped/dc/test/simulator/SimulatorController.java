@@ -43,7 +43,7 @@ public class SimulatorController implements Controller {
         String path = start < 0 ? "" : uri.substring(start + Simulator.CONTEXT_PATH.length());
         int slash = path.indexOf('/', 1);
         String name = slash < 0 ? path.substring(Math.min(1, path.length())) : path.substring(1, slash);
-        SimulatedSource source = Simulator.SOURCES.get(name);
+        SimulatedSource source = Simulator.source(name);
         if (source == null) {
             exchange.setStatusCode(404);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "text/plain");

@@ -12,6 +12,18 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **The test kit** (`data-collector-testkit`, [The SDK](docs/sdk.md#the-test-kit)): whoever writes a specification or
+  a plug-in tests it against dc. `SpecificationCase` runs the text against a scripted or recorded source, tries a page
+  as a dry run, and reads what the run did: how it ended, the stream, its pages and the requests; `assertResumes`
+  interrupts a run, resumes it and checks the guarantees of the stream. It is stable, as are the types of
+  `data-collector-testutils` it gives; dc's own engine tests are written with it. A run of a case reaches no real
+  service by accident: a request for an origin the test did not map (a loopback address written as one aside) fails
+  with `address.refused` before anything is sent, and `allowRealRequests()` is how a test says it means to.
+- **A destination check for an application that embeds dc.** `WorkerBuilder.destinationCheck(DestinationCheck)`
+  refuses origins of the application's own choosing before anything is sent to them or their names are resolved,
+  on every way dc reaches one ([The embedding API](docs/sdk.md#the-embedding-api)). It can only refuse: the address
+  guard holds as without it. The fetcher `scripted` of data-collector-testutils takes `asks`, a URL it asks dc about.
+  dc also asks its address guard about each URL a journey opens before the browser opens it.
 - **A person's login by the authorization code grant.** An `oauth` login of `auth` takes `grant authorization code
   through name`, with `redirect "..."` (the client's redirect URI, required) and `level "..."` (asked as `acr_values`
   and required as the ID token's `acr`): a person logs in at the issuer in the browser of the journey of the name,
@@ -1194,6 +1206,11 @@ may change. Every such change is listed here.
 
 ### Removed
 
+- **The simulated closed sources from `data-collector-testutils`** (Maskinporten, FREG, Sirius, Toll, Altinn, MOVEit,
+  and `Simulator.maskinporten()` and its like): they are in `data-collector-simulators`, a module of dc's own tests
+  that is not published. Another module of tests gives the test server sources of its own with `SimulatedSources`.
+  So is HelseID's shape of the scripted issuer (`OAuthProvider.helseId()` is `HelseIdShape.apply` there).
+  `OAuthProvider.metadata` and `jwks` now add a change to the ones before it, until `reset()`.
 - **`data.collector.http.followRedirects`**, the client's redirect policy (`Client.Redirect`,
   `Client.Builder.followRedirects`), and the refusal of a run with credentials when it was set
   (`security.redirects-with-credentials`, `Worker.REDIRECTS_WITH_CREDENTIALS`): the client never follows a redirect,

@@ -1,8 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.dsl.model.ReadResult;
-import io.descoped.dc.dsl.model.SpecificationReader;
+import io.descoped.dc.testkit.SpecificationCase;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.RecordComponent;
@@ -10,8 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The model of a specification for a test of what the model holds: read from its text, and, for a value the text
@@ -30,11 +27,7 @@ public final class TextModels {
      * @return the model
      */
     public static Specification read(String text) {
-        ReadResult read = SpecificationReader.read("test.dc", text);
-        if (read.hasErrors()) {
-            fail("the text has diagnostics: " + read.diagnostics());
-        }
-        return read.specification();
+        return SpecificationCase.read(text);
     }
 
     /**

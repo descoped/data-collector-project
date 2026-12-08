@@ -24,12 +24,14 @@
         <module>data-collector-dsl-model</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
+        <module>data-collector-simulators</module>
         <module>data-collector-connector-content-stream-discarding</module>
         <module>data-collector-connector-content-stream-rawdata</module>
         <module>data-collector-query-css</module>
         <module>data-collector-limits-postgres</module>
         <module>data-collector-fetcher-browser</module>
         <module>data-collector-core</module>
+        <module>data-collector-testkit</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
     </modules>

@@ -11,11 +11,11 @@ import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Message;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,7 +60,7 @@ class ThrowingObserverTest {
     TestServer testServer;
 
     // what a caller sees of a run: how it ended, its stream and its pages, and the requests the source got, sorted
-    record Seen(Status status, List<String> positions, List<String> entries, List<String> pages,
+    record Seen(WorkerStatus status, List<String> positions, List<String> entries, List<String> pages,
                 List<String> requests) {
     }
 
@@ -85,7 +85,7 @@ class ThrowingObserverTest {
         Throwing throwing = new Throwing();
         Seen with = run(throwing);
 
-        assertEquals(Status.COMPLETED, without.status());
+        assertEquals(WorkerStatus.COMPLETED, without.status());
         assertEquals(30, without.positions().size());
         assertEquals(without, with);
         assertTrue(throwing.calls.get() > 0, "the observer was told the run's events");

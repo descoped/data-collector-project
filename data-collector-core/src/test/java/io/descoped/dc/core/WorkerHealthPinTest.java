@@ -3,14 +3,15 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.core.EngineCase.Ending;
-import io.descoped.dc.core.EngineCase.Status;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -126,9 +127,9 @@ class WorkerHealthPinTest {
     @Timeout(60)
     void thatARunReportsThisHealthJson() throws Exception {
         try (EngineCase engineCase = sampleItems()) {
-            EngineCase.Run run = engineCase.start(SPECIFICATION);
+            Run run = engineCase.start(SPECIFICATION);
             Ending ending = run.awaitEnd();
-            assertEquals(Status.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
 
             assertNotNull(engineCase.health(run), "the run has its health");
             StreamSnapshot.assertGolden(pinned(engineCase.health(run)), GOLDEN);
@@ -144,9 +145,9 @@ class WorkerHealthPinTest {
     @Timeout(60)
     void thatAResumedRunWithNothingNewHasNoPosition() throws Exception {
         try (EngineCase engineCase = sampleItems()) {
-            assertEquals(Status.COMPLETED, engineCase.run(SPECIFICATION).status());
-            EngineCase.Run resumed = engineCase.start(SPECIFICATION);
-            assertEquals(Status.COMPLETED, resumed.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            Run resumed = engineCase.start(SPECIFICATION);
+            assertEquals(WorkerStatus.COMPLETED, resumed.awaitEnd().status());
 
             ObjectNode health = rendered(engineCase.health(resumed));
             assertTrue(health.at(LAST_POSITION).isNull(), health.toString());
@@ -165,7 +166,7 @@ class WorkerHealthPinTest {
     @Timeout(60)
     void thatARunWithoutAFeedCountsNoExpectedOrCompletedPosition() throws Exception {
         try (EngineCase engineCase = sampleItems()) {
-            EngineCase.Run run = engineCase.start("""
+            Run run = engineCase.start("""
                     specification SAMPLE-ITEMS "one page" {
                       uses api 1, jq 1
                       topic "sample-items"
@@ -177,7 +178,7 @@ class WorkerHealthPinTest {
                       }
                     }
                     """);
-            assertEquals(Status.COMPLETED, run.awaitEnd().status());
+            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
 
             ObjectNode health = rendered(engineCase.health(run));
             assertEquals(List.of(FIRST, SECOND), engineCase.positions(TOPIC));
