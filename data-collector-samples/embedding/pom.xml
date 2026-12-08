@@ -46,10 +46,10 @@
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>
-        <!-- the test server and its scripted source -->
+        <!-- the test kit, which brings the test server and its scripted source (data-collector-testutils) -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-testutils</artifactId>
+            <artifactId>data-collector-testkit</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

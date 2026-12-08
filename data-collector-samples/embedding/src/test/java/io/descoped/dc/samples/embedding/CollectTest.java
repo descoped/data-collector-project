@@ -9,11 +9,13 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.SpecificationCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -22,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /*
  * The application collects from a scripted source: two pages, the second of them the last, into a store in memory; and
- * it tries a saved page without sending it. The application is a named module and core is one, so what it uses of core
- * is what core exports.
+ * it tries a saved page without sending it. Its specification is tested with the test kit (docs/sdk.md, "The test
+ * kit"). The application is a named module and core is one, so what it uses of core is what core exports.
  */
 @ExtendWith(TestServerExtension.class)
 class CollectTest {
@@ -60,6 +62,22 @@ class CollectTest {
         assertEquals(List.of("a", "b", "c"), collected.positions());
         assertEquals(List.of("{\"id\":\"a\"}", "{\"id\":\"b\"}", "{\"id\":\"c\"}"), collected.entries());
         assertEquals(List.of("GET /events?page=1", "GET /events?page=2"), source.lines());
+    }
+
+    // the text of the application, tested with the kit: what it stores, and that a run interrupted at an entry of the
+    // second page resumes to the same stream
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void thatItsSpecificationResumesWhereItWasInterrupted() throws InterruptedException {
+        String text = new String(Collect.resource("/events.dc"), StandardCharsets.UTF_8);
+        try (SpecificationCase events = SpecificationCase.of(testServer).scripted("https://api.example.com")) {
+            events.source().script(request -> Answer.json("1".equals(request.query("page")) ? FIRST : LAST));
+
+            events.assertResumes(text, "events", "c");
+
+            assertEquals(List.of("a", "b", "c"), events.positions("events"));
+            assertEquals(List.of("1", "2"), events.pages("events"));
+        }
     }
 
     @Test
