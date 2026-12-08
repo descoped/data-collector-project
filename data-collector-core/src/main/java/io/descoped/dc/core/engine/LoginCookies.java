@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -90,7 +91,7 @@ final class LoginCookies {
             if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()) {
                 continue;
             }
-            boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(java.util.Objects::nonNull)
+            boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(Objects::nonNull)
                     .map(host -> host.toLowerCase(Locale.ROOT))
                     .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
             if (!ofAnOrigin) {
@@ -171,7 +172,7 @@ final class LoginCookies {
      * @return the time
      */
     synchronized Instant earliestEnd() {
-        return cookies.stream().map(Cookie::expires).filter(java.util.Objects::nonNull).min(Comparator.naturalOrder())
+        return cookies.stream().map(Cookie::expires).filter(Objects::nonNull).min(Comparator.naturalOrder())
                 .orElse(null);
     }
 

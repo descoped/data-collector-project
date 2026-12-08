@@ -65,9 +65,15 @@ import java.util.concurrent.TimeoutException;
  * page), a {@code wait for} under its bound and the time of an attempt (its last look takes a step's time), and the
  * others under the time of an attempt. A step past its deadline is interrupted, and the run fails with
  * {@value #TIMEOUT}; so does a {@code wait for} the page never matched within its bound. A step that fails fails the
- * run. The session is closed when the page and the cookies have been read, or the journey failed, however it ended:
- * the steps on the page need no browser. Nothing of a session is logged; a failure names the step by its number and
- * kind, never a URL, a selector or a value.
+ * run. A login from the journey that the browser holds no cookie for, of its origins, fails the run when the steps
+ * end ({@value #NO_SESSION}), before anything reads the source.
+ * <p>
+ * The session is closed when the page and the cookies have been read, or the journey failed, however it ended: the
+ * steps on the page need no browser. A step past its deadline may still be inside the session then: the journey's
+ * thread is given a while to end ({@link #LAST_WAIT}), and the session is closed after it, ended or not. A session
+ * that opens after its opening was given up is closed as it comes, and so is the file of a page that is not read.
+ * Nothing of a session is logged; a failure names the step by its number and kind, never a URL, a selector or a
+ * value.
  */
 final class JourneyRun {
 
@@ -90,6 +96,16 @@ final class JourneyRun {
      * The code of a journey that gives a login its session, or types a secret, to a topic that is not encrypted.
      */
     static final String NOT_ENCRYPTED = "journey.not-encrypted";
+
+    /**
+     * The code of a journey that ends its steps in the browser and leaves a login from it no cookie for its origins.
+     */
+    static final String NO_SESSION = "journey.no-session";
+
+    /**
+     * How long the end of a journey waits for its thread to end before it closes the session.
+     */
+    static final Duration LAST_WAIT = Duration.ofSeconds(1);
 
     private static final String ENCRYPTION_KEY = "rawdata.encryption.key";
     private static final String ENCRYPTION_SALT = "rawdata.encryption.salt";
@@ -208,39 +224,116 @@ final class JourneyRun {
         Map<String, Object> options = options();
         ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("dc-journey-"
                 + journey.id()).factory());
-        Session session = null;
+        Held held = new Held();
         try {
             SessionRequest request = new SessionRequest(url, options);
-            // a session that opens after its opening was abandoned is closed at once
-            session = call(thread, () -> {
+            Session opened = call(thread, () -> {
                 Session made = fetcher.session(request);
                 if (made == null) {
                     throw new ExecutionException("The fetcher " + journey.fetch().fetcher() + " gave no session");
                 }
-                if (Thread.currentThread().isInterrupted()) {
-                    close(made);
-                    throw new InterruptedException("The opening of the session was abandoned");
-                }
+                held.session(made);
                 return made;
             }, settings.requestTimeout().multipliedBy(2), "the opening of its session");
-            Session opened = session;
             for (int i = 0; i < steps.size(); i++) {
                 control.check();
                 step(thread, opened, i, steps.get(i));
             }
             control.check();
-            io.descoped.dc.api.fetch.Fetched page = call(thread, opened::page, settings.requestTimeout(),
-                    "the reading of its page");
+            io.descoped.dc.api.fetch.Fetched page = call(thread, () -> held.page(opened.page()),
+                    settings.requestTimeout(), "the reading of its page");
             for (String login : logins.fromJourney(journey.id())) {
                 List<URI> to = origins.ofLogin(login);
-                List<HttpCookie> held = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
+                List<HttpCookie> cookies = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
                         "the reading of its cookies");
-                logins.journeyEnded(login, held, to);
+                if (!logins.journeyEnded(login, cookies, to)) {
+                    throw new ExecutionException(NO_SESSION + ": The journey " + journey.id() + " ended its steps in"
+                            + " the browser, and left the login '" + login + "' no cookie for its origins: the person"
+                            + " may not have logged in, or the steps end before the login does");
+                }
             }
             return fetched(fetcher, page, System.nanoTime() - started);
         } finally {
-            close(session);
+            end(thread, held);
+        }
+    }
+
+    // the end of a journey, however it ends: its thread is interrupted and given a while to end, as a step past its
+    // deadline may still be inside the session; then the session is closed, also one that opens later, and the file
+    // of a page that was not read is deleted; a stop of the run waits for it
+    private static void end(ExecutorService thread, Held held) {
+        boolean interrupted = Thread.interrupted();
+        try {
             thread.shutdownNow();
+            try {
+                thread.awaitTermination(LAST_WAIT.toNanos(), TimeUnit.NANOSECONDS);
+            } catch (InterruptedException _) {
+                interrupted = true;
+            }
+            held.end();
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    // what the journey's thread opened, which the end of the journey closes and deletes, whenever it came: a
+    // session, and the file of a page; one that comes after the end is closed or deleted at once
+    private static final class Held {
+
+        private Session session;
+        private final List<Path> files = new ArrayList<>();
+        private boolean ended;
+
+        void session(Session opened) throws InterruptedException {
+            synchronized (this) {
+                if (!ended) {
+                    session = opened;
+                    return;
+                }
+            }
+            close(opened);
+            throw new InterruptedException("The journey ended before its session opened");
+        }
+
+        io.descoped.dc.api.fetch.Fetched page(io.descoped.dc.api.fetch.Fetched page) {
+            Path file = page.file().orElse(null);
+            if (file == null) {
+                return page;
+            }
+            synchronized (this) {
+                if (!ended) {
+                    files.add(file);
+                    return page;
+                }
+            }
+            delete(file);
+            return page;
+        }
+
+        void end() {
+            Session last;
+            List<Path> left;
+            synchronized (this) {
+                ended = true;
+                last = session;
+                left = List.copyOf(files);
+            }
+            try {
+                close(last);
+            } finally {
+                left.forEach(JourneyRun::delete);
+            }
+        }
+    }
+
+    // a file of the fetcher's that cannot be deleted holds a page of the run, and is the fetcher's
+    private static void delete(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException _) {
+            // left to the fetcher
         }
     }
 
@@ -304,11 +397,11 @@ final class JourneyRun {
         try {
             return done.get(deadline.toNanos(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
-            abandon(done);
+            done.cancel(true);
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);
         } catch (TimeoutException _) {
-            abandon(done);
+            done.cancel(true);
             throw new ExecutionException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
                     + " did not end within " + deadline);
         } catch (java.util.concurrent.ExecutionException e) {
@@ -323,13 +416,6 @@ final class JourneyRun {
                 throw error;
             }
             throw new ExecutionException(capital(what) + " of the journey " + journey.id() + " failed", cause);
-        }
-    }
-
-    // a step not waited for any more is interrupted; a session that opened just as it was abandoned is closed
-    private static void abandon(Future<?> done) {
-        if (!done.cancel(true) && done.state() == Future.State.SUCCESS && done.resultNow() instanceof Session late) {
-            close(late);
         }
     }
 
@@ -364,11 +450,7 @@ final class JourneyRun {
             throw new UncheckedIOException(e);
         } finally {
             if (file != null) {
-                try {
-                    Files.deleteIfExists(file);
-                } catch (IOException _) {
-                    // a file of the fetcher's that cannot be deleted holds a page of the run, and is the fetcher's
-                }
+                delete(file);
             }
         }
     }

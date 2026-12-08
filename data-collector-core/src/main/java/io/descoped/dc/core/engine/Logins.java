@@ -97,7 +97,8 @@ import java.util.regex.Pattern;
  * {@link #MARGIN}, whichever is less, so that no request goes out with headers that end on the way.
  * <p>
  * A login from a journey ({@code auth name from journey}) does not run here: its journey gives it the cookies of its
- * browser when its steps in the browser end ({@link #journeyEnded}). It is never run again, as a person may have been
+ * browser when its steps in the browser end ({@link #journeyEnded}), and a journey that leaves it none of its origins
+ * fails there ({@code journey.no-session}). It is never run again, as a person may have been
  * needed: when its session ends (a cookie ends, or a request sent with it is answered {@code 401}) the request fails
  * with {@value #LOGIN_EXPIRED}, and so does the run; a later run resumes from the pages this one committed.
  * <p>
@@ -368,21 +369,25 @@ final class Logins {
      * Gives a login from a journey its session: the cookies the journey's browser holds when its steps in the browser
      * end, kept as a login by requests keeps the cookies of its answers, and sent where both their rules and the
      * login's origins allow. The session ends with the earliest end of a cookie; it is never run again
-     * ({@link #run}).
+     * ({@link #run}). A login that is left no cookie of its origins is given no session.
      *
      * @param id      the id of the login
      * @param held    the cookies the browser holds for the origins
      * @param origins the login's origins, as URLs: the source's and those it lists
+     * @return whether the login was given a cookie
      */
-    void journeyEnded(String id, List<HttpCookie> held, List<URI> origins) {
+    boolean journeyEnded(String id, List<HttpCookie> held, List<URI> origins) {
         Holder holder = holders.get(id);
         holder.lock.lock();
         try {
             Instant now = Instant.now();
             LoginCookies cookies = new LoginCookies(url -> this.origins.test(id, url));
             cookies.held(held, origins, now);
-            holder.session = Session.of(1, Map.of(), Set.of(), now, cookies.earliestEnd(), null, null,
-                    cookies.isEmpty() ? null : cookies);
+            if (cookies.isEmpty()) {
+                return false;
+            }
+            holder.session = Session.of(1, Map.of(), Set.of(), now, cookies.earliestEnd(), null, null, cookies);
+            return true;
         } finally {
             holder.lock.unlock();
         }

@@ -1136,7 +1136,8 @@ public final class FilesFetcher implements FetcherProvider {
   own, which dc cannot sign. A dry run never calls a fetcher. `ScriptedFetcher` (`scripted 1`, data-collector-testutils)
   answers as its options say (a status, a body as a file, a delay, failures, a redirect, another final URL
   (`endsAt`), a body over the most (`tooLarge`), an `ETag` (`etag`)) and keeps a journal of what it was
-  given, for tests; `FetchAttemptsTest` runs it.
+  given, for tests; `FetchAttemptsTest` runs it. It opens browser sessions too, which run no browser (its page the
+  body, no cookie, cookies that fail to be read with `cookiesFail`), for the tests of how a journey's session ends.
 
 Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and
 `META-INF/services/io.descoped.dc.api.fetch.FetcherProvider`, with a public constructor without parameters. The engine

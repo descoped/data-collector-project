@@ -8,16 +8,22 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.fetch.SecretInput;
+import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRequest;
+import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FeatureVersion;
 
 import java.io.IOException;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -62,6 +68,11 @@ import java.util.concurrent.locks.LockSupport;
  *     the most of a body.</li>
  * </ul>
  * With {@value #FAIL_OPEN_KEY} {@code true} in the configuration, its provider fails to open it.
+ * <p>
+ * It opens browser sessions for a journey too, which run no browser: the opening waits {@code delay}, stubbornly with
+ * {@code stubborn = true}, a step in the browser does nothing, a wait matches at once, the page is {@code body} of
+ * {@code contentType} ({@code text/html} without it), as a file with {@code file = true}, and the session holds no
+ * cookie; with {@code cookiesFail = true} reading its cookies fails. The journal counts the sessions opened and closed.
  */
 public final class ScriptedFetcher implements FetcherProvider {
 
@@ -129,7 +140,14 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("location", ArgumentType.TEXT, "the URL every other URL is redirected to", false),
                 new FetcherOption("endsAt", ArgumentType.TEXT, "the URL every other URL's fetch ends at", false),
                 new FetcherOption("etag", ArgumentType.TEXT, "the ETag of the answer", false),
-                new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false));
+                new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false),
+                new FetcherOption("cookiesFail", ArgumentType.BOOLEAN, "whether a session fails to read its cookies",
+                        false));
+    }
+
+    @Override
+    public boolean sessions() {
+        return true;
     }
 
     @Override
@@ -149,6 +167,8 @@ public final class ScriptedFetcher implements FetcherProvider {
 
         private final AtomicInteger opens = new AtomicInteger();
         private final AtomicInteger closes = new AtomicInteger();
+        private final AtomicInteger sessions = new AtomicInteger();
+        private final AtomicInteger sessionCloses = new AtomicInteger();
         private final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
         private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
 
@@ -171,6 +191,24 @@ public final class ScriptedFetcher implements FetcherProvider {
          */
         public int closes() {
             return closes.get();
+        }
+
+        /**
+         * How many browser sessions the fetcher opened, counted when the opening ends.
+         *
+         * @return the count
+         */
+        public int sessions() {
+            return sessions.get();
+        }
+
+        /**
+         * How many browser sessions were closed.
+         *
+         * @return the count
+         */
+        public int sessionCloses() {
+            return sessionCloses.get();
         }
 
         /**
@@ -205,6 +243,81 @@ public final class ScriptedFetcher implements FetcherProvider {
      * @param nanos   when it came, by {@link System#nanoTime()}
      */
     public record Call(String url, Map<String, List<String>> headers, int attempt, long nanos) {
+    }
+
+    // a session that runs no browser: its steps do nothing, its waits match, its page is the body of the options
+    private static final class ScriptedSession implements Session {
+
+        private final Journal journal;
+        private final URI url;
+        private final Map<String, Object> options;
+        private boolean closed;
+
+        ScriptedSession(Journal journal, URI url, Map<String, Object> options) {
+            this.journal = journal;
+            this.url = url;
+            this.options = options;
+        }
+
+        @Override
+        public void go(URI to) {
+            // nothing to open
+        }
+
+        @Override
+        public void type(String selector, SecretInput secret) throws IOException {
+            throw new FetchFailedException("The scripted session types nothing");
+        }
+
+        @Override
+        public void click(String selector) {
+            // nothing to click
+        }
+
+        @Override
+        public void select(String selector, String value) {
+            // nothing to choose
+        }
+
+        @Override
+        public boolean waitFor(SessionWait until, Duration upTo) {
+            return true;
+        }
+
+        @Override
+        public Fetched page() throws IOException {
+            byte[] body = (options.get("body") instanceof String text ? text : "<html><body></body></html>")
+                    .getBytes(StandardCharsets.UTF_8);
+            String contentType = options.get("contentType") instanceof String type ? type : "text/html";
+            Map<String, List<String>> headers = Map.of("Content-Type", List.of(contentType));
+            if (!Boolean.TRUE.equals(options.get("file"))) {
+                return Fetched.bytes(url, OptionalInt.empty(), headers, contentType, body, Map.of());
+            }
+            FileAttribute<?> ownerOnly = PosixFilePermissions.asFileAttribute(
+                    PosixFilePermissions.fromString("rw-------"));
+            Path file = options.get("folder") instanceof String folder
+                    ? Files.createTempFile(Path.of(folder), "scripted-", ".page", ownerOnly)
+                    : Files.createTempFile("scripted-", ".page", ownerOnly);
+            Files.write(file, body);
+            journal.files.add(file);
+            return Fetched.file(url, OptionalInt.empty(), headers, contentType, file, Map.of());
+        }
+
+        @Override
+        public List<HttpCookie> cookies(List<URI> origins) throws IOException {
+            if (Boolean.TRUE.equals(options.get("cookiesFail"))) {
+                throw new FetchFailedException("The scripted session fails to read its cookies");
+            }
+            return List.of();
+        }
+
+        @Override
+        public synchronized void close() {
+            if (!closed) {
+                closed = true;
+                journal.sessionCloses.incrementAndGet();
+            }
+        }
     }
 
     // the fetcher of a run: each URL has its count of calls, which picks the status and the failures
@@ -264,6 +377,14 @@ public final class ScriptedFetcher implements FetcherProvider {
             return file == null
                     ? Fetched.bytes(ended, status, headers, contentType, body, details)
                     : Fetched.file(ended, status, headers, contentType, file, details);
+        }
+
+        @Override
+        public Session session(SessionRequest request) throws IOException, InterruptedException {
+            Map<String, Object> options = request.options();
+            pause(whole(options.get("delay"), 0), Boolean.TRUE.equals(options.get("stubborn")));
+            journal.sessions.incrementAndGet();
+            return new ScriptedSession(journal, request.url(), options);
         }
 
         @Override

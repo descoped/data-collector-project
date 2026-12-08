@@ -9,6 +9,7 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.browser.ScriptedChromium;
 import io.descoped.dc.test.browser.ScriptedChromium.Cookie;
+import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
@@ -33,11 +34,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -330,6 +333,77 @@ class JourneyRunTest {
                 .specification(ExampleSpecifications.read("bank.dc", text)).build());
         assertEquals(List.of(), SpecificationCheck.of(ExampleSpecifications.read("bank.dc",
                 ACCOUNTS.formatted("10s"))).diagnostics());
+    }
+
+    // a journey whose steps end before the person logged in leaves its login no cookie: the run fails at the end of
+    // the steps, with its own code, and reads nothing of the source
+    @Test
+    void aJourneyThatLeavesItsLoginNoCookieFailsAtTheEndOfItsSteps() throws Exception {
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/overview", OVERVIEW));
+        Map<String, String> configuration = configuration();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(ACCOUNTS.formatted("10s"),
+                    configuration, store));
+            assertTrue(messages(failure).contains("journey.no-session: The journey login ended its steps in the"
+                    + " browser, and left the login 'bank' no cookie for its origins"), messages(failure));
+            assertFalse(messages(failure).contains("login.expired"), messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, chromium.closes());
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a session that opens after the journey gave its opening up is closed as it comes: the test fetcher opens it
+    // after the opening's deadline and the while the journey's end waits for its thread; the moment between a session
+    // made and its opening's end cannot be hit from outside, and is held the same way, as the session is held before
+    // the opening ends
+    @Test
+    void aSessionThatOpensAfterItsOpeningWasGivenUpIsClosed() throws Exception {
+        String journal = "journey-run-" + UUID.randomUUID();
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.http.request.timeout.seconds", "1");
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(scripted("delay = 6000,"
+                    + " stubborn = true"), configuration, store));
+            assertTrue(messages(failure).contains("journey.timeout: The opening of its session of the journey login"
+                    + " did not end within PT2S"), messages(failure));
+            assertEquals(0, ScriptedFetcher.journal(journal).sessions(), "the session is not open yet");
+        }
+        long until = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (ScriptedFetcher.journal(journal).sessionCloses() == 0 && System.nanoTime() - until < 0) {
+            Thread.sleep(20);
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).sessions());
+        assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses(), "the late session is closed");
+        assertEquals(List.of(), Simulator.site().requests());
+    }
+
+    // a page given as a file that a later failure keeps from being read is deleted with the session's close
+    @Test
+    void aPageAFailureKeepsFromBeingReadIsDeleted() throws Exception {
+        String journal = "journey-run-" + UUID.randomUUID();
+        Path pages = Files.createDirectory(folder.resolve("pages"));
+        Map<String, String> configuration = configuration();
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(scripted("file = true,"
+                    + " folder = '" + pages + "', cookiesFail = true"), configuration, store));
+            assertTrue(messages(failure).contains("The reading of its cookies of the journey login failed"),
+                    messages(failure));
+            assertEquals(List.of(), positions(store));
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).files().size(), "the page was given as a file");
+        try (var left = Files.list(pages)) {
+            assertEquals(List.of(), left.toList(), "the page's file is deleted");
+        }
+        assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses());
+    }
+
+    // the journey of the accounts, through the test fetcher with options
+    private static String scripted(String options) {
+        return ACCOUNTS.formatted("10s").replace("browser 1", "scripted 1")
+                .replace("fetch with browser(engine = 'chromium')", "fetch with scripted(" + options + ")");
     }
 
     private static Page json(String json) {

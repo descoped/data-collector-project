@@ -22,7 +22,8 @@ import java.util.List;
  * Nothing of a session is recorded: a session never logs, nor puts in a message, a URL, a selector, a value, the
  * content of a page, a cookie, or what the browser reports of its traffic and its console, which would carry what was
  * typed. dc interrupts the thread of a step that takes longer than its deadline: a session stops then, and throws.
- * dc closes the session when the journey ends, whatever the end, and the browser with it.
+ * dc closes the session when the journey ends, whatever the end, and the browser with it; the close may come from
+ * another thread while a step that did not stop is still in a method ({@link #close()}).
  */
 public interface Session extends AutoCloseable {
 
@@ -103,7 +104,9 @@ public interface Session extends AutoCloseable {
     List<HttpCookie> cookies(List<URI> origins) throws IOException, InterruptedException;
 
     /**
-     * Closes the session and its browser; it is not called again, and what the browser held is gone.
+     * Closes the session and its browser; it is not called again, and what the browser held is gone. It may be called
+     * from another thread while another method of the session runs, when dc gave up on a step that did not stop at its
+     * interrupt: the close then ends that method too, which throws, and the browser is closed all the same.
      */
     @Override
     void close();

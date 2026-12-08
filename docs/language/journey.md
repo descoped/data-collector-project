@@ -181,7 +181,8 @@ allow. A request or a feed names the login with `auth bank`, as any other.
   }
 ```
 
-A journey's session is not renewed in a run: when it ends (a cookie of it ends, or a request that sends it is
+A journey that ends its steps in the browser with no cookie of the login's origins fails at once
+(`journey.no-session`). A journey's session is not renewed in a run: when it ends (a cookie of it ends, or a request that sends it is
 answered `401`) the request fails with `login.expired`, and so does the run; a later run, with the person, runs the
 journey again and resumes from the pages committed before. A login that needed a person is never run again without
 one. Its run requires an encrypted topic: what its session reads is stored encrypted, or not at all
@@ -229,6 +230,8 @@ A run of a specification with a journey starts with the journey
    other step the time of an attempt, the opening twice that. A step past its deadline, or a `wait for` the page did
    not match within its bound, fails the run with `journey.timeout`; any other failure of a step fails it too.
 3. The page the browser ends on is read, then the cookies of each login from the journey, and the session is closed.
+   A login the browser holds no cookie for, of its origins, fails the run there (`journey.no-session`), before anything
+   reads the source: the person did not log in, or the steps end before the login does.
 4. The journey's steps on the page run on that page as a request function's steps run on its response: its `items`
    store their items, and its calls run, with the session of a login from it.
 

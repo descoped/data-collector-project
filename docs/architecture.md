@@ -1015,8 +1015,13 @@ A [journey](language/journey.md) is the start of its specification, and its run 
    (`response.too-large`). Then, for each login from the journey, the cookies the browser would send to the origin of
    the source's URL and the origins the login lists (`Session.cookies`), which are the login's session (`LoginCookies`,
    as a login by requests keeps its own: in memory, sent only where both a cookie's rules and the login's origins
-   allow). Then the session is closed, and its browser with it: the steps on the page need no browser. It is closed too
-   when a step fails or the run stops.
+   allow). A login the browser holds no cookie for, of those origins, fails the run there (`journey.no-session`), before
+   anything reads the source: the person did not log in, or the steps end before the login does. Then the session is
+   closed, and its browser with it: the steps on the page need no browser. It is closed too when a step fails or the
+   run stops. A step past its deadline may still be inside the session then: the journey's thread is given a second to
+   end, and the session is closed after it, ended or not (`Session.close` may come while another of its methods runs,
+   and ends it). What the journey's thread opens is held as it comes, so a session that opens after its opening was
+   given up is closed then, and the file of a page that a later failure keeps from being read is deleted.
 4. **The steps on the page** run as a request function's steps run on its response (`Functions`): `items`, `each`,
    `store`, `call`, `process`. The manifest's `fetch-info` names the fetcher, the journey's URL and the URL the browser
    ended at, with no status, and the details the fetcher gave.
@@ -1028,8 +1033,10 @@ A [journey](language/journey.md) is the start of its specification, and its run 
 A dry run refuses a journey: it would open a browser. `JourneyRunTest` (samples) runs journeys through the fetcher
 `browser` against the scripted Chromium of the tests (`ScriptedChromium`, testutils, no container): a login by a
 choice, a click and a wait for the person's approval, whose cookies reach the source and no other origin; a wait past
-its bound; the operator's origins and the encrypted topic, refused before a browser opens; and a session that ends
-with a `401`, whose run ends and whose later run resumes the feed.
+its bound; the operator's origins and the encrypted topic, refused before a browser opens; a session that ends
+with a `401`, whose run ends and whose later run resumes the feed; a journey that leaves its login no cookie; and,
+through the test fetcher `scripted` (whose sessions run no browser), a session that opens after its opening was given
+up, and a page file that a failure keeps from being read.
 
 #### A journey's session in Chromium
 
