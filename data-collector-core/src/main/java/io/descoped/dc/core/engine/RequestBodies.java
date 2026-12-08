@@ -13,6 +13,7 @@ import io.descoped.dc.core.value.Values;
 import java.io.ByteArrayOutputStream;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
@@ -30,6 +31,10 @@ import java.util.function.Consumer;
  * {@code Content-Type} {@code multipart/form-data} and a random boundary: a text part is sent in UTF-8 whatever charset
  * it names, and a file part is the value in the platform's charset, with no
  * {@code Content-Type} of its own. A request without a body sends an empty one.
+ * <p>
+ * A text and a form are made as bytes, with no {@code String} of a secret they read, and the request that sends them
+ * wipes them when it is over ({@link Body#wipe}). A multipart body is its publisher's: its parts are copies it keeps,
+ * which cannot be wiped.
  */
 final class RequestBodies {
 
@@ -103,6 +108,15 @@ final class RequestBodies {
         }
 
         /**
+         * Wipes the bytes, which the publisher reads: for a body that held a secret, once its request is over.
+         */
+        void wipe() {
+            if (bytes != null) {
+                Arrays.fill(bytes, (byte) 0);
+            }
+        }
+
+        /**
          * Whether the other is a body with the same publisher, {@code Content-Type} and bytes.
          *
          * @param other the other
@@ -172,8 +186,18 @@ final class RequestBodies {
         return new Body(body, MULTIPART + body.boundary(), null);
     }
 
+    /**
+     * The body of a form dc made itself: a token request of an {@code oauth} login.
+     *
+     * @param bytes the form, encoded; the body keeps the array, which is wiped when its request is over
+     * @return the body
+     */
+    static Body form(byte[] bytes) {
+        return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), FORM, bytes);
+    }
+
     private Body bytes(Value value, Map<String, Object> variables, String contentType, Consumer<String> read) {
-        byte[] bytes = values.fill(value, variables, "text", read).getBytes();
+        byte[] bytes = values.fillBytes(value, variables, "text", read, Charset.defaultCharset());
         return new Body(HttpRequest.BodyPublishers.ofByteArray(bytes), contentType, bytes);
     }
 }

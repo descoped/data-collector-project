@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.ClientProof;
-import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.LoginRequest;
 import io.descoped.dc.api.model.Method;
@@ -28,6 +27,8 @@ import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
+import io.descoped.dc.core.value.WipedText;
+import io.descoped.secrets.api.Secret;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,6 +36,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -42,8 +44,8 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -51,6 +53,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiPredicate;
@@ -99,6 +102,11 @@ import java.util.regex.Pattern;
  * Its values are secret: the {@code next} values of a login are held here only, never in a function's variables, and
  * the names of its headers are masked wherever a run masks a secret header ({@link #headerNames}). In a dry run no
  * login runs: a request is made with each header of its login as {@link Masking#MASK}.
+ * <p>
+ * What is on the heap, and for how long ({@code docs/architecture.md}, Secrets in memory): a client secret and a
+ * refresh token are opened into guarded memory and closed when the login ends; each token request is made as bytes,
+ * wiped when it is over; the body of an answer is wiped once it is read. What stays are the session's headers and
+ * cookies, and the {@code String}s that reading an answer and sending a header make.
  */
 final class Logins {
 
@@ -112,7 +120,6 @@ final class Logins {
     private static final String CLIENT_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
     private static final String GRANT_TYPE = "grant_type";
     private static final String URL = "url";
-    private static final String FORM = "form";
     private static final String BASIC = "basic";
     private static final String ASSERTION = "assertion";
     private static final String DPOP = "dpop";
@@ -343,19 +350,24 @@ final class Logins {
                     List.of());
             Fetched fetched = sender.sendForLogin(function, accepts.get(request), variables,
                     request.method() == Method.GET ? request.retry() : null, cookies);
-            // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
-            cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
-            Doc document = fetched.document();
-            for (Next next : request.next()) {
-                variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document, document,
-                        variables));
-            }
-            if (request.expires() != null) {
-                Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables),
-                        login.id()));
-                if (at != null) {
-                    expires = expires == null || at.isBefore(expires) ? at : expires;
+            try {
+                // the cookies of the answer at the end of its redirects, each hop's taken as it was followed
+                cookies.take(fetched.info().finalUrl(), headers(fetched, SET_COOKIE), Instant.now());
+                Doc document = fetched.document();
+                for (Next next : request.next()) {
+                    variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document,
+                            document, variables));
                 }
+                if (request.expires() != null) {
+                    Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables),
+                            login.id()));
+                    if (at != null) {
+                        expires = expires == null || at.isBefore(expires) ? at : expires;
+                    }
+                }
+            } finally {
+                // what the login reads of the answer is read, and the answer may hold a token
+                wipe(fetched);
             }
         }
         Map<String, List<String>> headers = new LinkedHashMap<>();
@@ -403,18 +415,12 @@ final class Logins {
         String url = proof.kind() == ClientProof.Kind.TLS && endpoints.mtlsToken() != null ? endpoints.mtlsToken()
                 : endpoints.token();
         try (Renewals.Held lock = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
-                : null) {
+                : null; Sent sent = new Sent()) {
             RequestSender.Refreshing refreshing = lock == null ? null
                     : new RequestSender.Refreshing(login.refreshToken(), lock);
-            // read under the lock: another instance may have rotated it since
-            String refresh = login.grant() == OAuthGrant.REFRESH_TOKEN ? refreshToken(id, login.refreshToken())
-                    : null;
-            // what the requests send that is the login's own, which an error_description must not show
-            List<String> masked = new ArrayList<>();
-            if (refresh != null) {
-                masked.add(refresh);
-                masked.add(encode(refresh));
-            }
+            // opened under the lock: another instance may have rotated it since. It stays in guarded memory
+            Secret refresh = login.grant() == OAuthGrant.REFRESH_TOKEN
+                    ? sent.guard(refreshToken(id, login.refreshToken())) : null;
             Map<String, List<Value>> headers = new LinkedHashMap<>();
             if (proof.kind() == ClientProof.Kind.SECRET) {
                 headers.put(AUTHORIZATION, List.of(new Template("${" + BASIC + "}")));
@@ -423,77 +429,91 @@ final class Logins {
                 headers.put(Dpop.HEADER, List.of(new Template("${" + DPOP + "}")));
             }
             // made anew for each attempt: a grant, a client assertion and a DPoP proof are never sent twice
-            Supplier<Map<String, Object>> attempt = () -> {
+            Supplier<RequestSender.OAuthAttempt> attempt = () -> {
                 Set<String> secrets = new LinkedHashSet<>(clientSecrets);
                 Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm,
-                        refresh, secrets::add);
+                        secrets::add);
                 credentials.requireBound(secrets, url);
-                Map<String, Object> sent = new LinkedHashMap<>();
-                sent.put(URL, url);
-                sent.put(FORM, formText(form));
-                form.values().forEach(value -> {
-                    masked.add(value);
-                    masked.add(encode(value));
+                Map<String, Object> filled = new LinkedHashMap<>();
+                filled.put(URL, url);
+                form.values().stream().filter(Objects::nonNull).forEach(value -> {
+                    sent.add(value);
+                    sent.add(encode(value));
                 });
                 if (proof.kind() == ClientProof.Kind.SECRET) {
-                    String secret = credentials.credential(proof.name());
-                    String basic = "Basic " + Base64.getEncoder().encodeToString((encode(clientId) + ":"
-                            + encode(secret)).getBytes(StandardCharsets.UTF_8));
-                    masked.add(secret);
-                    masked.add(encode(secret));
-                    masked.add(basic);
-                    sent.put(BASIC, basic);
+                    Secret secret = sent.guard(credentials.open(proof.name()));
+                    String basic = secret.withChars(chars -> FormEncoding.basic(clientId, CharBuffer.wrap(chars)));
+                    sent.add(basic);
+                    filled.put(BASIC, basic);
                 }
                 if (dpop != null) {
                     String made = dpop.proof("POST", url, null);
-                    masked.add(made);
-                    sent.put(DPOP, made);
+                    sent.add(made);
+                    filled.put(DPOP, made);
                 }
-                return sent;
+                byte[] body = refresh == null ? formBytes(form, null)
+                        : refresh.withChars(token -> formBytes(form, CharBuffer.wrap(token)));
+                return new RequestSender.OAuthAttempt(filled, body);
             };
             Request token = new Request(id, List.of(), Method.POST, new Template("${" + URL + "}"), null, null, null,
-                    headers, new Form(new Template("${" + FORM + "}")), null, ISSUER_ANSWERS, List.of());
+                    headers, null, null, ISSUER_ANSWERS, List.of());
             Client via = proof.kind() == ClientProof.Kind.TLS ? tlsClient(id, holder, proof.name()) : null;
             Instant started = Instant.now();
             Fetched fetched = sender.sendForOAuth(token, attempt, via, refreshing);
-            answered(id, holder, fetched, url, fapi);
-            if (dpop != null && useNonce(fetched, url, dpop)) {
-                // the issuer asks for its nonce: once more, with a new proof that carries it
-                if (LOG.isInfoEnabled()) {
-                    LOG.info("The token endpoint of the login '{}' asks for its DPoP nonce: sent again once with it",
-                            id);
-                }
-                started = Instant.now();
-                fetched = sender.sendForOAuth(token, attempt, via, refreshing);
+            try {
                 answered(id, holder, fetched, url, fapi);
+                if (dpop != null && useNonce(fetched, url, dpop)) {
+                    // the issuer asks for its nonce: once more, with a new proof that carries it
+                    if (LOG.isInfoEnabled()) {
+                        LOG.info("The token endpoint of the login '{}' asks for its DPoP nonce: sent again once with"
+                                + " it", id);
+                    }
+                    started = Instant.now();
+                    wipe(fetched);
+                    fetched = sender.sendForOAuth(token, attempt, via, refreshing);
+                    answered(id, holder, fetched, url, fapi);
+                }
+                int status = fetched.response().statusCode();
+                if (status >= 300) {
+                    throw refused(id, status, fetched.body(), sent);
+                }
+                JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
+                if (refresh != null) {
+                    // first of all: the issuer has taken the refresh token, and a new one it gives is the only one
+                    // that works now, whatever else of the answer fails the login
+                    rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
+                }
+                String type = text(answer, "token_type");
+                String expected = dpop != null ? "dpop" : "bearer";
+                if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
+                    throw new ExecutionException("The token of the login '" + id + "' is not a "
+                            + (dpop != null ? "DPoP token: the issuer did not bind it to dc's key (bind dpop)"
+                            : "bearer token"));
+                }
+                String accessToken = text(answer, "access_token");
+                if (accessToken == null || accessToken.isBlank()) {
+                    throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
+                            + " access_token");
+                }
+                JsonNode expiresIn = answer.get("expires_in");
+                Instant expires = expiresIn == null || expiresIn.isNull() ? null
+                        : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
+                // the header holds the token; of a DPoP login the session keeps its hash, which a proof binds, and no
+                // second copy of the token
+                return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
+                        + accessToken)), Set.of(), started, expires, dpop,
+                        dpop != null ? Dpop.ath(accessToken) : null, null);
+            } finally {
+                wipe(fetched);
             }
-            int status = fetched.response().statusCode();
-            if (status >= 300) {
-                throw refused(id, status, fetched.body(), masked);
-            }
-            JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
-            if (refresh != null) {
-                // first of all: the issuer has taken the refresh token, and a new one it gives is the only one that
-                // works now, whatever else of the answer fails the login
-                rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
-            }
-            String type = text(answer, "token_type");
-            String expected = dpop != null ? "dpop" : "bearer";
-            if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
-                throw new ExecutionException("The token of the login '" + id + "' is not a "
-                        + (dpop != null ? "DPoP token: the issuer did not bind it to dc's key (bind dpop)"
-                        : "bearer token"));
-            }
-            String accessToken = text(answer, "access_token");
-            if (accessToken == null || accessToken.isBlank()) {
-                throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
-                        + " access_token");
-            }
-            JsonNode expiresIn = answer.get("expires_in");
-            Instant expires = expiresIn == null || expiresIn.isNull() ? null
-                    : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
-            return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
-                    + accessToken)), Set.of(), started, expires, dpop, dpop != null ? accessToken : null, null);
+        }
+    }
+
+    // the body of an answer that may hold a token, wiped once it is read: dc's one array of it
+    private static void wipe(Fetched fetched) {
+        byte[] body = fetched.body();
+        if (body != null) {
+            Arrays.fill(body, (byte) 0);
         }
     }
 
@@ -526,10 +546,10 @@ final class Logins {
         }
     }
 
-    // the refresh token, read from the worker's secrets provider
-    private String refreshToken(String id, String name) {
+    // the refresh token, read from the worker's secrets provider into guarded memory
+    private Secret refreshToken(String id, String name) {
         try {
-            return credentials.credential(name);
+            return credentials.open(name);
         } catch (EvaluationException e) {
             throw new ExecutionException("The refresh token of the login '" + id + "' cannot be read: "
                     + e.getMessage());
@@ -538,8 +558,9 @@ final class Logins {
 
     // a refresh token the issuer rotated is written back before the new access token is used; when the write fails
     // the login fails, and the vault holds a token the issuer has seen used
-    private void rotated(String id, String name, String sent, String given) {
-        if (given == null || given.isEmpty() || given.equals(sent)) {
+    private void rotated(String id, String name, Secret sent, String given) {
+        if (given == null || given.isEmpty()
+                || sent.withChars(chars -> given.contentEquals(CharBuffer.wrap(chars)))) {
             return;
         }
         try {
@@ -639,9 +660,10 @@ final class Logins {
         }
     }
 
-    // the form of a token request: the grant, and the client's proof when it goes in the form
+    // the form of a token request: the grant, and the client's proof when it goes in the form; the refresh token's
+    // value is null, as it is written from guarded memory when the form is encoded (formBytes)
     private Map<String, String> form(OAuthLogin login, ClientProof proof, String issuer, String clientId,
-                                     Map<String, Object> variables, SigningKey key, String algorithm, String refresh,
+                                     Map<String, Object> variables, SigningKey key, String algorithm,
                                      Consumer<String> read) {
         String id = login.id();
         Map<String, String> form = new LinkedHashMap<>();
@@ -652,7 +674,7 @@ final class Logins {
         }
         if (login.grant() == OAuthGrant.REFRESH_TOKEN) {
             form.put(GRANT_TYPE, "refresh_token");
-            form.put("refresh_token", refresh);
+            form.put("refresh_token", null);
         } else {
             form.put(GRANT_TYPE, "client_credentials");
         }
@@ -787,7 +809,7 @@ final class Logins {
 
     // an answer of the token endpoint that is not a token: a redirect, which dc does not follow, or an error. The
     // error code and the status are logged; its description only with every value the login sent masked out of it
-    private static ExecutionException refused(String id, int status, byte[] body, List<String> masked) {
+    private static ExecutionException refused(String id, int status, byte[] body, Sent sent) {
         if (status < 400) {
             return new ExecutionException("The token endpoint of the login '" + id + "' answered " + status + ", a"
                     + " redirect, which dc does not follow");
@@ -809,7 +831,7 @@ final class Logins {
         if (LOG.isWarnEnabled()) {
             LOG.warn("The token endpoint of the login '{}' refused it: {} {}{}", id, status,
                     error == null ? "(no error code)" : error,
-                    description == null ? "" : ": " + masked(description, masked));
+                    description == null ? "" : ": " + sent.masked(description));
         }
         return new ExecutionException("The token endpoint of the login '" + id + "' refused it: " + status
                 + (error == null ? "" : " " + error));
@@ -817,34 +839,56 @@ final class Logins {
 
     /**
      * A text with each of the values in it written as {@link Masking#MASK}, the longest first; a value shorter than
-     * four characters is left, as it would mask what is not it.
+     * four characters is left, as it would mask what is not it. No value is copied: a secret among them stays in the
+     * array it is in ({@code String.replace} would make a {@code String} of it).
      *
      * @param text   the text
      * @param values the values
      * @return the text, masked
      */
-    static String masked(String text, List<String> values) {
+    static String masked(String text, List<? extends CharSequence> values) {
         String masked = text;
-        List<String> longestFirst = values.stream().filter(value -> value != null && value.length() >= 4)
-                .sorted(Comparator.comparingInt(String::length).reversed()).toList();
-        for (String value : longestFirst) {
-            masked = masked.replace(value, Masking.MASK);
+        List<? extends CharSequence> longestFirst = values.stream()
+                .filter(value -> value != null && value.length() >= 4)
+                .sorted(Comparator.comparingInt((CharSequence value) -> value.length()).reversed()).toList();
+        for (CharSequence value : longestFirst) {
+            masked = replaced(masked, value);
         }
         return masked;
     }
 
-    // application/x-www-form-urlencoded, each name and value encoded; a resource is sent once for each line
-    private static String formText(Map<String, String> form) {
-        StringBuilder text = new StringBuilder();
-        form.forEach((name, value) -> {
-            if (!text.isEmpty()) {
-                text.append('&');
+    // every occurrence of a value, from the left, written as the mask
+    private static String replaced(String text, CharSequence value) {
+        StringBuilder replaced = new StringBuilder();
+        int copied = 0;
+        int at = 0;
+        while (at <= text.length() - value.length()) {
+            if (CharSequence.compare(text.subSequence(at, at + value.length()), value) == 0) {
+                replaced.append(text, copied, at).append(Masking.MASK);
+                at += value.length();
+                copied = at;
+            } else {
+                at++;
             }
-            int separator = name.indexOf(RESOURCE_SEPARATOR);
-            text.append(encode(separator < 0 ? name : name.substring(0, separator))).append('=')
-                    .append(encode(value));
-        });
-        return text.toString();
+        }
+        return copied == 0 ? text : replaced.append(text, copied, text.length()).toString();
+    }
+
+    // application/x-www-form-urlencoded, each name and value encoded, as bytes; a resource is sent once for each line,
+    // and a value that is null is the refresh token. The array is the caller's, who wipes it
+    static byte[] formBytes(Map<String, String> form, CharSequence refresh) {
+        try (WipedText text = new WipedText()) {
+            form.forEach((name, value) -> {
+                if (!text.view().isEmpty()) {
+                    text.append('&');
+                }
+                int separator = name.indexOf(RESOURCE_SEPARATOR);
+                FormEncoding.encode(separator < 0 ? name : name.substring(0, separator), text);
+                text.append('=');
+                FormEncoding.encode(value == null ? refresh : value, text);
+            });
+            return text.bytes(StandardCharsets.US_ASCII);
+        }
     }
 
     private static String encode(String text) {
@@ -875,7 +919,8 @@ final class Logins {
                     Map.of(), null, null, ISSUER_ANSWERS, List.of());
             Fetched fetched;
             try {
-                fetched = sender.sendForOAuth(get, () -> Map.of(URL, url), null, null);
+                fetched = sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null),
+                        null, null);
             } catch (RuntimeException e) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw e;
@@ -1035,11 +1080,12 @@ final class Logins {
      * @param renews      when the login runs again before the next request that uses it, a margin before they expire,
      *                    or {@code null} when they hold for the run
      * @param dpop        the DPoP of the login, or {@code null} when its token is not bound with DPoP
-     * @param accessToken the access token a DPoP proof binds ({@code ath}), or {@code null} without DPoP
+     * @param ath         the hash of the access token a DPoP proof binds it with ({@link Dpop#ath}), or {@code null}
+     *                    without DPoP
      * @param cookies     the cookies of the login, or {@code null} when it has none
      */
     record Session(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant expires,
-                   Instant renews, Dpop dpop, String accessToken, LoginCookies cookies) {
+                   Instant renews, Dpop dpop, String ath, LoginCookies cookies) {
 
         /**
          * A session whose headers hold from the start of its login until they expire, renewed when less is left than a
@@ -1051,19 +1097,19 @@ final class Logins {
          * @param started     when the login started
          * @param expires     when they expire, or {@code null}
          * @param dpop        the DPoP of the login, or {@code null}
-         * @param accessToken the access token a DPoP proof binds, or {@code null}
+         * @param ath         the hash of the access token a DPoP proof binds, or {@code null}
          * @param cookies     the cookies, or {@code null}
          * @return the session
          */
         static Session of(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant started,
-                          Instant expires, Dpop dpop, String accessToken, LoginCookies cookies) {
+                          Instant expires, Dpop dpop, String ath, LoginCookies cookies) {
             if (expires == null) {
-                return new Session(generation, headers, Set.copyOf(secrets), null, null, dpop, accessToken, cookies);
+                return new Session(generation, headers, Set.copyOf(secrets), null, null, dpop, ath, cookies);
             }
             Duration life = Duration.between(started, expires);
             Duration tenth = life.isNegative() ? Duration.ZERO : life.dividedBy(10);
             return new Session(generation, headers, Set.copyOf(secrets), expires,
-                    expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth : MARGIN), dpop, accessToken, cookies);
+                    expires.minus(tenth.compareTo(MARGIN) < 0 ? tenth : MARGIN), dpop, ath, cookies);
         }
 
         /**
@@ -1093,7 +1139,7 @@ final class Logins {
          * @return the proof
          */
         String proof(String method, String url) {
-            return dpop.proof(method, url, accessToken);
+            return dpop.boundProof(method, url, ath);
         }
 
         /**
@@ -1105,6 +1151,49 @@ final class Logins {
         public String toString() {
             return "Session[generation=" + generation + ", headers=" + headers.keySet() + ", expires=" + expires
                     + ", renews=" + renews + ", dpop=" + (dpop != null) + ", cookies=" + cookies + "]";
+        }
+    }
+
+    // what the requests of an oauth login sent that is its own, which an error_description must not show: the values dc
+    // made as texts, and the client secret and the refresh token, which stay in guarded memory until the login ends and
+    // are read again only to mask a description
+    private static final class Sent implements AutoCloseable {
+        private final List<CharSequence> values = new ArrayList<>();
+        private final List<Secret> guarded = new ArrayList<>();
+
+        void add(String value) {
+            values.add(value);
+        }
+
+        // a secret the login opened, which is closed with this
+        Secret guard(Secret secret) {
+            guarded.add(secret);
+            return secret;
+        }
+
+        // the text with every value, and every secret as it is and as a form writes it, masked
+        String masked(String text) {
+            return masked(text, 0, new ArrayList<>(values));
+        }
+
+        // inside the callback of each secret from the next one: the secrets are read together, for the longest first
+        private String masked(String text, int next, List<CharSequence> all) {
+            if (next == guarded.size()) {
+                return Logins.masked(text, all);
+            }
+            return guarded.get(next).withChars(chars -> {
+                try (WipedText encoded = new WipedText()) {
+                    FormEncoding.encode(CharBuffer.wrap(chars), encoded);
+                    all.add(CharBuffer.wrap(chars));
+                    all.add(encoded.view());
+                    return masked(text, next + 1, all);
+                }
+            });
+        }
+
+        @Override
+        public void close() {
+            guarded.forEach(Secret::close);
         }
     }
 
