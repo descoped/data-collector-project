@@ -62,6 +62,7 @@ class CrawlTextTest {
                 follow links in css 'main' to depth 2
                 keep html, pdf, docx, xlsx
                 pages at most 5000
+                revisit after 7 days
                 robots allow "/data/"
               }
             }
@@ -85,6 +86,7 @@ class CrawlTextTest {
         assertEquals(new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of())), crawl.follow());
         assertEquals(List.of("html", "pdf", "docx", "xlsx"), crawl.keep());
         assertEquals(5000L, crawl.pages());
+        assertEquals(7L, crawl.revisit());
         assertEquals(List.of(new Template("/data/")), crawl.robotsAllow());
         assertEquals(List.of(), ModelChecks.check(model), "the crawl fits the model's checks");
     }
@@ -230,11 +232,13 @@ class CrawlTextTest {
                     sitemaps from robots
                     keep html, pdf, html
                     pages at most 0
+                    revisit after 0 days
                   }
                 }
                 """;
         List<Diagnostic> diagnostics = SpecificationReader.read("t.dc", text).diagnostics();
-        assertEquals(List.of(ModelCodes.DUPLICATE_KIND + " 7:21", ModelCodes.OUT_OF_RANGE + " 8:19"),
+        assertEquals(List.of(ModelCodes.DUPLICATE_KIND + " 7:21", ModelCodes.OUT_OF_RANGE + " 8:19",
+                ModelCodes.OUT_OF_RANGE + " 9:19"),
                 diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.origin().line() + ":"
                         + diagnostic.origin().column()).toList());
     }
@@ -266,7 +270,7 @@ class CrawlTextTest {
     void aCrawlTheTextCannotSayIsReported() {
         Crawl crawl = new Crawl("site", new Template("https://example.org/"), null, null,
                 List.of(new Within(new Template("https://example.org/"), List.of())), List.of(new RobotsSitemaps()),
-                null, List.of("html page"), null, List.of());
+                null, List.of("html page"), null, null, List.of());
         Map<String, FeatureVersion> uses = new LinkedHashMap<>();
         uses.put("api", new FeatureVersion(1, 0));
         Specification model = new Specification("S", "s", uses, new Template("t"), Map.of(), null, List.of(),

@@ -81,7 +81,7 @@ class ModelSecretsTest {
         SitemapUrl sitemap = new SitemapUrl(TEMPLATE);
         FollowLinks follow = new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of()));
         records.addAll(List.of(new Crawl("site", TEMPLATE, "login", FETCH, List.of(within),
-                List.of(new RobotsSitemaps(), sitemap), follow, List.of("html"), 10L, List.of(TEMPLATE)), within,
+                List.of(new RobotsSitemaps(), sitemap), follow, List.of("html"), 10L, 7L, List.of(TEMPLATE)), within,
                 sitemap, new RobotsSitemaps(), follow));
         // a selector, a URL and a value of a journey may each read a parameter; the name of the secret it types is
         // not the secret

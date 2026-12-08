@@ -110,7 +110,7 @@ class FormatterTest {
                 specification SITE "Site" { uses api 1, crawl 1, auth 1 topic "site" source "https://www.example.no"
                   crawl site "/" { auth login within "/"   except "/logg-inn","/sok" // not the search
                   within "https://filer.example.no/" sitemaps from robots,"/sitemap-extra.xml"
-                  keep html,pdf pages at most 5000 robots allow "/data/" } }
+                  keep html,pdf pages at most 5000 revisit after 7 days robots allow "/data/" } }
                 """;
         String formatted = format(text);
         assertEquals("""
@@ -126,6 +126,7 @@ class FormatterTest {
                     sitemaps from robots, "/sitemap-extra.xml"
                     keep html, pdf
                     pages at most 5000
+                    revisit after 7 days
                     robots allow "/data/"
                   }
                 }

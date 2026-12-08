@@ -26,6 +26,7 @@ public final class CrawlReplay {
     private boolean seeded;
     private boolean ended;
     private int lastEntryIndex = -1;
+    private String started;
 
     /**
      * A replay into an empty frontier.
@@ -83,6 +84,9 @@ public final class CrawlReplay {
             }
             batchEnd = batch[1];
         }
+        if (record.commit() == 1) {
+            started = record.started();
+        }
         failing = record.failing();
         ended = record.ended();
         commit = record.commit();
@@ -124,6 +128,15 @@ public final class CrawlReplay {
      */
     public int failing() {
         return failing;
+    }
+
+    /**
+     * When the crawl started, as its first record keeps it.
+     *
+     * @return the time, or {@code null} when no record keeps one
+     */
+    public String started() {
+        return started;
     }
 
     /**

@@ -72,5 +72,6 @@ Specification
               bindings {}
       keep ["html", "pdf", "xlsx"]
       pages 100
+      revisit null
       robotsAllow []
   start "site"

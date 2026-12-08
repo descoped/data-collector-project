@@ -12,6 +12,16 @@ may change. Every such change is listed here.
 
 ### Added
 
+- **Recrawls.** A crawl can compare with an earlier crawl and store only what changed: the task setting
+  `previous=<topic>` (`PUT /tasks`, `WorkerBuilder.previous`) names the topic of an ended crawl of the same name, and
+  an entry whose document that crawl has is `unchanged`, without the document and with where it is, when the source
+  answers `304` to `If-None-Match` and `If-Modified-Since`, or gives the same bytes. The new word `revisit after n
+  days` (`crawl 1`) also leaves an entry unasked whose sitemap `lastmod` is the same and that was asked for fewer than
+  `n` days before. The links of an unchanged page come from its earlier record. A page a crawl renders through its
+  fetcher is rendered again and compared by its bytes. A specification can no longer have a
+  parameter named `previous`. `ContentStore.read` now gives each message's contents by key
+  (`read(topic, position, each)`), the manifest under `MetadataContent.CONTENT_KEY`
+  ([A recrawl](docs/language/crawl.md#a-recrawl)).
 - **The feature `crawl 1`: its words, its model and its checks.** A crawl of a web site is a function of its own
   feature, `crawl 1`, which builds on `api` ([crawl](docs/language/crawl.md)): `crawl name "url" { ... }` with
   `within "prefix" except "prefix", ...`, `sitemaps from robots, "url", ...`, `keep kind, ...`, `pages at most n` and

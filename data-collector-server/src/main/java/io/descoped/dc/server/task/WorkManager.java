@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The running workers and the lock of each specification id.
@@ -48,18 +50,22 @@ public class WorkManager {
         lock.unlock();
     }
 
-    // whether a running worker writes to one of the topics
-    boolean isWritten(Set<String> topics) {
+    // whether a running worker holds one of the topics: it writes to it, or it is a recrawl that reads it
+    boolean isHeld(Set<String> topics) {
         return workerFutures.keySet().stream().anyMatch(jobId -> jobId.topics.stream().anyMatch(topics::contains));
     }
 
-    // the topics a worker on the topic writes to: the topic and its page topic
+    // a topic and its page topic, none for no topic
     static Set<String> topics(String topic) {
         return topic == null ? Set.of() : Set.of(topic, topic + "-pages");
     }
 
-    JobId run(Worker worker) {
-        JobId jobId = new JobId(worker.getWorkerId(), worker.getSpecificationId(), worker.getSpecificationName(), worker, topics(worker.topic()));
+    // runs a worker, which holds its topic while it runs, and the earlier topic when it is a recrawl: a task that
+    // wrote to that one would change it while it is read
+    JobId run(Worker worker, String previous) {
+        Set<String> held = Stream.concat(topics(worker.topic()).stream(), topics(previous).stream())
+                .collect(Collectors.toUnmodifiableSet());
+        JobId jobId = new JobId(worker.getWorkerId(), worker.getSpecificationId(), worker.getSpecificationName(), worker, held);
 
         CompletableFuture<Void> future = worker
                 .runAsync()

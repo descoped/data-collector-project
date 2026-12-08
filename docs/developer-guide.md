@@ -625,6 +625,10 @@ and runs, and `-Dcomparison.crawl=...` runs it again alone; `-Dcomparison.crawls
 checks that the crawls cover every line of a crawl, every outcome of an entry, fate of a link and outcome and form of
 a sitemap, each number of places and each kind of fault.
 
+Each of those crawls that ends is then recrawled (`previous`) on its unchanged site, where half of the documents have an
+`ETag`: the recrawl must give the crawl's entries, records and commits, except that each stored entry is `unchanged`,
+without the document and with where it is; and a recrawl that an entry limit or a stop ended must resume to the same.
+
 ```sh
 # one case again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
@@ -791,6 +795,7 @@ public class Collect {
 | `stopAtNumberOfIterations(Integer)` | The task's entry limit (`PUT /tasks?limit=`): the stream ends early. The count adds one for each `items` step and each item started, and once it has reached the limit, the stream ends before the next item. The page it ends in is not kept, so a later run writes the rest of it. `null`, or not called: the configuration's `data.collector.task.limit`, or no limit. |
 | `readAhead(Integer)` | The task's read-ahead (`PUT /tasks?read-ahead=`): how many positions a feed reads ahead of what is published. `null`, or not called: the configuration's `data.collector.task.read-ahead`, or 0. |
 | `debug(Boolean)` | The task's `debug` (`PUT /tasks?debug=`): log each response the run fetches, at `INFO`, with secret values masked. `null`, or not called: the configuration's `data.collector.task.debug`, or off. |
+| `previous(String)` | A crawl's `previous` (`PUT /tasks?previous=`): the topic of an earlier, ended crawl in the same content store, which this run compares with and stores only what changed since ([A recrawl](language/crawl.md#a-recrawl)). `build()` refuses it for a specification that is not a crawl, a name that is not a topic name and the run's own topic. |
 | `processor(Class)` | Registers a processor's class under its qualified name, which a `process` step then names; for a class no `ProcessorProvider` registers. Without it, `build()` fails for such a name. |
 | `shareHostLimits()` | Share the limiters of the hosts with every other worker of the JVM that shares them, as the server's tasks do. Without it, the worker has limiters of its own. |
 | `printConfiguration()` | Log the specification as the canonical text of its model, with the values of secret names masked, when the check finds no error. |
@@ -1130,7 +1135,7 @@ public final class FilesFetcher implements FetcherProvider {
   and the source's signer does not sign it (`fetch.credentials`, before the run): a fetcher may make requests of its
   own, which dc cannot sign. A dry run never calls a fetcher. `ScriptedFetcher` (`scripted 1`, data-collector-testutils)
   answers as its options say (a status, a body as a file, a delay, failures, a redirect, another final URL
-  (`endsAt`), a body over the most (`tooLarge`)) and keeps a journal of what it was
+  (`endsAt`), a body over the most (`tooLarge`), an `ETag` (`etag`)) and keeps a journal of what it was
   given, for tests; `FetchAttemptsTest` runs it.
 
 Register the provider as a service, `provides io.descoped.dc.api.fetch.FetcherProvider with ...FilesFetcher;` and
@@ -1668,7 +1673,7 @@ stream (`StreamWriter`). What it calls and when:
 | `lock(topic)`, `unlock(topic)` | the writer, around each release | Serialize publishing per topic. |
 | `publish(topic, positions...)` | the writer, with the positions released together, in source order | Write each position's buffers as one message, then drop the buffers. |
 | `addPaginationDocument(topic, position, contentKey, content, fetchInfo)` | a feed, when a page is complete; the position is the page mark; a crawl, for each commit record (`fetchInfo` null), under its crawl mark | Write the page. The `rawdata` connector writes it to `<topic>-pages` at once. |
-| `read(topic, position, contentKey, each)` | a crawl, when it resumes, for `<topic>-pages` | Close the topic's producer, read the topic from its first message to the position, and give each message's position and its content under the key (decrypted), or null. A store that keeps no content fails: no message comes. |
+| `read(topic, position, each)` | a crawl: when it resumes, for `<topic>-pages`; a recrawl, for the earlier crawl's two topics | Close the topic's producer, read the topic from its first message to the position, and give each message's position and a function of its content under a key (decrypted; the manifest under `manifest.json`), or null. One read of a topic at a time. A store that keeps no content fails: no message comes. |
 | `discard(topic, positions...)` | the writer, for positions an earlier run committed | Drop the positions' buffers without writing them. |
 | `discard(topic)` | the worker, when a run ends | Drop every buffer of the topic that is not published. |
 | `lastPosition(topic)` | the worker, when a run starts, for the topic and `<topic>-pages` (`CommittedPositions`) | The last published position, or null. |

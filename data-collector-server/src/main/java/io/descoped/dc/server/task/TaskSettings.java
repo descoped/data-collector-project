@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * How a task runs: the query parameters of {@code PUT /tasks}. Three names are settings of the task, and every other
+ * How a task runs: the query parameters of {@code PUT /tasks}. Four names are settings of the task, and every other
  * name gives a value for a parameter of the specification ({@code PUT /tasks?event=fastsatt}), as text, which the
  * check of the specification reads as the type of the parameter's default and refuses when the specification has no
  * parameter of that name. A specification cannot have a parameter named as a setting ({@code check.reserved-name}), so
@@ -19,25 +19,30 @@ import java.util.Set;
  *   entries reaches it;</li>
  *   <li>{@code read-ahead}: a whole number from 0: a feed asks for its next page while fewer positions than this are
  *   counted and not yet written, so that pages are fetched while items run;</li>
- *   <li>{@code debug}: {@code true} or {@code false}: whether the run logs each response it fetches.</li>
+ *   <li>{@code debug}: {@code true} or {@code false}: whether the run logs each response it fetches;</li>
+ *   <li>{@code previous}: of a crawl, the topic of an earlier, ended crawl of the same name to compare with: a recrawl.
+ *   It has no default.</li>
  * </ul>
  *
  * @param limit      the entry limit, or {@code null} for the default
  * @param readAhead  the read-ahead, or {@code null} for the default
  * @param debug      whether to log each response, or {@code null} for the default
  * @param parameters the values given for the specification's parameters, as text, in the order given
+ * @param previous   the earlier topic of a recrawl, or {@code null}
  */
-public record TaskSettings(Integer limit, Integer readAhead, Boolean debug, Map<String, String> parameters) {
+public record TaskSettings(Integer limit, Integer readAhead, Boolean debug, Map<String, String> parameters,
+                           String previous) {
 
     /**
      * No setting and no parameter given: every setting is the default, and every parameter.
      */
-    public static final TaskSettings DEFAULTS = new TaskSettings(null, null, null, Map.of());
+    public static final TaskSettings DEFAULTS = new TaskSettings(null, null, null, Map.of(), null);
 
     private static final String LIMIT = "limit";
     private static final String READ_AHEAD = "read-ahead";
     private static final String DEBUG = "debug";
-    private static final Set<String> NAMES = Set.of(LIMIT, READ_AHEAD, DEBUG);
+    private static final String PREVIOUS = "previous";
+    private static final Set<String> NAMES = Set.of(LIMIT, READ_AHEAD, DEBUG, PREVIOUS);
 
     /**
      * Checks the settings, and keeps a copy of the parameters.
@@ -75,8 +80,9 @@ public record TaskSettings(Integer limit, Integer readAhead, Boolean debug, Map<
                 given.put(parameter.getKey(), parameter.getValue().getFirst());
             }
         }
+        Deque<String> previous = parameters.get(PREVIOUS);
         return new TaskSettings(number(parameters, LIMIT, 1), number(parameters, READ_AHEAD, 0), debug(parameters),
-                given);
+                given, previous == null ? null : previous.getFirst());
     }
 
     private static Integer number(Map<String, Deque<String>> parameters, String name, int least) {

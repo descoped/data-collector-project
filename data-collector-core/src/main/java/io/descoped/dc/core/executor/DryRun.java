@@ -2,8 +2,8 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Crawl;
+import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Items;
@@ -41,6 +41,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -376,7 +377,7 @@ public final class DryRun {
                 read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
                 new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
                 // a dry run takes no place at any host, and checks no address: it sends nothing
-                new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM));
+                new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM), null, Clock.systemUTC());
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
         Result result = result(model, function, outcome, client, store, secrets);
         return new Result(result.function(), result.request(), result.items(), result.calls(), result.next(),

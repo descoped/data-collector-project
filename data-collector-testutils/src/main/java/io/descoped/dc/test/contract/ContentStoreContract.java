@@ -10,6 +10,7 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
+import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.fetch.FetchInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -716,20 +717,25 @@ public abstract class ContentStoreContract {
             List<String> read = new ArrayList<>();
             if (!keepsContent()) {
                 refused(IllegalStateException.class, "a topic of a store that keeps no content",
-                        () -> store.read(PAGES, "3", "commit", (position, content) -> read.add(position)));
+                        () -> store.read(PAGES, "3", (position, contents) -> read.add(position)));
                 return;
             }
-            store.read(PAGES, "3", "commit", (position, content) -> read.add(position + " "
-                    + (content == null ? null : new String(content, StandardCharsets.UTF_8))));
-            assertEquals(List.of("1 one", "2 two", "3 null"), read, "to the position, decrypted, a key it lacks null");
+            store.read(PAGES, "3", (position, contents) -> {
+                byte[] content = contents.apply("commit");
+                read.add(position + " " + (content == null ? null : new String(content, StandardCharsets.UTF_8))
+                        + " " + new String(contents.apply(MetadataContent.CONTENT_KEY), StandardCharsets.UTF_8)
+                        .contains("\"position\":\"" + position + "\""));
+            });
+            assertEquals(List.of("1 one true", "2 two true", "3 null true"), read, "to the position, each content and"
+                    + " the manifest decrypted, a key it lacks null");
 
             store.addPaginationDocument(TOPIC, "5", "commit", bytes("five"), null);
             assertEquals("5", store.lastPosition(PAGES), "the next write opens the producer again");
             read.clear();
-            store.read(PAGES, "5", "commit", (position, content) -> read.add(position));
+            store.read(PAGES, "5", (position, contents) -> read.add(position));
             assertEquals(List.of("1", "2", "3", "4", "5"), read);
             refused(NullPointerException.class, "a read without a position",
-                    () -> store.read(PAGES, null, "commit", (position, content) -> read.add(position)));
+                    () -> store.read(PAGES, null, (position, contents) -> read.add(position)));
         }
     }
 

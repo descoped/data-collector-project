@@ -500,8 +500,8 @@ public final class ApiFeature {
                 new DiagnosticCode("check.unknown-argument", "A call gives an argument the function does not"
                         + " take."),
                 new DiagnosticCode("check.start-parameters", "The start function takes parameters."),
-                new DiagnosticCode("check.reserved-name", "key as a name of a value, or limit, read-ahead or"
-                        + " debug, the settings of a task, as a parameter of the specification."),
+                new DiagnosticCode("check.reserved-name", "key as a name of a value, or limit, read-ahead, debug"
+                        + " or previous, the settings of a task, as a parameter of the specification."),
                 new DiagnosticCode("check.name-taken", "A name of a value that the function already sees."),
                 new DiagnosticCode("check.no-source", "A URL written with / first, or a request signed by a signer"
                         + " of its own, in a specification without a source."),

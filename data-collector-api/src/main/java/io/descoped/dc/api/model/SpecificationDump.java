@@ -254,6 +254,7 @@ public final class SpecificationDump {
         node(field, "follow", crawl.follow(), this::follow);
         property(field, "keep", crawl.keep());
         property(field, "pages", crawl.pages());
+        property(field, "revisit", crawl.revisit());
         list(field, "robotsAllow", crawl.robotsAllow(), this::value);
     }
 

@@ -18,8 +18,11 @@ import io.descoped.dc.test.simulator.Simulator;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +37,8 @@ import java.util.concurrent.locks.LockSupport;
  * case with a fault runs once with it (on the site as the fault makes it, with the entry limit, or stopped at its
  * request), then is resumed on the same topic and store, on the site without the fault and with the places of the
  * resume.
+ * <p>
+ * A case is recrawled with {@link #recrawl}, on a site where half of the documents have an {@code ETag}.
  * <p>
  * A run is awaited for at most {@link CaseRunner#BOUND}, and is {@code HUNG} when it does not end by then. The
  * simulated site is shared by the JVM; a run resets it before it starts and after it ends.
@@ -76,19 +81,62 @@ final class CrawlRunner {
     CrawlOutcome run(GeneratedCrawl generated) throws InterruptedException {
         try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
             CrawlFault fault = generated.fault();
-            CrawlRun first = once(store, generated, generated.pages(true), generated.shape().threads(), fault);
-            CrawlRun resume = fault.any() ? once(store, generated, generated.pages(false),
+            Target target = new Target(store, CrawlShape.TOPIC, null, false);
+            CrawlRun first = once(target, generated, generated.pages(true), generated.shape().threads(), fault);
+            CrawlRun resume = fault.any() ? once(target, generated, generated.pages(false),
                     generated.shape().resumeThreads(), CrawlFault.NONE) : null;
             return new CrawlOutcome(first, resume);
         }
     }
 
+    /**
+     * Crawls a case's site without its fault, and recrawls it, unchanged, into another topic. A case whose fault is an
+     * entry limit or a stop is recrawled once more, into a third topic, with that fault, and resumed.
+     *
+     * @param generated the case
+     * @return the runs, or {@code null} for a case whose crawl does not end, which no recrawl compares with
+     * @throws InterruptedException when the test is interrupted
+     */
+    Recrawls recrawl(GeneratedCrawl generated) throws InterruptedException {
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            Map<String, SitePage> pages = generated.pages(false);
+            int threads = generated.shape().threads();
+            CrawlRun crawl = once(new Target(store, CrawlShape.TOPIC, null, true), generated, pages, threads,
+                    CrawlFault.NONE);
+            if (!CaseRun.COMPLETED.equals(crawl.end())) {
+                return null;
+            }
+            CrawlRun again = once(new Target(store, "again", CrawlShape.TOPIC, true), generated, pages,
+                    generated.shape().resumeThreads(), CrawlFault.NONE);
+            CrawlFault fault = generated.fault();
+            if (fault.kind() != CrawlFault.Kind.ENTRY_LIMIT && fault.kind() != CrawlFault.Kind.STOP) {
+                return new Recrawls(crawl, again, null);
+            }
+            Target faulted = new Target(store, "faulted", CrawlShape.TOPIC, true);
+            once(faulted, generated, pages, threads, fault);
+            return new Recrawls(crawl, again, once(faulted, generated, pages, generated.shape().resumeThreads(),
+                    CrawlFault.NONE));
+        }
+    }
+
+    // where a run writes: the store, its topic, the earlier topic of a recrawl, and whether half of the site's
+    // documents have an ETag
+    private record Target(ContentStore store, String topic, String previous, boolean tagged) {
+    }
+
     // one run on a store, on the site as the run sees it, with the fault given
-    private CrawlRun once(ContentStore store, GeneratedCrawl generated, Map<String, SitePage> pages, int threads,
+    private CrawlRun once(Target target, GeneratedCrawl generated, Map<String, SitePage> pages, int threads,
                           CrawlFault fault) throws InterruptedException {
         SimulatedSite site = Simulator.site();
         site.reset();
         generated.shape().layOut(site, pages);
+        if (target.tagged()) {
+            pages.forEach((url, page) -> {
+                if (page.status() == 200 && page.kind() != null && Math.floorMod(url.hashCode(), 2) == 0) {
+                    site.serve(url, page.page(url).with("ETag", "\"" + url.hashCode() + "\""));
+                }
+            });
+        }
         AtomicReference<Worker> worker = new AtomicReference<>();
         if (fault.kind() == CrawlFault.Kind.STOP) {
             AtomicInteger requests = new AtomicInteger();
@@ -100,7 +148,7 @@ final class CrawlRunner {
         }
         AtomicReference<String> status = new AtomicReference<>();
         try {
-            worker.set(build(generated.text(), store, threads,
+            worker.set(build(generated.text(), target, threads,
                     fault.kind() == CrawlFault.Kind.ENTRY_LIMIT ? fault.at() : 0, status));
         } catch (RuntimeException e) {
             site.reset();
@@ -116,16 +164,19 @@ final class CrawlRunner {
             settle(site);
         }
         site.reset();
-        return new CrawlRun(end, CaseRunner.causes(failure.get()), stream(store), commits(store));
+        return new CrawlRun(end, CaseRunner.causes(failure.get()), stream(target.store(), target.topic()),
+                commits(target.store(), target.topic() + "-pages"));
     }
 
-    private Worker build(String text, ContentStore store, int threads, int limit, AtomicReference<String> status) {
+    private Worker build(String text, Target target, int threads, int limit, AtomicReference<String> status) {
         Map<String, String> settings = new LinkedHashMap<>(configuration);
         settings.put("data.collector.worker.threads", String.valueOf(threads));
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(EngineCase.read(text))
                 .configuration(settings)
-                .contentStore(store)
+                .contentStore(target.store())
+                .topic(target.topic())
+                .previous(target.previous())
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(_ -> {
                 }, (_, outcome) -> status.set(outcome.name())));
@@ -178,9 +229,9 @@ final class CrawlRunner {
     }
 
     // the messages of the topic, in order: each its position, its record and its document
-    private static List<CrawlOracle.Message> stream(ContentStore store) throws InterruptedException {
+    private static List<CrawlOracle.Message> stream(ContentStore store, String topic) throws InterruptedException {
         List<CrawlOracle.Message> messages = new ArrayList<>();
-        try (ContentStreamConsumer consumer = store.contentStream().consumer(CrawlShape.TOPIC)) {
+        try (ContentStreamConsumer consumer = store.contentStream().consumer(topic)) {
             ContentStreamBuffer buffer;
             while ((buffer = consumer.receive(0, TimeUnit.MILLISECONDS)) != null) {
                 byte[] record = buffer.get("crawl");
@@ -194,9 +245,9 @@ final class CrawlRunner {
     }
 
     // the messages of the page topic, in order: each its position and its commit record
-    private static List<Commit> commits(ContentStore store) throws InterruptedException {
+    private static List<Commit> commits(ContentStore store, String pages) throws InterruptedException {
         List<Commit> commits = new ArrayList<>();
-        try (ContentStreamConsumer consumer = store.contentStream().consumer(CrawlShape.PAGES)) {
+        try (ContentStreamConsumer consumer = store.contentStream().consumer(pages)) {
             ContentStreamBuffer buffer;
             while ((buffer = consumer.receive(0, TimeUnit.MILLISECONDS)) != null) {
                 byte[] commit = buffer.get("commit");
@@ -242,6 +293,93 @@ final class CrawlRunner {
             }
             commits.forEach(commit -> text.append("\n      commit ").append(commit.record()));
             return text.toString();
+        }
+    }
+
+    /**
+     * A made-up crawl and the recrawls of its unchanged site.
+     *
+     * @param crawl   the crawl
+     * @param again   the recrawl of it
+     * @param resumed the recrawl that a fault ended and a run resumed, or {@code null} when the case has no such fault
+     */
+    record Recrawls(CrawlRun crawl, CrawlRun again, CrawlRun resumed) {
+
+        /**
+         * What the recrawls break: a recrawl of an unchanged site gives the crawl's own entries in its order, each with
+         * its record, except that what the crawl stored is {@code unchanged}, without the document and with where it
+         * is, and the same pages; and a resumed one gives what an uninterrupted one gives.
+         *
+         * @return what is broken, empty when nothing is
+         */
+        List<String> broken() {
+            List<String> broken = new ArrayList<>();
+            if (!CaseRun.COMPLETED.equals(again.end())) {
+                broken.add("the recrawl ended " + again.end() + " " + again.causes());
+                return broken;
+            }
+            List<CrawlOracle.Message> expected = crawl.stream();
+            if (again.stream().size() != expected.size()) {
+                broken.add("the recrawl wrote " + again.stream().size() + " entries, the crawl " + expected.size());
+                return broken;
+            }
+            for (int i = 0; i < expected.size(); i++) {
+                String wrong = wrong(expected.get(i), again.stream().get(i));
+                if (wrong != null) {
+                    broken.add("entry " + i + " of the recrawl " + wrong + ": " + again.stream().get(i).record()
+                            + " where the crawl has " + expected.get(i).record());
+                }
+            }
+            List<JsonNode> commits = again.commits().stream().map(commit -> {
+                ObjectNode record = commit.record().deepCopy();
+                record.remove("base");
+                return (JsonNode) record;
+            }).toList();
+            if (!commits.equals(crawl.commits().stream().map(Commit::record).toList())) {
+                broken.add("the recrawl's commits are not the crawl's");
+            }
+            if (resumed != null && (!resumed.stream().equals(again.stream())
+                    || !resumed.commits().stream().map(Commit::record).toList()
+                    .equals(again.commits().stream().map(Commit::record).toList()))) {
+                broken.add("the resumed recrawl gives another stream or other commits: " + resumed);
+            }
+            return broken;
+        }
+
+        private static String wrong(CrawlOracle.Message crawled, CrawlOracle.Message recrawled) {
+            ObjectNode record = recrawled.record().deepCopy();
+            if (!crawled.position().equals(recrawled.position())) {
+                return "is at another position";
+            }
+            if (!"stored".equals(crawled.record().path("outcome").asText())) {
+                return recrawled.document() == null && record.equals(crawled.record()) ? null : "differs";
+            }
+            int status = record.path("status").asInt();
+            if (!"unchanged".equals(record.path("outcome").asText()) || recrawled.document() != null) {
+                return "is not unchanged without a document";
+            }
+            if (status != 200 && status != 304 || !CrawlShape.TOPIC.equals(record.path("document").path("topic")
+                    .asText()) || !recrawled.position().equals(record.path("document").path("position").asText())
+                    || !sha256(crawled.document()).equals(record.path("sha-256").asText())) {
+                return "does not say where its document is";
+            }
+            record.remove(List.of("document", "sha-256", "etag", "last-modified", "final-url"));
+            record.put("outcome", "stored");
+            record.set("status", crawled.record().get("status"));
+            return record.equals(crawled.record()) ? null : "differs";
+        }
+
+        private static String sha256(byte[] document) {
+            try {
+                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(document));
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "  crawl: " + crawl + "\n  recrawl: " + again + (resumed == null ? "" : "\n  resumed: " + resumed);
         }
     }
 

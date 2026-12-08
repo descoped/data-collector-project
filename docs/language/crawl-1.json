@@ -9,8 +9,8 @@
     {
       "name": "crawl",
       "noun": "the crawl",
-      "meaning": "The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt.",
-      "sections": ["the login", "the fetcher", "the scope", "where URLs come from", "what is kept", "the bound", "robots"],
+      "meaning": "The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, when a recrawl asks again, and where it overrides robots.txt.",
+      "sections": ["the login", "the fetcher", "the scope", "where URLs come from", "what is kept", "the bound", "recrawls", "robots"],
       "atLeastOne": "source of URLs",
       "entry": []
     }
@@ -152,10 +152,27 @@
       "codes": ["model.out-of-range"]
     },
     {
+      "word": "revisit",
+      "in": "crawl",
+      "group": "recrawls",
+      "order": 6,
+      "follows": [
+        {"keyword": "after"},
+        {"slot": "number", "role": "the days, a whole number from 1"},
+        {"keyword": "days"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "every entry is asked",
+      "meaning": "How long a recrawl, a run told an earlier crawl's topic to compare with, takes an entry for unchanged without asking for it: one whose sitemap gives the lastmod it gave then, and that was last asked for fewer than this many days before the recrawl started. An entry without a lastmod is asked for all the same.",
+      "codes": ["model.out-of-range"]
+    },
+    {
       "word": "robots",
       "in": "crawl",
       "group": "robots",
-      "order": 6,
+      "order": 7,
       "follows": [
         {"keyword": "allow"},
         {"slot": "value", "role": "a URL prefix, which the parameters fill in; one that starts with / is relative to the source's"}
@@ -204,7 +221,7 @@
     {"code": "model.duplicate-function", "meaning": "Two functions with the same id."},
     {"code": "model.duplicate-kind", "meaning": "A kind written twice in keep."},
     {"code": "model.duplicate-sitemap", "meaning": "A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it."},
-    {"code": "model.out-of-range", "meaning": "A pages at most, or a depth of follow links, below 1."},
+    {"code": "model.out-of-range", "meaning": "A pages at most, a depth of follow links, or the days of a revisit after, below 1."},
     {"code": "check.no-source", "meaning": "A URL or a prefix written with / first in a specification without a source."},
     {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification."},
     {"code": "crawl.not-a-prefix", "meaning": "A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within."},

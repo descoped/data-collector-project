@@ -206,11 +206,14 @@ public class FileBodyHandler extends DecodingBodyHandler<Path> {
         return getFile();
     }
 
-    /*
-     * A temporary file only its owner can access: rw------- on a file system with POSIX permissions, and on one without
-     * them (Windows) an ACL with a single entry, for the user running dc.
+    /**
+     * Creates a temporary file only its owner can access: {@code rw-------} on a file system with POSIX permissions, and
+     * on one without them (Windows) an ACL with a single entry, for the user running dc.
+     *
+     * @return the file
+     * @throws IOException if it cannot be created
      */
-    static Path createOwnerOnlyTempFile() throws IOException {
+    public static Path createOwnerOnlyTempFile() throws IOException {
         String prefix = UUID.randomUUID().toString();
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             return Files.createTempFile(prefix, null, OWNER_ONLY);

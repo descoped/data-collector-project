@@ -1,5 +1,5 @@
-7:16 [146-151] syntax.expected: expected within, a source of URLs (sitemaps, follow), keep, pages, robots or '}', found 'exept'
+7:16 [146-151] syntax.expected: expected within, a source of URLs (sitemaps, follow), keep, pages, revisit, robots or '}', found 'exept'
 8:14 [174-178] syntax.expected: expected 'from' after 'sitemaps', found 'form'
-9:15 [200-203] syntax.expected: expected pages, robots or '}', found 'pdf'
+9:15 [200-203] syntax.expected: expected pages, revisit, robots or '}', found 'pdf'
 10:14 [217-222] syntax.expected: expected 'most' after 'at', found 'least'
 11:12 [238-244] syntax.expected: expected 'allow' after 'robots', found 'allows'

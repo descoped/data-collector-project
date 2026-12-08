@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
+import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.api.plan.PlanException;
@@ -34,6 +35,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -469,6 +471,9 @@ public class Worker {
         private Integer numberOfIterations;
         private Integer readAhead;
         private Boolean debug;
+        // of a recrawl, the topic of the earlier crawl
+        private String previous;
+        private Clock clock = Clock.systemUTC();
         private Path sslFactoryScanDirectory;
         private String sslFactoryBundleName;
         private String topicName;
@@ -662,6 +667,21 @@ public class Worker {
         }
 
         /**
+         * Makes the run of a crawl a recrawl: it compares with the topic of an earlier, ended crawl of the same name,
+         * and writes {@code unchanged}, without the document, for an entry whose document that crawl has. The run
+         * writes a topic of its own, and fails before it sends anything when the earlier topic holds no ended crawl of
+         * the name. Resume it with the same earlier topic. {@link #build()} refuses it for a specification that is not
+         * a crawl, a name that is not a topic name and the run's own topic.
+         *
+         * @param topic the topic of the earlier crawl, or {@code null} for none
+         * @return this builder
+         */
+        public WorkerBuilder previous(String topic) {
+            this.previous = topic;
+            return this;
+        }
+
+        /**
          * Registers a processor's class, under its qualified name, for a {@code process} step that names a class that
          * no {@link io.descoped.dc.api.ProcessorProvider} registers by that name. The run finds such a class only when
          * it is registered here. A class that a provider registers is found
@@ -684,6 +704,12 @@ public class Worker {
          */
         public WorkerBuilder shareHostLimits() {
             this.shareHostLimits = true;
+            return this;
+        }
+
+        // what a crawl with revisit after reads the time from, in place of the system's: a test's clock
+        WorkerBuilder clock(Clock given) {
+            this.clock = Objects.requireNonNull(given, "clock");
             return this;
         }
 
@@ -780,6 +806,9 @@ public class Worker {
             Values read = Values.of(configurationMap).withSecrets(credentials);
             Map<String, Object> values = parameterValues(model, read, parameters);
             String runTopic = topicName != null ? topicName : filledTopic(model, read, values);
+            if (previous != null) {
+                requirePrevious(runTopic);
+            }
 
             boolean madeContentStore = contentStore();
 
@@ -799,9 +828,27 @@ public class Worker {
                     services.get(Client.class), configurationMap, read, compiled.queries(),
                     services.get(CertificateFactory.class), credentials, values, headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
-                    committed, processors(services), EngineEvents.NONE, limiters(), guard);
+                    committed, processors(services), EngineEvents.NONE, limiters(), guard, previous, clock);
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name
+        private void requirePrevious(String runTopic) {
+            if (!(model.functions().get(model.start()) instanceof Crawl)) {
+                throw new ParameterException("The setting previous is a crawl's: the specification crawls nothing",
+                        null);
+            }
+            try {
+                ContentTopics.requireValid(previous);
+            } catch (IllegalArgumentException _) {
+                throw new ParameterException("The setting previous is not a topic name: 1 to 100 of A-Z a-z 0-9 _ . -,"
+                        + " starting with a letter or a digit", null);
+            }
+            if (previous.equals(runTopic)) {
+                throw new ParameterException("The setting previous is the run's own topic: a recrawl writes a new"
+                        + " topic", null);
+            }
         }
 
         /**

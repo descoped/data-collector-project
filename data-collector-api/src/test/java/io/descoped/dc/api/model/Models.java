@@ -209,7 +209,7 @@ final class Models {
                 new Within(new Template("https://files.${host}/"), List.of())),
                 List.of(new RobotsSitemaps(), new SitemapUrl(new Template("/sitemap.xml"))),
                 new FollowLinks(2, new LanguageQuery("css", "main", null, Map.of())), List.of("html", "pdf"),
-                5000L, List.of(new Template("/data/")));
+                5000L, 7L, List.of(new Template("/data/")));
     }
 
     static LanguageQuery jq(String text) {

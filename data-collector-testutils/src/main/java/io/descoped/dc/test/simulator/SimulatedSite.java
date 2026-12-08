@@ -28,7 +28,10 @@ import java.util.zip.GZIPOutputStream;
  * the crawl's requests reach it as they would reach the hosts.
  * <p>
  * A URL is answered with the answers the test gave it, in order, and the last again once they are used: so a page can
- * be a stub once and then itself. A URL the test gave nothing answers {@code 404}. The site keeps every request it got,
+ * be a stub once and then itself. A URL the test gave nothing answers {@code 404}. An answer {@code 200} with an
+ * {@code ETag} or a {@code Last-Modified} ({@link Page#with}) is answered {@code 304}, with its headers and no body, to
+ * a request whose {@code If-None-Match} is that {@code ETag}, or, without an {@code If-None-Match}, whose
+ * {@code If-Modified-Since} is that {@code Last-Modified} (RFC 9110 13.2). The site keeps every request it got,
  * in order, as its method and its URL ({@link #requests()}), and the headers of each, and tells a listener of each
  * request before it answers it ({@link #onRequest}).
  * <p>
@@ -161,13 +164,33 @@ public final class SimulatedSite implements SimulatedSource {
         if (told != null) {
             told.accept(request);
         }
-        exchange.setStatusCode(page.status());
-        if (page.contentType() != null) {
+        boolean unchanged = page.status() == 200 && notModified(request, page);
+        exchange.setStatusCode(unchanged ? 304 : page.status());
+        if (page.contentType() != null && !unchanged) {
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, page.contentType());
         }
         page.headers().forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name),
                 value));
+        if (unchanged) {
+            exchange.endExchange();
+            return;
+        }
         exchange.getResponseSender().send(ByteBuffer.wrap(page.body()));
+    }
+
+    // whether the request's condition says the client has the answer: If-None-Match first (RFC 9110 13.2.2)
+    private static boolean notModified(Request request, Page page) {
+        String match = request.header("If-None-Match");
+        if (match != null) {
+            return match.equals(header(page, "ETag"));
+        }
+        String since = request.header("If-Modified-Since");
+        return since != null && since.equals(header(page, "Last-Modified"));
+    }
+
+    private static String header(Page page, String name) {
+        return page.headers().entrySet().stream().filter(header -> header.getKey().equalsIgnoreCase(name))
+                .map(Map.Entry::getValue).findFirst().orElse(null);
     }
 
     /**

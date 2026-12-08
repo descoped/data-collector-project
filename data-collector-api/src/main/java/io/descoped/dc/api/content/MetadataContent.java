@@ -25,6 +25,12 @@ import java.util.stream.Collectors;
  */
 public class MetadataContent {
 
+    /**
+     * The content key of the manifest of a position, which every content store writes beside the position's contents
+     * ({@link #manifest(List)}).
+     */
+    public static final String CONTENT_KEY = "manifest.json";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ObjectNode elementNode;

@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * {@code scripted 1} stands for the browser: it gives every page it is asked for the same HTML, whose links the crawl
  * follows, so the links read are the fetcher's document's, not the site's. A crawl with a login and a fetcher is
  * refused before the run. A dry run of such a crawl asks no {@code HEAD} and calls no fetcher: the saved response
- * answers the entry.
+ * answers the entry. In a recrawl an HTML page is rendered again and compared by its bytes; the {@code HEAD} of another
+ * document asks with the conditions, and a {@code 304} ends it.
  */
 @ExtendWith(TestServerExtension.class)
 class CrawlFetcherTest {
@@ -151,9 +152,9 @@ class CrawlFetcherTest {
                     .keepContentStoreOpenOnWorkerCompletion(true)
                     .build()
                     .run();
-            store.read("site", store.lastPosition("site"), "crawl", (position, record) -> {
+            store.read("site", store.lastPosition("site"), (position, contents) -> {
                 try {
-                    records.add(FetchersTest.JSON.readTree(record));
+                    records.add(FetchersTest.JSON.readTree(contents.apply("crawl")));
                 } catch (java.io.IOException e) {
                     throw new java.io.UncheckedIOException(e);
                 }
@@ -198,6 +199,62 @@ class CrawlFetcherTest {
         assertEquals(List.of("too-large response.too-large"), crawled.records().stream()
                 .map(CrawlFetcherTest::outcome).toList());
         assertEquals(List.of(SITE + "/"), crawled.calls(), "one attempt");
+    }
+
+    // a recrawl of such a crawl: a page the fetcher renders is asked without conditions, though the site and the fetcher
+    // gave an ETag, rendered again and compared by its bytes; the HEAD of a PDF carries them, and its 304 ends it
+    @Test
+    @Timeout(60)
+    void thatARecrawlRendersItsPagesAgainAndAsksForTheRestWithConditions() throws Exception {
+        byte[] pdf = "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8);
+        Simulator.site().serve(SITE + "/robots.txt", Page.status(404))
+                .serve(SITE + "/", Page.html("<html><body>start</body></html>").with("ETag", "\"s1\""))
+                .serve(SITE + "/a", Page.html("<html><body>a</body></html>"))
+                .serve(SITE + "/doc.pdf", Page.of("application/pdf", pdf).with("ETag", "\"d1\""))
+                .serve(SITE + "/legacy", Page.status(405));
+        String journal = UUID.randomUUID().toString();
+        Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("rawdata.client.provider", "memory");
+        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
+        List<String> entries = new ArrayList<>();
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            for (String topic : List.of("site", "again")) {
+                Simulator.site().forgetRequests();
+                Worker.newBuilder()
+                        // the fetcher gives the site's ETag of the start page, as a browser gives its source's
+                        .specification(ExampleSpecifications.read("crawl.dc",
+                                SPECIFICATION.replace("status = '200',", "status = '200', etag = '\"s1\"',")))
+                        .configuration(configuration)
+                        .contentStore(store)
+                        .topic(topic)
+                        .previous(topic.equals("again") ? "site" : null)
+                        .keepContentStoreOpenOnWorkerCompletion(true)
+                        .build()
+                        .run();
+            }
+            store.read("again", store.lastPosition("again"), (position, contents) -> {
+                try {
+                    JsonNode record = FetchersTest.JSON.readTree(contents.apply("crawl"));
+                    entries.add(record.get("url").asText().replace(SITE, "") + " " + outcome(record) + " "
+                            + record.get("status").asInt() + (contents.apply("document") == null ? "" : " +document"));
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        }
+        assertEquals(List.of("/ unchanged 200", "/a unchanged 200", "/doc.pdf unchanged 304",
+                "/legacy unchanged 200"), entries.stream().sorted().toList(),
+                "the links of the page rendered again are followed");
+        assertEquals(List.of("HEAD " + SITE + "/ null", "HEAD " + SITE + "/a null",
+                "HEAD " + SITE + "/doc.pdf \"d1\"", "HEAD " + SITE + "/legacy null"), Simulator.site().received().stream()
+                .filter(request -> !request.url().endsWith("/robots.txt"))
+                .map(request -> request.line() + " " + request.header("If-None-Match")).sorted().toList());
+        assertEquals(List.of(SITE + "/", SITE + "/", SITE + "/a", SITE + "/a", SITE + "/legacy", SITE + "/legacy"),
+                ScriptedFetcher.journal(journal).calls().stream().map(ScriptedFetcher.Call::url).sorted().toList(),
+                "each crawl renders each page");
     }
 
     // a dry run calls no fetcher and has one saved response: it answers the entry itself, so no HEAD is asked first

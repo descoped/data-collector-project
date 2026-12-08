@@ -200,7 +200,7 @@ Start a task.
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | each at most once, each optional: the task's settings, `limit`, `read-ahead` and `debug`, and the values of the specification's parameters, every other name (below) |
+| Query parameters | each at most once, each optional: the task's settings, `limit`, `read-ahead`, `debug` and `previous`, and the values of the specification's parameters, every other name (below) |
 | Headers | none are read; `Content-Type: text/plain; charset=utf-8` is customary |
 | Request body | the text of a specification, in the [specification language](language/README.md), read as UTF-8 whatever the request says. Send a file with `curl --data-binary`, which keeps its line ends; `-d` drops them, and a `//` comment then runs to the end of the body. |
 | Response body | none, except for a refused specification: the diagnostics, as JSON |
@@ -208,10 +208,11 @@ Start a task.
 | Status | When |
 |---|---|
 | `201 Created` | The worker was built and started. The response does not carry the task id; use `GET /tasks`. |
-| `409 Conflict` | A running task writes to the task's topic, filled with the parameters' values, or its page topic (`<topic>-pages`): a topic has one writer. This is looked at before anything of the worker is built: no HTTP client and no certificate factory. |
+| `409 Conflict` | A running task writes to the task's topic, filled with the parameters' values, or its page topic (`<topic>-pages`): a topic has one writer. A running recrawl holds the topic its `previous` names, and that topic's page topic, as if it wrote them, so no task writes them while it reads them: a task is also refused when its topic, or its `previous`, is one a running task writes or compares with. This is looked at before anything of the worker is built: no HTTP client and no certificate factory. |
 | `400 Bad Request` | The specification is refused: the answer is `Content-Type: application/json`, `{"diagnostics":[...]}`, with one [diagnostic](#the-diagnostic-object) for each problem, in the order they were found, and the warnings of the check with them. No task is created, no topic is opened and no request is sent. The codes are in the table below. |
 | `400 Bad Request` | A query parameter is given twice, or a setting has a value it does not take: `{"message":"..."}`, which names the setting or the parameter and what a setting takes. The body is not read, and no task is created. |
 | `400 Bad Request` | The default of a parameter of the specification cannot be evaluated, or the topic the values fill in holds a null or is not a topic name: `{"message":"..."}`, which names the parameter or the topic and shows no value. No topic is opened. |
+| `400 Bad Request` | `previous` is given and the specification is not a crawl, or it is not a topic name or is the task's own topic: `{"message":"..."}`. No topic is opened. |
 | `400 Bad Request` | The path is not exactly `/tasks`. Empty body. |
 | `500 Internal Server Error` | The worker cannot be built for a reason that is not the specification's, for example the certificates cannot be read from the secret manager, or a `data.collector.http.*` value is wrong. The controller does not catch these exceptions. |
 
@@ -223,14 +224,15 @@ specification (`parameter event = "utkast"`): `PUT /tasks?event=fastsatt`. The v
 the parameter's default: a whole number, `true` or `false`, or any text; it is never evaluated, so a `${` in it is
 text. A name the specification has no parameter of refuses the task (`variable.unknown-parameter`), and so does a
 value its type does not take (`variable.parameter-type`), with a message that names the type, never the value. A
-specification cannot have a parameter named `limit`, `read-ahead` or `debug` (`check.reserved-name`), so a name is
-either a setting or a parameter, never both. A parameter the request does not give is its default.
+specification cannot have a parameter named `limit`, `read-ahead`, `debug` or `previous` (`check.reserved-name`), so a
+name is either a setting or a parameter, never both. A parameter the request does not give is its default.
 
 | Setting | Takes | Meaning |
 |---|---|---|
 | `limit` | a whole number from 1 | The entry limit: the stream ends early, once the count of entries started and of `items` steps after the first reaches it, so a limit of 26 on pages of 10 writes 24 entries. The page it cuts is not kept, and a later task writes the rest of it. Default `data.collector.task.limit`, none. |
 | `read-ahead` | a whole number from 0 | How many positions a feed reads ahead of what is published. 0 asks for the next page once a page is complete. Default `data.collector.task.read-ahead`, 0. |
 | `debug` | `true` or `false` | Whether the task logs, at `INFO`, each response it fetches: its status and URL (masked), the names its step sees (secret values masked) and the document. Default `data.collector.task.debug`, `false`. |
+| `previous` | a topic name | Of a crawl only: the topic of an earlier, ended crawl of the same name, which this one compares with and stores only what changed since ([A recrawl](language/crawl.md#a-recrawl)). A task whose earlier topic holds no such crawl is created and fails before it sends anything. Default none. |
 
 ```sh
 curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?limit=499&read-ahead=30' \
@@ -459,7 +461,7 @@ diagnostic as a line of text ([Administration: checking a specification file](ad
 | | |
 |---|---|
 | Path parameters | none |
-| Query parameters | read as `PUT /tasks` reads them: `limit`, `read-ahead` and `debug` are settings, each checked, and every other name a value of a parameter of the specification, checked as a task's is; each at most once |
+| Query parameters | read as `PUT /tasks` reads them: `limit`, `read-ahead` and `debug` are settings, each checked, `previous` is a setting too, which validation does not use, and every other name a value of a parameter of the specification, checked as a task's is; each at most once |
 | Request body | the text of a specification, as for `PUT /tasks` |
 | Response | `200 OK`, `Content-Type: application/json`: `{"valid":...,"diagnostics":[...]}` |
 

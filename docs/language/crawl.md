@@ -19,7 +19,8 @@ fetcher of its HTML pages ([Through a fetcher](#through-a-fetcher)); [`auth`](au
 
 [Crawling a site](../crawl-guide.md) says how to write and run one.
 
-dc runs a crawl from its URL, its sitemaps and the links of its pages ([A run](#a-run)). A dry run tries one entry of
+dc runs a crawl from its URL, its sitemaps and the links of its pages ([A run](#a-run)). A later crawl of the same
+site can compare with it and store only what changed ([A recrawl](#a-recrawl)). A dry run tries one entry of
 a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl)).
 
 - [An example](#an-example)
@@ -34,6 +35,7 @@ a crawl against a saved response ([A dry run of a crawl](#a-dry-run-of-a-crawl))
 - [Through a fetcher](#through-a-fetcher)
 - [Links](#links)
 - [A run](#a-run)
+- [A recrawl](#a-recrawl)
 - [A dry run of a crawl](#a-dry-run-of-a-crawl)
 - [Checks on the model](#checks-on-the-model)
 - [Blocks and words](#blocks-and-words)
@@ -104,6 +106,7 @@ crawl-line = "within" value [ "except" value { "," value } ]
            | "follow" "links" [ "in" query ] "to" "depth" integer
            | "keep" name { "," name }
            | "pages" "at" "most" integer
+           | "revisit" "after" integer "days"
            | "robots" "allow" value
            | fetch ;
 sitemap    = "robots" | value ;
@@ -120,11 +123,12 @@ string the parameters fill in, or a setting, a secret or a call, which a crawl r
 ## The rules of a text
 
 The order of the grammar is a rule: `auth`, then `fetch with`, then the `within` lines, then `sitemaps`, then
-`follow`, then `keep`, then `pages`, then the `robots allow` lines (`syntax.out-of-order`, read all the same).
+`follow`, then `keep`, then `pages`, then `revisit after`, then the `robots allow` lines (`syntax.out-of-order`, read
+all the same).
 
 **What a block must have, and what stands once.** A crawl has at least one `within` (`syntax.missing`) and a source of
 URLs besides its own, a `sitemaps` line or a `follow` line, or both (`syntax.missing`); `sitemaps`, `follow`, `keep`,
-`pages`, `auth` and `fetch with` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
+`pages`, `revisit after`, `auth` and `fetch with` stand once (`syntax.repeated`); `within` and `robots allow` repeat. The [table of words](#words) says it for
 each word.
 
 **One rule for `/`.** Every value of a crawl that starts with `/` (its URL, a `within`, an `except`, a sitemap, a
@@ -146,7 +150,7 @@ A crawl is a `Crawl` of `io.descoped.dc.api.model`, a `Function` beside `Request
 
 | Record | Holds |
 |---|---|
-| `Crawl` | `id`; `url`, the first entry; `login`, or none; `fetch`, the fetcher of its HTML pages (a `Fetch` of `api`), or none for `http`; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `robotsAllow`, the prefixes of the override |
+| `Crawl` | `id`; `url`, the first entry; `login`, or none; `fetch`, the fetcher of its HTML pages (a `Fetch` of `api`), or none for `http`; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `revisit`, the days of `revisit after`, 1 or more, or none; `robotsAllow`, the prefixes of the override |
 | `FollowLinks` | `depth`, 1 or more, the most links from an entry of the crawl's URL or its sitemaps; `region`, the query whose matches hold the links read, or none for the whole page |
 | `Within` | `prefix` and `except`, the prefixes it leaves out |
 | `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
@@ -157,7 +161,8 @@ The source map gives each line its place: a crawl's `auth` line is its `.part("l
 under it; the `sitemaps` line `.part("sitemaps")` and each source on it `.part("sitemaps").index(k)`
 (`site:sitemaps[0]`); the `follow` line `.part("follow")`, its depth `.part("depth")` and its query `.part("region")`
 under it; the `keep` line `.part("keep")` and each kind `.part("keep").index(k)`; the number of `pages at
-most` `.part("pages")`; each `robots allow` `.part("robotsAllow").index(i)`.
+most` `.part("pages")`; the number of `revisit after` `.part("revisit")`; each `robots allow`
+`.part("robotsAllow").index(i)`.
 
 ## URLs: the canonical form
 
@@ -332,8 +337,8 @@ fetched as an entry of its own. The commit record lists it (`seen`), so a resume
 **The start.** Before it sends anything, a run fills in the crawl's values and checks them as the compile checks
 those written whole, and checks the operator's bounds (`pages at most`, the override's hosts). Then it reads the
 page topic (`<topic>-pages`): a crawl resumes from the commit records it finds there, one whose records are of
-another crawl, or of this crawl with other values (another URL, scope, sitemaps, `follow`, `keep`, bound, override or
-fetcher: its fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and
+another crawl, or of this crawl with other values (another URL, scope, sitemaps, `follow`, `keep`, bound, override,
+fetcher, `revisit after` or earlier topic: its fingerprint), fails the run ("give the run a new topic"), and one whose last record says it ended runs and
 ends with nothing new. A topic with messages and no commit record fails the run too. Then it reads `robots.txt` of each origin
 of the scope, and seeds its frontier.
 
@@ -352,6 +357,7 @@ page whose link it is, `"robots":"overridden"` when the override let it through 
 | `outcome` | What came of the entry |
 |---|---|
 | `stored` | A document of a kind the crawl keeps: the message holds it too, raw (content key `document`), with its manifest entry (URL, kind, size, SHA-256, the answer's headers, the final URL after redirects). |
+| `unchanged` | Only in a [recrawl](#a-recrawl): the document an earlier crawl stored. The message does not hold it; the record says where it is. |
 | `not-kept` | A document of another kind: fetched and not stored. |
 | `noindex` | A document whose page or `X-Robots-Tag` says `noindex`: fetched and not stored; its links are read. |
 | `gone` | 404 or 410. |
@@ -400,6 +406,70 @@ fetches that batch again. `read-ahead` is not a crawl's.
 | `data.collector.limits.crawl-default.at-once` | 2 | At most at once at a host of the scope without `limits`. |
 | `data.collector.limits.crawl-default.spacing` | `PT0.5S` | The least time between two starts at such a host. |
 
+## A recrawl
+
+A recrawl is a crawl into a new topic that is told the topic of an earlier crawl to compare with, and stores only what
+changed. The earlier topic is a setting of the task, not a word of the text: `PUT /tasks?previous=<topic>`
+([REST API](../rest-api.md#put-tasks)), or `previous(topic)` of the worker's builder. The recrawl writes a topic of its
+own, so the text's topic names one (`topic "site-${run}"`, with `run` given by the task).
+
+Before it sends anything, the run reads the earlier topic and its pages topic from its content store. They must hold an
+ended crawl of the same name, else the run fails. The earlier crawl may itself be a recrawl.
+
+A recrawl is a crawl: its frontier is built from the text and the site as they are now, nothing is taken from the
+earlier frontier, `robots.txt`, the scope, `keep` and a page's directives hold as they say now, and every entry is a
+message with its record. What differs is an entry whose document the earlier crawl has (its outcome there `stored` or
+`unchanged`). Its outcome is `unchanged`, with no document, in three cases:
+
+- **Its answer is a `2xx` with the same bytes** (the SHA-256 of the document), which the crawl would store.
+- **The source answers `304`.** dc asks with `If-None-Match` and `If-Modified-Since`, from the `ETag` and
+  `Last-Modified` the source gave. They go only to the URL whose answer gave them: for an entry that was redirected, to
+  the final URL, not to the hops before it. A source for which the text or the worker writes either header gets none
+  from dc.
+- **No request is needed**, only with `revisit after n days`: the entry's sitemap gives the `lastmod` it gave then, and
+  the entry was last asked for fewer than `n` days before this crawl started. An entry without a `lastmod` is asked
+  for.
+
+**The record** of an `unchanged` entry has `document`, with the `topic` and `position` of the message that holds the
+document (through a chain of recrawls, the crawl that stored it, so that topic is kept as long as a recrawl points to
+it); `sha-256`; the `etag` and `last-modified` the next recrawl asks with; and `final-url` when it was redirected. Its
+`status` is `304` or the `2xx`, and is not there when nothing was asked.
+
+**Asked in full.** Without a body, dc knows of a page only what the earlier record says. So it asks with no condition,
+whatever `revisit after` says, and compares the bytes, when
+
+- the earlier crawl was of other values (another URL, scope, sitemaps, `follow`, `keep`, bound, override or fetcher),
+  whose record may read the page otherwise;
+- the crawl follows links and the page is HTML with more links than its record lists (4096);
+- the URL the entry was redirected to is outside the scope now, or disallowed.
+
+**The links of an unchanged page** without a body are those its earlier record lists, each given this crawl's own fate,
+so the frontier is what a full crawl would give. The directives of a `304`'s `X-Robots-Tag` hold, as of any answer; a
+`noindex` there gives the outcome `noindex`.
+
+**Everything else is asked for anew**: an entry the earlier crawl had no document of (`failed`, `gone`, `refused`,
+`redirect`, `too-large`, `noindex`, `not-kept`), and one that is new. An entry the site no longer lists or links is not
+in the frontier, so it has no message.
+
+**With a fetcher** (`fetch with`), an HTML page is rendered again and compared by the SHA-256 of what was rendered,
+and its links are read from that: its `HEAD` carries no conditions, as a `304` would say that the source's HTML is the
+same, not what its scripts show. A rendering that differs in one byte is stored again. For a document the fetcher does
+not render (a PDF and the like), the `HEAD` carries the conditions, and a `304` there ends the entry. `revisit after`
+leaves a rendered page unasked as it does any entry: the text says how long that is safe.
+
+**Time.** Only `revisit after` reads the clock. A crawl with it keeps in the record of each `stored` and `unchanged`
+entry `requested`, when the document was last asked for: the time the crawl that asked started, to the second. It keeps
+its own start in its first commit record (`started`), so a resumed run decides as the run would have. The earlier crawl
+must have had `revisit after` for the next to leave an entry unasked. An entry nothing was asked for neither counts as
+a failed entry in a row nor ends the count.
+
+**Resume.** A recrawl resumes as a crawl does, with the same `previous`, and reads the earlier topics again. The first
+commit record of a recrawl, and of a crawl with `revisit after`, has `base`, the fingerprint of its values without
+`previous` and `revisit after`.
+
+What the earlier records say of each entry is held in memory while the run lasts; the lists of links are in a temporary
+file, encrypted with a key that is only in memory. A recrawl needs a content store that keeps content (`rawdata`).
+
 ## A dry run of a crawl
 
 `POST /specifications/dry-run?function=site` ([REST API](../rest-api.md#post-specificationsdry-run)) tries one entry of
@@ -411,7 +481,7 @@ links with their fates, against a frontier that holds the entry alone. `robots.t
 `disallowed`, and `crawl.robots` says so; no sitemap is read, no link is followed and no redirect is followed (its
 outcome is `redirect`, with the code `redirect.dry-run`). A crawl with `fetch with` is tried the same way: no `HEAD`
 is asked and no fetcher is called, and the saved response stands for what would fetch the entry, so a saved rendered
-page shows the links a run reads from it.
+page shows the links a run reads from it. A dry run takes no earlier topic.
 
 ## Checks on the model
 
@@ -430,8 +500,8 @@ a value a parameter fills is checked when the run starts.
 - **`crawl.region-not-css`**: the query of `follow links in` is not one query of `css`, without `|` or `input`.
 - **`crawl.secret`**: a value of a crawl that reads a secret, a setting or a call, directly, through a parameter, or,
   when it starts with `/`, through the source's URL. A crawl writes its URLs to the stream, so they read none.
-- **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most` or a
-  depth of `follow` below 1, when the text is read.
+- **`model.duplicate-kind`** and **`model.out-of-range`**: a kind written twice in `keep`, and a `pages at most`, a
+  depth of `follow` or the days of `revisit after` below 1, when the text is read.
 - **`model.duplicate-sitemap`**: a source written twice in `sitemaps from`: `robots`, or the same URL. Reading the
   text finds one written the same way; the compile finds two URLs written whole whose canonical forms are the same
   (`"/sitemap.xml"` and `"https://www.example.no/sitemap.xml"` under that source).
@@ -443,7 +513,7 @@ a value a parameter fills is checked when the run starts.
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `crawl` | The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, and where it overrides robots.txt. | the login, then the fetcher, then the scope, then where URLs come from, then what is kept, then the bound, then robots | a source of URLs |
+| `crawl` | The login of a crawl, the fetcher of its HTML pages, its scope, where its URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps, its bound, when a recrawl asks again, and where it overrides robots.txt. | the login, then the fetcher, then the scope, then where URLs come from, then what is kept, then the bound, then recrawls, then robots | a source of URLs |
 <!-- end generated blocks -->
 
 ### Words
@@ -457,6 +527,7 @@ a value a parameter fills is checked when the run starts.
 | `follow` | `crawl`, where URLs come from | `"follow" "links" [ "in" query ] "to" "depth" number` | once | Follows the links of the HTML pages the crawl fetches: the a and area elements with an href, as the HTML standard has them, each resolved against the page's base and in canonical form; a link of a page at depth d is at depth d + 1, and is fetched when it is in the scope, robots.txt allows it, it is not seen and its depth is at most the one written. A link whose rel holds nofollow is not followed, nor any link of a page whose robots meta or X-Robots-Tag says nofollow; a page that says noindex is not stored. With in, only the links inside what the css query matches are read. |
 | `keep` | `crawl`, what is kept | `"keep" name { "," name }` | once; without it: `every kind` | The kinds of document the crawl stores, each told by its Content-Type, then by its first bytes, never by its URL; a document of another kind is fetched and not stored. |
 | `pages` | `crawl`, the bound | `"pages" "at" "most" number` | once; without it: `the most the operator sets` | The most entries the crawl fetches; it ends when it has as many. Above the most the operator sets, the run fails at its start. |
+| `revisit` | `crawl`, recrawls | `"revisit" "after" number "days"` | once; without it: `every entry is asked` | How long a recrawl, a run told an earlier crawl's topic to compare with, takes an entry for unchanged without asking for it: one whose sitemap gives the lastmod it gave then, and that was last asked for fewer than this many days before the recrawl started. An entry without a lastmod is asked for all the same. |
 | `robots` | `crawl`, robots | `"robots" "allow" value` |  | Overrides robots for a URL under the prefix, on a host the operator lists for it (data.collector.crawl.robots-override-hosts): the URL is fetched although the robots.txt of its origin disallows it, and a page's noindex and nofollow do not hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that cannot be read does not fail the run, and the sitemaps the crawl names are read whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or a limit. For one's own services. |
 <!-- end generated words -->
 
@@ -476,7 +547,7 @@ a value a parameter fills is checked when the run starts.
 | `model.duplicate-function` | Two functions with the same id. |
 | `model.duplicate-kind` | A kind written twice in keep. |
 | `model.duplicate-sitemap` | A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it. |
-| `model.out-of-range` | A pages at most, or a depth of follow links, below 1. |
+| `model.out-of-range` | A pages at most, a depth of follow links, or the days of a revisit after, below 1. |
 | `check.no-source` | A URL or a prefix written with / first in a specification without a source. |
 | `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification. |
 | `crawl.not-a-prefix` | A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within. |

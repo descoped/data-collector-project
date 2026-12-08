@@ -30,6 +30,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -577,6 +578,8 @@ final class EngineCase implements AutoCloseable {
         private Integer iterations;
         private Integer readAhead;
         private boolean debug;
+        private String previous;
+        private Clock clock;
         private final Map<String, List<InetAddress>> addresses = new LinkedHashMap<>();
         private UnaryOperator<io.descoped.dc.core.http.Client> httpClient;
 
@@ -749,6 +752,28 @@ final class EngineCase implements AutoCloseable {
         }
 
         /**
+         * Makes a run of a crawl a recrawl of an earlier crawl's topic: the task setting {@code previous}.
+         *
+         * @param earlier the topic, or {@code null} for none
+         * @return these settings
+         */
+        Settings previous(String earlier) {
+            this.previous = earlier;
+            return this;
+        }
+
+        /**
+         * Gives the runs a clock, which a crawl with {@code revisit after} reads the time from.
+         *
+         * @param time the clock
+         * @return these settings
+         */
+        Settings clock(Clock time) {
+            this.clock = time;
+            return this;
+        }
+
+        /**
          * Registers a processor class, which a {@code process} step names by its qualified name.
          *
          * @param processor the class
@@ -865,6 +890,10 @@ final class EngineCase implements AutoCloseable {
             }
             if (topic != null) {
                 builder.topic(topic);
+            }
+            builder.previous(previous);
+            if (clock != null) {
+                WorkerInternals.clock(builder, clock);
             }
             if (certificates != null) {
                 builder.buildCertificateFactory(certificates);

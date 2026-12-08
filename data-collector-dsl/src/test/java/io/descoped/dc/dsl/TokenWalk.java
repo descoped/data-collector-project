@@ -71,6 +71,7 @@ import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Retry;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.RobotsSitemaps;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -498,6 +499,8 @@ final class TokenWalk {
             }
             case Pages pages -> new Own(pages.trivia()).token("pages").token("at").token("most")
                     .token(pages.most().written()).end();
+            case Revisit revisit -> new Own(revisit.trivia()).token("revisit").token("after")
+                    .token(revisit.days().written()).token("days");
             case RobotsAllow allow -> valueLine(allow.trivia(), "robots", allow.prefix(), "allow");
         }
     }

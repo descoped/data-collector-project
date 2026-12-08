@@ -137,7 +137,7 @@ class CrawlRecordsTest {
         listing.add(ORIGIN + "/c", Links.Fate.FOLLOWED);
         listing.add(null, Links.Fate.NOT_A_URL);
         CrawlRecord record = new CrawlRecord(entry, CrawlRecord.Outcome.NOINDEX, 200, "html", null, true,
-                listing.links());
+                listing.links(), null, null);
         assertEquals("{\"rule\":1,\"url\":\"" + ORIGIN + "/b\",\"found\":\"link\",\"depth\":1,\"from\":\""
                 + CrawlEntry.position(ORIGIN + "/") + "\",\"outcome\":\"noindex\",\"status\":200,\"kind\":\"html\","
                 + "\"robots\":\"overridden\",\"links\":{\"total\":2,\"listed\":[{\"url\":\"" + ORIGIN

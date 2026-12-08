@@ -21,8 +21,6 @@ import java.util.function.Consumer;
  */
 public class DiscardingContentStreamProducer implements ContentStreamProducer {
 
-    static final String MANIFEST_KEY = "manifest.json";
-
     // what is kept of a produced position: enough to check it against the limits
     private record Produced(String position, long size) {
     }
@@ -74,7 +72,7 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
             throw new ClosedContentStreamException();
         }
         // the manifest is a content of the position, as in a store that keeps it, so the sizes are the same
-        bufferBuilder.buffer(MANIFEST_KEY, MetadataContent.manifest(bufferBuilder.manifest()), null);
+        bufferBuilder.buffer(MetadataContent.CONTENT_KEY, MetadataContent.manifest(bufferBuilder.manifest()), null);
         bufferProduced(bufferBuilder.build());
         return this;
     }

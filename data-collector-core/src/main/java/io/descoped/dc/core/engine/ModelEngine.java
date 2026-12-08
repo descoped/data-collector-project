@@ -38,6 +38,7 @@ import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -86,6 +87,8 @@ public final class ModelEngine {
      * @param events          what the engine tells about the run
      * @param limiters        the limiters of the hosts the run reaches, shared with the runs that share them
      * @param guard           the guard against addresses dc must not reach, which every request and redirect passes
+     * @param previous        of a recrawl, the topic of the earlier crawl it compares with, or {@code null}
+     * @param clock           what a crawl with {@code revisit after} reads the time from
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
@@ -93,7 +96,8 @@ public final class ModelEngine {
                         Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, CommittedPositions committed, Function<String, Processor> processors,
-                        EngineEvents events, HostLimiters limiters, AddressGuard guard) {
+                        EngineEvents events, HostLimiters limiters, AddressGuard guard, String previous,
+                        Clock clock) {
 
         /**
          * Checks the setup.
@@ -117,6 +121,7 @@ public final class ModelEngine {
             Objects.requireNonNull(events, "events");
             Objects.requireNonNull(limiters, "limiters");
             Objects.requireNonNull(guard, "guard");
+            Objects.requireNonNull(clock, "clock");
             if (readAhead < 0) {
                 throw new IllegalArgumentException("readAhead is less than 0");
             }
@@ -130,7 +135,8 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other, limiters, guard);
+                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other,
+                    limiters, guard, previous, clock);
         }
     }
 
@@ -396,7 +402,7 @@ public final class ModelEngine {
         Set<String> written = new HashSet<>(Origins.written(setup.model()));
         if (setup.model().functions().get(setup.model().start()) instanceof Crawl crawl) {
             CrawlSettings crawling = CrawlSettings.of(setup.configuration());
-            plan = CrawlPlan.of(crawl, source, values, setup.parameters(), crawling);
+            plan = CrawlPlan.of(crawl, source, values, setup.parameters(), crawling, setup.previous());
             written.addAll(plan.hosts());
             hostRules = crawlDefaults(hostRules, plan.hosts(), crawling);
         }
@@ -444,7 +450,8 @@ public final class ModelEngine {
         if (plan != null) {
             String login = plan.crawl().login();
             crawl = new CrawlLoop(plan, sender, writer, setup.committed(), limits, limit, events, control,
-                    settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url), queries);
+                    settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url), queries,
+                    setup.clock());
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,

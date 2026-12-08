@@ -17,6 +17,7 @@ import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Pages;
 import io.descoped.dc.dsl.syntax.RequestAuth;
+import io.descoped.dc.dsl.syntax.Revisit;
 import io.descoped.dc.dsl.syntax.RobotsAllow;
 import io.descoped.dc.dsl.syntax.Sitemaps;
 import io.descoped.dc.dsl.syntax.Span;
@@ -36,9 +37,10 @@ import java.util.Map;
  * {@code .part("follow")}, its depth {@code .part("depth")} and its query {@code .part("region")} under it; the
  * <code>keep</code> line
  * {@code .part("keep")} and each kind {@code .part("keep").index(k)}; the number of <code>pages at most</code>
- * {@code .part("pages")}; and the prefix of each <code>robots allow</code> {@code .part("robotsAllow").index(i)}. A
+ * {@code .part("pages")}; the number of <code>revisit after</code> {@code .part("revisit")}; and the prefix of each <code>robots allow</code> {@code .part("robotsAllow").index(i)}. A
  * kind written twice is reported ({@link ModelCodes#DUPLICATE_KIND}), as is robots or a sitemap's URL written whole
- * twice in <code>sitemaps from</code> ({@link ModelCodes#DUPLICATE_SITEMAP}), and so is a most or a depth below 1
+ * twice in <code>sitemaps from</code> ({@link ModelCodes#DUPLICATE_SITEMAP}), and so is a most, a depth or days
+ * below 1
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
 final class CrawlReader {
@@ -64,6 +66,7 @@ final class CrawlReader {
         boolean follows = false;
         List<String> keep = new ArrayList<>();
         Long pages = null;
+        Long revisit = null;
         List<Value> robotsAllow = new ArrayList<>();
         Map<String, Span> seen = new HashMap<>();
         for (CrawlLine line : crawl.lines()) {
@@ -102,6 +105,11 @@ final class CrawlReader {
                         pages = pages(reading, written, at.part("pages"));
                     }
                 }
+                case Revisit written -> {
+                    if (reading.once(seen, "revisit", written.span())) {
+                        revisit = revisit(reading, written, at.part("revisit"));
+                    }
+                }
                 case RobotsAllow written -> {
                     reading.put(at.part("robotsAllow").index(robotsAllow.size()), written.prefix().span());
                     robotsAllow.add(ValueReader.value(reading, written.prefix()));
@@ -111,7 +119,7 @@ final class CrawlReader {
         // the parser refuses a crawl without a within or a source of URLs; a follow whose depth is reported is read
         // as a depth of 1, so that the crawl still has a source of URLs
         return new Crawl(crawl.name().text(), url, login, fetch, within, sitemaps, follow == null && follows
-                ? new FollowLinks(1, null) : follow, keep, pages, robotsAllow);
+                ? new FollowLinks(1, null) : follow, keep, pages, revisit, robotsAllow);
     }
 
     private static Within within(Reading reading, io.descoped.dc.dsl.syntax.Within within, StepAddress at) {
@@ -178,6 +186,18 @@ final class CrawlReader {
                 keep.add(kind.text());
             }
         }
+    }
+
+    // the days of the revisit, from 1; a smaller number is reported and read as none
+    private static Long revisit(Reading reading, Revisit written, StepAddress at) {
+        reading.put(at, written.days().span());
+        long days = written.days().value();
+        if (days < 1) {
+            reading.report(ModelCodes.OUT_OF_RANGE, written.days().span(), "the days of a revisit after, "
+                    + Reading.shown(written.days().written()) + ", is below 1");
+            return null;
+        }
+        return days;
     }
 
     // the most entries, from 1; a smaller one is reported and read as none

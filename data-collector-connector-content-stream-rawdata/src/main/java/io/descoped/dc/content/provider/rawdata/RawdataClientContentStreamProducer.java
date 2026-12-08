@@ -162,7 +162,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             manifestJson = tryEncryptContent.apply(manifestJson);
         }
 
-        bufferBuilder.buffer("manifest.json", manifestJson, null);
+        bufferBuilder.buffer(MetadataContent.CONTENT_KEY, manifestJson, null);
 
         return bufferBuilder.build();
     }
