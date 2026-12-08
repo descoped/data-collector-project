@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public abstract class QueryLanguageContract {
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-    private static final Pattern MEDIA_TYPE = Pattern.compile("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+.*");
+    private static final Pattern MEDIA_TYPE = Pattern.compile("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-].*");
     // media ranges with their parameters, as an Accept header lists them (RFC 9110 12.5.1), on one line
     private static final Pattern MEDIA_RANGES = Pattern.compile("RANGE(?: *, *RANGE)*+".replace("RANGE",
             "[A-Za-z0-9!#$&^_.+*-]++/[A-Za-z0-9!#$&^_.+*-]++(?: *; *[A-Za-z0-9_.+-]++=[A-Za-z0-9_.+-]++)*+"));

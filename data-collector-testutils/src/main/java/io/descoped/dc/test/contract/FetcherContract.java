@@ -101,7 +101,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public abstract class FetcherContract {
 
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-    private static final Pattern MEDIA_TYPE = Pattern.compile("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+.*");
+    private static final Pattern MEDIA_TYPE = Pattern.compile("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-].*");
     private static final Duration TIMEOUT = Duration.ofSeconds(1);
     // how long a fetch may go on after it is interrupted
     private static final Duration ENDS_WITHIN = Duration.ofSeconds(5);

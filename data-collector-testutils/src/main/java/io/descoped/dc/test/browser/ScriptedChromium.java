@@ -67,7 +67,7 @@ public final class ScriptedChromium implements AutoCloseable {
     private static final String PAGE_PATH = "/devtools/page/";
     private static final String TARGET = "TID-1";
     private static final String SESSION = "SID-1";
-    private static final Pattern START_TAG = Pattern.compile("<([a-zA-Z][a-zA-Z0-9-]*)((?:\\s+[^>]*)?)>");
+    private static final Pattern START_TAG = Pattern.compile("<([a-zA-Z][a-zA-Z0-9-]*)((?:\\s[^>]*)?)>");
     private static final Pattern ATTRIBUTE = Pattern.compile("([a-zA-Z_:][a-zA-Z0-9_:.-]*)\\s*=\\s*\"([^\"]*)\"");
     private static final Pattern SELECTOR = Pattern.compile("([a-zA-Z][a-zA-Z0-9-]*)?(?:#([A-Za-z0-9_-]+))?"
             + "(?:\\.([A-Za-z0-9_-]+))?(?:\\[([a-zA-Z_:][a-zA-Z0-9_:.-]*)=[\"']?([^\"'\\]]*)[\"']?])?");
