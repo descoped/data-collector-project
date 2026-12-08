@@ -116,7 +116,9 @@ import java.util.function.Predicate;
  * source's {@code ETag} and {@code Last-Modified}, sent to the URL that gave them) is answered {@code 304}, or,
  * with {@code revisit after}, without a request: its sitemap's {@code lastmod} the same, and it was last asked for
  * fewer days than that before this crawl started. The links of a page unchanged without a body are those its earlier
- * record lists, filtered again as of now. With a fetcher, the {@code HEAD} carries the conditions. The time a crawl
+ * record lists, filtered again as of now. With a fetcher, a page it renders (HTML) gets no conditions: a {@code 304}
+ * would say that the source's HTML is the same, not what its scripts show, so it is rendered again and compared by its
+ * bytes. The {@code HEAD} of any other document carries them, and a {@code 304} there ends the entry. The time a crawl
  * with {@code revisit after} started is kept in its first record, so a resumed run decides as it would have.
  * <p>
  * <b>Directives and links.</b> A page's {@code noindex}, in a robots meta element of an HTML page or an
@@ -712,8 +714,11 @@ final class CrawlLoop {
     }
 
     // the conditions to ask with, of the URL whose answer gave them; null when the source gave none that can be sent,
-    // or the text writes its own
+    // the text writes its own, or the page is one the crawl's fetcher renders
     private RequestSender.Conditions conditions(CrawlEntry entry, EarlierCrawl.Entry before) {
+        if (plan.crawl().fetch() != null && DocumentKind.HTML.label().equals(before.kind())) {
+            return null;
+        }
         Map<String, String> headers = new LinkedHashMap<>();
         if (sendable(before.kept().etag())) {
             headers.put("If-None-Match", before.kept().etag());

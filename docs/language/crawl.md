@@ -451,11 +451,11 @@ so the frontier is what a full crawl would give. The directives of a `304`'s `X-
 `redirect`, `too-large`, `noindex`, `not-kept`), and one that is new. An entry the site no longer lists or links is not
 in the frontier, so it has no message.
 
-**With a fetcher** (`fetch with`), the `HEAD` carries the conditions, and a `304` there ends the entry. Otherwise the
-page is fetched through the fetcher and compared by its bytes, so a rendering that differs in one byte is stored again.
-A `304` says that the source's HTML is the same, not what its scripts render: a page that is the shell of a script stays
-`unchanged` while what it shows changes. The validators are those of the document the fetcher gives
-([`browser`](../architecture.md#the-browser-fetcher) gives the source's).
+**With a fetcher** (`fetch with`), an HTML page is rendered again and compared by the SHA-256 of what was rendered,
+and its links are read from that: its `HEAD` carries no conditions, as a `304` would say that the source's HTML is the
+same, not what its scripts show. A rendering that differs in one byte is stored again. For a document the fetcher does
+not render (a PDF and the like), the `HEAD` carries the conditions, and a `304` there ends the entry. `revisit after`
+leaves a rendered page unasked as it does any entry: the text says how long that is safe.
 
 **Time.** Only `revisit after` reads the clock. A crawl with it keeps in the record of each `stored` and `unchanged`
 entry `requested`, when the document was last asked for: the time the crawl that asked started, to the second. It keeps

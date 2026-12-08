@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * {@code scripted 1} stands for the browser: it gives every page it is asked for the same HTML, whose links the crawl
  * follows, so the links read are the fetcher's document's, not the site's. A crawl with a login and a fetcher is
  * refused before the run. A dry run of such a crawl asks no {@code HEAD} and calls no fetcher: the saved response
- * answers the entry. In a recrawl the {@code HEAD} asks with the conditions, and a {@code 304} ends it.
+ * answers the entry. In a recrawl an HTML page is rendered again and compared by its bytes; the {@code HEAD} of another
+ * document asks with the conditions, and a {@code 304} ends it.
  */
 @ExtendWith(TestServerExtension.class)
 class CrawlFetcherTest {
@@ -200,11 +201,11 @@ class CrawlFetcherTest {
         assertEquals(List.of(SITE + "/"), crawled.calls(), "one attempt");
     }
 
-    // a recrawl of such a crawl: the HEAD carries the conditions, and a 304 there ends the entry; the fetcher is called
-    // only for a page the HEAD does not answer 304, and its document is compared by its bytes
+    // a recrawl of such a crawl: a page the fetcher renders is asked without conditions, though the site and the fetcher
+    // gave an ETag, rendered again and compared by its bytes; the HEAD of a PDF carries them, and its 304 ends it
     @Test
     @Timeout(60)
-    void thatTheHeadOfARecrawlAsksWithTheConditionsAndANotModifiedEndsIt() throws Exception {
+    void thatARecrawlRendersItsPagesAgainAndAsksForTheRestWithConditions() throws Exception {
         byte[] pdf = "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8);
         Simulator.site().serve(SITE + "/robots.txt", Page.status(404))
                 .serve(SITE + "/", Page.html("<html><body>start</body></html>").with("ETag", "\"s1\""))
@@ -244,15 +245,16 @@ class CrawlFetcherTest {
                 }
             });
         }
-        assertEquals(List.of("/ unchanged 304", "/a unchanged 200", "/doc.pdf unchanged 304",
-                "/legacy unchanged 200"), entries.stream().sorted().toList());
-        assertEquals(List.of("HEAD " + SITE + "/ \"s1\"", "HEAD " + SITE + "/a \"s1\"",
-                "HEAD " + SITE + "/doc.pdf \"d1\"", "HEAD " + SITE + "/legacy \"s1\""), Simulator.site().received().stream()
+        assertEquals(List.of("/ unchanged 200", "/a unchanged 200", "/doc.pdf unchanged 304",
+                "/legacy unchanged 200"), entries.stream().sorted().toList(),
+                "the links of the page rendered again are followed");
+        assertEquals(List.of("HEAD " + SITE + "/ null", "HEAD " + SITE + "/a null",
+                "HEAD " + SITE + "/doc.pdf \"d1\"", "HEAD " + SITE + "/legacy null"), Simulator.site().received().stream()
                 .filter(request -> !request.url().endsWith("/robots.txt"))
                 .map(request -> request.line() + " " + request.header("If-None-Match")).sorted().toList());
-        assertEquals(List.of(SITE + "/", SITE + "/a", SITE + "/a", SITE + "/legacy", SITE + "/legacy"),
+        assertEquals(List.of(SITE + "/", SITE + "/", SITE + "/a", SITE + "/a", SITE + "/legacy", SITE + "/legacy"),
                 ScriptedFetcher.journal(journal).calls().stream().map(ScriptedFetcher.Call::url).sorted().toList(),
-                "the first crawl calls the fetcher for / too, the recrawl does not");
+                "each crawl renders each page");
     }
 
     // a dry run calls no fetcher and has one saved response: it answers the entry itself, so no HEAD is asked first
