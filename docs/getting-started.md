@@ -92,7 +92,8 @@ Every endpoint requires a bearer token. The token is a secret, never a value of 
 the first time as the file `examples/.dc-secrets/bearer-token`, which git ignores, and the Compose files mount that
 directory on `/dc-secrets`, where the server reads it with the secrets provider `mounted`
 (`http.authentication.bearer.secret=bearer-token`, see [the server's token](administration.md#the-servers-token)).
-The `curl` commands below send it from `DC_TOKEN`:
+The file is readable by every user of the machine, as the container's user must read it, so on a shared machine
+write a token of your own elsewhere and mount that. The `curl` commands below send it from `DC_TOKEN`:
 
 ```sh
 export DC_TOKEN="$(cat .dc-secrets/bearer-token)"

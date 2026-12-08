@@ -14,12 +14,13 @@ fi
 
 # Every endpoint requires a bearer token, a secret the server reads with the secrets client. Unless the environment
 # names one, the server reads the token the examples use: examples/.dc-secrets/bearer-token, made the first time as
-# their Makefile makes it, and ignored by Git. env passes the settings on, since a shell variable cannot have dots in
+# their Makefile makes it (readable by all, as the examples' containers must read it), and ignored by Git. env passes the settings on, since a shell variable cannot have dots in
 # its name.
 with_token=()
 if ! printenv 'DC_http.authentication.bearer.secret' > /dev/null; then
   SECRETS_DIR=$(cd .. && pwd)/examples/.dc-secrets
-  [ -s "$SECRETS_DIR/bearer-token" ] || (mkdir -p "$SECRETS_DIR" && umask 077 && openssl rand -hex 32 > "$SECRETS_DIR/bearer-token")
+  [ -s "$SECRETS_DIR/bearer-token" ] || (mkdir -p "$SECRETS_DIR" && openssl rand -hex 32 > "$SECRETS_DIR/bearer-token" \
+    && chmod 755 "$SECRETS_DIR" && chmod 644 "$SECRETS_DIR/bearer-token")
   with_token=(env 'DC_http.authentication.secrets.provider=mounted'
     "DC_http.authentication.secrets.mounted.directory=$SECRETS_DIR"
     'DC_http.authentication.bearer.secret=bearer-token')

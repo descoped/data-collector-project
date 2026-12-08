@@ -903,8 +903,10 @@ docker run -p 9990:9990 \
   descoped/data-collector:MAJOR.MINOR.PATCH
 ```
 
-The server does not start without a bearer token of at least 32 characters
-(`http.authentication.bearer.token`, here from the environment; `conf` may set it instead).
+The server does not start without its token: a secret of at least 32 bytes that `http.authentication.bearer.secret`
+names and the secrets client reads, here the file `dc-secrets/bearer-token` through the provider `mounted`
+([The server's token](#the-servers-token)). `conf` may set the same three keys instead; the token itself is never a
+value of the configuration.
 
 Put `application.properties` (and optionally `application-defaults.properties` and
 `application-override.properties`) in `conf`. Mount a directory for whatever the content store writes (the examples
@@ -971,7 +973,8 @@ in `JAVA_TOOL_OPTIONS`).
 
 Unless the environment names the server's token (`DC_http.authentication.bearer.secret`), the script gives the server
 the one the examples use, the secret file `examples/.dc-secrets/bearer-token`, which it makes the first time, as the
-`examples/` Makefile does ([The server's token](#the-servers-token)).
+`examples/` Makefile does: the folder and the file readable by all, as a container's user (10001) must read them
+([The server's token](#the-servers-token)).
 
 The working directory is `data-collector-server`, so the log file is `data-collector-server/application.log` and the
 indexes go to `data-collector-server/lmdb`. Without `/conf`, the class path defaults apply: port 9990,

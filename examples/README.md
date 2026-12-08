@@ -18,7 +18,8 @@ For how the server is configured, see [Administration](../docs/administration.md
 
 ## Requirements
 
-- Docker with Compose v2.
+- Docker with Compose v2.23 or later (Prometheus gets the server's token as a Compose secret from the environment,
+  which `make` sets).
 - An image of the server. Each setup has two sets of targets:
   - targets ending in `-dev` use a local image, `data-collector:dev` (the debug image), built from this repository
     with `make build-data-collector-dev-image` (JDK 27);
