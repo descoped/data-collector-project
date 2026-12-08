@@ -1,0 +1,29 @@
+// A login through a browser at the demo site that compose.yaml serves: an account is chosen, the login sent, and the
+// accounts on the page the browser ends on stored; then the transactions are read with the session it ended with.
+specification demo-bank "Log in to the demo site through a browser" {
+  uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
+  topic "demo-bank"
+
+  // The text writes the host "site", the compose network's name of the site, so dc may reach it although its address
+  // is private; the egress proxy lets the browser reach it too (egress/allowed-hosts).
+  source "http://site"
+  auth demo from login
+
+  journey login "/login.html" {
+    fetch with browser(engine = 'chromium')
+    select css '#account' option "savings"
+    click css 'button[type=submit]'
+    wait for url "/overview.html" up to 30s
+    items css '.account' key css '.number' {
+      store item
+    }
+    call transactions()
+  }
+
+  get transactions "/transactions.json" {
+    auth demo
+    items jq '.transactions[]' key jq '.id' {
+      store item
+    }
+  }
+}

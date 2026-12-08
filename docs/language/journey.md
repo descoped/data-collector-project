@@ -61,11 +61,11 @@ specification BANK "Balances" {
     wait for url "/oversikt" up to 2m // the person approves in the BankID app
     items css '.account' key css '.number' {
       store item
-      call transactions(account = css '.number')
     }
+    call transactions()
   }
 
-  get transactions(account) "/api/konto/${account}/transaksjoner" {
+  get transactions "/api/konto/transaksjoner" {
     auth bank
     items jq '.[]' key jq '.id' {
       store item
@@ -204,6 +204,10 @@ options of `fetch with`. The `Session` (`io.descoped.dc.api.fetch`) takes the st
 `go(URI)`, `type(selector, SecretInput)`, `click(selector)`, `select(selector, value)`,
 `waitFor(SessionWait, Duration)`, `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
 `close()`. dc closes the session when the journey ends, however it ends.
+
+The fetcher `browser` opens it with `engine = 'chromium'`, in a Chromium of its own that is used once and goes out
+only through the operator's egress proxy, and it asks the browser for nothing that would report what a page does with
+what was typed ([A journey's session](../architecture.md#a-journeys-session-in-chromium)). It types no secret yet.
 
 ## A run
 

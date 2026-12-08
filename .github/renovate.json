@@ -105,6 +105,18 @@
         "(?<depName>lightpanda/browser):(?<currentValue>[0-9][^@\\s]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "The Chromium image a journey's session is tested against, and its egress proxy (Squid), pinned by digest in the workflows and the documentation, move to their latest stable releases",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/",
+        "/^docs/.+\\.md$/"
+      ],
+      "matchStrings": [
+        "(?<depName>chromedp/headless-shell|ubuntu/squid):(?<currentValue>[0-9][^@\\s]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "vulnerabilityAlerts": {

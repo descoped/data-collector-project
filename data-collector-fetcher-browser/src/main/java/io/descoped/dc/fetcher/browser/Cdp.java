@@ -22,6 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * One connection to a browser over the Chrome DevTools Protocol, with the JDK's WebSocket: commands sent with an id and
@@ -29,7 +30,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * the browser longer than the most the connection takes (twice the most of a body, and a megabyte for the rest of the
  * message) ends the connection, and what waits on it fails with a {@link BodyTooLargeException}. Closing it aborts the
  * WebSocket at once: the browser drops the page and its requests. Nothing of a message is ever in a failure's
- * message: a page's text may hold anything.
+ * message: a page's text may hold anything. A connection of a browser session keeps no event
+ * ({@link #connect(HttpClient, URI, long, long, boolean, Consumer)}): it enables no domain that sends one, and what the
+ * browser sends unasked is dropped as it comes.
  */
 final class Cdp implements AutoCloseable {
 
@@ -42,14 +45,20 @@ final class Cdp implements AutoCloseable {
     private final BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
     private final AtomicLong ids = new AtomicLong();
     private final long mostChars;
+    private final boolean keepsEvents;
+    private final Consumer<String> heard;
     private volatile WebSocket socket;
     private volatile IOException failure;
     private final Object sending = new Object();
+    // completed when the connection has ended, for whatever reason
+    private final CompletableFuture<Void> ended = new CompletableFuture<>();
     // the last message sent, which the next waits for
     private CompletableFuture<?> sent = CompletableFuture.completedFuture(null);
 
-    private Cdp(long mostChars) {
+    private Cdp(long mostChars, boolean keepsEvents, Consumer<String> heard) {
         this.mostChars = mostChars;
+        this.keepsEvents = keepsEvents;
+        this.heard = heard;
     }
 
     /**
@@ -65,7 +74,27 @@ final class Cdp implements AutoCloseable {
      */
     static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes)
             throws IOException, InterruptedException {
-        Cdp cdp = new Cdp(Math.min(Integer.MAX_VALUE - 8L, 2 * mostBytes + (1 << 20)));
+        return connect(client, endpoint, deadline, mostBytes, true, _ -> {
+        });
+    }
+
+    /**
+     * Connects to a browser, keeping its events or not.
+     *
+     * @param client      the client the WebSocket is made with
+     * @param endpoint    the endpoint
+     * @param deadline    the deadline of the connection, in {@link System#nanoTime()}
+     * @param mostBytes   the most bytes of a body dc takes
+     * @param keepsEvents whether the browser's events are kept for {@link #event(long)}; when not, each is dropped
+     * @param heard       given every whole message of the browser as it comes, before it is read: for a test, which
+     *                    looks for what must never come back; nothing in the plug-in keeps or logs it
+     * @return the connection
+     * @throws IOException          when the browser cannot be reached before the deadline
+     * @throws InterruptedException when the thread is interrupted while it connects
+     */
+    static Cdp connect(HttpClient client, URI endpoint, long deadline, long mostBytes, boolean keepsEvents,
+                       Consumer<String> heard) throws IOException, InterruptedException {
+        Cdp cdp = new Cdp(Math.min(Integer.MAX_VALUE - 8L, 2 * mostBytes + (1 << 20)), keepsEvents, heard);
         long left = remaining(deadline);
         CompletableFuture<WebSocket> connecting = client.newWebSocketBuilder()
                 .connectTimeout(Duration.ofNanos(Math.max(1, left)))
@@ -223,6 +252,25 @@ final class Cdp implements AutoCloseable {
         waiting.values().forEach(answer -> answer.completeExceptionally(first));
         waiting.clear();
         events.offer(ENDED);
+        ended.complete(null);
+    }
+
+    /**
+     * Waits until the connection has ended: the browser closed it, it failed, or it was closed here.
+     *
+     * @param deadline the deadline, in {@link System#nanoTime()}
+     * @return {@code true} when it ended before the deadline
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
+    boolean awaitEnd(long deadline) throws InterruptedException {
+        try {
+            ended.get(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
+            return true;
+        } catch (TimeoutException _) {
+            return false;
+        } catch (ExecutionException _) {
+            return true;
+        }
     }
 
     /**
@@ -260,6 +308,7 @@ final class Cdp implements AutoCloseable {
             if (last && !tooLarge) {
                 String text = message.toString();
                 message.setLength(0);
+                heard.accept(text);
                 read(text);
             }
             webSocket.request(1);
@@ -280,7 +329,7 @@ final class Cdp implements AutoCloseable {
                 if (answer != null) {
                     answer.complete(node);
                 }
-            } else if (node.hasNonNull("method")) {
+            } else if (keepsEvents && node.hasNonNull("method")) {
                 events.offer(node);
             }
         }

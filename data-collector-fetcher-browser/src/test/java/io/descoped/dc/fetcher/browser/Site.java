@@ -1,6 +1,7 @@
 package io.descoped.dc.fetcher.browser;
 
 import io.undertow.Undertow;
+import io.undertow.server.handlers.BlockingHandler;
 import io.undertow.util.HttpString;
 
 import java.net.InetSocketAddress;
@@ -48,8 +49,10 @@ final class Site implements AutoCloseable {
      *
      * @param path    its path
      * @param headers its headers, by their names in lower case
+     * @param query   its query, or empty
+     * @param body    its body, as text
      */
-    record Received(String path, Map<String, String> headers) {
+    record Received(String path, Map<String, String> headers, String query, String body) {
     }
 
     private final Undertow server;
@@ -60,16 +63,17 @@ final class Site implements AutoCloseable {
 
     private Site(String bind, String host) {
         this.host = host;
-        server = Undertow.builder().addHttpListener(0, bind).setHandler(exchange -> {
+        server = Undertow.builder().addHttpListener(0, bind).setHandler(new BlockingHandler(exchange -> {
+            String body = new String(exchange.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             Map<String, String> headers = new LinkedHashMap<>();
             exchange.getRequestHeaders().forEach(header -> headers.put(
                     header.getHeaderName().toString().toLowerCase(Locale.ROOT), header.getFirst()));
-            received.add(new Received(exchange.getRequestPath(), headers));
+            received.add(new Received(exchange.getRequestPath(), headers, exchange.getQueryString(), body));
             Answer answer = answers.getOrDefault(exchange.getRequestPath(), new Answer(404, Map.of(), new byte[0]));
             exchange.setStatusCode(answer.status());
             answer.headers().forEach((name, value) -> exchange.getResponseHeaders().put(new HttpString(name), value));
             exchange.getResponseSender().send(ByteBuffer.wrap(answer.body()));
-        }).build();
+        })).build();
         server.start();
         port = ((InetSocketAddress) server.getListenerInfo().getFirst().getAddress()).getPort();
     }
