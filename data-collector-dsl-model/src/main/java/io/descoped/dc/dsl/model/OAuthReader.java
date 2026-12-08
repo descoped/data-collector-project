@@ -16,10 +16,12 @@ import io.descoped.dc.dsl.syntax.ClientId;
 import io.descoped.dc.dsl.syntax.ClientProof;
 import io.descoped.dc.dsl.syntax.Grant;
 import io.descoped.dc.dsl.syntax.Issuer;
+import io.descoped.dc.dsl.syntax.Level;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Profile;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 import io.descoped.dc.dsl.syntax.Span;
@@ -34,11 +36,14 @@ import java.util.Map;
  * One <code>oauth</code> login: its <code>issuer</code>, its <code>client id</code> once and its proof of the client
  * once, <code>client certificate</code>, <code>key</code>, <code>secret</code> or <code>tls</code> (both required,
  * which the parser cannot hold, since the lines start with <code>client</code>), its <code>grant</code> (with the name
- * of its refresh token), its <code>scope</code>, its <code>resource</code> lines in order, its <code>claim</code> lines
+ * of its refresh token, or of the journey it goes through), its <code>redirect</code> and its <code>level</code>, of
+ * the authorization code grant alone, which requires its redirect ({@code auth.not-for-grant}), its
+ * <code>scope</code>, its <code>resource</code> lines in order, its <code>claim</code> lines
  * by a name of their own, its <code>bind</code> and its <code>profile</code>, and its <code>for</code> lines. A login is
  * at {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
  * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code client}, {@code grant},
- * {@code scope}, {@code binding} and {@code profile}, the name of a refresh token at {@code .part("refreshToken")}, a
+ * {@code redirect}, {@code scope}, {@code level}, {@code binding} and {@code profile}, the name of a refresh token at
+ * {@code .part("refreshToken")}, the name of the journey at {@code .part("journey")}, a
  * resource at {@code .part("resources").index(i)}, a claim at {@code .part("claims").key(name)} and an origin at
  * {@code .part("origins").index(i)}.
  */
@@ -62,6 +67,11 @@ final class OAuthReader {
     private OAuthGrant grant = OAuthGrant.JWT_BEARER;
     private Value scope;
     private String refreshToken;
+    private String journey;
+    private Value redirect;
+    private Span redirectSpan;
+    private Value level;
+    private Span levelSpan;
     private TokenBinding binding;
     private OAuthProfile profile;
 
@@ -89,12 +99,29 @@ final class OAuthReader {
                             case JWT_BEARER -> OAuthGrant.JWT_BEARER;
                             case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
                             case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
+                            case AUTHORIZATION_CODE -> OAuthGrant.AUTHORIZATION_CODE;
                         };
                         if (written.refreshToken() != null) {
                             reading.put(at.part("refreshToken"), written.refreshToken().span());
                             refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
                                     + Reading.block("oauth login", oauth.name()));
                         }
+                        if (written.journey() != null) {
+                            reading.put(at.part("journey"), written.journey().span());
+                            journey = written.journey().text();
+                        }
+                    }
+                }
+                case Redirect written -> {
+                    if (first("redirect", written.span())) {
+                        redirect = ValueReader.value(reading, written.value());
+                        redirectSpan = written.span();
+                    }
+                }
+                case Level written -> {
+                    if (first("level", written.span())) {
+                        level = ValueReader.value(reading, written.value());
+                        levelSpan = written.span();
                     }
                 }
                 case Bind written -> {
@@ -132,11 +159,28 @@ final class OAuthReader {
             reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no line of how its client"
                     + " proves itself: client certificate, client key, client secret or client tls");
         }
+        // redirect and level are the authorization code grant's, and it requires its redirect
+        boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
+        if (code && redirect == null) {
+            reading.report(AuthCodes.NOT_FOR_GRANT, oauth.name().span(), block + " has the authorization code"
+                    + " grant and no redirect line: the issuer sends the person's browser to the client's redirect"
+                    + " URI, which dc catches");
+        }
+        if (!code && redirect != null) {
+            reading.report(AuthCodes.NOT_FOR_GRANT, redirectSpan, "a redirect line in " + block + ", whose grant is "
+                    + grant.written() + ": only the authorization code grant has a redirect URI");
+        }
+        if (!code && level != null) {
+            reading.report(AuthCodes.NOT_FOR_GRANT, levelSpan, "a level line in " + block + ", whose grant is "
+                    + grant.written() + ": only the authorization code grant asks for a level of the person's"
+                    + " login");
+        }
         // the parser refuses a login without its issuer or its grant
         return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
                 ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
-                grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null, scope, resources, claims, binding,
-                profile, origins);
+                grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null,
+                code ? orStandIn(journey) : null, code ? orStandIn(redirect) : null, scope, code ? level : null,
+                resources, claims, binding, profile, origins);
     }
 
     private void clientId(ClientId line) {

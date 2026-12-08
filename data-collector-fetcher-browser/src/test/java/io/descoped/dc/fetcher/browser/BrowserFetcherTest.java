@@ -418,20 +418,26 @@ class BrowserFetcherTest {
         assertEquals(0, pool.used());
     }
 
-    // the rule of the protocol: a session enables no domain and asks the browser to report nothing a page does
+    // the rule of the protocol: a session enables no domain and asks the browser to report nothing a page does, but
+    // Fetch for the one pattern of a login's redirect, whose paused navigation it fails; it keeps that event alone
     @Test
     void thatASessionSendsNoCommandThatMakesTheBrowserReport() {
+        Set<String> redirect = Set.of("Fetch.enable", "Fetch.failRequest");
         for (String command : ChromiumSession.COMMANDS) {
+            if (redirect.contains(command)) {
+                continue;
+            }
             assertFalse(command.endsWith(".enable"), command);
             String domain = command.substring(0, command.indexOf('.'));
             assertFalse(Set.of("Network", "Fetch", "Log", "Console", "DOM", "DOMStorage", "Audits", "Security",
                     "Performance", "Debugger", "Profiler").contains(domain), command);
         }
         for (String reporting : List.of("Target.setDiscoverTargets", "Target.setAutoAttach", "Page.enable",
-                "Page.setLifecycleEventsEnabled", "Runtime.enable", "Runtime.evaluate", "Fetch.enable",
-                "DOM.getDocument", "Page.captureScreenshot")) {
+                "Page.setLifecycleEventsEnabled", "Runtime.enable", "Runtime.evaluate", "Network.enable",
+                "Fetch.continueRequest", "Fetch.getResponseBody", "DOM.getDocument", "Page.captureScreenshot")) {
             assertFalse(ChromiumSession.COMMANDS.contains(reporting), reporting);
         }
+        assertEquals(Set.of("Fetch.requestPaused"), ChromiumSession.EVENTS);
     }
 
     @Test

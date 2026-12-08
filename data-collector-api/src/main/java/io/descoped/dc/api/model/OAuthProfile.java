@@ -7,10 +7,11 @@ package io.descoped.dc.api.model;
 public enum OAuthProfile {
 
     /**
-     * {@code profile fapi 2}: the FAPI 2.0 Security Profile (Final, February 2025), as a client of a machine API meets
-     * it: the grant client credentials or refresh token, the client proving itself with a key, a certificate or mutual
-     * TLS, never a shared secret, sender-constrained tokens ({@code bind dpop} or {@code bind tls}), and only
-     * {@code PS256}, {@code ES256} or {@code EdDSA}.
+     * {@code profile fapi 2}: the FAPI 2.0 Security Profile (Final, February 2025), as a client meets it: the grant
+     * client credentials, refresh token or authorization code (with PAR, PKCE and the {@code iss} of RFC 9207, which
+     * the issuer's metadata must offer), the client proving itself with a key, a certificate or mutual TLS, never a
+     * shared secret, sender-constrained tokens ({@code bind dpop} or {@code bind tls}), and only {@code PS256},
+     * {@code ES256} or {@code EdDSA}, for what dc signs and for an ID token.
      */
     FAPI_2("fapi 2");
 

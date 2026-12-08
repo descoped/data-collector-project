@@ -5,7 +5,8 @@ import java.util.Objects;
 
 /**
  * A step of a {@link Journey} that waits until the page matches: its URL starts with a URL ({@link Url}), it shows a
- * text ({@link Text}), or it has an element a selector matches ({@link Element}). Past the longest wait the run
+ * text ({@link Text}), or it has an element a selector matches ({@link Element}); or until the session caught the
+ * issuer's redirect of a login of the authorization code grant ({@link Redirect}). Past the longest wait the run
  * fails. A person may act meanwhile, such as approve a login in an app.
  *
  * @param until what it waits for
@@ -16,7 +17,7 @@ public record WaitFor(Until until, Duration upTo) implements JourneyStep {
     /**
      * What a {@link WaitFor} waits for.
      */
-    public sealed interface Until permits Url, Text, Element {
+    public sealed interface Until permits Url, Text, Element, Redirect {
     }
 
     /**
@@ -101,6 +102,14 @@ public record WaitFor(Until until, Duration upTo) implements JourneyStep {
         public String toString() {
             return "Element[]";
         }
+    }
+
+    /**
+     * The issuer's redirect to the redirect URI of the login of the authorization code grant that goes through the
+     * journey, which the session catches before it leaves the browser: the last step in the browser of such a journey,
+     * while the person logs in.
+     */
+    public record Redirect() implements Until {
     }
 
     /**

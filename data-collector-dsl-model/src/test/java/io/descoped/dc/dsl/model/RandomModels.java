@@ -96,7 +96,9 @@ final class RandomModels {
             "items", "store", "with", "as", "get", "feed", "fetch", "body", "key", "is", "null", "call", "require",
             "yields", "file", "charset", "sign", "jwt", "when", "start", "stop", "every", "var", "json-items",
             "crawl", "within", "except", "sitemaps", "robots", "keep", "pages", "html", "journey", "go", "type",
-            "click", "select", "wait", "option", "url", "text", "up", "to");
+            "click", "select", "wait", "option", "url", "text", "up", "to", "redirect", "level", "through");
+    // the words after wait for that a query of a wait for an element cannot be: a name alone would read as one
+    private static final Set<String> WAIT_WORDS = Set.of("url", "text", "redirect");
     // the names of query languages: never body, json-items or xml-items, which are terms
     private static final List<String> LANGUAGES = List.of("jq", "xpath", "regex", "as", "with", "key", "j-q");
     // the names of a header, a claim, a part and an entry of a store's state, which the text writes as a word or a
@@ -174,8 +176,13 @@ final class RandomModels {
         }
         // a JWT bearer grant is signed with a certificate's key or a key; client credentials and refresh token take
         // any proof
-        OAuthGrant grant = random.nextInt(3) > 0 ? OAuthGrant.JWT_BEARER
-                : random.nextBoolean() ? OAuthGrant.CLIENT_CREDENTIALS : OAuthGrant.REFRESH_TOKEN;
+        OAuthGrant grant = switch (random.nextInt(5)) {
+            case 0, 1 -> OAuthGrant.JWT_BEARER;
+            case 2 -> OAuthGrant.CLIENT_CREDENTIALS;
+            case 3 -> OAuthGrant.REFRESH_TOKEN;
+            default -> OAuthGrant.AUTHORIZATION_CODE;
+        };
+        boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
         ClientProof.Kind kind = grant == OAuthGrant.JWT_BEARER
                 ? random.nextBoolean() ? ClientProof.Kind.CERTIFICATE : ClientProof.Kind.KEY
                 : ClientProof.Kind.values()[random.nextInt(ClientProof.Kind.values().length)];
@@ -185,8 +192,9 @@ final class RandomModels {
         TokenBinding binding = random.nextInt(3) == 0 ? null
                 : TokenBinding.values()[random.nextInt(TokenBinding.values().length)];
         return new OAuthLogin(id, value(), value(), new ClientProof(kind, plain(true)), grant,
-                grant == OAuthGrant.REFRESH_TOKEN ? plain(true) : null, optional(this::value), resources, claims,
-                binding, random.nextBoolean() ? OAuthProfile.FAPI_2 : null, origins);
+                grant == OAuthGrant.REFRESH_TOKEN ? plain(true) : null, code ? name() : null, code ? value() : null,
+                optional(this::value), code ? optional(this::value) : null, resources, claims, binding,
+                random.nextBoolean() ? OAuthProfile.FAPI_2 : null, origins);
     }
 
     // a login from a journey, of any name: whether it names a journey is for the checks of dc, not for the text
@@ -310,14 +318,16 @@ final class RandomModels {
                 case 1 -> new TypeSecret(query(), secret());
                 case 2 -> new Click(query());
                 case 3 -> new SelectOption(query(), value());
-                default -> new WaitFor(switch (random.nextInt(3)) {
+                default -> new WaitFor(switch (random.nextInt(4)) {
                     case 0 -> new WaitFor.Url(value());
                     case 1 -> new WaitFor.Text(value());
-                    default -> new WaitFor.Element(query());
+                    case 2 -> new WaitFor.Redirect();
+                    default -> new WaitFor.Element(elementQuery());
                 }, duration());
             });
         }
-        return new Journey(id, value(), fetch(), browserSteps, steps(0));
+        // a journey a login of the authorization code grant goes through has no URL
+        return new Journey(id, optional(this::value), fetch(), browserSteps, steps(0));
     }
 
     // a duration longer than zero, in milliseconds, seconds, minutes or hours
@@ -491,6 +501,16 @@ final class RandomModels {
     }
 
     // ---- queries: a pipeline of one to four terms
+
+    // the query of a wait for an element: never a name alone that is a word after wait for
+    private Query elementQuery() {
+        while (true) {
+            Query query = query();
+            if (!(query instanceof Reference(var name) && WAIT_WORDS.contains(name))) {
+                return query;
+            }
+        }
+    }
 
     private Query query() {
         if (random.nextInt(6) == 0) {

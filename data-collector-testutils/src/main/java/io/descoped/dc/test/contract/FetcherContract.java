@@ -9,6 +9,7 @@ import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.test.log.CapturedLog;
@@ -720,6 +721,36 @@ public abstract class FetcherContract {
             }
             Leaks.assertNotLogged(log, List.of(secret));
         }
+    }
+
+    /**
+     * A session opened to catch a login's redirect catches the navigation to the redirect URI with the request's
+     * state, before the browser sends it: the site never gets the code, and the session gives no page. A provider
+     * whose sessions run no browser, or that offers none, has nothing to catch.
+     *
+     * @throws Exception when a session fails where it should not
+     */
+    @Test
+    @Timeout(120)
+    public void thatASessionCatchesItsRedirectBeforeTheBrowserSendsIt() throws Exception {
+        Optional<Map<String, Object>> options = sessionOptions(site);
+        if (sessionsTypeNothing().isPresent() || options.isEmpty()) {
+            return;
+        }
+        SessionRedirect redirect = new SessionRedirect(site.url("/session/callback"), ContractSite.SESSION_STATE);
+        Fetcher fetcher = provider().open(context());
+        try (Session session = fetcher.session(new SessionRequest(site.url("/session/issuer"), options.get(),
+                redirect))) {
+            session.click("#approve");
+            URI caught = session.waitForRedirect(Duration.ofSeconds(30)).orElseThrow();
+            assertTrue(redirect.isIt(caught), "the redirect with the request's state is caught");
+            assertTrue(caught.getRawQuery().contains("code=contract-code"));
+            assertThrows(IOException.class, session::page, "a session that catches a redirect gives no page");
+        } finally {
+            fetcher.close();
+        }
+        assertTrue(site.received().stream().noneMatch(request -> request.path().equals("/session/callback")),
+                "the code never leaves the browser");
     }
 
     // a secret in native memory, given on the thread that made it, which counts its reads and the questions of where it

@@ -1,11 +1,14 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.model.Call;
 import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.GoTo;
 import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.JourneyStep;
 import io.descoped.dc.api.model.LanguageQuery;
+import io.descoped.dc.api.model.OAuthGrant;
+import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.SelectOption;
 import io.descoped.dc.api.model.Specification;
@@ -21,8 +24,10 @@ import java.util.List;
 /**
  * The checks of a journey ({@link JourneyCodes}), beside the checks on the model: a journey is the start of its
  * specification, the selector of each step in the browser is one query of css, and no value of a journey but the
- * secret of a {@code type} reads a secret, a setting or a call. Whether its fetcher offers sessions is checked with
- * the fetchers, in the texts.
+ * secret of a {@code type} reads a secret, a setting or a call. A journey that a login of the authorization code grant
+ * goes through has no URL, ends its steps in the browser with one {@code wait for redirect}, and has no page, so its
+ * steps on the page are calls without arguments; no other journey has either. Whether its fetcher offers sessions is
+ * checked with the fetchers, in the texts.
  */
 final class JourneyChecks {
 
@@ -60,9 +65,45 @@ final class JourneyChecks {
             error(JourneyCodes.NOT_START, at, null, "The journey " + journey.id() + " is not the start of its"
                     + " specification: a run opens one browser, at its start, so a journey is its first function");
         }
-        secret(journey.url(), at, "url", "the URL" + of);
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
-            step(journey.browserSteps().get(i), at.part("browserSteps").index(i), "the step " + (i + 1) + of);
+        boolean code = model.logins().stream().anyMatch(login -> login instanceof OAuthLogin oauth
+                && oauth.grant() == OAuthGrant.AUTHORIZATION_CODE && journey.id().equals(oauth.journey()));
+        if (journey.url() == null && !code) {
+            error(JourneyCodes.URL, at, null, "The journey " + journey.id() + " has no URL, and no login of the"
+                    + " authorization code grant goes through it: only such a journey opens at the issuer's"
+                    + " authorization endpoint");
+        }
+        if (journey.url() != null && code) {
+            error(JourneyCodes.URL, at, "url", "The journey " + journey.id() + " has a URL, and a login of the"
+                    + " authorization code grant goes through it: its session opens at the issuer's authorization"
+                    + " endpoint, so it has none");
+        }
+        if (journey.url() != null) {
+            secret(journey.url(), at, "url", "the URL" + of);
+        }
+        int last = journey.browserSteps().size() - 1;
+        for (int i = 0; i <= last; i++) {
+            JourneyStep step = journey.browserSteps().get(i);
+            StepAddress place = at.part("browserSteps").index(i);
+            step(step, place, "the step " + (i + 1) + of);
+            if (step instanceof WaitFor(WaitFor.Redirect _, var _) && (!code || i != last)) {
+                error(JourneyCodes.REDIRECT, place, UNTIL, "The step " + (i + 1) + of + " waits for the issuer's"
+                        + " redirect, and " + (code ? "is not the last step in the browser: the journey ends when the"
+                        + " redirect is caught" : "no login of the authorization code grant goes through the journey"));
+            }
+        }
+        if (code && (last < 0 || !(journey.browserSteps().get(last) instanceof WaitFor(WaitFor.Redirect _, var _)))) {
+            error(JourneyCodes.REDIRECT, at, "browserSteps", "The journey " + journey.id() + " does not end its"
+                    + " steps in the browser with wait for redirect: a login of the authorization code grant goes"
+                    + " through it, and the person's login ends at the issuer's redirect");
+        }
+        if (code) {
+            for (int i = 0; i < journey.steps().size(); i++) {
+                if (!(journey.steps().get(i) instanceof Call(var _, var arguments) && arguments.isEmpty())) {
+                    error(JourneyCodes.NO_PAGE, at.step("steps", i), null, "The step " + (i + 1) + " on the page" + of
+                            + " is not a call without arguments: the journey ends at the issuer's redirect, which dc"
+                            + " catches, and has no page to read");
+                }
+            }
         }
     }
 
@@ -78,6 +119,9 @@ final class JourneyChecks {
             case WaitFor(WaitFor.Url(var url), var _) -> secret(url, at, UNTIL, "the URL of " + what);
             case WaitFor(WaitFor.Text(var text), var _) -> secret(text, at, UNTIL, "the text of " + what);
             case WaitFor(WaitFor.Element(var selector), var _) -> selector(selector, at, UNTIL, what);
+            case WaitFor(WaitFor.Redirect _, var _) -> {
+                // the issuer's redirect has no value
+            }
         }
     }
 

@@ -111,7 +111,13 @@ import java.util.function.UnaryOperator;
  *     <li>errors a test scripts ({@link #script}), headers of every answer ({@link #answerHeaders}), and a record of
  *     every request it got ({@link #requests}).</li>
  * </ul>
- * The grants and the client authentication are each a method of their own, so that PAR (row A4) is added beside them.
+ * And the authorization code grant (RFC 6749 4.1) with a pushed authorization request (RFC 9126, {@code POST /par},
+ * the client authenticating as for client credentials, a DPoP proof binding the code to its key) and PKCE
+ * ({@code S256}, RFC 7636): {@link #authorize} is the person's approval at the authorization endpoint, which takes the
+ * {@code request_uri} once and gives the redirect with a code, the state and {@code iss} (RFC 9207); the code is good
+ * once, for the client, the redirect URI and the verifier of the pushed request; the answer has an ID token signed
+ * with the provider's key when the scope has {@code openid} ({@link #idToken}, {@link #idTokenAlgorithm} spoil it), and
+ * a refresh token unless a test says not ({@link #refreshWithCode}); {@link #redirect} spoils the redirect.
  * A clock skew of 10 seconds is allowed, as Maskinporten's.
  */
 public final class OAuthProvider implements SimulatedSource {
@@ -173,7 +179,18 @@ public final class OAuthProvider implements SimulatedSource {
 
     private static final long SKEW_SECONDS = 10;
     private static final long TOKEN_LIFETIME_SECONDS = 3600;
+    /**
+     * The grant type of the authorization code grant.
+     */
+    public static final String AUTHORIZATION_CODE = "authorization_code";
+
+    /**
+     * The path of the authorization endpoint, which the person's browser opens.
+     */
+    public static final String AUTHORIZE = "/authorize";
+
     private static final String TOKEN = "/token";
+    private static final String PAR = "/par";
     private static final String INVALID_CLIENT = "invalid_client";
     private static final String INVALID_REQUEST = "invalid_request";
     private static final String INVALID_GRANT = "invalid_grant";
@@ -216,6 +233,14 @@ public final class OAuthProvider implements SimulatedSource {
     private final AtomicBoolean helse = new AtomicBoolean();
     private final AtomicBoolean issuerOverTls = new AtomicBoolean();
     private final AtomicReference<Map<String, String>> extraHeaders = new AtomicReference<>(Map.of());
+    // the pushed requests by request_uri, the codes, and how a test spoils the redirect and the ID token
+    private final Map<String, Pushed> pushed = new ConcurrentHashMap<>();
+    private final Map<String, Coded> codes = new ConcurrentHashMap<>();
+    private final AtomicReference<UnaryOperator<String>> redirectChange = new AtomicReference<>(UnaryOperator.identity());
+    private final AtomicReference<UnaryOperator<Map<String, Object>>> idTokenChange =
+            new AtomicReference<>(UnaryOperator.identity());
+    private final AtomicReference<String> idTokenAlgorithm = new AtomicReference<>("ES256");
+    private final AtomicBoolean refreshWithCode = new AtomicBoolean(true);
     private volatile String requiredType;
     private volatile Duration maxLifetime = MAX_LIFETIME;
     // the TLS endpoint, started when a test asks for it
@@ -228,7 +253,8 @@ public final class OAuthProvider implements SimulatedSource {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
             generator.initialize(Curve.P_256.toECParameterSpec());
             KeyPair pair = generator.generateKeyPair();
-            signingKey = new ECKey.Builder(Curve.P_256, (ECPublicKey) pair.getPublic()).keyID("provider-1").build();
+            signingKey = new ECKey.Builder(Curve.P_256, (ECPublicKey) pair.getPublic()).privateKey(pair.getPrivate())
+                    .keyID("provider-1").build();
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
@@ -412,7 +438,15 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     // what a grant gives: the client, and the refresh token it rotated to and the grant, for the refresh token grant
-    private record Granted(Client client, String refreshToken, String family) {
+    // a pushed authorization request, and its code
+    private record Pushed(String clientId, String redirectUri, String state, String nonce, String challenge,
+                         String scope, String acr, String jkt) {
+    }
+
+    private record Coded(Pushed pushed, String family) {
+    }
+
+    private record Granted(Client client, String refreshToken, String family, Pushed asked) {
     }
 
     /**
@@ -645,6 +679,66 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     /**
+     * The person's approval at the authorization endpoint: the URL the browser opened, with the client id and the
+     * {@code request_uri} of a pushed request, which is taken once; the redirect it gives, with a new code, the state
+     * and {@code iss}, as a test spoils it ({@link #redirect}).
+     *
+     * @param authorization the URL of the authorization endpoint the browser opened
+     * @return the redirect, or empty when the request_uri is not one the provider holds for the client
+     */
+    public Optional<String> authorize(java.net.URI authorization) {
+        Map<String, String> query = form(authorization.getRawQuery() == null ? "" : authorization.getRawQuery());
+        String uri = query.get("request_uri");
+        Pushed asked = uri == null ? null : pushed.remove(uri);
+        if (asked == null || !asked.clientId().equals(query.get("client_id"))) {
+            refusals.add("the request_uri is not one the provider holds for the client");
+            return Optional.empty();
+        }
+        String code = "code-" + issuedCount.incrementAndGet();
+        codes.put(code, new Coded(asked, "family-" + familyCount.incrementAndGet()));
+        String redirect = asked.redirectUri() + (asked.redirectUri().contains("?") ? "&" : "?") + "code="
+                + encode(code) + "&state=" + encode(asked.state()) + "&iss=" + encode(ISSUER);
+        return Optional.of(redirectChange.get().apply(redirect));
+    }
+
+    /**
+     * Spoils the redirect of the authorization endpoint, as a test asks: another state, another {@code iss}, none.
+     *
+     * @param change what the redirect becomes
+     */
+    public void redirect(UnaryOperator<String> change) {
+        redirectChange.set(change);
+    }
+
+    /**
+     * Changes the claims of the ID tokens the provider signs, as a test asks.
+     *
+     * @param change what the claims become
+     */
+    public void idToken(UnaryOperator<Map<String, Object>> change) {
+        idTokenChange.set(change);
+    }
+
+    /**
+     * The algorithm of the ID tokens: {@code ES256} with the provider's key, as by default, or {@code HS256} with a
+     * secret, or {@code none}, unsigned, as a broken issuer would.
+     *
+     * @param algorithm the algorithm
+     */
+    public void idTokenAlgorithm(String algorithm) {
+        idTokenAlgorithm.set(algorithm);
+    }
+
+    /**
+     * Whether the answer to a code has a refresh token, as by default.
+     *
+     * @param gives whether it has one
+     */
+    public void refreshWithCode(boolean gives) {
+        refreshWithCode.set(gives);
+    }
+
+    /**
      * Makes the provider of HelseID's shape: client authentication by {@code private_key_jwt} alone, of {@code typ}
      * {@code client-authentication+jwt}, signed with PS256, ES256 or EdDSA; a DPoP proof with every token request,
      * with the provider's nonce.
@@ -714,6 +808,12 @@ public final class OAuthProvider implements SimulatedSource {
         helse.set(false);
         issuerOverTls.set(false);
         extraHeaders.set(Map.of());
+        pushed.clear();
+        codes.clear();
+        redirectChange.set(UnaryOperator.identity());
+        idTokenChange.set(UnaryOperator.identity());
+        idTokenAlgorithm.set("ES256");
+        refreshWithCode.set(true);
     }
 
     /**
@@ -858,9 +958,9 @@ public final class OAuthProvider implements SimulatedSource {
             return json(200, jwksChange.get().apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
                     .toJSONObject())))));
         }
-        if (path.equals(TOKEN) && "POST".equals(request.method())) {
+        if ((path.equals(TOKEN) || path.equals(PAR)) && "POST".equals(request.method())) {
             try {
-                return token(request, peer);
+                return path.equals(PAR) ? par(request, peer) : token(request, peer);
             } catch (Refusal refusal) {
                 if (!USE_DPOP_NONCE.equals(refusal.error)) {
                     // asking for its nonce is how the provider gives it, not a refusal of the client
@@ -887,8 +987,14 @@ public final class OAuthProvider implements SimulatedSource {
         metadata.put("issuer", ISSUER);
         metadata.put("token_endpoint", ISSUER + TOKEN);
         metadata.put("jwks_uri", ISSUER + "/jwks");
-        metadata.put("grant_types_supported", helse.get() ? List.of(CLIENT_CREDENTIALS, REFRESH_TOKEN)
-                : List.of(CLIENT_CREDENTIALS, JWT_BEARER, REFRESH_TOKEN));
+        metadata.put("authorization_endpoint", ISSUER + AUTHORIZE);
+        metadata.put("pushed_authorization_request_endpoint", ISSUER + PAR);
+        metadata.put("response_types_supported", List.of("code"));
+        metadata.put("code_challenge_methods_supported", List.of("S256"));
+        metadata.put("authorization_response_iss_parameter_supported", true);
+        metadata.put("id_token_signing_alg_values_supported", List.of("ES256"));
+        metadata.put("grant_types_supported", helse.get() ? List.of(CLIENT_CREDENTIALS, REFRESH_TOKEN,
+                AUTHORIZATION_CODE) : List.of(CLIENT_CREDENTIALS, JWT_BEARER, REFRESH_TOKEN, AUTHORIZATION_CODE));
         metadata.put("token_endpoint_auth_methods_supported", helse.get() ? List.of("private_key_jwt")
                 : List.of("client_secret_basic", "private_key_jwt", "tls_client_auth"));
         Set<String> taken = algorithms.get();
@@ -897,7 +1003,8 @@ public final class OAuthProvider implements SimulatedSource {
         metadata.put("dpop_signing_alg_values_supported", List.of("ES256", "PS256"));
         metadata.put("tls_client_certificate_bound_access_tokens", tlsBound.get());
         if (tlsBase != null) {
-            metadata.put("mtls_endpoint_aliases", Map.of("token_endpoint", MTLS + TOKEN));
+            metadata.put("mtls_endpoint_aliases", Map.of("token_endpoint", MTLS + TOKEN,
+                    "pushed_authorization_request_endpoint", MTLS + PAR));
         }
         return metadata;
     }
@@ -908,14 +1015,15 @@ public final class OAuthProvider implements SimulatedSource {
         String jkt = tokenProof(request);
         String grantType = request.form("grant_type");
         Granted granted = switch (grantType == null ? "" : grantType) {
-            case CLIENT_CREDENTIALS -> new Granted(clientCredentials(request, peer), null, null);
-            case JWT_BEARER -> new Granted(jwtBearer(request), null, null);
+            case CLIENT_CREDENTIALS -> new Granted(clientCredentials(request, peer), null, null, null);
+            case JWT_BEARER -> new Granted(jwtBearer(request), null, null, null);
             case REFRESH_TOKEN -> refresh(request, peer);
+            case AUTHORIZATION_CODE -> code(request, peer, jkt);
             default -> throw new Refusal("unsupported_grant_type", "the grant_type " + grantType
                     + " is not one the provider takes");
         };
         String token = "oauth-token-" + issuedCount.incrementAndGet();
-        String scope = request.form("scope");
+        String scope = granted.asked() != null ? granted.asked().scope() : request.form("scope");
         String x5t = tlsBound.get() && peer != null ? thumbprint(peer) : null;
         tokens.put(token, new Issued(token, granted.client().id(), scope, jkt, x5t, granted.family()));
         Map<String, Object> answer = new LinkedHashMap<>();
@@ -929,7 +1037,135 @@ public final class OAuthProvider implements SimulatedSource {
         if (granted.refreshToken() != null) {
             answer.put("refresh_token", granted.refreshToken());
         }
+        if (granted.asked() != null && scope != null && Arrays.asList(scope.split(" ")).contains("openid")) {
+            answer.put("id_token", idToken(granted.asked(), token));
+        }
         return json(200, answer);
+    }
+
+    // RFC 9126: a pushed authorization request, the client authenticated as for client credentials, with its DPoP
+    // proof, whose key the code is bound to; never a request_uri in it. Gives the request_uri, good for 60 seconds
+    private Answer par(Received request, X509Certificate peer) throws Refusal {
+        String jkt = tokenProof(request);
+        Client client = clientCredentials(request, peer);
+        if (request.form("request_uri") != null) {
+            throw new Refusal(INVALID_REQUEST, "a pushed request has no request_uri");
+        }
+        if (!"code".equals(request.form("response_type"))) {
+            throw new Refusal("unsupported_response_type", "response_type is not code");
+        }
+        if (!client.id().equals(request.form("client_id"))) {
+            throw new Refusal(INVALID_REQUEST, "client_id is not the client's that authenticated");
+        }
+        for (String name : List.of("redirect_uri", "state", "nonce", "code_challenge")) {
+            String value = request.form(name);
+            if (value == null || value.isEmpty()) {
+                throw new Refusal(INVALID_REQUEST, name + " is missing");
+            }
+        }
+        if (!"S256".equals(request.form("code_challenge_method"))) {
+            throw new Refusal(INVALID_REQUEST, "code_challenge_method is not S256");
+        }
+        String uri = "urn:ietf:params:oauth:request_uri:" + UUID.randomUUID();
+        pushed.put(uri, new Pushed(client.id(), request.form("redirect_uri"), request.form("state"),
+                request.form("nonce"), request.form("code_challenge"), request.form("scope"),
+                request.form("acr_values"), jkt));
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("request_uri", uri);
+        answer.put("expires_in", 60);
+        return json(201, answer);
+    }
+
+    // RFC 6749 4.1.3 with PKCE: the code once, of the client, with the pushed request's redirect URI, the verifier of
+    // its challenge, and the DPoP key of the pushed request
+    private Granted code(Received request, X509Certificate peer, String jkt) throws Refusal {
+        Client client = clientCredentials(request, peer);
+        String code = request.form("code");
+        Coded coded = code == null ? null : codes.remove(code);
+        if (coded == null) {
+            throw new Refusal(INVALID_GRANT, "the code is not one the provider gave, or was used");
+        }
+        Pushed asked = coded.pushed();
+        if (!asked.clientId().equals(client.id())) {
+            throw new Refusal(INVALID_GRANT, "the code is another client's");
+        }
+        if (!asked.redirectUri().equals(request.form("redirect_uri"))) {
+            throw new Refusal(INVALID_GRANT, "redirect_uri is not the pushed request's");
+        }
+        String verifier = request.form("code_verifier");
+        if (verifier == null || !s256(verifier).equals(asked.challenge())) {
+            throw new Refusal(INVALID_GRANT, "the code_verifier is not the code_challenge's");
+        }
+        if (asked.jkt() != null && !asked.jkt().equals(jkt)) {
+            throw new Refusal(INVALID_GRANT, "the code is bound to another DPoP key");
+        }
+        String refresh = null;
+        if (refreshWithCode.get()) {
+            refresh = "refresh-" + issuedCount.incrementAndGet();
+            refreshTokens.put(refresh, new RefreshGrant(client.id(), coded.family(), false));
+        }
+        return new Granted(client, refresh, coded.family(), asked);
+    }
+
+    // the ID token of a code: the person, for the client, with the nonce and the level of the pushed request and the
+    // hash of the access token, signed as a test asks
+    private String idToken(Pushed asked, String accessToken) throws Refusal {
+        long now = Instant.now().getEpochSecond();
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", ISSUER);
+        claims.put("sub", "person-1");
+        claims.put("aud", asked.clientId());
+        claims.put("exp", now + 300);
+        claims.put("iat", now);
+        claims.put("nonce", asked.nonce());
+        if (asked.acr() != null) {
+            claims.put("acr", asked.acr());
+        }
+        claims.put("at_hash", atHash(accessToken));
+        try {
+            JWTClaimsSet set = JWTClaimsSet.parse(idTokenChange.get().apply(claims));
+            return switch (idTokenAlgorithm.get()) {
+                case "none" -> new com.nimbusds.jwt.PlainJWT(set).serialize();
+                case "HS256" -> {
+                    SignedJWT signed = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256)
+                            .keyID(signingKey.getKeyID()).build(), set);
+                    signed.sign(new com.nimbusds.jose.crypto.MACSigner(new byte[32]));
+                    yield signed.serialize();
+                }
+                default -> {
+                    SignedJWT signed = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256)
+                            .keyID(signingKey.getKeyID()).build(), set);
+                    signed.sign(new com.nimbusds.jose.crypto.ECDSASigner(signingKey));
+                    yield signed.serialize();
+                }
+            };
+        } catch (ParseException | JOSEException e) {
+            throw new Refusal("server_error", "the ID token cannot be made: " + e.getClass().getSimpleName());
+        }
+    }
+
+    // the left half of the SHA-256 of the access token, base64url (OpenID Connect Core 3.1.3.6)
+    private static String atHash(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
+            return Base64URL.encode(Arrays.copyOf(digest, digest.length / 2)).toString();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // RFC 7636 4.2: the S256 challenge of a verifier
+    private static String s256(String verifier) {
+        try {
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256")
+                    .digest(verifier.getBytes(StandardCharsets.US_ASCII))).toString();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String encode(String text) {
+        return java.net.URLEncoder.encode(text, StandardCharsets.UTF_8);
     }
 
     // RFC 9449 5: the proof of a token request, required when the provider requires it, with its nonce; gives the
@@ -1032,13 +1268,13 @@ public final class OAuthProvider implements SimulatedSource {
             throw new Refusal(INVALID_GRANT, "the refresh token was used before: the grant is revoked");
         }
         if (!rotate.get()) {
-            return new Granted(client, null, grant.family());
+            return new Granted(client, null, grant.family(), null);
         }
         refreshTokens.put(token, new RefreshGrant(grant.clientId(), grant.family(), true));
         String next = nextRefresh.getAndSet(null);
         String rotated = next != null ? next : "refresh-" + issuedCount.incrementAndGet();
         refreshTokens.put(rotated, new RefreshGrant(grant.clientId(), grant.family(), false));
-        return new Granted(client, rotated, grant.family());
+        return new Granted(client, rotated, grant.family(), null);
     }
 
     // a resource on the TLS endpoint: a bearer token bound to the certificate of the connection (RFC 8705 3)

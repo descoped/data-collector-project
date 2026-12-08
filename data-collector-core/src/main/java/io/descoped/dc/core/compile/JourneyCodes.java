@@ -34,9 +34,30 @@ public final class JourneyCodes {
     public static final String NO_SESSIONS = "journey.no-sessions";
 
     /**
+     * A journey without a URL that no login of the authorization code grant goes through, or one with a URL that such
+     * a login goes through: the session of such a journey opens at the issuer's authorization endpoint, and no other
+     * journey can open without a URL.
+     */
+    public static final String URL = "journey.url";
+
+    /**
+     * A {@code wait for redirect} that is not the last step in the browser of a journey a login of the authorization
+     * code grant goes through, or such a journey whose last step in the browser is not one: the journey ends when the
+     * issuer's redirect is caught.
+     */
+    public static final String REDIRECT = "journey.redirect";
+
+    /**
+     * A step on the page other than a call without arguments in a journey a login of the authorization code grant goes
+     * through: it ends at the issuer's redirect, which dc catches, and has no page to read.
+     */
+    public static final String NO_PAGE = "journey.no-page";
+
+    /**
      * Every code of the checks of a journey, in the order above.
      */
-    public static final List<String> ALL = List.of(NOT_START, SELECTOR_NOT_CSS, SECRET, NO_SESSIONS);
+    public static final List<String> ALL = List.of(NOT_START, SELECTOR_NOT_CSS, SECRET, NO_SESSIONS, URL, REDIRECT,
+            NO_PAGE);
 
     private JourneyCodes() {
     }

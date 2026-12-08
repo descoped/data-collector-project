@@ -67,7 +67,8 @@ final class ChromiumBrowser {
                 URI webSocket;
                 try {
                     webSocket = webSocket(client, slot.endpoint(), deadline);
-                    cdp = Cdp.connect(client, webSocket, deadline, mostBytes, false, heard);
+                    cdp = Cdp.connect(client, webSocket, deadline, mostBytes, ChromiumSession.EVENTS::contains,
+                            heard);
                 } catch (IOException e) {
                     // the browser is starting, after the one before it ended
                     last = e;
@@ -172,6 +173,18 @@ final class ChromiumBrowser {
             throw new IllegalStateException("A browser session does not send " + method);
         }
         return cdp.call(method, params, session, deadline);
+    }
+
+    /**
+     * The next event of the browser the session keeps ({@link ChromiumSession#EVENTS}), waited for until the deadline.
+     *
+     * @param deadline the deadline, in {@link System#nanoTime()}
+     * @return the event, or {@code null} when none came before the deadline
+     * @throws IOException          when the connection failed or ended
+     * @throws InterruptedException when the thread is interrupted
+     */
+    JsonNode event(long deadline) throws IOException, InterruptedException {
+        return cdp.event(deadline);
     }
 
     // ends the browser and waits for its connection to end, so the endpoint is not taken again before it has gone

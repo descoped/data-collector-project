@@ -130,7 +130,9 @@ final class FunctionShape {
     // a journey: its URLs, which start with / only with a source, and its steps on the page, as a request's; its own
     // checks are dc's
     private void journey(Journey journey, StepAddress at, Set<String> seen) {
-        url(journey.url(), at, URL);
+        if (journey.url() != null) {
+            url(journey.url(), at, URL);
+        }
         for (int i = 0; i < journey.browserSteps().size(); i++) {
             StepAddress step = at.part("browserSteps").index(i);
             switch (journey.browserSteps().get(i)) {

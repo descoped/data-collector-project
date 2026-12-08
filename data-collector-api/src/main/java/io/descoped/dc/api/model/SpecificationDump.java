@@ -175,7 +175,10 @@ public final class SpecificationDump {
         node(field, "client", login.client(), this::client);
         property(field, "grant", login.grant());
         property(field, "refreshToken", login.refreshToken());
+        property(field, "journey", login.journey());
+        node(field, "redirect", login.redirect(), this::value);
         node(field, "scope", login.scope(), this::value);
+        node(field, "level", login.level(), this::value);
         list(field, "resources", login.resources(), this::value);
         map(field, "claims", login.claims(), this::value);
         property(field, "binding", login.binding());
@@ -236,6 +239,7 @@ public final class SpecificationDump {
                     case WaitFor.Url(var url) -> node(field, URL, url, this::value);
                     case WaitFor.Text(var text) -> node(field, "text", text, this::value);
                     case WaitFor.Element(var selector) -> node(field, "selector", selector, this::query);
+                    case WaitFor.Redirect _ -> property(field, "redirect", true);
                 }
                 property(field, "upTo", upTo);
             }

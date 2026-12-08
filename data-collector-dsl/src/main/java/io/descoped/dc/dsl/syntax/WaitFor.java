@@ -1,8 +1,9 @@
 package io.descoped.dc.dsl.syntax;
 
 /**
- * <code>wait for url value up to duration</code>, <code>wait for text value up to duration</code> or <code>wait for
- * query up to duration</code>: a step of a journey that waits until the page matches, at most the duration.
+ * <code>wait for url value up to duration</code>, <code>wait for text value up to duration</code>, <code>wait for
+ * query up to duration</code> or <code>wait for redirect up to duration</code>: a step of a journey that waits until
+ * the page matches, or the issuer's redirect is caught, at most the duration.
  *
  * @param span    where it is in the text
  * @param trivia  the comments and blank lines around it

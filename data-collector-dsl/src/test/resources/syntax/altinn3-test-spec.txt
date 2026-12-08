@@ -51,6 +51,7 @@ SpecificationFile 0-1561 1:1
                 TextPart 330-344 11:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 350-366 12:5 kind=JWT_BEARER
             refreshToken null
+            journey null
           Scope 371-449 13:5
             value StringLiteral 377-449 13:11 written="\"altinn:serviceowner/instances.read altinn:serviceowner/instances.write\""
               parts

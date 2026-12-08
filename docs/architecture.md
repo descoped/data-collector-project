@@ -1082,10 +1082,13 @@ that copies a typed value everywhere it can:
 | `Target.setDiscoverTargets` | `Target.targetInfoChanged`: the page's title and URL |
 | none | nothing: no event and no answer carried it, and an `alert` is dismissed by the browser |
 
-So the session enables no domain: it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
+So the session enables no domain that reports what a page does (`Fetch`, of a login's redirect, pauses one URL alone):
+it sends only the commands of `ChromiumSession.COMMANDS` (`Browser.getVersion`,
 `.setDownloadBehavior`, `.close`; `Target.getBrowserContexts`, `.createBrowserContext`, `.createTarget`,
 `.attachToTarget`; `Emulation.setUserAgentOverride`; `Page.navigate`, `.createIsolatedWorld`; `Runtime.callFunctionOn`;
-`Input.dispatchMouseEvent`; `Storage.getCookies`; and `Input.insertText`, on the typing connection alone), and drops what the browser sends unasked. A step runs a function of
+`Input.dispatchMouseEvent`; `Storage.getCookies`; `Input.insertText`, on the typing connection alone; and
+`Fetch.enable` and `Fetch.failRequest` of a session that catches a login's redirect, below), and drops what the
+browser sends unasked. A step runs a function of
 the plug-in's own in a world of its own beside the page's scripts (`Page.createIsolatedWorld`), which no script of the
 page can change, with the selector or text as an argument (never spliced into code), and gets back a code,
 coordinates or a yes or no, never what the page holds. A click is a press and a release of the mouse at the middle of
@@ -1096,6 +1099,27 @@ status, and the cookies (`cookies(origins)`) are those of the session's browser 
 origins (`Storage.getCookies`), each with its domain as the browser holds it (a leading dot for a domain cookie, none
 for a host's alone). The browser sends a `User-Agent` of Chromium's followed by dc's: it says it is Chromium, and that
 dc drives it.
+
+**A login's redirect: one pattern of `Fetch`.** A login of the authorization code grant
+([auth](language/auth.md#the-authorization-code-grant)) ends when the issuer sends the browser to the client's
+redirect URI with the code, and the code must not leave the browser: dc serves nothing there, and whatever answers at
+that address must never get it. The one way to catch that navigation is to have the browser pause it, so a session
+opened with a `SessionRedirect` sends `Fetch.enable` with one pattern and nothing else: `requestStage` `Request`,
+`resourceType` `Document`, and a `urlPattern` of the redirect URI (its scheme and host in lower case, the default port
+left out, `\`, `*` and `?` escaped) followed by `*state=<state>*`, the state of the login's request. The login pushed
+its request to the issuer (PAR), so the state is never in the browser before the issuer sends it there: no script of a
+page can build a request the pattern matches, and a request it does not match (a form, a `fetch`, a beacon, an image
+or a frame aimed at the redirect URI without the state) is never paused and never reported, so the table above holds
+for every other request. Of the browser's events the session keeps `Fetch.requestPaused` alone (`Cdp` drops the rest
+as they come), and of it reads only the URL and the request's id; it fails the request (`Fetch.failRequest`,
+`Aborted`), so the navigation is cancelled and the page stays where it was, and checks the URL
+(`SessionRedirect.isIt`: the same scheme, host, port and path, the redirect URI's own query first, one `state`, the
+request's). `ChromiumTest` holds it against Chromium 159, with an issuer's page whose scripts post, beacon, load an
+image and send a form in a frame to the redirect URI before the person approves: one event, the navigation with the
+state; the site never got the code; no message carried what was typed. What the event also carries is the
+navigation's URL and its headers: a page that put a secret into the redirect's own URL (as it could into any URL it
+opens) would have it there, the same residual a URL a page builds has everywhere. After the catch the session gives
+no page and no cookies, and dc closes it.
 
 #### A typed secret
 
@@ -1170,7 +1194,8 @@ that fail without naming their selector.
 A secret dc reads from a secrets provider (secrets-client) is in guarded native memory, outside the Java heap, until
 dc reads it inside a callback. Java's HTTP client and TLS take a header and a URL as a `String` and a body as bytes, so
 a secret that goes into a request is on the heap for a while. dc copies it as late as it can, and wipes the arrays that
-are its own once they are used. It cannot wipe the rest.
+are its own once they are used. It cannot wipe the rest. `SecretsWipedTest` holds what dc wipes, and
+`JourneyOAuthTest` (data-collector-samples, where a journey runs) what a login of the authorization code grant wipes.
 
 **What can never be wiped.** A `String` cannot be overwritten; it is garbage once nothing refers to it, and its
 characters stay in memory until the memory is used again (a copying collector may leave a copy behind too). The JDK
@@ -1188,6 +1213,10 @@ secret, and a token bound with `bind dpop` or `bind tls` is of no use to who rea
 | A `secret '...'` value | read into guarded memory each time a text is filled in, and closed at once | the array a text is put together in; the bytes of a body that reads it, when its request is over (every attempt and redirect) | in a URL or a header: `String`s of the request, until the request is over. Given to a signer or a function: the plug-in's `String` and what it makes of it. In a multipart body: the publisher's parts |
 | A client secret (`client secret`) | opened for each attempt of a token request, held until the login ends, then closed | the arrays `Authorization: Basic` is made in | the `Authorization: Basic` header of the token request, a `String`, until the login ends |
 | A refresh token | held from the read under the lock until the login ends, then closed; a rotated one goes back through an array that is wiped | the bytes of the token request's form, when the attempt is over; the bytes of the answer; the array a rotated one is written from | the rotated one as the answer's JSON gives it, a `String`, until the login ends |
+| The authorization code of a person's login (`grant authorization code`) | | the bytes of the token request's form, when the attempt is over | in the browser fetcher's paused event (a `String` of the protocol's message) and the URL the session hands over, which it then drops; the redirect's query parameters and the token request's form values, `String`s, until the code is exchanged. A code is used once, with the PKCE verifier |
+| The refresh token of a person's login | held in guarded memory (`HeldToken`, made by `CredentialStore.hold`) from the token endpoint's answer until the run ends, and never written to the secrets provider; a rotated one is held the same way, and the one before closed | the bytes of the token request's form, when the attempt is over; the bytes of each answer | as the answer's JSON gives it, a `String`, until the token request is over |
+| The PKCE verifier, the state and the nonce of a person's login | | the bytes of the pushed request's and the token request's forms, when each attempt is over | `String`s from the pushed request until the code is exchanged (`Logins.Authorizing`, dropped then); the state also in the pattern of the redirect the browser session holds until it is closed |
+| The ID token of a person's login | | the bytes of the token endpoint's answer, once it is read | the `String` of the answer's JSON and its parsed claims, until it is checked |
 | The access token of an `oauth` login | | the bytes of the token endpoint's answer, once it is read | the `String`s of the answer's JSON, until the login ends; the `Authorization` header of the session, until the login is renewed or the run ends (of a DPoP login the session keeps the header and the token's hash) |
 | What a login by requests gets: tokens, `next` values | | the bytes of each answer, once its `next` values and `expires` are read; the bytes of its requests' bodies, when each is over | the `next` values, until the login ends; the session's headers, until the login is renewed or the run ends |
 | Login cookies, session cookies | | the bytes of the answers, as above | the cookies of the session and its `Cookie` headers, `String`s, until the login is renewed or the run ends; never written anywhere |

@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.JourneyLogin;
@@ -22,6 +23,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.credential.CredentialStore;
+import io.descoped.dc.core.credential.HeldToken;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.limits.Renewals;
 import io.descoped.dc.core.security.Masking;
@@ -38,9 +40,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +54,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Collections;
 import java.util.Comparator;
@@ -92,6 +99,11 @@ import java.util.regex.Pattern;
  * ({@link RequestSender#sendForOAuth}). A redirect fails the login (dc follows none); an error answer fails it with
  * its status and its {@code error}, which is logged with the {@code error_description}, every value the login sent
  * masked out of it.
+ * <p>
+ * A login of the authorization code grant runs through its journey ({@link JourneyRun}): {@link #authorize} pushes its
+ * request (RFC 9126) and gives the URL the browser opens and the redirect it catches, {@link #authorized} checks the
+ * redirect and exchanges the code, and the ID token is checked ({@link IdTokens}); it is never run again, and its
+ * renewal is a refresh grant with the refresh token the run holds in guarded memory, or {@value #LOGIN_EXPIRED}.
  * <p>
  * Renewal: a login runs again before the next request that uses it when less of its time is left than a tenth of it or
  * {@link #MARGIN}, whichever is less, so that no request goes out with headers that end on the way.
@@ -139,6 +151,10 @@ final class Logins {
     private static final String DPOP = "dpop";
     private static final String SET_COOKIE = "Set-Cookie";
     private static final String USE_DPOP_NONCE = "use_dpop_nonce";
+    private static final String AUTHORIZATION_CODE_GRANT = "authorization_code";
+    private static final String TOKEN_ENDPOINT = "token endpoint";
+    private static final String PAR_ENDPOINT = "pushed authorization request endpoint";
+    private static final SecureRandom RANDOM = new SecureRandom();
     // the versions of TLS FAPI 2.0 takes
     private static final Set<String> FAPI_TLS = Set.of("TLSv1.2", "TLSv1.3");
     /**
@@ -316,12 +332,7 @@ final class Logins {
     // under the login's lock: the session another request made while this one waited, or a new one
     private Session run(String id, RequestSender sender, Session stale) {
         Holder holder = holders.get(id);
-        try {
-            holder.lock.lockInterruptibly();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
-        }
+        lock(holder);
         try {
             if (holder.failure != null) {
                 throw failed(id, holder.failure);
@@ -335,6 +346,8 @@ final class Logins {
             try {
                 holder.session = switch (logins.get(id)) {
                     case RequestLogin login -> login(login, sender, generation);
+                    case OAuthLogin login when login.grant() == OAuthGrant.AUTHORIZATION_CODE ->
+                            renewCode(login, holder, sender, generation, current);
                     case OAuthLogin login -> oauth(login, holder, sender, generation);
                     case JourneyLogin login -> throw sessionEnded(login, current);
                 };
@@ -457,6 +470,451 @@ final class Logins {
     // for client tls), with the grant and the proof of the client, and a DPoP proof for bind dpop; a refresh token is
     // read under the lock of its renewal, and a rotated one written back before the new access token is used
     private Session oauth(OAuthLogin login, Holder holder, RequestSender sender, long generation) {
+        OAuthCall call = call(login, holder, sender);
+        String id = login.id();
+        try (Renewals.Held lock = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
+                : null; Sent sent = new Sent()) {
+            RequestSender.Refreshing refreshing = lock == null ? null
+                    : new RequestSender.Refreshing("the refresh token '" + login.refreshToken() + "'", lock);
+            // opened under the lock: another instance may have rotated it since. It stays in guarded memory
+            Secret refresh = login.grant() == OAuthGrant.REFRESH_TOKEN
+                    ? sent.guard(refreshToken(id, login.refreshToken())) : null;
+            Answer answer = post(call, holder, sender, tokenUrl(call), null, refresh, refreshing, sent);
+            try {
+                JsonNode token = tokenAnswer(id, answer.fetched(), sent);
+                if (refresh != null) {
+                    // first of all: the issuer has taken the refresh token, and a new one it gives is the only one
+                    // that works now, whatever else of the answer fails the login
+                    rotated(id, login.refreshToken(), refresh, text(token, "refresh_token"));
+                }
+                return session(call, token, answer.started(), generation);
+            } finally {
+                wipe(answer.fetched());
+            }
+        }
+    }
+
+    /**
+     * The id of the login of the authorization code grant that goes through a journey.
+     *
+     * @param journey the id of the journey
+     * @return the id of the login, or {@code null} when none goes through it
+     */
+    String throughJourney(String journey) {
+        return logins.values().stream().filter(login -> login instanceof OAuthLogin oauth
+                && oauth.grant() == OAuthGrant.AUTHORIZATION_CODE && journey.equals(oauth.journey()))
+                .map(Login::id).findFirst().orElse(null);
+    }
+
+    /**
+     * Asks the issuer of a login of the authorization code grant for a person's login: its metadata, read once, must
+     * offer a pushed authorization request endpoint, PKCE with {@code S256}, and under FAPI 2.0 the {@code iss} of
+     * RFC 9207; the request, with a new state, nonce and PKCE verifier, is pushed to it (RFC 9126) with the client's
+     * proof and a DPoP proof, and nothing of it but the client id and the {@code request_uri} goes into the browser.
+     * The browser may open the authorization endpoint, or nothing is pushed. A login asks once in a run.
+     *
+     * @param id      the id of the login
+     * @param sender  what sends its requests
+     * @param mayOpen checks that the browser may open the issuer's authorization endpoint, and throws when it may not;
+     *                asked before the request is pushed
+     * @return where the person logs in, and the redirect that ends it
+     * @throws ExecutionException when the issuer cannot be asked, or refuses
+     */
+    Authorization authorize(String id, RequestSender sender, Consumer<URI> mayOpen) {
+        OAuthLogin login = (OAuthLogin) logins.get(id);
+        Holder holder = holders.get(id);
+        lock(holder);
+        try {
+            if (holder.failure != null) {
+                throw failed(id, holder.failure);
+            }
+            if (holder.asked) {
+                throw new IllegalStateException("The login '" + id + "' asks for a person's login once in a run");
+            }
+            holder.asked = true;
+            try {
+                return pushed(login, holder, sender, mayOpen);
+            } catch (RuntimeException e) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    holder.failure = e;
+                }
+                throw failed(id, e);
+            }
+        } finally {
+            holder.lock.unlock();
+        }
+    }
+
+    /**
+     * Ends a person's login of a login of the authorization code grant with the redirect the journey's browser caught:
+     * its {@code state} must be the request's, its {@code iss} the issuer exactly (RFC 9207: required when the
+     * issuer's metadata says it sends it, and under FAPI 2.0), and it must hold one code and no {@code error}. The
+     * code is exchanged once, with the PKCE verifier and the client's proof, never sent again after no answer or a
+     * {@code 5xx} other than {@code 503}; the access token is checked as every login's, the ID token by
+     * {@link IdTokens}; a refresh token is held in guarded memory for the run alone.
+     *
+     * @param id     the id of the login
+     * @param caught the redirect the browser was sent to, with its query
+     * @param sender what sends its requests
+     * @throws ExecutionException when the redirect or the answer fails a check, or the issuer refuses
+     */
+    void authorized(String id, URI caught, RequestSender sender) {
+        OAuthLogin login = (OAuthLogin) logins.get(id);
+        Holder holder = holders.get(id);
+        lock(holder);
+        try {
+            if (holder.failure != null) {
+                throw failed(id, holder.failure);
+            }
+            Authorizing authorizing = holder.authorizing;
+            holder.authorizing = null;
+            if (authorizing == null) {
+                throw new IllegalStateException("The login '" + id + "' has not asked for a person's login");
+            }
+            try {
+                holder.session = exchanged(login, holder, authorizing, caught, sender);
+            } catch (RuntimeException e) {
+                if (!Thread.currentThread().isInterrupted()) {
+                    holder.failure = e;
+                }
+                throw failed(id, e);
+            }
+        } finally {
+            holder.lock.unlock();
+        }
+    }
+
+    // the pushed authorization request, and the URL of the issuer's authorization endpoint the browser opens
+    private Authorization pushed(OAuthLogin login, Holder holder, RequestSender sender, Consumer<URI> mayOpen) {
+        OAuthCall call = call(login, holder, sender);
+        String id = login.id();
+        Endpoints endpoints = call.endpoints();
+        requireCodeFlow(id, endpoints, call.fapi());
+        mayOpen.accept(URI.create(endpoints.authorization()));
+        if (!call.clientSecrets().isEmpty()) {
+            throw new ExecutionException("The client id of the login '" + id + "' reads a secret, and a login of the"
+                    + " authorization code grant sends it in the person's browser");
+        }
+        String redirect = values.fillPublic(login.redirect(), call.variables(), FIELD + id + ".redirect");
+        if (!ModelChecks.isRedirect(redirect)) {
+            throw new ExecutionException("The redirect of the login '" + id + "' is not a redirect URI dc can catch:"
+                    + " https://, or http:// to a loopback host, with a host and no fragment");
+        }
+        if (ModelChecks.namesAnswer(redirect)) {
+            throw new ExecutionException("The redirect of the login '" + id + "' has a query that names state, code,"
+                    + " iss or error, which the issuer's answer adds to it");
+        }
+        String level = login.level() == null ? null
+                : values.fillPublic(login.level(), call.variables(), FIELD + id + ".level");
+        String url = call.proof().kind() == ClientProof.Kind.TLS && endpoints.mtlsPar() != null ? endpoints.mtlsPar()
+                : endpoints.par();
+        // the scope, filled once: what the pushed request asks for is what the ID token is required by
+        Set<String> scopeSecrets = new LinkedHashSet<>();
+        String scope = login.scope() == null ? null
+                : values.fill(login.scope(), call.variables(), FIELD + id + ".scope", scopeSecrets::add);
+        credentials.requireBound(scopeSecrets, url);
+        boolean openid = scope != null && Arrays.asList(scope.split(" ")).contains("openid");
+        String state = random();
+        String nonce = random();
+        String verifier = random();
+        Map<String, String> grant = new LinkedHashMap<>();
+        grant.put("response_type", "code");
+        grant.put("client_id", call.clientId());
+        grant.put("redirect_uri", redirect);
+        grant.put("state", state);
+        grant.put("nonce", nonce);
+        grant.put("code_challenge", challenge(verifier));
+        grant.put("code_challenge_method", "S256");
+        if (level != null) {
+            grant.put("acr_values", level);
+        }
+        if (scope != null) {
+            grant.put("scope", scope);
+        }
+        try (Sent sent = new Sent()) {
+            Answer answer = post(call, holder, sender, url, grant, null, null, sent);
+            Fetched fetched = answer.fetched();
+            try {
+                int status = fetched.response().statusCode();
+                if (status >= 300) {
+                    throw refused(id, PAR_ENDPOINT, status, fetched.body(), sent);
+                }
+                if (status != 201) {
+                    throw new ExecutionException("The " + PAR_ENDPOINT + " of the login '" + id + "' answered "
+                            + status + ", not 201 Created (RFC 9126)");
+                }
+                JsonNode pushed = json(fetched.body(), "The answer of the " + PAR_ENDPOINT + " of the login '" + id
+                        + "'");
+                String requestUri = text(pushed, "request_uri");
+                JsonNode expiresIn = pushed.get("expires_in");
+                if (requestUri == null || requestUri.isBlank() || expiresIn == null || !expiresIn.isIntegralNumber()
+                        || expiresIn.asLong() <= 0) {
+                    throw new ExecutionException("The answer of the " + PAR_ENDPOINT + " of the login '" + id
+                            + "' has no request_uri, or no expires_in (RFC 9126)");
+                }
+                String authorization = endpoints.authorization();
+                URI at = URI.create(authorization + (authorization.indexOf('?') < 0 ? '?' : '&') + "client_id="
+                        + encode(call.clientId()) + "&request_uri=" + encode(requestUri));
+                holder.authorizing = new Authorizing(call.issuer(), call.clientId(), redirect, level, openid, state,
+                        nonce, verifier);
+                return new Authorization(at, new SessionRedirect(URI.create(redirect), state));
+            } finally {
+                wipe(fetched);
+            }
+        }
+    }
+
+    // the redirect checked, then the code exchanged for the tokens, which are checked
+    private Session exchanged(OAuthLogin login, Holder holder, Authorizing asked, URI caught, RequestSender sender) {
+        String id = login.id();
+        Map<String, List<String>> answer = query(id, caught);
+        List<String> states = answer.getOrDefault("state", List.of());
+        if (states.size() != 1 || !MessageDigest.isEqual(states.getFirst().getBytes(StandardCharsets.UTF_8),
+                asked.state().getBytes(StandardCharsets.UTF_8))) {
+            throw new ExecutionException("The redirect of the login '" + id + "' is not the answer of its request"
+                    + " (state)");
+        }
+        OAuthCall call = call(login, holder, sender);
+        List<String> iss = answer.get("iss");
+        if (iss == null ? call.endpoints().issParameter() || call.fapi()
+                : iss.size() != 1 || !asked.issuer().equals(iss.getFirst())) {
+            throw new ExecutionException("The redirect of the login '" + id + "' " + (iss == null ? "has no iss,"
+                    + " which its issuer sends (RFC 9207)" : "is of another issuer (iss, RFC 9207)"));
+        }
+        List<String> errors = answer.get("error");
+        if (errors != null) {
+            String error = errors.size() == 1 && OAUTH_ERROR.matcher(errors.getFirst()).matches() ? errors.getFirst()
+                    : "(not an OAuth error code)";
+            throw new ExecutionException("The issuer of the login '" + id + "' gave no code: " + error);
+        }
+        List<String> codes = answer.getOrDefault("code", List.of());
+        if (codes.size() != 1 || codes.getFirst().isEmpty()) {
+            throw new ExecutionException("The redirect of the login '" + id + "' has no code, or more than one");
+        }
+        Map<String, String> grant = new LinkedHashMap<>();
+        grant.put(GRANT_TYPE, AUTHORIZATION_CODE_GRANT);
+        grant.put("code", codes.getFirst());
+        grant.put("redirect_uri", asked.redirect());
+        grant.put("code_verifier", asked.verifier());
+        // a code is used once: it is not sent again after no answer, or a 5xx but 503
+        RequestSender.Refreshing once = new RequestSender.Refreshing("the authorization code of the login '" + id
+                + "'", null);
+        try (Sent sent = new Sent()) {
+            Answer posted = post(call, holder, sender, tokenUrl(call), grant, null, once, sent);
+            try {
+                JsonNode token = tokenAnswer(id, posted.fetched(), sent);
+                Session session = session(call, token, posted.started(), 1);
+                String idToken = text(token, "id_token");
+                if (idToken == null && (asked.openid() || asked.level() != null)) {
+                    throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
+                            + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " asks for");
+                }
+                if (idToken != null) {
+                    IdTokens.check(new IdTokens.Expected(id, asked.issuer(), asked.clientId(), asked.nonce(),
+                            asked.level(), text(token, "access_token"), call.endpoints().idTokenAlgorithms(),
+                            call.fapi()), idToken, again -> jwks(call, holder, sender, again), Instant.now());
+                }
+                String refreshToken = text(token, "refresh_token");
+                if (refreshToken != null && !refreshToken.isEmpty()) {
+                    holder.refresh = credentials.hold(refreshToken);
+                }
+                return session;
+            } finally {
+                wipe(posted.fetched());
+            }
+        }
+    }
+
+    // a login of the authorization code grant whose token ended: renewed with the refresh token the run holds, never
+    // by a person again; a refresh token the issuer rotates replaces the one held
+    private Session renewCode(OAuthLogin login, Holder holder, RequestSender sender, long generation,
+                              Session current) {
+        HeldToken held = holder.refresh;
+        if (held == null) {
+            throw codeEnded(login, current);
+        }
+        String id = login.id();
+        OAuthCall call = call(login, holder, sender);
+        Map<String, String> grant = new LinkedHashMap<>();
+        grant.put(GRANT_TYPE, "refresh_token");
+        grant.put("refresh_token", null);
+        RequestSender.Refreshing once = new RequestSender.Refreshing("the refresh token of the login '" + id + "'",
+                null);
+        try (Sent sent = new Sent()) {
+            sent.borrow(held.secret());
+            Answer posted = post(call, holder, sender, tokenUrl(call), grant, held.secret(), once, sent);
+            try {
+                JsonNode token = tokenAnswer(id, posted.fetched(), sent);
+                String rotated = text(token, "refresh_token");
+                if (rotated != null && !rotated.isEmpty()
+                        && !held.secret().withChars(chars -> rotated.contentEquals(CharBuffer.wrap(chars)))) {
+                    holder.refresh = credentials.hold(rotated);
+                    held.close();
+                }
+                return session(call, token, posted.started(), generation);
+            } finally {
+                wipe(posted.fetched());
+            }
+        }
+    }
+
+    // a login of the authorization code grant is never run again by a person: before its journey caught the redirect
+    // nothing has its token; after, its token ended and the issuer gave no refresh token, and the run ends: a later
+    // run resumes from the pages it committed
+    private static ExecutionException codeEnded(OAuthLogin login, Session current) {
+        if (current == null) {
+            return new ExecutionException("The login '" + login.id() + "' is a person's login in the journey "
+                    + login.journey() + ", which has not ended its steps in the browser");
+        }
+        return new ExecutionException(LOGIN_EXPIRED + ": The token of the login '" + login.id() + "' has ended, and"
+                + " its issuer gave no refresh token: a login of the authorization code grant is not run again, as a"
+                + " person may be needed. A later run resumes from the pages this run committed");
+    }
+
+    // what an issuer must offer for the authorization code grant; checked before anything is sent to it
+    private static void requireCodeFlow(String id, Endpoints endpoints, boolean fapi) {
+        String of = "The issuer of the login '" + id + "' ";
+        if (endpoints.authorization() == null) {
+            throw new ExecutionException(of + "names no authorization_endpoint in its metadata");
+        }
+        if (endpoints.par() == null) {
+            throw new ExecutionException(of + "names no pushed_authorization_request_endpoint in its metadata: dc"
+                    + " pushes its authorization request (RFC 9126), so that nothing of it is in the browser");
+        }
+        if (endpoints.challengeMethods() == null || !endpoints.challengeMethods().contains("S256")) {
+            throw new ExecutionException(of + "does not offer PKCE with S256: its metadata's"
+                    + " code_challenge_methods_supported");
+        }
+        if (fapi && !endpoints.issParameter()) {
+            throw new ExecutionException(of + "does not send iss with its redirect (RFC 9207): FAPI 2.0 requires"
+                    + " authorization_response_iss_parameter_supported true");
+        }
+    }
+
+    // the keys of the issuer, from its jwks_uri, read once for the run, and once again when asked to: the issuer may
+    // have changed its keys since
+    private byte[] jwks(OAuthCall call, Holder holder, RequestSender sender, boolean again) {
+        if (holder.jwks != null && !again) {
+            return holder.jwks;
+        }
+        String id = call.id();
+        String url = call.endpoints().jwks();
+        if (url == null) {
+            throw new ExecutionException("The issuer of the login '" + id + "' names no jwks_uri in its metadata, and"
+                    + " its ID token is checked with its keys");
+        }
+        Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
+                Map.of(), null, null, ISSUER_ANSWERS, List.of());
+        Fetched fetched = sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null),
+                null, null);
+        if (call.fapi()) {
+            requireTls(id, fetched);
+        }
+        if (fetched.response().statusCode() != 200) {
+            throw new ExecutionException("The jwks_uri of the issuer of the login '" + id + "' answered "
+                    + fetched.response().statusCode());
+        }
+        holder.jwks = fetched.body().clone();
+        return holder.jwks;
+    }
+
+    // the parameters of a redirect's query, each decoded, in order; a name given twice keeps each value
+    private static Map<String, List<String>> query(String id, URI caught) {
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        String query = caught.getRawQuery();
+        if (query == null) {
+            return parameters;
+        }
+        try {
+            for (String pair : query.split("&", -1)) {
+                int equals = pair.indexOf('=');
+                String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), StandardCharsets.UTF_8);
+                String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8);
+                parameters.computeIfAbsent(name, _ -> new ArrayList<>()).add(value);
+            }
+        } catch (IllegalArgumentException _) {
+            throw new ExecutionException("The redirect of the login '" + id + "' has a query that is not encoded");
+        }
+        return parameters;
+    }
+
+    // 32 random bytes, base64url: a state, a nonce or a PKCE verifier (43 characters, RFC 7636 4.1)
+    private static String random() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    // the PKCE challenge of a verifier, S256 (RFC 7636 4.2)
+    static String challenge(String verifier) {
+        try {
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256")
+                    .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Where a person logs in for a login of the authorization code grant, in the browser of the journey it goes
+     * through, and the redirect that ends it.
+     *
+     * @param url      the issuer's authorization endpoint with the client id and the {@code request_uri} of the
+     *                 pushed request
+     * @param redirect the client's redirect URI with the state of the request
+     */
+    record Authorization(URI url, SessionRedirect redirect) {
+
+        /**
+         * The kind, never a URL.
+         *
+         * @return the text
+         */
+        @Override
+        public String toString() {
+            return "Authorization[]";
+        }
+    }
+
+    // what the pushed request of a login sent, which its redirect, its token request and its ID token are checked
+    // against
+    private record Authorizing(String issuer, String clientId, String redirect, String level, boolean openid,
+                               String state, String nonce, String verifier) {
+        @Override
+        public String toString() {
+            return "Authorizing[]";
+        }
+    }
+
+    // what every request of an oauth login to its issuer is made with, prepared before each run of it
+    private record OAuthCall(OAuthLogin login, String issuer, boolean fapi, Endpoints endpoints, String clientId,
+                             Set<String> clientSecrets, SigningKey key, String algorithm, Dpop dpop,
+                             Map<String, Object> variables) {
+
+        String id() {
+            return login.id();
+        }
+
+        ClientProof proof() {
+            return login.client();
+        }
+
+        @Override
+        public String toString() {
+            return "OAuthCall[" + login.id() + "]";
+        }
+    }
+
+    // an answer of the issuer, and when its request was sent
+    private record Answer(Fetched fetched, Instant started) {
+        @Override
+        public String toString() {
+            return "Answer[]";
+        }
+    }
+
+    // the issuer's metadata, read once, the client's id, key and algorithm, and the DPoP key, made once
+    private OAuthCall call(OAuthLogin login, Holder holder, RequestSender sender) {
         Map<String, Object> variables = new LinkedHashMap<>(runVariables);
         String id = login.id();
         String issuer = issuer(login, variables);
@@ -480,101 +938,120 @@ final class Logins {
         if (login.binding() == TokenBinding.DPOP && holder.dpop == null) {
             holder.dpop = Dpop.make();
         }
-        Dpop dpop = holder.dpop;
-        String url = proof.kind() == ClientProof.Kind.TLS && endpoints.mtlsToken() != null ? endpoints.mtlsToken()
-                : endpoints.token();
-        try (Renewals.Held lock = login.grant() == OAuthGrant.REFRESH_TOKEN ? renewal(id, login.refreshToken())
-                : null; Sent sent = new Sent()) {
-            RequestSender.Refreshing refreshing = lock == null ? null
-                    : new RequestSender.Refreshing(login.refreshToken(), lock);
-            // opened under the lock: another instance may have rotated it since. It stays in guarded memory
-            Secret refresh = login.grant() == OAuthGrant.REFRESH_TOKEN
-                    ? sent.guard(refreshToken(id, login.refreshToken())) : null;
-            Map<String, List<Value>> headers = new LinkedHashMap<>();
+        return new OAuthCall(login, issuer, fapi, endpoints, clientId, Set.copyOf(clientSecrets), holder.key,
+                algorithm, holder.dpop, variables);
+    }
+
+    private static String tokenUrl(OAuthCall call) {
+        return call.proof().kind() == ClientProof.Kind.TLS && call.endpoints().mtlsToken() != null
+                ? call.endpoints().mtlsToken() : call.endpoints().token();
+    }
+
+    // a form posted to an endpoint of the issuer with the client's proof, and a DPoP proof; sent once more, with a new
+    // proof, when the issuer asks for its DPoP nonce. A grant of null is the login's own
+    private Answer post(OAuthCall call, Holder holder, RequestSender sender, String url, Map<String, String> grant,
+                        Secret refresh, RequestSender.Refreshing refreshing, Sent sent) {
+        String id = call.id();
+        ClientProof proof = call.proof();
+        Dpop dpop = call.dpop();
+        Map<String, List<Value>> headers = new LinkedHashMap<>();
+        if (proof.kind() == ClientProof.Kind.SECRET) {
+            headers.put(AUTHORIZATION, List.of(new Template("${" + BASIC + "}")));
+        }
+        if (dpop != null) {
+            headers.put(Dpop.HEADER, List.of(new Template("${" + DPOP + "}")));
+        }
+        // made anew for each attempt: a grant, a client assertion and a DPoP proof are never sent twice
+        Supplier<RequestSender.OAuthAttempt> attempt = () -> {
+            Set<String> secrets = new LinkedHashSet<>(call.clientSecrets());
+            Map<String, String> form = form(call, grant, secrets::add);
+            credentials.requireBound(secrets, url);
+            Map<String, Object> filled = new LinkedHashMap<>();
+            filled.put(URL, url);
+            form.values().stream().filter(Objects::nonNull).forEach(value -> {
+                sent.add(value);
+                sent.add(encode(value));
+            });
             if (proof.kind() == ClientProof.Kind.SECRET) {
-                headers.put(AUTHORIZATION, List.of(new Template("${" + BASIC + "}")));
+                Secret secret = sent.guard(credentials.open(proof.name()));
+                String basic = secret.withChars(chars -> FormEncoding.basic(call.clientId(), CharBuffer.wrap(chars)));
+                sent.add(basic);
+                filled.put(BASIC, basic);
             }
             if (dpop != null) {
-                headers.put(Dpop.HEADER, List.of(new Template("${" + DPOP + "}")));
+                String made = dpop.proof("POST", url, null);
+                sent.add(made);
+                filled.put(DPOP, made);
             }
-            // made anew for each attempt: a grant, a client assertion and a DPoP proof are never sent twice
-            Supplier<RequestSender.OAuthAttempt> attempt = () -> {
-                Set<String> secrets = new LinkedHashSet<>(clientSecrets);
-                Map<String, String> form = form(login, proof, issuer, clientId, variables, holder.key, algorithm,
-                        secrets::add);
-                credentials.requireBound(secrets, url);
-                Map<String, Object> filled = new LinkedHashMap<>();
-                filled.put(URL, url);
-                form.values().stream().filter(Objects::nonNull).forEach(value -> {
-                    sent.add(value);
-                    sent.add(encode(value));
-                });
-                if (proof.kind() == ClientProof.Kind.SECRET) {
-                    Secret secret = sent.guard(credentials.open(proof.name()));
-                    String basic = secret.withChars(chars -> FormEncoding.basic(clientId, CharBuffer.wrap(chars)));
-                    sent.add(basic);
-                    filled.put(BASIC, basic);
+            byte[] body = refresh == null ? formBytes(form, null)
+                    : refresh.withChars(token -> formBytes(form, CharBuffer.wrap(token)));
+            return new RequestSender.OAuthAttempt(filled, body);
+        };
+        Request request = new Request(id, List.of(), Method.POST, new Template("${" + URL + "}"), null, null, null,
+                headers, null, null, ISSUER_ANSWERS, List.of());
+        Client via = proof.kind() == ClientProof.Kind.TLS ? tlsClient(id, holder, proof.name()) : null;
+        Instant started = Instant.now();
+        Fetched fetched = sender.sendForOAuth(request, attempt, via, refreshing);
+        try {
+            answered(id, holder, fetched, url, call.fapi());
+            if (dpop != null && useNonce(fetched, url, dpop)) {
+                // the issuer asks for its nonce: once more, with a new proof that carries it
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("An endpoint of the issuer of the login '{}' asks for its DPoP nonce: sent again once"
+                            + " with it", id);
                 }
-                if (dpop != null) {
-                    String made = dpop.proof("POST", url, null);
-                    sent.add(made);
-                    filled.put(DPOP, made);
-                }
-                byte[] body = refresh == null ? formBytes(form, null)
-                        : refresh.withChars(token -> formBytes(form, CharBuffer.wrap(token)));
-                return new RequestSender.OAuthAttempt(filled, body);
-            };
-            Request token = new Request(id, List.of(), Method.POST, new Template("${" + URL + "}"), null, null, null,
-                    headers, null, null, ISSUER_ANSWERS, List.of());
-            Client via = proof.kind() == ClientProof.Kind.TLS ? tlsClient(id, holder, proof.name()) : null;
-            Instant started = Instant.now();
-            Fetched fetched = sender.sendForOAuth(token, attempt, via, refreshing);
-            try {
-                answered(id, holder, fetched, url, fapi);
-                if (dpop != null && useNonce(fetched, url, dpop)) {
-                    // the issuer asks for its nonce: once more, with a new proof that carries it
-                    if (LOG.isInfoEnabled()) {
-                        LOG.info("The token endpoint of the login '{}' asks for its DPoP nonce: sent again once with"
-                                + " it", id);
-                    }
-                    started = Instant.now();
-                    wipe(fetched);
-                    fetched = sender.sendForOAuth(token, attempt, via, refreshing);
-                    answered(id, holder, fetched, url, fapi);
-                }
-                int status = fetched.response().statusCode();
-                if (status >= 300) {
-                    throw refused(id, status, fetched.body(), sent);
-                }
-                JsonNode answer = json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
-                if (refresh != null) {
-                    // first of all: the issuer has taken the refresh token, and a new one it gives is the only one
-                    // that works now, whatever else of the answer fails the login
-                    rotated(id, login.refreshToken(), refresh, text(answer, "refresh_token"));
-                }
-                String type = text(answer, "token_type");
-                String expected = dpop != null ? "dpop" : "bearer";
-                if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
-                    throw new ExecutionException("The token of the login '" + id + "' is not a "
-                            + (dpop != null ? "DPoP token: the issuer did not bind it to dc's key (bind dpop)"
-                            : "bearer token"));
-                }
-                String accessToken = text(answer, "access_token");
-                if (accessToken == null || accessToken.isBlank()) {
-                    throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
-                            + " access_token");
-                }
-                JsonNode expiresIn = answer.get("expires_in");
-                Instant expires = expiresIn == null || expiresIn.isNull() ? null
-                        : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
-                // the header holds the token; of a DPoP login the session keeps its hash, which a proof binds, and no
-                // second copy of the token
-                return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
-                        + accessToken)), Set.of(), started, expires, dpop,
-                        dpop != null ? Dpop.ath(accessToken) : null, null);
-            } finally {
+                started = Instant.now();
                 wipe(fetched);
+                fetched = sender.sendForOAuth(request, attempt, via, refreshing);
+                answered(id, holder, fetched, url, call.fapi());
             }
+        } catch (RuntimeException e) {
+            wipe(fetched);
+            throw e;
+        }
+        return new Answer(fetched, started);
+    }
+
+    // the answer of the token endpoint, a token: a JSON object, or the refusal
+    private static JsonNode tokenAnswer(String id, Fetched fetched, Sent sent) {
+        int status = fetched.response().statusCode();
+        if (status >= 300) {
+            throw refused(id, TOKEN_ENDPOINT, status, fetched.body(), sent);
+        }
+        return json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
+    }
+
+    // the session of a token: its type the binding's, an access token, and when it expires
+    private static Session session(OAuthCall call, JsonNode answer, Instant started, long generation) {
+        String id = call.id();
+        Dpop dpop = call.dpop();
+        String type = text(answer, "token_type");
+        String expected = dpop != null ? "dpop" : "bearer";
+        if (type == null || !type.toLowerCase(Locale.ROOT).equals(expected)) {
+            throw new ExecutionException("The token of the login '" + id + "' is not a "
+                    + (dpop != null ? "DPoP token: the issuer did not bind it to dc's key (bind dpop)"
+                    : "bearer token"));
+        }
+        String accessToken = text(answer, "access_token");
+        if (accessToken == null || accessToken.isBlank()) {
+            throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
+                    + " access_token");
+        }
+        JsonNode expiresIn = answer.get("expires_in");
+        Instant expires = expiresIn == null || expiresIn.isNull() ? null
+                : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
+        // the header holds the token; of a DPoP login the session keeps its hash, which a proof binds, and no second
+        // copy of the token
+        return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
+                + accessToken)), Set.of(), started, expires, dpop, dpop != null ? Dpop.ath(accessToken) : null, null);
+    }
+
+    private static void lock(Holder holder) {
+        try {
+            holder.lock.lockInterruptibly();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
         }
     }
 
@@ -729,37 +1206,43 @@ final class Logins {
         }
     }
 
-    // the form of a token request: the grant, and the client's proof when it goes in the form; the refresh token's
-    // value is null, as it is written from guarded memory when the form is encoded (formBytes)
-    private Map<String, String> form(OAuthLogin login, ClientProof proof, String issuer, String clientId,
-                                     Map<String, Object> variables, SigningKey key, String algorithm,
-                                     Consumer<String> read) {
+    // the form of a request to the issuer: the grant (the login's own, or the one given: a pushed authorization
+    // request, a code, a refresh token the run holds), its scope but with a code, its resources, and the client's proof
+    // when it goes in the form; the refresh token's value is null, as it is written from guarded memory when the form
+    // is encoded (formBytes)
+    private Map<String, String> form(OAuthCall call, Map<String, String> grant, Consumer<String> read) {
+        OAuthLogin login = call.login();
         String id = login.id();
+        Map<String, Object> variables = call.variables();
         Map<String, String> form = new LinkedHashMap<>();
-        if (login.grant() == OAuthGrant.JWT_BEARER) {
+        if (grant == null && login.grant() == OAuthGrant.JWT_BEARER) {
             form.put(GRANT_TYPE, JWT_BEARER_GRANT);
-            form.put(ASSERTION, signer.grant(login, issuer, variables, key, algorithm, read));
+            form.put(ASSERTION, signer.grant(login, call.issuer(), variables, call.key(), call.algorithm(), read));
             return form;
         }
-        if (login.grant() == OAuthGrant.REFRESH_TOKEN) {
+        if (grant != null) {
+            form.putAll(grant);
+        } else if (login.grant() == OAuthGrant.REFRESH_TOKEN) {
             form.put(GRANT_TYPE, "refresh_token");
             form.put("refresh_token", null);
         } else {
             form.put(GRANT_TYPE, "client_credentials");
         }
-        if (login.scope() != null) {
+        // the authorization code grant asks for its scope in its pushed request, filled once there
+        if (login.scope() != null && login.grant() != OAuthGrant.AUTHORIZATION_CODE) {
             form.put("scope", values.fill(login.scope(), variables, FIELD + id + ".scope", read));
         }
         for (int i = 0; i < login.resources().size(); i++) {
             form.put("resource" + RESOURCE_SEPARATOR + i, values.fill(login.resources().get(i), variables,
                     FIELD + id + ".resources[" + i + "]", read));
         }
-        switch (proof.kind()) {
+        switch (call.proof().kind()) {
             case CERTIFICATE, KEY -> {
                 form.put("client_assertion_type", CLIENT_ASSERTION);
-                form.put("client_assertion", signer.assertion(id, clientId, issuer, key, algorithm));
+                form.put("client_assertion", signer.assertion(id, call.clientId(), call.issuer(), call.key(),
+                        call.algorithm()));
             }
-            case TLS -> form.put("client_id", clientId);
+            case TLS -> form.put("client_id", call.clientId());
             // the client secret goes in Authorization: Basic, never in the form
             case SECRET -> {
                 // nothing in the form
@@ -869,6 +1352,15 @@ final class Logins {
                 holder.tls.close();
                 holder.tls = null;
             }
+            holder.lock.lock();
+            try {
+                if (holder.refresh != null) {
+                    holder.refresh.close();
+                    holder.refresh = null;
+                }
+            } finally {
+                holder.lock.unlock();
+            }
         });
         synchronized (held) {
             held.forEach(Renewals.Held::close);
@@ -878,9 +1370,9 @@ final class Logins {
 
     // an answer of the token endpoint that is not a token: a redirect, which dc does not follow, or an error. The
     // error code and the status are logged; its description only with every value the login sent masked out of it
-    private static ExecutionException refused(String id, int status, byte[] body, Sent sent) {
+    private static ExecutionException refused(String id, String endpoint, int status, byte[] body, Sent sent) {
         if (status < 400) {
-            return new ExecutionException("The token endpoint of the login '" + id + "' answered " + status + ", a"
+            return new ExecutionException("The " + endpoint + " of the login '" + id + "' answered " + status + ", a"
                     + " redirect, which dc does not follow");
         }
         String error = null;
@@ -898,11 +1390,11 @@ final class Logins {
             error = "(not an OAuth error code)";
         }
         if (LOG.isWarnEnabled()) {
-            LOG.warn("The token endpoint of the login '{}' refused it: {} {}{}", id, status,
+            LOG.warn("The {} of the login '{}' refused it: {} {}{}", endpoint, id, status,
                     error == null ? "(no error code)" : error,
                     description == null ? "" : ": " + sent.masked(description));
         }
-        return new ExecutionException("The token endpoint of the login '" + id + "' refused it: " + status
+        return new ExecutionException("The " + endpoint + " of the login '" + id + "' refused it: " + status
                 + (error == null ? "" : " " + error));
     }
 
@@ -974,9 +1466,19 @@ final class Logins {
      * @param dpopAlgorithms its {@code dpop_signing_alg_values_supported}, or {@code null} when it names none
      * @param tlsBound       its {@code tls_client_certificate_bound_access_tokens}: whether it binds tokens to
      *                       certificates
+     * @param authorization  its {@code authorization_endpoint}, or {@code null}
+     * @param par            its {@code pushed_authorization_request_endpoint}, or {@code null}
+     * @param mtlsPar        the {@code pushed_authorization_request_endpoint} of its {@code mtls_endpoint_aliases}, or
+     *                       {@code null}
+     * @param jwks           its {@code jwks_uri}, or {@code null}
+     * @param challengeMethods its {@code code_challenge_methods_supported}, or {@code null} when it names none
+     * @param issParameter   its {@code authorization_response_iss_parameter_supported}: whether its redirect has
+     *                       {@code iss}
+     * @param idTokenAlgorithms its {@code id_token_signing_alg_values_supported}, or {@code null} when it names none
      */
     record Endpoints(String token, String mtlsToken, List<String> algorithms, List<String> dpopAlgorithms,
-                     boolean tlsBound) {
+                     boolean tlsBound, String authorization, String par, String mtlsPar, String jwks,
+                     List<String> challengeMethods, boolean issParameter, List<String> idTokenAlgorithms) {
     }
 
     // RFC 8414's metadata of the issuer, else OpenID Connect's, which is read only when the first is not there (404 or
@@ -1019,9 +1521,16 @@ final class Logins {
             String mtls = aliases != null && aliases.isObject() && aliases.get("token_endpoint") != null
                     ? https(id, text(aliases, "token_endpoint"), "mtls_endpoint_aliases.token_endpoint") : null;
             JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
+            String par = "pushed_authorization_request_endpoint";
+            String mtlsPar = aliases != null && aliases.isObject() && aliases.get(par) != null
+                    ? https(id, text(aliases, par), "mtls_endpoint_aliases." + par) : null;
+            JsonNode iss = metadata.get("authorization_response_iss_parameter_supported");
             return new Endpoints(token, mtls, texts(metadata.get("token_endpoint_auth_signing_alg_values_supported")),
                     texts(metadata.get("dpop_signing_alg_values_supported")), bound != null && bound.isBoolean()
-                    && bound.asBoolean());
+                    && bound.asBoolean(), optional(id, metadata, "authorization_endpoint"), optional(id, metadata, par),
+                    mtlsPar, optional(id, metadata, "jwks_uri"), texts(metadata.get("code_challenge_methods_supported")),
+                    iss != null && iss.isBoolean() && iss.asBoolean(),
+                    texts(metadata.get("id_token_signing_alg_values_supported")));
         }
         throw new ExecutionException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
                 + " OpenID Connect's is there");
@@ -1039,6 +1548,11 @@ final class Logins {
             }
         }
         return List.copyOf(texts);
+    }
+
+    // an endpoint of the metadata that only some logins need: null when it is not there, https when it is
+    private static String optional(String id, JsonNode metadata, String field) {
+        return metadata.get(field) == null ? null : https(id, text(metadata, field), field);
     }
 
     private static String https(String id, String endpoint, String field) {
@@ -1232,6 +1746,7 @@ final class Logins {
     private static final class Sent implements AutoCloseable {
         private final List<CharSequence> values = new ArrayList<>();
         private final List<Secret> guarded = new ArrayList<>();
+        private final List<Secret> owned = new ArrayList<>();
 
         void add(String value) {
             values.add(value);
@@ -1240,7 +1755,13 @@ final class Logins {
         // a secret the login opened, which is closed with this
         Secret guard(Secret secret) {
             guarded.add(secret);
+            owned.add(secret);
             return secret;
+        }
+
+        // a secret the run holds, which is masked and not closed with this
+        void borrow(Secret secret) {
+            guarded.add(secret);
         }
 
         // the text with every value, and every secret as it is and as a form writes it, masked
@@ -1265,7 +1786,7 @@ final class Logins {
 
         @Override
         public void close() {
-            guarded.forEach(Secret::close);
+            owned.forEach(Secret::close);
         }
     }
 
@@ -1283,5 +1804,12 @@ final class Logins {
         private Dpop dpop;
         // guarded by holder.lock: set by a run of the login, which runs under it
         private boolean clockWarned;
+        // guarded by holder.lock, of a login of the authorization code grant: whether it asked for a person's login,
+        // what its pushed request sent until its redirect is caught, the refresh token the issuer gave, and the keys
+        // of the issuer
+        private boolean asked;
+        private Authorizing authorizing;
+        private HeldToken refresh;
+        private byte[] jwks;
     }
 }

@@ -15,7 +15,12 @@ public enum GrantKind {
     /**
      * <code>refresh token "name"</code>: the refresh token grant of RFC 6749, the refresh token a secret by its name.
      */
-    REFRESH_TOKEN("refresh token");
+    REFRESH_TOKEN("refresh token"),
+    /**
+     * <code>authorization code through journey</code>: the authorization code grant of RFC 6749, with PAR and PKCE, a
+     * person logging in in the browser of the journey.
+     */
+    AUTHORIZATION_CODE("authorization code");
 
     private final String words;
 

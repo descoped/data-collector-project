@@ -35,8 +35,11 @@ Specification
           name "ske-p12-certs"
       grant JWT_BEARER
       refreshToken null
+      journey null
+      redirect null
       scope
         Template "folkeregister:deling/svalbardregister folkeregister:deling/offentligmedhjemmel"
+      level null
       resources []
       claims {}
       binding null

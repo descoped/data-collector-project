@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +49,11 @@ import java.util.regex.Pattern;
  * ({@link Page#movesFocusTo}, {@link Page#opensOnFocus}). A command it does not know is refused. It keeps every command it was sent
  * ({@link #commands()}), the URLs it opened, what was clicked, chosen and typed, and the proxy and the
  * {@code User-Agent} a session set.
+ * <p>
+ * A page may be made when its URL is opened ({@link #route}), as an issuer's login page that holds what its URL asks.
+ * {@code Fetch.enable} takes one pattern, matched as Chromium's ({@link #globMatches}): a navigation it matches is not
+ * opened, the page stays, and the connection that enabled it is sent {@code Fetch.requestPaused}; the URLs it paused
+ * ({@link #caught()}) and the requests failed ({@link #failed()}) are kept.
  */
 public final class ScriptedChromium implements AutoCloseable {
 
@@ -72,6 +78,10 @@ public final class ScriptedChromium implements AutoCloseable {
     private final Undertow server;
     private final int port;
     private final Map<String, Page> site = new LinkedHashMap<>();
+    // the pages made when they are opened, by the prefix of their URLs
+    private final Map<String, Function<URI, Page>> routes = new LinkedHashMap<>();
+    private final List<String> caught = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> failed = Collections.synchronizedList(new ArrayList<>());
     private final List<String> commands = Collections.synchronizedList(new ArrayList<>());
     private final List<String> opened = Collections.synchronizedList(new ArrayList<>());
     private final List<String> clicked = Collections.synchronizedList(new ArrayList<>());
@@ -310,6 +320,67 @@ public final class ScriptedChromium implements AutoCloseable {
     }
 
     /**
+     * Makes the page of each URL that starts with a prefix when it is opened, as an identity provider's page that
+     * holds what the URL asks; a URL served with {@link #serve} is that page.
+     *
+     * @param prefix the prefix
+     * @param pages  the page of a URL, or {@code null} for a page that answers 404
+     * @return this browser
+     */
+    public synchronized ScriptedChromium route(String prefix, Function<URI, Page> pages) {
+        routes.put(prefix, pages);
+        return this;
+    }
+
+    /**
+     * The URLs of the navigations the pattern of {@code Fetch.enable} paused, in order: the page stayed where it was,
+     * and the URL was not opened.
+     *
+     * @return the URLs
+     */
+    public List<String> caught() {
+        synchronized (caught) {
+            return List.copyOf(caught);
+        }
+    }
+
+    /**
+     * The ids of the paused requests the session failed ({@code Fetch.failRequest}), each with its reason.
+     *
+     * @return the ids and reasons, as {@code id=reason}
+     */
+    public List<String> failed() {
+        synchronized (failed) {
+            return List.copyOf(failed);
+        }
+    }
+
+    /**
+     * Whether a URL matches a pattern of {@code Fetch.enable} as Chromium's does: {@code *} any number of characters,
+     * {@code ?} one, and a backslash escapes the next.
+     *
+     * @param pattern the pattern
+     * @param url     the URL
+     * @return whether it matches
+     */
+    public static boolean globMatches(String pattern, String url) {
+        StringBuilder regex = new StringBuilder();
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '\\' && i + 1 < pattern.length()) {
+                regex.append(Pattern.quote(String.valueOf(pattern.charAt(++i))));
+            } else if (c == '*') {
+                regex.append(".*");
+            } else if (c == '?') {
+                regex.append('.');
+            } else {
+                regex.append(Pattern.quote(String.valueOf(c)));
+            }
+        }
+        return Pattern.compile(regex.toString(), Pattern.DOTALL).matcher(url).matches();
+    }
+
+    /**
      * The methods of the commands the sessions sent, in the order they came.
      *
      * @return a copy
@@ -457,15 +528,30 @@ public final class ScriptedChromium implements AutoCloseable {
         private String marked;
         // whether the page being opened was opened by a field taking the focus, and has its first field focused
         private boolean opensFocused;
+        // the pattern of Fetch.enable, and the connection that enabled it, which is told of a navigation it pauses
+        private String pattern;
+        private Connection fetching;
+        private int paused;
 
         Browser(int start) {
             this.start = start;
         }
 
-        // opens a URL: the scripted page, or a page that answers 404
+        // opens a URL: a navigation the pattern of Fetch.enable matches is paused and reported, and the page stays;
+        // else the scripted page, or a page that answers 404
         void open(String target) {
+            if (pattern != null && fetching != null && globMatches(pattern, target)) {
+                caught.add(target);
+                ObjectNode event = JSON.createObjectNode().put("method", "Fetch.requestPaused")
+                        .put("sessionId", SESSION);
+                ObjectNode params = event.putObject("params").put("requestId", "interception-job-" + (++paused) + ".0")
+                        .put("frameId", TARGET).put("resourceType", "Document");
+                params.putObject("request").put("url", target).put("method", "GET").putObject("headers");
+                fetching.send(event);
+                return;
+            }
             opened.add(target);
-            Page page = site.get(target);
+            Page page = page(target);
             url = target;
             document++;
             located = null;
@@ -496,6 +582,25 @@ public final class ScriptedChromium implements AutoCloseable {
                 }, page.delay().toNanos(), TimeUnit.NANOSECONDS);
             }
         }
+    }
+
+    // the page of a URL: the one served at it, or the one a route makes for it
+    private Page page(String url) {
+        Page page = site.get(url);
+        if (page != null) {
+            return page;
+        }
+        for (Map.Entry<String, Function<URI, Page>> route : routes.entrySet()) {
+            if (url.startsWith(route.getKey())) {
+                Page made = route.getValue().apply(URI.create(url));
+                if (made != null) {
+                    // kept, so that its clicks and its leaks are the same page's
+                    site.put(url, made);
+                }
+                return made;
+            }
+        }
+        return null;
     }
 
     // one connection to the browser; its commands are answered in order, on a thread of its own
@@ -566,13 +671,19 @@ public final class ScriptedChromium implements AutoCloseable {
                         }
                         String text = params.path("text").asText();
                         typed.add(now.focused + "=" + text);
-                        Page page = site.get(now.url);
+                        Page page = page(now.url);
                         if (page != null && page.leaks()) {
                             now.html = now.html.replace("</body>", "<p id=\"copy\" data-copy=\"" + text + "\">"
                                     + text + "</p></body>");
                         }
                     }
                     case "Emulation.setUserAgentOverride" -> userAgent = params.path("userAgent").asText(null);
+                    case "Fetch.enable" -> {
+                        now.pattern = params.path("patterns").path(0).path("urlPattern").asText(null);
+                        now.fetching = this;
+                    }
+                    case "Fetch.failRequest" -> failed.add(params.path("requestId").asText() + "="
+                            + params.path("errorReason").asText());
                     case "Page.navigate" -> {
                         now.open(params.path("url").asText());
                         result.put("frameId", TARGET).put("loaderId", "LID-" + now.document);
@@ -597,7 +708,7 @@ public final class ScriptedChromium implements AutoCloseable {
                         if ("mouseReleased".equals(params.path("type").asText()) && now.located != null) {
                             String selector = now.located;
                             clicked.add(selector);
-                            Page page = site.get(now.url);
+                            Page page = page(now.url);
                             String target = page == null ? null : page.clicks().get(selector);
                             if (target != null) {
                                 now.open(URI.create(now.url).resolve(target).toString());
@@ -726,7 +837,7 @@ public final class ScriptedChromium implements AutoCloseable {
             send(message);
         }
 
-        private void send(ObjectNode message) {
+        void send(ObjectNode message) {
             if (closed) {
                 return;
             }

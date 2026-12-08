@@ -24,12 +24,14 @@ import io.descoped.dc.dsl.syntax.GrantKind;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Issuer;
+import io.descoped.dc.dsl.syntax.Level;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Profile;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.ProofKind;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
@@ -96,11 +98,21 @@ final class LoginWriter {
             case JWT_BEARER -> GrantKind.JWT_BEARER;
             case CLIENT_CREDENTIALS -> GrantKind.CLIENT_CREDENTIALS;
             case REFRESH_TOKEN -> GrantKind.REFRESH_TOKEN;
+            case AUTHORIZATION_CODE -> GrantKind.AUTHORIZATION_CODE;
         }, login.refreshToken() == null ? null : ValueWriter.plain(printing, login.refreshToken(), at,
-                "refreshToken", "the refresh token of " + block)));
+                "refreshToken", "the refresh token of " + block), login.journey() == null ? null
+                : printing.name(login.journey(), at, "journey", "the journey of " + block)));
+        if (login.redirect() != null) {
+            lines.add(new Redirect(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
+                    login.redirect(), at, "redirect", "the redirect URI of " + block)));
+        }
         if (login.scope() != null) {
             lines.add(new Scope(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.scope(), at,
                     "scope", "the scope of " + block)));
+        }
+        if (login.level() != null) {
+            lines.add(new Level(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing, login.level(), at,
+                    "level", "the level of " + block)));
         }
         for (int i = 0; i < login.resources().size(); i++) {
             lines.add(new Resource(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,

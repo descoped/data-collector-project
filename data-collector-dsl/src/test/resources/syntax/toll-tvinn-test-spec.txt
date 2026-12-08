@@ -48,6 +48,7 @@ SpecificationFile 0-775 1:1
                 TextPart 299-313 10:25 written="ssb-test-certs" text="ssb-test-certs"
           Grant 319-335 11:5 kind=JWT_BEARER
             refreshToken null
+            journey null
           Scope 340-384 12:5
             value StringLiteral 346-384 12:11 written="\"toll:declaration/clearance/feed.read\""
               parts

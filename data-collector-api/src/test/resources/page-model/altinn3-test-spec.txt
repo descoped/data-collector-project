@@ -37,8 +37,11 @@ Specification
           name "ssb-test-certs"
       grant JWT_BEARER
       refreshToken null
+      journey null
+      redirect null
       scope
         Template "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
+      level null
       resources
         Template "https://tt02.altinn.no/maskinporten-api/"
       claims {}

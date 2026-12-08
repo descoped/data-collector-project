@@ -34,8 +34,8 @@ final class JourneyWriter {
         String named = Printing.named(JourneyFeature.JOURNEY, journey.id());
         printing.uses(JourneyFeature.NAME, () -> at, null);
         Name name = printing.name(journey.id(), at, "id", "the function");
-        io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, journey.url(), at, "url", "the URL of "
-                + named);
+        io.descoped.dc.dsl.syntax.Value url = journey.url() == null ? null : ValueWriter.value(printing,
+                journey.url(), at, "url", "the URL of " + named);
         List<JourneyLine> lines = new ArrayList<>();
         lines.add(ValueWriter.fetch(printing, journey.fetch(), at, named));
         for (int i = 0; i < journey.browserSteps().size(); i++) {
@@ -71,6 +71,8 @@ final class JourneyWriter {
                     case WaitFor.Element(var selector) -> new io.descoped.dc.dsl.syntax.WaitFor(Printing.NO_SPAN,
                             Printing.NO_TRIVIA, WaitKind.ELEMENT, QueryWriter.query(printing, selector,
                             at.part("until")), null, bound);
+                    case WaitFor.Redirect _ -> new io.descoped.dc.dsl.syntax.WaitFor(Printing.NO_SPAN,
+                            Printing.NO_TRIVIA, WaitKind.REDIRECT, null, null, bound);
                 };
             }
         };

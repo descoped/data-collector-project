@@ -340,7 +340,8 @@ class OAuthProviderTest {
         assertTrue(OAuthProvider.hostMapping(testServer).endsWith(";" + OAuthProvider.MTLS + "=" + base + ";"
                 + OAuthProvider.RESOURCE + "=" + base));
         Map<?, ?> metadata = json(send(request("/.well-known/oauth-authorization-server").GET()));
-        assertEquals(Map.of("token_endpoint", OAuthProvider.MTLS + "/token"), metadata.get("mtls_endpoint_aliases"));
+        assertEquals(Map.of("token_endpoint", OAuthProvider.MTLS + "/token", "pushed_authorization_request_endpoint",
+                OAuthProvider.MTLS + "/par"), metadata.get("mtls_endpoint_aliases"));
 
         String form = "grant_type=client_credentials&client_id=" + CLIENT_ID;
         HttpResponse<String> accepted = tls(base, pair, mine, form);

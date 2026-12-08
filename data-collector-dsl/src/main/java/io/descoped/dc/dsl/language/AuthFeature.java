@@ -15,7 +15,9 @@ import static io.descoped.dc.dsl.language.WordBuilder.word;
  * The feature {@code auth 1}: the logins, which give a request the credentials a source asks for, and the line of a
  * request that uses one. A login is one of three kinds: a login by requests, whose requests and headers the text
  * writes; {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
- * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}); and a login {@code from} a journey
+ * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}), by a grant dc makes alone or by a
+ * person's login in the browser of a journey ({@code grant authorization code through}); and a login {@code from} a
+ * journey
  * of {@code journey}, whose session is the cookies the journey's browser holds when its browser steps end. It builds
  * on {@code api} and
  * {@code crawl}: a request, a feed and a crawl take its {@code auth} line, and the blocks of a login by requests take
@@ -87,6 +89,22 @@ public final class AuthFeature {
     public static final String GRANT = "grant";
 
     /**
+     * The keyword after <code>grant authorization code</code> before the name of the journey in whose browser a person
+     * logs in.
+     */
+    public static final String THROUGH = "through";
+
+    /**
+     * The word of the redirect URI of an {@code oauth} login of the authorization code grant.
+     */
+    public static final String REDIRECT = "redirect";
+
+    /**
+     * The word of the authentication context class an {@code oauth} login of the authorization code grant asks for.
+     */
+    public static final String LEVEL = "level";
+
+    /**
      * The word of the scope an {@code oauth} login asks for.
      */
     public static final String SCOPE = "scope";
@@ -149,6 +167,10 @@ public final class AuthFeature {
     private static final String FAPI_UNBOUND = "auth.fapi-unbound";
     private static final String CYCLE = "auth.cycle";
     private static final String NOT_A_JOURNEY = "auth.not-a-journey";
+    private static final String NOT_FOR_GRANT = "auth.not-for-grant";
+    private static final String NOT_A_REDIRECT = "auth.not-a-redirect";
+    private static final String REDIRECT_QUERY = "auth.redirect-query";
+    private static final String JOURNEY_TAKEN = "auth.journey-taken";
     private static final String VALUE = "value";
     private static final String NAME_SLOT = "name";
     private static final String QUERY_SLOT = "query";
@@ -180,7 +202,8 @@ public final class AuthFeature {
                 .means("A login: by requests, a block of the requests that get a token and the headers the token"
                         + " gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose"
                         + " token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each"
-                        + " request; or from a journey, whose session is the cookies the journey's browser holds"
+                        + " request, by a grant dc makes alone or by a person's login in a journey's browser; or from"
+                        + " a journey, whose session is the cookies the journey's browser holds"
                         + " when its browser steps end, read once and kept as a login by requests keeps its own. Its"
                         + " session goes only to the origin of the source's URL and to those the login lists.")
                 .codes("model.duplicate-auth", NOT_A_JOURNEY).build());
@@ -239,7 +262,9 @@ public final class AuthFeature {
                         List.of(keyword("client"), keyword("credentials")),
                         List.of(keyword("refresh"), keyword("token"), slot("string", "the name of the secret that"
                                 + " holds the refresh token in the worker's secrets provider, which must be able to"
-                                + " write; plain text")))))
+                                + " write; plain text")),
+                        List.of(keyword("authorization"), keyword("code"), keyword(THROUGH), slot(NAME_SLOT,
+                                "the id of the journey in whose browser a person logs in")))))
                 .means("How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs"
                         + " with the client's key or certificate and posts as the grant, with only iss (the client"
                         + " id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim"
@@ -248,12 +273,29 @@ public final class AuthFeature {
                         + " for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh"
                         + " token the worker's secrets provider holds under the name, the client proving itself as for"
                         + " client credentials, and a refresh token the issuer rotates written back before the new"
-                        + " access token is used.")
-                .codes(CLIENT_PROOF, FAPI_GRANT).build());
+                        + " access token is used; or authorization code, the grant of RFC 6749 4.1 with a pushed"
+                        + " authorization request (RFC 9126) and PKCE (RFC 7636): a person logs in at the issuer in the"
+                        + " browser of the journey, dc catches the issuer's redirect there before it leaves the"
+                        + " browser, checks its state and iss (RFC 9207), exchanges the code, the client proving itself"
+                        + " as for client credentials, and checks the ID token; it is never run again in a run, and a"
+                        + " refresh token it gives is held in guarded memory for the run alone.")
+                .codes(CLIENT_PROOF, FAPI_GRANT, NOT_A_JOURNEY, JOURNEY_TAKEN).build());
+        words.add(word(REDIRECT, OAUTH, OAUTH_LINE, 2).once()
+                .follows(slot(VALUE, "the redirect URI the client is registered with: https://, or http:// to a"
+                        + " loopback host, no fragment, and no state, code, iss or error in its query; not secret"))
+                .means("The client's redirect URI, of the authorization code grant alone, which it requires: the"
+                        + " issuer sends the person's browser there with the code, and dc catches that navigation in"
+                        + " the journey's browser before it leaves it; dc serves nothing there.")
+                .codes(NOT_FOR_GRANT, NOT_A_REDIRECT, REDIRECT_QUERY).build());
         words.add(word(SCOPE, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the scope, its values separated by spaces"))
-                .means("The scope the login asks for: in a JWT bearer grant its scope claim, in a client"
-                        + " credentials grant its scope parameter.").build());
+                .means("The scope the login asks for: in a JWT bearer grant its scope claim, in the other grants its"
+                        + " scope parameter; with openid, an authorization code grant requires an ID token.").build());
+        words.add(word(LEVEL, OAUTH, OAUTH_LINE, 2).once()
+                .follows(slot(VALUE, "the authentication context class, such as idporten-loa-high; not secret"))
+                .means("The level of the person's login, of the authorization code grant alone: dc asks for it"
+                        + " (acr_values) and requires it in the ID token (acr), exactly.")
+                .codes(NOT_FOR_GRANT).build());
         words.add(word(RESOURCE, OAUTH, OAUTH_LINE, 2)
                 .follows(slot(VALUE, "a resource indicator, an absolute URL"))
                 .means("A resource the token is for (RFC 8707): in a JWT bearer grant its resource claim, in a"
@@ -273,10 +315,12 @@ public final class AuthFeature {
                 .codes(TLS_BUNDLE, FAPI_UNBOUND).build());
         words.add(word(PROFILE, OAUTH, OAUTH_LINE, 3).once()
                 .follows(keyword(FAPI), slot("number", "the version of FAPI: 2"))
-                .means("The login must meet the FAPI 2.0 Security Profile: the grant client credentials or refresh"
-                        + " token, the client proving itself with a key, a certificate or mutual TLS, a bound token,"
-                        + " and only PS256, ES256 or EdDSA; dc checks the text before the run, the issuer's metadata"
-                        + " and the key at its start, and every answer.")
+                .means("The login must meet the FAPI 2.0 Security Profile: the grant client credentials, refresh"
+                        + " token or authorization code (whose issuer must offer PAR, PKCE with S256 and the iss of"
+                        + " RFC 9207), the client proving itself with a key, a certificate or mutual TLS, a bound"
+                        + " token, and only PS256, ES256 or EdDSA, for what dc signs and for an ID token; dc checks"
+                        + " the text before the run, the issuer's metadata and the key at its start, and every"
+                        + " answer.")
                 .codes(FAPI_GRANT, FAPI_CLIENT_PROOF, FAPI_UNBOUND).build());
         words.add(word(FOR, OAUTH, LOGIN_ORIGIN, 4)
                 .follows(slot(VALUE, AN_ORIGIN))
@@ -365,13 +409,23 @@ public final class AuthFeature {
                         + " is not the bundle of client tls: the resource server would not see the certificate the"
                         + " token is bound to."),
                 new DiagnosticCode(FAPI_GRANT, "A login under profile fapi 2 whose grant FAPI 2.0 does not allow:"
-                        + " client credentials or refresh token."),
+                        + " client credentials, refresh token or authorization code."),
                 new DiagnosticCode(FAPI_CLIENT_PROOF, "A login under profile fapi 2 whose client proves itself"
                         + " with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."),
                 new DiagnosticCode(FAPI_UNBOUND, "A login under profile fapi 2 whose token is not bound: FAPI 2.0"
                         + " needs bind dpop or bind tls."),
                 new DiagnosticCode(CYCLE, "Logins that use each other in a ring."),
-                new DiagnosticCode(NOT_A_JOURNEY, "A login from a name that is not a journey of the"
-                        + " specification."));
+                new DiagnosticCode(NOT_A_JOURNEY, "A login from or through a name that is not a journey of the"
+                        + " specification."),
+                new DiagnosticCode(NOT_FOR_GRANT, "A redirect or level line in a login whose grant is not"
+                        + " authorization code, or a login of the authorization code grant without its redirect."),
+                new DiagnosticCode(NOT_A_REDIRECT, "A redirect URI, written in full, that dc cannot catch in the"
+                        + " browser: not https://, or http:// to a loopback host, with a host and no fragment."),
+                new DiagnosticCode(REDIRECT_QUERY, "A redirect URI, written in full, whose query names state, code,"
+                        + " iss or error, which the issuer's answer adds to it: dc could not tell the client's own"
+                        + " from the answer's."),
+                new DiagnosticCode(JOURNEY_TAKEN, "A journey that a login of the authorization code grant goes"
+                        + " through, and that another login goes through or is from: it gives one login its"
+                        + " session."));
     }
 }

@@ -10,10 +10,13 @@ import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
+import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.test.simulator.OAuthProvider;
+import io.descoped.dc.test.simulator.Simulator;
 
 import java.io.IOException;
 import java.net.HttpCookie;
@@ -29,6 +32,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -72,7 +76,10 @@ import java.util.concurrent.locks.LockSupport;
  * It opens browser sessions for a journey too, which run no browser: the opening waits {@code delay}, stubbornly with
  * {@code stubborn = true}, a step in the browser does nothing, a wait matches at once, the page is {@code body} of
  * {@code contentType} ({@code text/html} without it), as a file with {@code file = true}, and the session holds no
- * cookie; with {@code cookiesFail = true} reading its cookies fails. The journal counts the sessions opened and closed.
+ * cookie; with {@code cookiesFail = true} reading its cookies fails; a redirect it is asked to catch is caught at once:
+ * the redirect of the simulated issuer ({@link OAuthProvider#authorize}) when the session opened at its authorization
+ * endpoint, and only when it is the request's, or else one with the code {@code scripted-code}. The journal counts the
+ * sessions opened and closed.
  */
 public final class ScriptedFetcher implements FetcherProvider {
 
@@ -251,12 +258,14 @@ public final class ScriptedFetcher implements FetcherProvider {
         private final Journal journal;
         private final URI url;
         private final Map<String, Object> options;
+        private final SessionRedirect redirect;
         private boolean closed;
 
-        ScriptedSession(Journal journal, URI url, Map<String, Object> options) {
+        ScriptedSession(Journal journal, URI url, Map<String, Object> options, SessionRedirect redirect) {
             this.journal = journal;
             this.url = url;
             this.options = options;
+            this.redirect = redirect;
         }
 
         @Override
@@ -282,6 +291,22 @@ public final class ScriptedFetcher implements FetcherProvider {
         @Override
         public boolean waitFor(SessionWait until, Duration upTo) {
             return true;
+        }
+
+        // the person approves at once: at the simulated issuer's authorization endpoint, its redirect, caught only
+        // when it is the request's, as a browser's pattern would; elsewhere a redirect with the code scripted-code
+        @Override
+        public Optional<URI> waitForRedirect(Duration upTo) throws IOException {
+            SessionRedirect redirect = this.redirect;
+            if (redirect == null) {
+                throw new FetchFailedException("The session catches no redirect");
+            }
+            if (url.toString().startsWith(OAuthProvider.ISSUER + OAuthProvider.AUTHORIZE)) {
+                return Simulator.oauth().authorize(url).map(URI::create).filter(redirect::isIt);
+            }
+            String uri = redirect.uri().toString();
+            return Optional.of(URI.create(uri + (redirect.uri().getRawQuery() == null ? "?" : "&")
+                    + "code=scripted-code&state=" + redirect.state()));
         }
 
         @Override
@@ -384,7 +409,7 @@ public final class ScriptedFetcher implements FetcherProvider {
             Map<String, Object> options = request.options();
             pause(whole(options.get("delay"), 0), Boolean.TRUE.equals(options.get("stubborn")));
             journal.sessions.incrementAndGet();
-            return new ScriptedSession(journal, request.url(), options);
+            return new ScriptedSession(journal, request.url(), options, request.redirect().orElse(null));
         }
 
         @Override

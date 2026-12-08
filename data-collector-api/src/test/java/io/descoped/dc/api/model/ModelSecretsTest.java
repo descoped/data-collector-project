@@ -105,7 +105,7 @@ class ModelSecretsTest {
         parameters.put("password", TEMPLATE);
         parameters.put("token", SETTING);
         parameters.put("signed", CALL);
-        OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, MARKER), OAuthGrant.JWT_BEARER, null, TEMPLATE,
+        OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, MARKER), OAuthGrant.JWT_BEARER, null, null, null, TEMPLATE, null,
                 List.of(TEMPLATE), ordered(entry("claim", TEMPLATE)), null, null, List.of(TEMPLATE));
         RequestLogin login = new RequestLogin("login", List.of(new LoginRequest(Method.POST, TEMPLATE, "signer",
                 ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE), null, List.of(),

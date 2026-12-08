@@ -6,6 +6,7 @@ import java.util.List;
 import static io.descoped.dc.dsl.language.Part.choice;
 import static io.descoped.dc.dsl.language.Part.keyword;
 import static io.descoped.dc.dsl.language.Part.opens;
+import static io.descoped.dc.dsl.language.Part.option;
 import static io.descoped.dc.dsl.language.Part.slot;
 import static io.descoped.dc.dsl.language.WordBuilder.word;
 
@@ -73,6 +74,12 @@ public final class JourneyFeature {
     public static final String TEXT = "text";
 
     /**
+     * The keyword after {@code wait for} of a wait for the issuer's redirect of a login of the authorization code
+     * grant.
+     */
+    public static final String REDIRECT = "redirect";
+
+    /**
      * The group of the steps that run in the browser.
      */
     public static final String BROWSER_STEP = "browser step";
@@ -82,6 +89,9 @@ public final class JourneyFeature {
     private static final String SELECTOR_NOT_CSS = "journey.selector-not-css";
     private static final String SECRET = "journey.secret";
     private static final String NO_SESSIONS = "journey.no-sessions";
+    private static final String URL_CODE = "journey.url";
+    private static final String REDIRECT_CODE = "journey.redirect";
+    private static final String NO_PAGE = "journey.no-page";
     private static final String VALUE = "value";
     private static final String QUERY = "query";
     private static final String A_SELECTOR = "a css query, which the browser evaluates";
@@ -97,13 +107,18 @@ public final class JourneyFeature {
     private static Feature feature() {
         List<Word> words = List.of(
                 word(JOURNEY, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, 2)
-                        .follows(slot("name", "the id of the function"), slot(VALUE, "the URL the session opens"
-                                + " first, which the parameters fill in; one that starts with / is relative to the"
-                                + " source's"), opens(JOURNEY))
+                        .follows(slot("name", "the id of the function"), option(slot(VALUE, "the URL the session"
+                                + " opens first, which the parameters fill in; one that starts with / is relative to"
+                                + " the source's; none for a journey a login of the authorization code grant goes"
+                                + " through")), opens(JOURNEY))
                         .means("A function that opens a browser session at its URL, runs its steps in the browser"
                                 + " one at a time, then runs its steps on the page as it stands. It is the start of"
-                                + " its specification, its first function: a run opens one browser, at its start.")
-                        .codes("model.duplicate-function", "check.no-source", NOT_START, SECRET).build(),
+                                + " its specification, its first function: a run opens one browser, at its start."
+                                + " A journey that a login of the authorization code grant of auth goes through has"
+                                + " no URL: its session opens at the issuer's authorization endpoint, the person logs"
+                                + " in, and it ends at the issuer's redirect, with no page.")
+                        .codes("model.duplicate-function", "check.no-source", NOT_START, SECRET, URL_CODE, NO_PAGE)
+                        .build(),
                 word(GO, JOURNEY, BROWSER_STEP, 1)
                         .follows(keyword("to"), slot(VALUE, "the URL, which the parameters fill in; one that starts"
                                 + " with / is relative to the source's"))
@@ -132,12 +147,17 @@ public final class JourneyFeature {
                                 List.of(keyword(URL), slot(VALUE, "the start of the URL of the page, which the"
                                         + " parameters fill in; one that starts with / is relative to the source's")),
                                 List.of(keyword(TEXT), slot(VALUE, "a text the page shows; not secret")),
+                                List.of(keyword(REDIRECT)),
                                 List.of(slot(QUERY, A_SELECTOR + ": an element the page has")))),
                                 keyword("up"), keyword("to"), slot("duration", "the longest wait"))
                         .means("Waits until the URL of the page starts with the URL, the page shows the text, or"
-                                + " the page has an element the selector matches; past the longest wait the run"
-                                + " fails. A person may act meanwhile: approve a login in an app, or type a code.")
-                        .codes(SELECTOR_NOT_CSS, SECRET, "check.no-source", "model.out-of-range").build());
+                                + " the page has an element the selector matches; or, as the last step in the"
+                                + " browser of a journey a login of the authorization code grant goes through, until"
+                                + " the browser is sent to the login's redirect URI, which dc catches before it"
+                                + " leaves the browser. Past the longest wait the run fails. A person may act"
+                                + " meanwhile: approve a login in an app, or type a code.")
+                        .codes(SELECTOR_NOT_CSS, SECRET, "check.no-source", "model.out-of-range", REDIRECT_CODE)
+                        .build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "A journey through a web site",
                 "A journey through a web site: a function that opens a browser session, walks a path of the site's"
                         + " pages step by step, logged in, perhaps with a person there to approve, and stores from"
@@ -182,6 +202,15 @@ public final class JourneyFeature {
                         + " that reads a secret, a setting or a call, directly, through a parameter or through the"
                         + " source's URL: only a type takes a secret, and only from secret."),
                 new DiagnosticCode(NO_SESSIONS, "A journey whose fetcher offers no browser sessions."),
+                new DiagnosticCode(URL_CODE, "A journey without a URL that no login of the authorization code"
+                        + " grant goes through, or one with a URL that such a login goes through: its session opens"
+                        + " at the issuer's authorization endpoint."),
+                new DiagnosticCode(REDIRECT_CODE, "A wait for redirect that is not the last step in the browser of"
+                        + " a journey a login of the authorization code grant goes through, or such a journey whose"
+                        + " last step in the browser is not one."),
+                new DiagnosticCode(NO_PAGE, "A step on the page other than a call without arguments in a journey"
+                        + " a login of the authorization code grant goes through: it ends at the issuer's redirect,"
+                        + " and has no page."),
                 new DiagnosticCode("fetch.unknown", "A fetch with that names http, or a name that is not a"
                         + " fetcher dc has."),
                 new DiagnosticCode("fetch.options", "A fetch with whose options its fetcher does not take."));

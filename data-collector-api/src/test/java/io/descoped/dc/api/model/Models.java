@@ -47,8 +47,8 @@ final class Models {
         parameters.put("appId", new Setting("ssb.altinn.appId"));
 
         OAuthLogin maskinporten = new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
-                new Setting("maskinporten.clientId"), new ClientProof(ClientProof.Kind.CERTIFICATE, "ssb-test-certs"), OAuthGrant.JWT_BEARER, null,
-                new Template("altinn:serviceowner/instances.read altinn:serviceowner/instances.write"),
+                new Setting("maskinporten.clientId"), new ClientProof(ClientProof.Kind.CERTIFICATE, "ssb-test-certs"), OAuthGrant.JWT_BEARER, null, null, null,
+                new Template("altinn:serviceowner/instances.read altinn:serviceowner/instances.write"), null,
                 List.of(new Template("https://tt02.altinn.no/maskinporten-api/")), Map.of(), null, null, List.of());
 
         RequestLogin altinn = new RequestLogin(ALTINN, List.of(
@@ -98,7 +98,7 @@ final class Models {
         parameters.put("password", new Secret("signer.password"));
 
         OAuthLogin signer = new OAuthLogin("signer", new Template("https://auth.example/"),
-                new Template("${clientId}"), new ClientProof(ClientProof.Kind.CERTIFICATE, "signer-certs"), OAuthGrant.JWT_BEARER, null, new Template("read write"),
+                new Template("${clientId}"), new ClientProof(ClientProof.Kind.CERTIFICATE, "signer-certs"), OAuthGrant.JWT_BEARER, null, null, null, new Template("read write"), null,
                 List.of(new Template("https://api.example/"), new Template("https://files.example/")),
                 ordered(entry("tenant", new Template("${tenantId}"))), null, null, List.of(new Template("https://files.example")));
 

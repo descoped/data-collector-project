@@ -21,7 +21,8 @@ its URL, runs its steps in the browser one at a time (`go to`, `type`, `click`, 
 `process`), which stay `api`'s, so a text with a journey names `api` too (`uses api 1, journey 1`). Its selectors are
 queries of [`css`](css.md), which the browser evaluates (`css 1` on the `uses` line). [`auth`](auth.md) adds a login
 from a journey, `auth name from journey`, whose session is the cookies the journey's browser holds when its steps in
-the browser end.
+the browser end, and a login of the authorization code grant through a journey, in whose browser a person logs in at
+the issuer.
 
 dc runs a journey ([A run](#a-run)) and types its secrets, which stay off the Java heap on their way to the browser
 ([Secrets](#secrets)). A dry run refuses a journey.
@@ -32,6 +33,7 @@ dc runs a journey ([A run](#a-run)) and types its secrets, which stay off the Ja
 - [The model](#the-model)
 - [The steps in the browser](#the-steps-in-the-browser)
 - [A login from a journey](#a-login-from-a-journey)
+- [A login through a journey](#a-login-through-a-journey)
 - [Secrets](#secrets)
 - [The session of a fetcher](#the-session-of-a-fetcher)
 - [A run](#a-run)
@@ -85,16 +87,19 @@ In the notation of [the core's grammar](core.md#grammar). `journey` adds a journ
 
 ```
 function     = journey ;
-journey      = "journey" name value "{" fetch { journey-step } { step } "}" ;
+journey      = "journey" name [ value ] "{" fetch { journey-step } { step } "}" ;
 journey-step = "go" "to" value
              | "type" query "from" "secret" raw
              | "click" query
              | "select" query "option" value
-             | "wait" "for" ( "url" value | "text" value | query ) "up" "to" duration ;
+             | "wait" "for" ( "url" value | "text" value | "redirect" | query ) "up" "to" duration ;
 ```
 
 `fetch` is [`api`'s](api.md#grammar) `fetch with` line, and `step` and `query` are `api`'s. `value`, `raw` and
-`duration` are the core's. [`auth`](auth.md#grammar) adds `login = "auth" name "from" name [ "{" { "for" value } "}" ]`.
+`duration` are the core's. [`auth`](auth.md#grammar) adds `login = "auth" name "from" name [ "{" { "for" value } "}" ]`,
+and `grant authorization code through name` in an `oauth` login. A journey has no URL only when a login of the
+authorization code grant goes through it, and only such a journey has `wait for redirect`
+([A login through a journey](#a-login-through-a-journey)).
 
 ## The rules of a text
 
@@ -135,9 +140,9 @@ A journey is a `Journey` of `io.descoped.dc.api.model`, a `Function` beside `Req
 
 | Record | Holds |
 |---|---|
-| `Journey` | `id`; `url`, the URL the session opens first; `fetch`, the fetcher of the session (a `Fetch` of `api`); `browserSteps`, the steps in the browser, in order; `steps`, `api`'s steps on the page, in order |
+| `Journey` | `id`; `url`, the URL the session opens first, or `null` for a journey a login of the authorization code grant goes through; `fetch`, the fetcher of the session (a `Fetch` of `api`); `browserSteps`, the steps in the browser, in order; `steps`, `api`'s steps on the page, in order |
 | `JourneyStep` | sealed: `GoTo` (`url`), `TypeSecret` (`target`, a query; `secret`, a `Secret` by its name), `Click` (`target`), `SelectOption` (`target`; `option`, a value), `WaitFor` (`until`; `upTo`, a duration longer than zero) |
-| `WaitFor.Until` | sealed: `WaitFor.Url` (`url`, the start of the URL of the page), `WaitFor.Text` (`text`), `WaitFor.Element` (`selector`, a query) |
+| `WaitFor.Until` | sealed: `WaitFor.Url` (`url`, the start of the URL of the page), `WaitFor.Text` (`text`), `WaitFor.Element` (`selector`, a query), `WaitFor.Redirect` (the issuer's redirect of the login through the journey) |
 | `JourneyLogin` | a `Login` of [`auth`](auth.md): `id`; `journey`, the id of the journey; `origins`, those beside the source's |
 
 The source map gives each line its place: a journey's `fetch with` line is its `.part("fetch")`, each option under it
@@ -158,6 +163,7 @@ steps on the page are under the journey as a request's are (`login[0]`). A login
 | `wait for url value up to d` | Waits until the URL of the page starts with the URL. |
 | `wait for text value up to d` | Waits until the page shows the text. |
 | `wait for query up to d` | Waits until the page has an element the selector matches. |
+| `wait for redirect up to d` | Waits until the issuer sends the browser to the redirect of the login through the journey, which the session catches before it leaves the browser; the last step in the browser of such a journey, and of no other. |
 
 The steps run one at a time, in the order written, each under dc's deadline. A selector that matches nothing fails the
 step, and the run. Past the bound of a `wait for` the run fails (`journey.timeout`). dc never automates an approval (a
@@ -188,6 +194,28 @@ journey again and resumes from the pages committed before. A login that needed a
 one. Its run requires an encrypted topic: what its session reads is stored encrypted, or not at all
 (`journey.not-encrypted`, when the run starts, without `rawdata.encryption.key` and `rawdata.encryption.salt`). A login names a
 journey of the specification (`auth.not-a-journey`).
+
+## A login through a journey
+
+A login of the authorization code grant of [`auth`](auth.md#the-authorization-code-grant),
+`grant authorization code through login`, is a person's login at the issuer in the journey's browser:
+
+- **The journey has no URL** (`journey login {`): its session opens at the issuer's `authorization_endpoint`, with the
+  `client_id` and the `request_uri` of the request the login pushed, and nothing else of the request. A journey with a
+  URL that such a login goes through, or one without a URL that none goes through, is `journey.url`. One login goes
+  through a journey, and no login is from it (`auth.journey-taken`).
+- **It ends with `wait for redirect up to d`**, its last step in the browser, after the steps that help the person
+  along (a `click` that picks BankID, say). The session catches the navigation to the login's redirect URI whose query
+  holds the request's state, before the request leaves the browser: the code in it never reaches the redirect URI, and
+  dc serves nothing there. A redirect with another state is not caught, and the wait ends past its bound
+  (`journey.timeout`). A `wait for redirect` elsewhere, or such a journey that does not end with one, is
+  `journey.redirect`.
+- **It has no page.** The redirect is caught and the browser is closed: the session gives no page and no cookies, and
+  the steps on the page are calls without arguments (`journey.no-page`), which run with the login's token.
+- **What a run requires.** The origin of the issuer's authorization endpoint is one the operator allows
+  (`data.collector.journey.allowed-origins`), checked before the login's request is pushed, and the topic is encrypted (`journey.not-encrypted`), as for a login from
+  a journey. A person's login is never run again in the run: a refresh token the issuer gave renews it, in memory, or
+  the run ends with `login.expired` when the token ends.
 
 ## Secrets
 
@@ -221,7 +249,8 @@ A journey runs in the browser session of a fetcher plug-in ([The SDK](../sdk.md)
 `sessions()` is `true` opens one for a run with `Fetcher.session(SessionRequest)`, at the journey's URL with the
 options of `fetch with`. The `Session` (`io.descoped.dc.api.fetch`) takes the steps one at a time, with JDK types only:
 `go(URI)`, `type(selector, SecretInput)`, `click(selector)`, `select(selector, value)`,
-`waitFor(SessionWait, Duration)`, `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
+`waitFor(SessionWait, Duration)`, `waitForRedirect(Duration)` (the redirect of a login, which a session opened with a
+`SessionRedirect` catches), `page()` (the rendered page as a `Fetched`), `cookies(origins)` (as `HttpCookie`s) and
 `close()`. dc gives it the steps from one thread, the same for each, and closes the session once the page and the
 cookies are read, or the journey failed, however it ended.
 
@@ -235,7 +264,8 @@ what was typed ([A journey's session](../architecture.md#a-journeys-session-in-c
 A run of a specification with a journey starts with the journey
 ([A journey's run](../architecture.md#a-journeys-run)):
 
-1. Before anything is sent, each URL the browser opens (the journey's, each `go to`) or waits for (`wait for url`) is
+1. Before anything is sent, each URL the browser opens (the journey's, each `go to`, the issuer's authorization
+   endpoint of a login through the journey, before its request is pushed) or waits for (`wait for url`) is
    filled in, and its origin must be one the operator allows (`data.collector.journey.allowed-origins`, the sites and
    their identity providers): one that is not, or a list that is not set, refuses the run
    (`journey.origin-not-allowed`). A journey that gives a login its session, or types a secret, requires an encrypted
@@ -263,9 +293,12 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
 - **`journey.secret`**: a URL of a journey, the option of a `select` or the text of a `wait for` that reads a secret, a
   setting or a call, directly, through a parameter, or, when it starts with `/`, through the source's URL.
 - **`journey.no-sessions`**: the fetcher of `fetch with` offers no browser sessions.
+- **`journey.url`**, **`journey.redirect`** and **`journey.no-page`**: a journey a login of the authorization code
+  grant goes through that has a URL, does not end its steps in the browser with one `wait for redirect`, or has a step
+  on the page that is not a call without arguments; or another journey without a URL, or with a `wait for redirect`.
 - **`fetch.unknown`** and **`fetch.options`**: the fetcher of `fetch with` is `http` or one dc does not have, or its
   options are not the fetcher's.
-- **`auth.not-a-journey`**: a login from a name that is not a journey of the specification.
+- **`auth.not-a-journey`**: a login from or through a name that is not a journey of the specification.
 - **`model.out-of-range`**: the bound of a `wait for` of zero, or too long, when the text is read.
 
 ## Blocks and words
@@ -283,12 +316,12 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
 <!-- generated words -->
 | Word | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|
-| `journey` | `specification`, the functions | `"journey" name value "{" journey-block "}"` |  | A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. |
+| `journey` | `specification`, the functions | `"journey" name [ value ] "{" journey-block "}"` |  | A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. A journey that a login of the authorization code grant of auth goes through has no URL: its session opens at the issuer's authorization endpoint, the person logs in, and it ends at the issuer's redirect, with no page. |
 | `go` | `journey`, the steps of the browser | `"go" "to" value` |  | Opens the URL in the session, and waits until the page has loaded. |
 | `type` | `journey`, the steps of the browser | `"type" query "from" "secret" raw` |  | Types the secret into the first element the selector matches in the top document, never in a frame, as a person types it; never a literal, a parameter, a setting or a call. The secret goes only to a page of an origin the operator binds it to (data.collector.credentials.&lt;name>.origins). |
 | `click` | `journey`, the steps of the browser | `"click" query` |  | Clicks the first element the selector matches. |
 | `select` | `journey`, the steps of the browser | `"select" query "option" value` |  | Chooses the option of the value in the first select element the selector matches. |
-| `wait` | `journey`, the steps of the browser | `"wait" "for" ( "url" value \| "text" value \| query ) "up" "to" duration` |  | Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code. |
+| `wait` | `journey`, the steps of the browser | `"wait" "for" ( "url" value \| "text" value \| "redirect" \| query ) "up" "to" duration` |  | Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; or, as the last step in the browser of a journey a login of the authorization code grant goes through, until the browser is sent to the login's redirect URI, which dc catches before it leaves the browser. Past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code. |
 <!-- end generated words -->
 
 ### Words of api it takes
@@ -317,6 +350,9 @@ URL that starts with `/`, and the checks of its steps on the page, which a call 
 | `journey.selector-not-css` | A selector of a type, a click, a select or a wait for that is not one query of css: the browser evaluates it. |
 | `journey.secret` | A URL of a journey, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret. |
 | `journey.no-sessions` | A journey whose fetcher offers no browser sessions. |
+| `journey.url` | A journey without a URL that no login of the authorization code grant goes through, or one with a URL that such a login goes through: its session opens at the issuer's authorization endpoint. |
+| `journey.redirect` | A wait for redirect that is not the last step in the browser of a journey a login of the authorization code grant goes through, or such a journey whose last step in the browser is not one. |
+| `journey.no-page` | A step on the page other than a call without arguments in a journey a login of the authorization code grant goes through: it ends at the issuer's redirect, and has no page. |
 | `fetch.unknown` | A fetch with that names http, or a name that is not a fetcher dc has. |
 | `fetch.options` | A fetch with whose options its fetcher does not take. |
 <!-- end generated codes -->

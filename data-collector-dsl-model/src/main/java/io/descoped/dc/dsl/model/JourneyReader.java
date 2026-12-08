@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A journey: its URL, the fetcher of its session, its steps in the browser and its steps on the page. Its places, under
+ * A journey: its URL, when it has one, the fetcher of its session, its steps in the browser and its steps on the page. Its places, under
  * the journey's {@code StepAddress.of(id)}: {@code .part("url")}; the <code>fetch with</code> line {@code .part("fetch")},
  * with its options under it as a request's are; each step in the browser {@code .part("browserSteps").index(i)}, with
  * its URL {@code .part("url")}, its selector {@code .part("target")}, the secret of a <code>type</code>
@@ -43,8 +43,12 @@ final class JourneyReader {
      * The journey, whose own place and name the function reader has put at its address.
      */
     static Journey journey(Reading reading, io.descoped.dc.dsl.syntax.Journey journey, StepAddress at) {
-        reading.put(at.part("url"), journey.url().span());
-        Value url = ValueReader.value(reading, journey.url());
+        // a journey a login of the authorization code grant goes through has no URL
+        Value url = null;
+        if (journey.url() != null) {
+            reading.put(at.part("url"), journey.url().span());
+            url = ValueReader.value(reading, journey.url());
+        }
         Fetch fetch = null;
         List<JourneyStep> browserSteps = new ArrayList<>();
         Map<String, Span> seen = new HashMap<>();
@@ -99,6 +103,7 @@ final class JourneyReader {
                 yield new WaitFor.Text(ValueReader.value(reading, wait.value()));
             }
             case ELEMENT -> new WaitFor.Element(QueryReader.query(reading, wait.element(), until));
+            case REDIRECT -> new WaitFor.Redirect();
         };
         reading.put(at.part("upTo"), wait.upTo().span());
         Duration upTo = RequestLineReader.duration(reading, wait.upTo(), "a wait for");

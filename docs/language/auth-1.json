@@ -73,7 +73,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists.",
+      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request, by a grant dc makes alone or by a person's login in a journey's browser; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists.",
       "codes": ["model.duplicate-auth", "auth.not-a-journey"]
     },
     {
@@ -241,6 +241,12 @@
               {"keyword": "refresh"},
               {"keyword": "token"},
               {"slot": "string", "role": "the name of the secret that holds the refresh token in the worker's secrets provider, which must be able to write; plain text"}
+            ],
+            [
+              {"keyword": "authorization"},
+              {"keyword": "code"},
+              {"keyword": "through"},
+              {"slot": "name", "role": "the id of the journey in whose browser a person logs in"}
             ]
           ]
         }
@@ -249,8 +255,23 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used.",
-      "codes": ["auth.client-proof", "auth.fapi-grant"]
+      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used; or authorization code, the grant of RFC 6749 4.1 with a pushed authorization request (RFC 9126) and PKCE (RFC 7636): a person logs in at the issuer in the browser of the journey, dc catches the issuer's redirect there before it leaves the browser, checks its state and iss (RFC 9207), exchanges the code, the client proving itself as for client credentials, and checks the ID token; it is never run again in a run, and a refresh token it gives is held in guarded memory for the run alone.",
+      "codes": ["auth.client-proof", "auth.fapi-grant", "auth.not-a-journey", "auth.journey-taken"]
+    },
+    {
+      "word": "redirect",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "the redirect URI the client is registered with: https://, or http:// to a loopback host, no fragment, and no state, code, iss or error in its query; not secret"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The client's redirect URI, of the authorization code grant alone, which it requires: the issuer sends the person's browser there with the code, and dc catches that navigation in the journey's browser before it leaves it; dc serves nothing there.",
+      "codes": ["auth.not-for-grant", "auth.not-a-redirect", "auth.redirect-query"]
     },
     {
       "word": "scope",
@@ -264,8 +285,23 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The scope the login asks for: in a JWT bearer grant its scope claim, in a client credentials grant its scope parameter.",
+      "meaning": "The scope the login asks for: in a JWT bearer grant its scope claim, in the other grants its scope parameter; with openid, an authorization code grant requires an ID token.",
       "codes": []
+    },
+    {
+      "word": "level",
+      "in": "oauth",
+      "group": "oauth line",
+      "order": 2,
+      "follows": [
+        {"slot": "value", "role": "the authentication context class, such as idporten-loa-high; not secret"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The level of the person's login, of the authorization code grant alone: dc asks for it (acr_values) and requires it in the ID token (acr), exactly.",
+      "codes": ["auth.not-for-grant"]
     },
     {
       "word": "resource",
@@ -336,7 +372,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login must meet the FAPI 2.0 Security Profile: the grant client credentials or refresh token, the client proving itself with a key, a certificate or mutual TLS, a bound token, and only PS256, ES256 or EdDSA; dc checks the text before the run, the issuer's metadata and the key at its start, and every answer.",
+      "meaning": "The login must meet the FAPI 2.0 Security Profile: the grant client credentials, refresh token or authorization code (whose issuer must offer PAR, PKCE with S256 and the iss of RFC 9207), the client proving itself with a key, a certificate or mutual TLS, a bound token, and only PS256, ES256 or EdDSA, for what dc signs and for an ID token; dc checks the text before the run, the issuer's metadata and the key at its start, and every answer.",
       "codes": ["auth.fapi-grant", "auth.fapi-client-proof", "auth.fapi-unbound"]
     },
     {
@@ -648,10 +684,14 @@
     {"code": "auth.claim-not-here", "meaning": "A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant has claims of the text's."},
     {"code": "auth.not-an-issuer", "meaning": "An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment."},
     {"code": "auth.tls-bundle", "meaning": "bind tls without client tls, or with a source whose certificate is not the bundle of client tls: the resource server would not see the certificate the token is bound to."},
-    {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials or refresh token."},
+    {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials, refresh token or authorization code."},
     {"code": "auth.fapi-client-proof", "meaning": "A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."},
     {"code": "auth.fapi-unbound", "meaning": "A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls."},
     {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."},
-    {"code": "auth.not-a-journey", "meaning": "A login from a name that is not a journey of the specification."}
+    {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a journey of the specification."},
+    {"code": "auth.not-for-grant", "meaning": "A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect."},
+    {"code": "auth.not-a-redirect", "meaning": "A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment."},
+    {"code": "auth.redirect-query", "meaning": "A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's."},
+    {"code": "auth.journey-taken", "meaning": "A journey that a login of the authorization code grant goes through, and that another login goes through or is from: it gives one login its session."}
   ]
 }

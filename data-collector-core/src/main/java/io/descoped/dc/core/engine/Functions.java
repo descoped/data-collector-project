@@ -203,7 +203,7 @@ final class Functions {
             throw new IllegalStateException("The journey " + function.id() + " runs only as its specification's"
                     + " start");
         }
-        Fetched page = journey.run();
+        Fetched page = journey.run(sender);
         try {
             Frame frame = caller.function(variables, page, null);
             debug(function.id(), frame);

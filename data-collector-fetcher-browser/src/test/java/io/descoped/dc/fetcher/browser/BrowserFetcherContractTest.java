@@ -52,7 +52,9 @@ class BrowserFetcherContractTest extends FetcherContract {
     protected Optional<Map<String, Object>> sessionOptions(ContractSite site) {
         chromium.serve(ScriptedChromium.Page.of(site.url("/session/login").toString(), ContractSite.SESSION_LOGIN)
                         .leaksWhatIsTyped())
-                .serve(ScriptedChromium.Page.of(site.url("/session/next").toString(), ContractSite.SESSION_NEXT));
+                .serve(ScriptedChromium.Page.of(site.url("/session/next").toString(), ContractSite.SESSION_NEXT))
+                .serve(ScriptedChromium.Page.of(site.url("/session/issuer").toString(), ContractSite.SESSION_ISSUER)
+                        .onClick("#approve", "/session/callback?code=contract-code&state=" + ContractSite.SESSION_STATE));
         return Optional.of(Map.of("engine", "chromium"));
     }
 

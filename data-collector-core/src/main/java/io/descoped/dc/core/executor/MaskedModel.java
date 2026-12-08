@@ -103,7 +103,7 @@ final class MaskedModel {
             // a journey's values read no secret (journey.secret), and a type names its secret only; its URLs are
             // masked as every URL is
             case Journey(var id, var url, var fetch, var browserSteps, var steps) ->
-                    new Journey(id, url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
+                    new Journey(id, url == null ? null : url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
                             steps(steps));
         };
     }
@@ -131,9 +131,9 @@ final class MaskedModel {
                         headers, requests.origins());
             }
             case OAuthLogin oauth -> new OAuthLogin(oauth.id(), oauth.issuer(), oauth.clientId(),
-                    oauth.client(), oauth.grant(), oauth.refreshToken(), oauth.scope(), oauth.resources(),
-                    values(oauth.claims()), oauth.binding(), oauth.profile(),
-                    oauth.origins());
+                    oauth.client(), oauth.grant(), oauth.refreshToken(), oauth.journey(),
+                    oauth.redirect() == null ? null : url(oauth.redirect()), oauth.scope(), oauth.level(),
+                    oauth.resources(), values(oauth.claims()), oauth.binding(), oauth.profile(), oauth.origins());
             case JourneyLogin journey -> journey;
         };
     }

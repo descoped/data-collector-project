@@ -22,7 +22,17 @@ public enum OAuthGrant {
      * and a refresh token the issuer rotates is written back to the secrets provider before the new access token is
      * used.
      */
-    REFRESH_TOKEN("refresh token");
+    REFRESH_TOKEN("refresh token"),
+
+    /**
+     * The authorization code grant of RFC 6749 4.1, with a pushed authorization request (RFC 9126) and PKCE (RFC 7636):
+     * a person logs in at the issuer in the browser of the journey the login names ({@link OAuthLogin#journey()}), and
+     * the issuer's redirect to the login's redirect URI ({@link OAuthLogin#redirect()}) is caught in that browser
+     * before it leaves it; dc exchanges its code for the token, the client proving itself as for client credentials.
+     * A login that needed a person is never run again in a run: a refresh token the answer gives renews it, held in
+     * guarded memory for the run alone.
+     */
+    AUTHORIZATION_CODE("authorization code");
 
     private final String written;
 

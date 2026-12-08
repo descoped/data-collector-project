@@ -8,6 +8,8 @@ import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Fetch;
+import io.descoped.dc.api.plan.AuthCodes;
+import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.executor.DryRun;
@@ -117,6 +119,78 @@ class JourneyChecksTest {
                 "source \"https://${user}.example.no\"");
         assertEquals(List.of(JourneyCodes.SECRET + " login url", JourneyCodes.SECRET + " login:browserSteps[2] until"),
                 found(throughSource));
+    }
+
+    // a person's login of the authorization code grant: its journey has no URL, ends its steps in the browser with
+    // one wait for redirect, and has no page, so its steps on the page are calls without arguments
+    static final String CODE = """
+            specification HELSE "A person's login" {
+              uses api 1, journey 1, auth 1, css 1, browser 1
+              topic "records"
+              source "https://api.helse.example.no"
+              auth person oauth {
+                issuer "https://helseid.example.no"
+                client id "dc"
+                client key "helse.key"
+                grant authorization code through login
+                redirect "https://dc.example.no/callback"
+                scope "openid records"
+                level "idporten-loa-high"
+                bind dpop
+                profile fapi 2
+              }
+
+              journey login {
+                fetch with browser()
+                click css '#bankid'
+                wait for redirect up to 5m
+                call records()
+              }
+
+              get records "/records" {
+                auth person
+                store records
+              }
+            }
+            """;
+
+    @Test
+    void aJourneyOfAPersonsLoginHasNoUrlEndsAtTheRedirectAndHasNoPage() {
+        assertEquals(List.of(), found(CODE));
+        assertEquals(List.of(JourneyCodes.URL + " login url"), found(CODE.replace("journey login {",
+                "journey login \"/start\" {")));
+        assertEquals(List.of(JourneyCodes.URL + " login null", JourneyCodes.REDIRECT + " login:browserSteps[1] until"),
+                found(CODE.replace("through login", "through other")));
+        assertEquals(List.of(JourneyCodes.REDIRECT + " login:browserSteps[0] until",
+                        JourneyCodes.REDIRECT + " login browserSteps"),
+                found(CODE.replace("click css '#bankid'\n    wait for redirect up to 5m",
+                        "wait for redirect up to 5m\n    click css '#bankid'")));
+        assertEquals(List.of(JourneyCodes.NO_PAGE + " login#0 null"), found(CODE.replace("call records()",
+                "call records(at = css 'main')")));
+        assertEquals(List.of(JourneyCodes.REDIRECT + " login:browserSteps[3] until"), found(BANK.replace(
+                "wait for url \"/oversikt\" up to 2m", "wait for url \"/oversikt\" up to 2m\n    wait for redirect up"
+                        + " to 1m")));
+    }
+
+    // a redirect URI whose query names a parameter the issuer's answer adds is refused before the run: dc could not
+    // tell the client's own from the answer's, and the browser would never be seen to come back
+    @Test
+    void aRedirectUriWhoseQueryNamesAPartOfTheAnswerIsRefused() {
+        assertEquals(List.of(), auth(CODE));
+        assertEquals(List.of(), auth(CODE.replace("/callback\"", "/callback?client=dc\"")));
+        for (String name : List.of("state", "code", "iss", "error", "st%61te")) {
+            assertEquals(List.of(AuthCodes.REDIRECT_QUERY + " redirect"), auth(CODE.replace("/callback\"",
+                    "/callback?client=dc&" + name + "=1\"")), name);
+        }
+        assertEquals(List.of(AuthCodes.NOT_A_REDIRECT + " redirect"), auth(CODE.replace("/callback\"",
+                "/callback#state=1\"")));
+    }
+
+    private static List<String> auth(String text) {
+        return ModelChecks.check(TextModels.read(text)).stream()
+                .filter(diagnostic -> diagnostic.code().startsWith("auth."))
+                .map(diagnostic -> diagnostic.code() + " " + diagnostic.field())
+                .toList();
     }
 
     // a journey through a fetcher without sessions is refused; one with sessions passes; http is never named
