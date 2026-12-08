@@ -12,11 +12,11 @@ name: Release
 #    tag is in master's history and differs from its parent only in the POMs (release:prepare's commit), CI passed on
 #    that parent (on JDK 27; the release builds again, but does not test again: release:prepare ran the tests), the
 #    POMs of the tag have the version, CHANGELOG.md has a section for it with its date (## [4.0.0] - 2026-12-01) that
-#    fits GitHub's release notes, and no dependency is a SNAPSHOT. The job `central` builds the tag, signs every
+#    fits GitHub's release notes, and no dependency is a SNAPSHOT. The job `central` builds the tag once, signs every
 #    artifact with the release signing subkey (GPG_SIGNING_KEY and GPG_PASSPHRASE), checks that the bundle holds the
-#    SDK's modules and nothing else, uploads it with the Central Portal token (CENTRAL_TOKEN_USER,
-#    CENTRAL_TOKEN_PASSWORD) and waits until the Portal has validated it; the Portal then publishes it by itself
-#    (autoPublish). A version already on Central is not uploaded again. Then the job `images` builds the three images
+#    SDK's modules and nothing else, uploads that very bundle with the Portal's publisher API and the Central Portal
+#    token (CENTRAL_TOKEN_USER, CENTRAL_TOKEN_PASSWORD), and waits until the Portal has validated it; the Portal then
+#    publishes it by itself (publishingType AUTOMATIC). A version already on Central is not uploaded again. Then the job `images` builds the three images
 #    from the same tag, each for linux/amd64 and linux/arm64, with an SBOM and the provenance of the build, pushes them
 #    and signs them with cosign (keyless, by this workflow's identity on GitHub):
 #
@@ -161,46 +161,23 @@ jobs:
         if: inputs.dry_run
         run: ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
 
-      # The tag was built and tested by release:prepare; nothing tests it again. The signing key and the Portal token
-      # exist only in this step: the key in a keyring under RUNNER_TEMP, the token in settings.xml, which sends it only
-      # to the Portal (repositoryOrigins, credentialScope strict). The bundle is built first without the upload and
-      # checked: the SDK's modules and nothing else, every file signed; only then is it built again and uploaded (the
-      # plugin uploads only the bundle it builds: the second build is trusted to give the same set, from the same
-      # reactor and POMs, and its bytes, a reproducible build, but for the new signatures). A dry
-      # run gets no token, so it can never upload, whatever happens to skipUpload.
-      - name: Sign, check and upload
+      # The tag was built and tested by release:prepare; nothing tests it again. The signing key exists only in this
+      # step, in a keyring under RUNNER_TEMP. The bundle is built once, without an upload (skipUpload), and checked: the
+      # SDK's modules and nothing else, every file signed, and a signature against the owner's public key. The next
+      # step uploads that very file, so what is checked is what reaches Central. Maven never gets the Portal token.
+      - name: Sign and check the bundle
         if: steps.published.outputs.yes != 'true'
         env:
           GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          CENTRAL_TOKEN_USER: ${{ !inputs.dry_run && secrets.CENTRAL_TOKEN_USER || '' }}
-          CENTRAL_TOKEN_PASSWORD: ${{ !inputs.dry_run && secrets.CENTRAL_TOKEN_PASSWORD || '' }}
         run: |
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           mkdir -m 700 "$GNUPGHOME"
           printf '%s\n' "$GPG_SIGNING_KEY" | gpg --batch --import
           unset GPG_SIGNING_KEY
-          cat > "$RUNNER_TEMP/settings.xml" <<'XML'
-          <settings>
-            <servers>
-              <server>
-                <id>central</id>
-                <username>${env.CENTRAL_TOKEN_USER}</username>
-                <password>${env.CENTRAL_TOKEN_PASSWORD}</password>
-                <repositoryOrigins>
-                  <repositoryOrigin>https://central.sonatype.com</repositoryOrigin>
-                </repositoryOrigins>
-              </server>
-            </servers>
-          </settings>
-          XML
           snapshots=()
           [ "$DRY_RUN" = true ] && snapshots=(-Dcentral.allowSnapshotDependencies=true)
-          deploy() {
-            ./mvnw --batch-mode --no-transfer-progress --settings "$RUNNER_TEMP/settings.xml" \
-              -Dmaven.repository.credentialScope=strict -P central,sign -DskipTests "${snapshots[@]}" "$@" deploy
-          }
-          deploy -DskipUpload=true
+          ./mvnw --batch-mode --no-transfer-progress -P central,sign -DskipTests -DskipUpload=true "${snapshots[@]}" deploy
           bundle=target/central-publishing/central-bundle.zip
           .github/scripts/check-central-bundle.sh "$bundle" "$VERSION" signed
           # A signature checks against the owner's public key on keys.openpgp.org, in a keyring of its own
@@ -213,9 +190,41 @@ jobs:
             jar="$RUNNER_TEMP/bundle/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.jar"
             gpg --batch --verify "$jar.asc" "$jar"
           )
-          if [ "$DRY_RUN" != true ]; then
-            deploy
-          fi
+          cp "$bundle" "$RUNNER_TEMP/central-bundle.zip"
+          rm -rf "$RUNNER_TEMP/gnupg"
+
+      # The bundle checked above, uploaded as it is with the Portal's publisher API, published by the Portal once it is
+      # validated (publishingType AUTOMATIC). The step waits until the Portal has validated it, so a rejected bundle
+      # fails the release before the images are pushed, but not the 10 to 60 minutes Central takes to publish. The token
+      # is read from a file with mode 600, never from the command line. A dry run never runs this step.
+      - name: Upload to Maven Central
+        if: steps.published.outputs.yes != 'true' && !inputs.dry_run
+        env:
+          CENTRAL_TOKEN_USER: ${{ secrets.CENTRAL_TOKEN_USER }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: |
+          headers="$RUNNER_TEMP/central-headers"
+          ( umask 077; printf 'Authorization: Bearer %s\n' "$(printf '%s:%s' "$CENTRAL_TOKEN_USER" "$CENTRAL_TOKEN_PASSWORD" | base64 -w0)" > "$headers" )
+          unset CENTRAL_TOKEN_USER CENTRAL_TOKEN_PASSWORD
+          trap 'rm -f "$headers"' EXIT
+          api=https://central.sonatype.com/api/v1/publisher
+          id="$(curl --silent --show-error --fail-with-body --header @"$headers" \
+            --form "bundle=@$RUNNER_TEMP/central-bundle.zip;type=application/octet-stream" \
+            "$api/upload?publishingType=AUTOMATIC&name=data-collector-$VERSION")"
+          [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::The Portal answered the upload with no deployment id"; exit 1; }
+          echo "Deployment $id"
+          for _ in $(seq 1 180); do
+            status="$(curl --silent --show-error --fail-with-body --request POST --header @"$headers" "$api/status?id=$id")"
+            state="$(jq -r .deploymentState <<< "$status")"
+            case "$state" in
+              PUBLISHING|PUBLISHED) echo "Validated: $state; Central publishes it by itself"; exit 0 ;;
+              FAILED) echo "::error::The Portal refused deployment $id"; jq .errors <<< "$status"; exit 1 ;;
+              PENDING|VALIDATING|VALIDATED) sleep 10 ;;
+              *) echo "::error::The Portal gave deployment $id the state '$state'"; exit 1 ;;
+            esac
+          done
+          echo "::error::Deployment $id was not validated in 30 minutes: look at it in the Central Portal"
+          exit 1
 
   # After the jars: the images are pushed only once Central has validated the bundle (or has the version already).
   images:

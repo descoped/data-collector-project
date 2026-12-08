@@ -201,11 +201,11 @@
         </profile>
 
         <!-- Releases to Maven Central only: the enforcer stops a SNAPSHOT at validate, then
-             central-publishing-maven-plugin uploads the bundle to the Portal, which validates and publishes it, and
-             waits until it is validated. The Release workflow deploys with it (.github/workflows/release.yml); the
-             defaults publishingServerId `central` (the server in the workflow's settings.xml) and waitUntil validated
-             are not written here. Only the SDK's modules and this POM go: every other module sets skipPublishing, and
-             the workflow refuses a bundle that holds another module.
+             central-publishing-maven-plugin makes the bundle (target/central-publishing/central-bundle.zip). The
+             Release workflow builds it with -DskipUpload=true, checks it, and uploads that very file with the Portal's
+             publisher API (.github/workflows/release.yml), so the plugin never uploads and never gets the Portal
+             token. Only the SDK's modules and this POM go: every other module sets skipPublishing, and the workflow
+             refuses a bundle that holds another module.
              The steps: docs/releasing.md. -->
         <profile>
             <id>central</id>
@@ -280,12 +280,6 @@
                             <!-- MD5 and SHA-1 only, the checksums Central requires: the default (all) adds SHA-256 and
                                  SHA-512, two more files per artifact on the namespace's monthly file count. -->
                             <checksums>required</checksums>
-                            <!-- The Portal publishes the deployment by itself once it is validated: a release is
-                                 started on the owner's word, with nothing to press. The deploy waits only until the Portal
-                                 has validated it (the default waitUntil), so a rejected bundle fails the Release
-                                 workflow, but no runner waits the 10 to 60 minutes Central takes to publish; the
-                                 images and the GitHub release come after it. -->
-                            <autoPublish>true</autoPublish>
                         </configuration>
                     </plugin>
                 </plugins>

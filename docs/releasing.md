@@ -108,10 +108,12 @@ the tag is in master's history and changes only the POMs of its parent, that CI 
 of the tag have the version, that `CHANGELOG.md` has the dated section and that it fits GitHub's release notes, and
 that no dependency is a SNAPSHOT. Then:
 
-- the job `central` builds the tag on JDK 27 with the profiles `central` and `sign`, without tests: every artifact is
-  signed with the release signing subkey; the bundle is checked (the modules above, 136 files) and uploaded to the
-  Central Portal. The job waits until the Portal has validated it, a few minutes, so a rejected bundle fails the run.
-  The Portal then publishes it by itself (`autoPublish`), in 10 to 60 minutes, with no runner waiting. Publishing is
+- the job `central` builds the tag once on JDK 27 with the profiles `central` and `sign`, without tests and without
+  an upload: every artifact is signed with the release signing subkey, and the bundle is checked (the modules above,
+  136 files). That very file is then uploaded with the Central Portal's publisher API (`publishingType=AUTOMATIC`), so
+  what was checked is what Central gets; Maven never sees the Portal token. The job waits until the Portal has
+  validated it, a few minutes, so a rejected bundle fails the run, and prints the Portal's errors. The Portal then
+  publishes it by itself, in 10 to 60 minutes, with no runner waiting. Publishing is
   final. A version already on Central is not uploaded again.
 - the job `images` builds the three images from the tag, pushes them with their tags, an SBOM and the provenance, and
   signs them with cosign (keyless, by the workflow's identity on GitHub):

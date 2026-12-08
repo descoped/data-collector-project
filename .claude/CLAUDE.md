@@ -215,7 +215,7 @@ dc writes of its own has no request and the resource type `record`. The
 - **A release is the server image on Docker Hub and the SDK on Maven Central** (owner's decision, 2026-12-08, which
   replaces "no jar is released" and "never to Maven Central" of 2026-11-23). The image, `descoped/data-collector`, is
   the only way the server and the plug-ins it ships reach users. Only the SDK's libraries go to Central
-  (`io.descoped.dc`, Central's auto-publish): what a plug-in author, an embedder or a test author depends on, and what
+  (`io.descoped.dc`, published by the Portal once validated): what a plug-in author, an embedder or a test author depends on, and what
   their POMs need: `data-collector-project` (the parent POM), `-bom`, `-api`, `-dsl`, `-dsl-model`, `-core`,
   `-testkit`, `-testutils`, `-server-base` (testutils) and `-connector-content-stream-rawdata` (testkit, runtime);
   10 modules, 136 files a release. Central's monthly release and file budget of the Descoped namespace is small and
@@ -225,8 +225,8 @@ dc writes of its own has no request and the resource type `record`. The
   the BOM (which manages the SDK only) and `docs/releasing.md` in the same pull request. `release.yml`, started by the
   owner in the environment `release` (master only, no approval), checks that the tag is release:prepare's commit on
   a commit CI passed on, the version, the dated `CHANGELOG.md` section, that the section fits GitHub's release notes,
-  and that no dependency is a SNAPSHOT; then signs the bundle with the release signing subkey and uploads it (job
-  `central`), and pushes the three variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign;
+  and that no dependency is a SNAPSHOT; then builds the bundle once, signs it with the release signing subkey, checks it and uploads that very file with
+  the Portal's publisher API (job `central`), and pushes the three variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign;
   job `images`); a second run (`step=github-release`), once the version is on repo1, makes the GitHub release. A dry
   run (`dry_run=true`) uploads and pushes nothing. The image follows LDS's scheme: one `Dockerfile`, a `jlink`
   runtime of Temurin 27 on
