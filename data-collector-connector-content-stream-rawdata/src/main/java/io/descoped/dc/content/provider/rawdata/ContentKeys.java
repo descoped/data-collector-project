@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
  * The keys are held in guarded memory of the store's own (safe-buffers), closed with {@link #close()}. Each is 32 bytes,
  * given as they are or as 44 characters of Base64 (standard alphabet, one final line break allowed), which is decoded
  * in guarded memory.
+ * <p>
+ * Thread-safe: the store's threads encrypt and decrypt at once, as the encryption client and guarded memory allow.
  */
 public final class ContentKeys implements AutoCloseable {
 

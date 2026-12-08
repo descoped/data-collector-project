@@ -11,7 +11,8 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The content store a recovery writes to: messages are copied as they are, without encryption keys.
+ * The content store a recovery writes to, with the primary store's encryption keys: an encrypted message is decrypted
+ * where it was stored and encrypted again for the topic it is copied to.
  */
 @SuppressWarnings("try") // Component.close() is declared to throw Exception
 public class RecoveryContentStoreComponent implements Component {

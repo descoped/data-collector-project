@@ -49,8 +49,7 @@ class AltinnStagingWorkerTest {
 
 //            .value("rawdata.encryption.secrets.provider", "google-secret-manager")
 //            .value("rawdata.encryption.secrets.project-id", "descoped-team")
-//            .value("rawdata.encryption.key", "rawdata-staging-altinn3-encryption-key")
-//            .value("rawdata.encryption.salt", "rawdata-staging-altinn3-encryption-salt")
+//            .value("rawdata.encryption.keys", "rawdata-staging-altinn3-encryption-key")
             ;
 
     @Disabled("Needs Maskinporten credentials for Altinn 3 (tt02), the business certificate bundle and Google Secret Manager")

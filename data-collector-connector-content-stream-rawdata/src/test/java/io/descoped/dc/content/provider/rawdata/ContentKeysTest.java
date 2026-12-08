@@ -9,10 +9,15 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -192,6 +197,28 @@ class ContentKeysTest {
         assertThrows(IllegalArgumentException.class, () -> of("x".repeat(ContentKeys.MAX_ID_BYTES + 1), older));
         try (ContentKeys keys = of("x".repeat(ContentKeys.MAX_ID_BYTES), older)) {
             assertEquals(ContentKeys.MAX_ID_BYTES, keys.writeId().length());
+        }
+    }
+
+    // the store's threads encrypt and decrypt at once, each content at a place of its own
+    @Test
+    void thatThreadsEncryptAndDecryptAtOnce() throws Exception {
+        try (ContentKeys keys = both(); ExecutorService threads = Executors.newFixedThreadPool(8)) {
+            List<Future<?>> done = new ArrayList<>();
+            for (int thread = 0; thread < 8; thread++) {
+                String topic = "topic-" + thread;
+                done.add(threads.submit(() -> {
+                    for (int i = 0; i < 200; i++) {
+                        String position = Integer.toString(i);
+                        byte[] content = (topic + " " + position).getBytes(StandardCharsets.UTF_8);
+                        byte[] stored = keys.encrypt(topic, position, "entry", content);
+                        assertArrayEquals(content, keys.decrypt(topic, position, "entry", stored));
+                    }
+                }));
+            }
+            for (Future<?> each : done) {
+                each.get();
+            }
         }
     }
 

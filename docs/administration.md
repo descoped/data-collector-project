@@ -1167,7 +1167,8 @@ never written in clear instead. The start-up log line `Rawdata encryption enable
 `rawdata.encryption.*` key is set, and the next how many keys there are and which one writes.
 
 A recovery (`/recovery`) copies a topic to another with the same keys: each content is decrypted where it was stored
-and encrypted again for the topic it is copied to, with the newest key.
+and encrypted again for the topic it is copied to, with the newest key. A content whose key the list no longer has
+stops the recovery there, so keep a key listed for as long as a topic it encrypted may be recovered.
 
 With files that the platform mounts (a Kubernetes or Cloud Run secret volume, a Docker bind mount), from
 `examples/profile/filesystem-secrets/conf/application.properties`:
