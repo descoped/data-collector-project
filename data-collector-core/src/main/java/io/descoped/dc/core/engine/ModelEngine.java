@@ -274,7 +274,17 @@ public final class ModelEngine {
     public Rehearsal.Outcome rehearse(String function, Map<String, Object> arguments) {
         Rehearsal rehearsal = new Rehearsal();
         if (setup.model().functions().get(function) instanceof Crawl) {
-            return rehearseCrawl(arguments, rehearsal);
+            // a crawl's one entry: its URL, or the argument url, at the depth of the argument depth, or 0
+            try {
+                CrawlLoop loop = parts(rehearsal).crawl();
+                Object url = arguments.get(CrawlLoop.URL_ARGUMENT);
+                Object depth = arguments.get(CrawlLoop.DEPTH_ARGUMENT);
+                loop.rehearse(url == null ? null : url.toString(), depth == null ? 0
+                        : ((Number) depth).intValue(), rehearsal);
+                return rehearsal.outcome(null, null, null, null);
+            } catch (RuntimeException e) {
+                return rehearsal.outcome(null, null, null, e);
+            }
         }
         Parts parts = parts(rehearsal);
         Page page = null;
@@ -307,20 +317,6 @@ public final class ModelEngine {
             return rehearsal.outcome(page, ends, kept, null);
         } catch (RuntimeException e) {
             return rehearsal.outcome(page, ends, kept, e);
-        }
-    }
-
-    // a crawl's one entry: its URL, or the argument url, at the depth of the argument depth, or 0
-    private Rehearsal.Outcome rehearseCrawl(Map<String, Object> arguments, Rehearsal rehearsal) {
-        try {
-            CrawlLoop loop = parts(rehearsal).crawl();
-            Object url = arguments.get(CrawlLoop.URL_ARGUMENT);
-            Object depth = arguments.get(CrawlLoop.DEPTH_ARGUMENT);
-            loop.rehearse(url == null ? null : url.toString(), depth == null ? 0 : ((Number) depth).intValue(),
-                    rehearsal);
-            return rehearsal.outcome(null, null, null, null);
-        } catch (RuntimeException e) {
-            return rehearsal.outcome(null, null, null, e);
         }
     }
 
@@ -420,7 +416,12 @@ public final class ModelEngine {
         StreamWriter writer = new StreamWriter(setup.contentStore(), setup.topic(), setup.committed(), events,
                 control);
         RequestBodies bodies = new RequestBodies(values);
-        RequestSender.Shown shown = rehearsal == null ? null : shown(rehearsal, source, secrets);
+        RequestSender.Shown shown = null;
+        if (rehearsal != null) {
+            String shownSource = source == null ? null : Values.masked(setup.model().source().url(),
+                    setup.parameters(), secrets.masking()::isSecret, "source.url");
+            shown = new RequestSender.Shown(rehearsal, shownSource, secrets);
+        }
         // the credentials go only to the origins they are for, and a signer signs the requests to the source's
         RequestSender.Credentials credentials = new RequestSender.Credentials(origins,
                 setup.model().source() == null ? null : setup.model().source().signer(),
@@ -432,7 +433,11 @@ public final class ModelEngine {
                 url -> reachable(setup.guard(), origins, url)) : null;
         // a journey, filled in and checked before anything is sent: the origins its browser opens are the operator's,
         // and the topic of one that gives a login its session is encrypted. A dry run refuses a journey before
-        JourneyRun journey = rehearsal == null ? journey(source, settings, fetchers, logins, origins) : null;
+        JourneyRun journey = null;
+        if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Journey start) {
+            journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values, setup.parameters(),
+                    settings, fetchers, logins, origins, setup.credentials(), control, setup.guard()::checkName);
+        }
         // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
         // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after
         // what can refuse the run, so a run that never starts never joins a host (it would hold its caps there for good)
@@ -460,24 +465,6 @@ public final class ModelEngine {
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal, crawl, journey);
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
-    }
-
-    // what a dry run shows of its requests: the source's URL masked
-    private RequestSender.Shown shown(Rehearsal rehearsal, String source, Secrets secrets) {
-        String shownSource = source == null ? null : Values.masked(setup.model().source().url(),
-                setup.parameters(), secrets.masking()::isSecret, "source.url");
-        return new RequestSender.Shown(rehearsal, shownSource, secrets);
-    }
-
-    // the run of the specification's journey, or null when its start is no journey
-    private JourneyRun journey(String source, Settings settings, RunFetchers fetchers, Logins logins,
-                               Origins origins) {
-        if (setup.model().functions().get(setup.model().start()) instanceof Journey start) {
-            return JourneyRun.of(setup.model(), start, source, setup.configuration(), setup.values(),
-                    setup.parameters(), settings, fetchers, logins, origins, setup.credentials(), control,
-                    setup.guard()::checkName);
-        }
-        return null;
     }
 
     // whether a request a fetcher of a provider makes of its own may go to a URL: an http or https URL whose host the

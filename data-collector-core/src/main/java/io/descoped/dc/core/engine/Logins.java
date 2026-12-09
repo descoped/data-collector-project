@@ -446,8 +446,11 @@ final class Logins {
                             document, variables));
                 }
                 if (request.expires() != null) {
-                    expires = earlier(expires, at(started, seconds(queries.value(request.expires(), document,
-                            document, variables), login.id())));
+                    Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables),
+                            login.id()));
+                    if (at != null) {
+                        expires = expires == null || at.isBefore(expires) ? at : expires;
+                    }
                 }
             } finally {
                 // what the login reads of the answer is read, and the answer may hold a token
@@ -460,17 +463,12 @@ final class Logins {
                 .computeIfAbsent(name, _ -> new ArrayList<>())
                 .add(values.fill(value, variables, "headers[" + name + "]", secrets::add))));
         // the earliest end of a cookie ends the session too
-        expires = earlier(expires, cookies.earliestEnd());
+        Instant cookiesEnd = cookies.earliestEnd();
+        if (cookiesEnd != null && (expires == null || cookiesEnd.isBefore(expires))) {
+            expires = cookiesEnd;
+        }
         return Session.of(generation, unmodifiable(headers), secrets, started, expires, null, null,
                 cookies.isEmpty() ? null : cookies.copy());
-    }
-
-    // the earlier of two ends, either of which may be null for none
-    private static Instant earlier(Instant end, Instant other) {
-        if (other == null) {
-            return end;
-        }
-        return end == null || other.isBefore(end) ? other : end;
     }
 
     // an oauth login: the issuer's metadata, read once, then a token request to its token endpoint (its mTLS alias
@@ -682,38 +680,9 @@ final class Logins {
                     + " (state)");
         }
         OAuthCall call = call(login, holder, sender);
-        String code = code(id, asked, call, answer);
-        Map<String, String> grant = new LinkedHashMap<>();
-        grant.put(GRANT_TYPE, AUTHORIZATION_CODE_GRANT);
-        grant.put("code", code);
-        grant.put("redirect_uri", asked.redirect());
-        grant.put("code_verifier", asked.verifier());
-        // a code is used once: it is not sent again after no answer, or a 5xx but 503
-        RequestSender.Refreshing once = new RequestSender.Refreshing("the authorization code of the login '" + id
-                + "'", null);
-        try (Sent sent = new Sent()) {
-            Answer posted = post(call, holder, sender, tokenUrl(call), grant, null, once, sent);
-            try {
-                JsonNode token = tokenAnswer(id, posted.fetched(), sent);
-                Session session = session(call, token, posted.started(), 1);
-                idToken(call, holder, sender, asked, token);
-                String refreshToken = text(token, REFRESH_TOKEN);
-                if (refreshToken != null && !refreshToken.isEmpty()) {
-                    holder.refresh = credentials.hold(refreshToken);
-                }
-                return session;
-            } finally {
-                wipe(posted.fetched());
-            }
-        }
-    }
-
-    // the code of the issuer's redirect, of the issuer the login asked (RFC 9207), which gave no error
-    private static String code(String id, Authorizing asked, OAuthCall call, Map<String, List<String>> answer) {
         List<String> iss = answer.get("iss");
-        boolean otherIssuer = iss == null ? call.endpoints().issParameter() || call.fapi()
-                : iss.size() != 1 || !asked.issuer().equals(iss.getFirst());
-        if (otherIssuer) {
+        if (iss == null ? call.endpoints().issParameter() || call.fapi()
+                : iss.size() != 1 || !asked.issuer().equals(iss.getFirst())) {
             throw new ExecutionException("The redirect of the login '" + id + "' " + (iss == null ? "has no iss,"
                     + " which its issuer sends (RFC 9207)" : "is of another issuer (iss, RFC 9207)"));
         }
@@ -727,21 +696,37 @@ final class Logins {
         if (codes.size() != 1 || codes.getFirst().isEmpty()) {
             throw new ExecutionException("The redirect of the login '" + id + "' has no code, or more than one");
         }
-        return codes.getFirst();
-    }
-
-    // the ID token of the answer to the code, checked: there when the scope openid or the login's level asks for it
-    private void idToken(OAuthCall call, Holder holder, RequestSender sender, Authorizing asked, JsonNode token) {
-        String id = call.id();
-        String idToken = text(token, "id_token");
-        if (idToken == null && (asked.openid() || asked.level() != null)) {
-            throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
-                    + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " asks for");
-        }
-        if (idToken != null) {
-            IdTokens.check(new IdTokens.Expected(id, asked.issuer(), asked.clientId(), asked.nonce(),
-                    asked.level(), text(token, "access_token"), call.endpoints().idTokenAlgorithms(),
-                    call.fapi()), idToken, again -> jwks(call, holder, sender, again), Instant.now());
+        Map<String, String> grant = new LinkedHashMap<>();
+        grant.put(GRANT_TYPE, AUTHORIZATION_CODE_GRANT);
+        grant.put("code", codes.getFirst());
+        grant.put("redirect_uri", asked.redirect());
+        grant.put("code_verifier", asked.verifier());
+        // a code is used once: it is not sent again after no answer, or a 5xx but 503
+        RequestSender.Refreshing once = new RequestSender.Refreshing("the authorization code of the login '" + id
+                + "'", null);
+        try (Sent sent = new Sent()) {
+            Answer posted = post(call, holder, sender, tokenUrl(call), grant, null, once, sent);
+            try {
+                JsonNode token = tokenAnswer(id, posted.fetched(), sent);
+                Session session = session(call, token, posted.started(), 1);
+                String idToken = text(token, "id_token");
+                if (idToken == null && (asked.openid() || asked.level() != null)) {
+                    throw new ExecutionException("The answer of the token endpoint of the login '" + id + "' has no"
+                            + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " asks for");
+                }
+                if (idToken != null) {
+                    IdTokens.check(new IdTokens.Expected(id, asked.issuer(), asked.clientId(), asked.nonce(),
+                            asked.level(), text(token, "access_token"), call.endpoints().idTokenAlgorithms(),
+                            call.fapi()), idToken, again -> jwks(call, holder, sender, again), Instant.now());
+                }
+                String refreshToken = text(token, REFRESH_TOKEN);
+                if (refreshToken != null && !refreshToken.isEmpty()) {
+                    holder.refresh = credentials.hold(refreshToken);
+                }
+                return session;
+            } finally {
+                wipe(posted.fetched());
+            }
         }
     }
 
@@ -766,8 +751,8 @@ final class Logins {
             try {
                 JsonNode token = tokenAnswer(id, posted.fetched(), sent);
                 String rotated = text(token, REFRESH_TOKEN);
-                if (rotated != null && !rotated.isEmpty() && !Boolean.TRUE.equals(heldToken.secret()
-                        .withChars(chars -> rotated.contentEquals(CharBuffer.wrap(chars))))) {
+                if (rotated != null && !rotated.isEmpty()
+                        && !heldToken.secret().withChars(chars -> rotated.contentEquals(CharBuffer.wrap(chars)))) {
                     holder.refresh = credentials.hold(rotated);
                     heldToken.close();
                 }
@@ -1128,7 +1113,7 @@ final class Logins {
     // the login fails, and the vault holds a token the issuer has seen used
     private void rotated(String id, String name, Secret sent, String given) {
         if (given == null || given.isEmpty()
-                || Boolean.TRUE.equals(sent.withChars(chars -> given.contentEquals(CharBuffer.wrap(chars))))) {
+                || sent.withChars(chars -> given.contentEquals(CharBuffer.wrap(chars)))) {
             return;
         }
         try {
@@ -1509,7 +1494,19 @@ final class Logins {
     // login. The issuer the metadata names must be the login's, and its endpoints https
     private static Endpoints endpoints(String id, String issuer, RequestSender sender, Holder holder, boolean fapi) {
         for (String url : metadata(issuer)) {
-            Fetched fetched = readMetadata(id, url, sender);
+            Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
+                    Map.of(), null, null, ISSUER_ANSWERS, List.of());
+            Fetched fetched;
+            try {
+                fetched = sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null),
+                        null, null);
+            } catch (RuntimeException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read",
+                        e);
+            }
             if (fapi) {
                 requireTls(id, fetched);
             }
@@ -1527,45 +1524,24 @@ final class Logins {
                 throw new ExecutionException("The metadata of the issuer of the login '" + id + "' names another"
                         + " issuer: it must name the login's exactly");
             }
-            return endpointsOf(id, metadata);
+            String token = https(id, text(metadata, TOKEN_ENDPOINT_FIELD), TOKEN_ENDPOINT_FIELD);
+            JsonNode aliases = metadata.get("mtls_endpoint_aliases");
+            String mtls = aliases != null && aliases.isObject() && aliases.get(TOKEN_ENDPOINT_FIELD) != null
+                    ? https(id, text(aliases, TOKEN_ENDPOINT_FIELD), "mtls_endpoint_aliases.token_endpoint") : null;
+            JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
+            String par = "pushed_authorization_request_endpoint";
+            String mtlsPar = aliases != null && aliases.isObject() && aliases.get(par) != null
+                    ? https(id, text(aliases, par), "mtls_endpoint_aliases." + par) : null;
+            JsonNode iss = metadata.get("authorization_response_iss_parameter_supported");
+            return new Endpoints(token, mtls, texts(metadata.get("token_endpoint_auth_signing_alg_values_supported")),
+                    texts(metadata.get("dpop_signing_alg_values_supported")), bound != null && bound.isBoolean()
+                    && bound.asBoolean(), optional(id, metadata, "authorization_endpoint"), optional(id, metadata, par),
+                    mtlsPar, optional(id, metadata, "jwks_uri"), texts(metadata.get("code_challenge_methods_supported")),
+                    iss != null && iss.isBoolean() && iss.asBoolean(),
+                    texts(metadata.get("id_token_signing_alg_values_supported")));
         }
         throw new ExecutionException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
                 + " OpenID Connect's is there");
-    }
-
-    // a document of the issuer's metadata, asked for at a URL of it
-    private static Fetched readMetadata(String id, String url, RequestSender sender) {
-        Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
-                Map.of(), null, null, ISSUER_ANSWERS, List.of());
-        try {
-            return sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null), null,
-                    null);
-        } catch (RuntimeException e) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw e;
-            }
-            throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read",
-                    e);
-        }
-    }
-
-    // the endpoints and what the issuer offers, as its metadata names them; an endpoint it names is https
-    private static Endpoints endpointsOf(String id, JsonNode metadata) {
-        String token = https(id, text(metadata, TOKEN_ENDPOINT_FIELD), TOKEN_ENDPOINT_FIELD);
-        JsonNode aliases = metadata.get("mtls_endpoint_aliases");
-        String mtls = aliases != null && aliases.isObject() && aliases.get(TOKEN_ENDPOINT_FIELD) != null
-                ? https(id, text(aliases, TOKEN_ENDPOINT_FIELD), "mtls_endpoint_aliases.token_endpoint") : null;
-        JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
-        String par = "pushed_authorization_request_endpoint";
-        String mtlsPar = aliases != null && aliases.isObject() && aliases.get(par) != null
-                ? https(id, text(aliases, par), "mtls_endpoint_aliases." + par) : null;
-        JsonNode iss = metadata.get("authorization_response_iss_parameter_supported");
-        return new Endpoints(token, mtls, texts(metadata.get("token_endpoint_auth_signing_alg_values_supported")),
-                texts(metadata.get("dpop_signing_alg_values_supported")), bound != null && bound.isBoolean()
-                && bound.asBoolean(), optional(id, metadata, "authorization_endpoint"), optional(id, metadata, par),
-                mtlsPar, optional(id, metadata, "jwks_uri"), texts(metadata.get("code_challenge_methods_supported")),
-                iss != null && iss.isBoolean() && iss.asBoolean(),
-                texts(metadata.get("id_token_signing_alg_values_supported")));
     }
 
     // the texts of an array of the metadata, or null when it has none

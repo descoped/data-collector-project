@@ -249,7 +249,20 @@ final class JourneyRun {
         long started = System.nanoTime();
         Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());
         String through = logins.throughJourney(journey.id());
-        Logins.Authorization authorization = through == null ? null : authorize(through, sender);
+        // the issuer's authorization endpoint is checked before the login's request is pushed to it
+        Logins.Authorization authorization = null;
+        if (through != null) {
+            authorization = logins.authorize(through, sender, endpoint -> {
+                Origin origin = Origin.of(endpoint.toString());
+                if (origin == null || !allowed.contains(origin)) {
+                    throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
+                            + " the authorization endpoint of the issuer of the login '" + through + "', whose"
+                            + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
+                            ? " is not set" : " does not list it"));
+                }
+                reach.accept(endpoint.toString());
+            });
+        }
         URI opens = authorization == null ? url : authorization.url();
         Map<String, Object> options = options(opens);
         ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("dc-journey-"
@@ -281,39 +294,19 @@ final class JourneyRun {
             }
             io.descoped.dc.api.fetch.Fetched page = call(thread, () -> held.page(opened.page()),
                     settings.requestTimeout(), "the reading of its page");
-            giveSessions(thread, opened);
+            for (String login : logins.fromJourney(journey.id())) {
+                List<URI> to = origins.ofLogin(login);
+                List<HttpCookie> cookies = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
+                        "the reading of its cookies");
+                if (!logins.journeyEnded(login, cookies, to)) {
+                    throw new ExecutionException(NO_SESSION + ": The journey " + journey.id() + " ended its steps in"
+                            + " the browser, and left the login '" + login + "' no cookie for its origins: the person"
+                            + " may not have logged in, or the steps end before the login does");
+                }
+            }
             return fetched(page, System.nanoTime() - started);
         } finally {
             end(thread, held);
-        }
-    }
-
-    // the pushed request of the login through the journey; the issuer's authorization endpoint is checked before the
-    // login's request is pushed to it
-    private Logins.Authorization authorize(String through, RequestSender sender) {
-        return logins.authorize(through, sender, endpoint -> {
-            Origin origin = Origin.of(endpoint.toString());
-            if (origin == null || !allowed.contains(origin)) {
-                String listed = allowed.isEmpty() ? " is not set" : " does not list it";
-                throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens the"
-                        + " authorization endpoint of the issuer of the login '" + through + "', whose origin the"
-                        + " operator does not allow: " + ALLOWED_ORIGINS + listed);
-            }
-            reach.accept(endpoint.toString());
-        });
-    }
-
-    // the cookies of the session, for the origins of each login from the journey: that login's session
-    private void giveSessions(ExecutorService thread, Session opened) {
-        for (String login : logins.fromJourney(journey.id())) {
-            List<URI> to = origins.ofLogin(login);
-            List<HttpCookie> cookies = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
-                    "the reading of its cookies");
-            if (!logins.journeyEnded(login, cookies, to)) {
-                throw new ExecutionException(NO_SESSION + ": The journey " + journey.id() + " ended its steps in"
-                        + " the browser, and left the login '" + login + "' no cookie for its origins: the person"
-                        + " may not have logged in, or the steps end before the login does");
-            }
         }
     }
 
@@ -387,21 +380,6 @@ final class JourneyRun {
                 left.forEach(JourneyRun::delete);
             }
         }
-
-        // the session is closed even when the run was stopped: the interrupt waits until the browser is told to end
-        private static void close(Session session) {
-            if (session == null) {
-                return;
-            }
-            boolean interrupted = Thread.interrupted();
-            try {
-                session.close();
-            } finally {
-                if (interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        }
     }
 
     // a file of the fetcher's that cannot be deleted holds a page of the run, and is the fetcher's
@@ -410,6 +388,21 @@ final class JourneyRun {
             Files.deleteIfExists(file);
         } catch (IOException _) {
             // left to the fetcher
+        }
+    }
+
+    // the session is closed even when the run was stopped: the interrupt waits until the browser is told to end
+    private static void close(Session session) {
+        if (session == null) {
+            return;
+        }
+        boolean interrupted = Thread.interrupted();
+        try {
+            session.close();
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

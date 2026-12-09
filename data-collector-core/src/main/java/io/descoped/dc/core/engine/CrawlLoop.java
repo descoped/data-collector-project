@@ -513,27 +513,22 @@ final class CrawlLoop {
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-            obey(origin, file, failure);
+            String host = URI.create(origin).getHost();
+            if (file.isUnreachable() && !robots.bypasses(origin)) {
+                throw new ExecutionException("The robots.txt of " + host + " cannot be read, so the crawl " + id
+                        + " does not start: it obeys a robots.txt it cannot read as one that allows nothing", failure);
+            }
+            Duration delay = file.crawlDelay().orElse(null);
+            if (delay != null && delay.compareTo(plan.settings().maxCrawlDelay()) > 0) {
+                throw new ExecutionException("The robots.txt of " + host + " asks for a crawl-delay of "
+                        + delay.toSeconds() + " seconds, longer than " + CrawlSettings.MAX_CRAWL_DELAY + " ("
+                        + plan.settings().maxCrawlDelay() + ") allows: the crawl " + id + " does not start");
+            }
+            if (delay != null) {
+                limits.crawlDelay(host, delay);
+            }
+            robots.add(origin, file);
         }
-    }
-
-    // an origin's robots.txt, read or unreachable (failure, when it failed): it holds, or the crawl does not start
-    private void obey(String origin, RobotsTxt file, RuntimeException failure) {
-        String host = URI.create(origin).getHost();
-        if (file.isUnreachable() && !robots.bypasses(origin)) {
-            throw new ExecutionException("The robots.txt of " + host + " cannot be read, so the crawl " + id
-                    + " does not start: it obeys a robots.txt it cannot read as one that allows nothing", failure);
-        }
-        Duration delay = file.crawlDelay().orElse(null);
-        if (delay != null && delay.compareTo(plan.settings().maxCrawlDelay()) > 0) {
-            throw new ExecutionException("The robots.txt of " + host + " asks for a crawl-delay of "
-                    + delay.toSeconds() + " seconds, longer than " + CrawlSettings.MAX_CRAWL_DELAY + " ("
-                    + plan.settings().maxCrawlDelay() + ") allows: the crawl " + id + " does not start");
-        }
-        if (delay != null) {
-            limits.crawlDelay(host, delay);
-        }
-        robots.add(origin, file);
     }
 
     // a failure that is the run's, not an answer's: the run was stopped or its thread interrupted
@@ -633,25 +628,21 @@ final class CrawlLoop {
         }
         try {
             // the answer owns the stream: the seeding closes it with the answer, which deletes the file
-            return new SitemapSeed.Answer(status, null, deletedOnClose(fetched));
+            InputStream body = new FilterInputStream(Files.newInputStream(fetched.file().getFile())) {
+                @Override
+                public void close() throws IOException {
+                    try {
+                        super.close();
+                    } finally {
+                        fetched.deleteFile();
+                    }
+                }
+            };
+            return new SitemapSeed.Answer(status, null, body);
         } catch (IOException e) {
             fetched.deleteFile();
             throw new UncheckedIOException(e);
         }
-    }
-
-    // the file of an answer, read as a stream that deletes the file when it is closed
-    private static InputStream deletedOnClose(Fetched fetched) throws IOException {
-        return new FilterInputStream(Files.newInputStream(fetched.file().getFile())) {
-            @Override
-            public void close() throws IOException {
-                try {
-                    super.close();
-                } finally {
-                    fetched.deleteFile();
-                }
-            }
-        };
     }
 
     // the code of a request that dc refused before an answer came: a redirect not followed, or an address dc must
@@ -821,28 +812,17 @@ final class CrawlLoop {
             throw e;
         } catch (ResponseRefusedException e) {
             stillRunning(e);
-            fetch = refused(entry, e);
+            fetch = new Fetch(new CrawlRecord(entry, ResponseRefusedException.TOO_LARGE.equals(e.code())
+                    ? CrawlRecord.Outcome.TOO_LARGE : CrawlRecord.Outcome.REFUSED, null, null, e.code()), null);
         } catch (RuntimeException e) {
             stillRunning(e);
-            fetch = failed(entry, e);
-        }
-        return fetch;
-    }
-
-    // an entry whose answer dc refused: too large, or of a coding it cannot read
-    private static Fetch refused(CrawlEntry entry, ResponseRefusedException refused) {
-        return new Fetch(new CrawlRecord(entry, ResponseRefusedException.TOO_LARGE.equals(refused.code())
-                ? CrawlRecord.Outcome.TOO_LARGE : CrawlRecord.Outcome.REFUSED, null, null, refused.code()), null);
-    }
-
-    // an entry that got no answer, or whose redirect dc did not follow
-    private Fetch failed(CrawlEntry entry, RuntimeException failure) {
-        String code = refusal(failure);
-        Fetch fetch = new Fetch(code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
-                : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
-        if (code == null && LOG.isInfoEnabled()) {
-            LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),
-                    RequestSender.failure(failure));
+            String code = refusal(e);
+            fetch = new Fetch(code == null ? new CrawlRecord(entry, CrawlRecord.Outcome.FAILED, null, null, null)
+                    : new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
+            if (code == null && LOG.isInfoEnabled()) {
+                LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),
+                        RequestSender.failure(e));
+            }
         }
         return fetch;
     }
@@ -899,10 +879,30 @@ final class CrawlLoop {
         // the page's URL, after its redirects: its links' base, and where the override may lift its directives
         String page = finalUrl == null ? entry.url() : finalUrl;
         boolean lifted = robots.overrides(page);
-        PageLinks read = pageLinks(fetched, kind, page, lifted);
-        HtmlLinks.Directives directives = read.directives();
-        boolean overridden = lifted && (directives.any() || read.nofollowLinks());
-        CrawlRecord.Outcome outcome = outcome(directives.noindex() && !lifted, kind);
+        HtmlLinks.Directives directives = HtmlLinks.Directives.ofHeaders(fetched.response().headers()
+                .allValues(X_ROBOTS_TAG));
+        FollowLinks follow = plan.crawl().follow();
+        List<LinkFilter.Candidate> candidates = null;
+        boolean nofollowLinks = false;
+        if (DocumentKind.HTML.label().equals(kind)) {
+            boolean whole = follow != null && follow.region() == null;
+            HtmlLinks.Page read = HtmlLinks.read(fetched.body(), fetched.info().contentType(), whole);
+            directives = directives.and(read.directives());
+            if (follow != null) {
+                List<HtmlLinks.Link> found = whole ? read.links() : region(fetched);
+                nofollowLinks = found.stream().anyMatch(HtmlLinks.Link::nofollow);
+                candidates = links.filter(LinkFilter.base(page, read.base()), found,
+                        directives.nofollow() && !lifted, lifted);
+            }
+        }
+        boolean overridden = lifted && (directives.any() || nofollowLinks);
+        CrawlRecord.Outcome outcome;
+        if (directives.noindex() && !lifted) {
+            outcome = CrawlRecord.Outcome.NOINDEX;
+        } else {
+            boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
+            outcome = kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT;
+        }
         CrawlRecord.Kept kept = null;
         if (outcome == CrawlRecord.Outcome.STORED && before != null
                 && before.kept().sha256().equals(sha256(fetched.body()))) {
@@ -914,45 +914,8 @@ final class CrawlLoop {
         boolean stored = outcome == CrawlRecord.Outcome.STORED;
         String requested = stored || outcome == CrawlRecord.Outcome.UNCHANGED ? started : null;
         return new Fetch(new CrawlRecord(entry, outcome, status, kind, null, overridden, null, kept, requested),
-                stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, read.candidates(),
+                stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, candidates,
                 directives.noindex(), directives.nofollow(), false);
-    }
-
-    // what an answer's headers and, of an HTML page, its document say: the directives of both, its links after the
-    // first filters (null when they are not read), and whether a link of it says nofollow
-    private record PageLinks(HtmlLinks.Directives directives, List<LinkFilter.Candidate> candidates,
-                             boolean nofollowLinks) {
-    }
-
-    // page: the page's URL, after its redirects, the base of its links; lifted: whether the override lifts its
-    // directives
-    private PageLinks pageLinks(Fetched fetched, String kind, String page, boolean lifted) {
-        HtmlLinks.Directives directives = HtmlLinks.Directives.ofHeaders(fetched.response().headers()
-                .allValues(X_ROBOTS_TAG));
-        if (!DocumentKind.HTML.label().equals(kind)) {
-            return new PageLinks(directives, null, false);
-        }
-        FollowLinks follow = plan.crawl().follow();
-        boolean whole = follow != null && follow.region() == null;
-        HtmlLinks.Page read = HtmlLinks.read(fetched.body(), fetched.info().contentType(), whole);
-        directives = directives.and(read.directives());
-        if (follow == null) {
-            return new PageLinks(directives, null, false);
-        }
-        List<HtmlLinks.Link> found = whole ? read.links() : region(fetched);
-        boolean nofollowLinks = found.stream().anyMatch(HtmlLinks.Link::nofollow);
-        List<LinkFilter.Candidate> candidates = links.filter(LinkFilter.base(page, read.base()), found,
-                directives.nofollow() && !lifted, lifted);
-        return new PageLinks(directives, candidates, nofollowLinks);
-    }
-
-    // the outcome of a 2xx answer before it is compared with the earlier crawl: under noindex, stored, or not kept
-    private CrawlRecord.Outcome outcome(boolean noindex, String kind) {
-        if (noindex) {
-            return CrawlRecord.Outcome.NOINDEX;
-        }
-        boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
-        return kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT;
     }
 
     // the links in the regions of a page that the query of its region matches, region by region, in order
@@ -981,7 +944,20 @@ final class CrawlLoop {
         for (LinkFilter.Candidate candidate : fetch.candidates()) {
             Links.Fate fate = candidate.fate();
             if (fate == null) {
-                fate = frontierFate(candidate, depth, appended, from);
+                if (frontier.hasSeen(candidate.url())) {
+                    fate = Links.Fate.SEEN;
+                } else if (depth > plan.crawl().follow().depth()) {
+                    fate = Links.Fate.TOO_DEEP;
+                } else if (appended >= MOST_NEW) {
+                    fate = Links.Fate.CUT;
+                } else {
+                    fate = switch (frontier.link(new CrawlEntry(candidate.url(), CrawlEntry.Found.LINK, depth, null,
+                            candidate.overridden(), from))) {
+                        case APPENDED -> Links.Fate.FOLLOWED;
+                        case SEEN -> Links.Fate.SEEN;
+                        case FULL -> Links.Fate.CUT;
+                    };
+                }
                 if (fate == Links.Fate.FOLLOWED) {
                     appended++;
                 }
@@ -989,26 +965,6 @@ final class CrawlLoop {
             listing.add(candidate.url(), fate);
         }
         return fetch.crawlRecord().withLinks(listing.links());
-    }
-
-    // the fate the frontier decides for a link of the entry at from: seen, too deep, cut once the entry appended its
-    // most, else what the frontier does with it
-    private Links.Fate frontierFate(LinkFilter.Candidate candidate, int depth, int appended, String from) {
-        if (frontier.hasSeen(candidate.url())) {
-            return Links.Fate.SEEN;
-        }
-        if (depth > plan.crawl().follow().depth()) {
-            return Links.Fate.TOO_DEEP;
-        }
-        if (appended >= MOST_NEW) {
-            return Links.Fate.CUT;
-        }
-        return switch (frontier.link(new CrawlEntry(candidate.url(), CrawlEntry.Found.LINK, depth, null,
-                candidate.overridden(), from))) {
-            case APPENDED -> Links.Fate.FOLLOWED;
-            case SEEN -> Links.Fate.SEEN;
-            case FULL -> Links.Fate.CUT;
-        };
     }
 
     // a batch of F, cut: its slots, behind its gate, and how many of them the writer released

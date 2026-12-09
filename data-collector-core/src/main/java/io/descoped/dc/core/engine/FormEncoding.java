@@ -26,42 +26,34 @@ final class FormEncoding {
      * @param to   the text it is appended to
      */
     static void encode(CharSequence text, WipedText to) {
-        int i = 0;
-        while (i < text.length()) {
-            i += encodeAt(text, i, to);
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-'
+                    || c == '*' || c == '_') {
+                to.append(c);
+            } else if (c == ' ') {
+                to.append('+');
+            } else if (c < 0x80) {
+                octet(c, to);
+            } else if (c < 0x800) {
+                octet(0xC0 | c >> 6, to);
+                octet(0x80 | c & 0x3F, to);
+            } else if (!Character.isSurrogate(c)) {
+                octet(0xE0 | c >> 12, to);
+                octet(0x80 | c >> 6 & 0x3F, to);
+                octet(0x80 | c & 0x3F, to);
+            } else if (Character.isHighSurrogate(c) && i + 1 < text.length()
+                    && Character.isLowSurrogate(text.charAt(i + 1))) {
+                int point = Character.toCodePoint(c, text.charAt(++i));
+                octet(0xF0 | point >> 18, to);
+                octet(0x80 | point >> 12 & 0x3F, to);
+                octet(0x80 | point >> 6 & 0x3F, to);
+                octet(0x80 | point & 0x3F, to);
+            } else {
+                // half a pair: UTF-8 has no octets for it, and its replacement is written
+                octet('?', to);
+            }
         }
-    }
-
-    // appends the character at i, encoded, or the pair of surrogates that starts there; gives how many it took
-    private static int encodeAt(CharSequence text, int i, WipedText to) {
-        char c = text.charAt(i);
-        if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-'
-                || c == '*' || c == '_') {
-            to.append(c);
-        } else if (c == ' ') {
-            to.append('+');
-        } else if (c < 0x80) {
-            octet(c, to);
-        } else if (c < 0x800) {
-            octet(0xC0 | c >> 6, to);
-            octet(0x80 | c & 0x3F, to);
-        } else if (!Character.isSurrogate(c)) {
-            octet(0xE0 | c >> 12, to);
-            octet(0x80 | c >> 6 & 0x3F, to);
-            octet(0x80 | c & 0x3F, to);
-        } else if (Character.isHighSurrogate(c) && i + 1 < text.length()
-                && Character.isLowSurrogate(text.charAt(i + 1))) {
-            int point = Character.toCodePoint(c, text.charAt(i + 1));
-            octet(0xF0 | point >> 18, to);
-            octet(0x80 | point >> 12 & 0x3F, to);
-            octet(0x80 | point >> 6 & 0x3F, to);
-            octet(0x80 | point & 0x3F, to);
-            return 2;
-        } else {
-            // half a pair: UTF-8 has no octets for it, and its replacement is written
-            octet('?', to);
-        }
-        return 1;
     }
 
     /**

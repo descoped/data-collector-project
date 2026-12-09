@@ -112,23 +112,6 @@ final class IdTokens {
             throw failed(expected, "is not a signed JWT");
         }
         JWSHeader header = jwt.getHeader();
-        header(expected, header);
-        JWK key = key(expected, header, jwks.read(false));
-        if (key == null) {
-            key = key(expected, header, jwks.read(true));
-        }
-        if (key == null) {
-            throw failed(expected, "names no key of its issuer's jwks_uri for its algorithm"
-                    + (header.getKeyID() == null ? ", and has no kid" : ""));
-        }
-        if (!verified(expected, jwt, key)) {
-            throw failed(expected, "has a signature that its issuer's key does not verify");
-        }
-        claims(expected, jwt, now);
-    }
-
-    // the header's algorithm is one dc takes and the issuer offers, its typ JWT, and it has no crit
-    private static void header(Expected expected, JWSHeader header) {
         String algorithm = header.getAlgorithm().getName();
         Set<String> taken = expected.fapi() ? FAPI_ALGORITHMS : ALGORITHMS;
         if (!taken.contains(algorithm) || expected.offered() != null && !expected.offered().contains(algorithm)) {
@@ -142,6 +125,18 @@ final class IdTokens {
         if (header.getCriticalParams() != null && !header.getCriticalParams().isEmpty()) {
             throw failed(expected, "has a crit header, which dc does not understand");
         }
+        JWK key = key(expected, header, jwks.read(false));
+        if (key == null) {
+            key = key(expected, header, jwks.read(true));
+        }
+        if (key == null) {
+            throw failed(expected, "names no key of its issuer's jwks_uri for its algorithm"
+                    + (header.getKeyID() == null ? ", and has no kid" : ""));
+        }
+        if (!verified(expected, jwt, key)) {
+            throw failed(expected, "has a signature that its issuer's key does not verify");
+        }
+        claims(expected, jwt, now);
     }
 
     // the key of the issuer's that the token's kid names, of its algorithm's kind and for signing, or null for none
@@ -221,8 +216,26 @@ final class IdTokens {
         } catch (ParseException _) {
             throw failed(expected, "has claims that are not a JSON object");
         }
-        audience(expected, claims);
-        times(expected, claims, now);
+        if (!expected.issuer().equals(claims.getIssuer())) {
+            throw failed(expected, "is of another issuer (iss)");
+        }
+        List<String> audience = claims.getAudience();
+        if (audience == null || !audience.contains(expected.clientId())) {
+            throw failed(expected, "is not for the client (aud)");
+        }
+        Object azp = claims.getClaim("azp");
+        if ((audience.size() > 1 || azp != null) && !expected.clientId().equals(azp)) {
+            throw failed(expected, "is not for the client alone (azp)");
+        }
+        Duration skew = Logins.CLOCK_SKEW;
+        Date expires = claims.getExpirationTime();
+        if (expires == null || !now.isBefore(expires.toInstant().plus(skew))) {
+            throw failed(expected, (expires == null ? "has no exp" : "has expired") + " (exp)");
+        }
+        Date issued = claims.getIssueTime();
+        if (issued == null || issued.toInstant().isAfter(now.plus(skew))) {
+            throw failed(expected, (issued == null ? "has no iat" : "is issued ahead of dc's clock") + " (iat)");
+        }
         if (!(claims.getClaim("nonce") instanceof String nonce) || !MessageDigest.isEqual(
                 nonce.getBytes(StandardCharsets.UTF_8), expected.nonce().getBytes(StandardCharsets.UTF_8))) {
             throw failed(expected, "is not the answer of dc's request (nonce)");
@@ -239,34 +252,6 @@ final class IdTokens {
                 given.getBytes(StandardCharsets.US_ASCII), atHash(jwt.getHeader().getAlgorithm().getName(),
                         expected.accessToken()).getBytes(StandardCharsets.US_ASCII)))) {
             throw failed(expected, "is not of the access token of the same answer (at_hash)");
-        }
-    }
-
-    // the token is of the issuer, and for the client (alone, when it has more than one audience or names one)
-    private static void audience(Expected expected, JWTClaimsSet claims) {
-        if (!expected.issuer().equals(claims.getIssuer())) {
-            throw failed(expected, "is of another issuer (iss)");
-        }
-        List<String> audience = claims.getAudience();
-        if (audience == null || !audience.contains(expected.clientId())) {
-            throw failed(expected, "is not for the client (aud)");
-        }
-        Object azp = claims.getClaim("azp");
-        if ((audience.size() > 1 || azp != null) && !expected.clientId().equals(azp)) {
-            throw failed(expected, "is not for the client alone (azp)");
-        }
-    }
-
-    // the token has not expired, and is not issued ahead, each within the skew of the clocks
-    private static void times(Expected expected, JWTClaimsSet claims, Instant now) {
-        Duration skew = Logins.CLOCK_SKEW;
-        Date expires = claims.getExpirationTime();
-        if (expires == null || !now.isBefore(expires.toInstant().plus(skew))) {
-            throw failed(expected, (expires == null ? "has no exp" : "has expired") + " (exp)");
-        }
-        Date issued = claims.getIssueTime();
-        if (issued == null || issued.toInstant().isAfter(now.plus(skew))) {
-            throw failed(expected, (issued == null ? "has no iat" : "is issued ahead of dc's clock") + " (iat)");
         }
     }
 

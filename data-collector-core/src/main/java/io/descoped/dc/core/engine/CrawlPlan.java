@@ -62,34 +62,6 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
                         CrawlSettings settings, String previous) {
         Filler fill = new Filler(crawl.id(), source, values, parameters);
         String of = " of the crawl " + crawl.id();
-        Scope scope = scope(crawl, fill, of);
-        String url = CanonicalUrl.of(fill.url(crawl.url(), "url"));
-        if (url == null || !scope.contains(url)) {
-            throw new ExecutionException("crawl.out-of-scope: The URL" + of + " is " + (url == null
-                    ? "no http or https URL a crawl can fetch" : "not in its scope"));
-        }
-        List<SitemapSeed.Source> sitemaps = sitemaps(crawl, fill, scope, of);
-        List<String> robotsAllow = robotsAllow(crawl, fill, scope, settings, of);
-        long most = crawl.pages() == null ? settings.maxPages() : crawl.pages();
-        if (most > settings.maxPages()) {
-            throw new ExecutionException("The pages at most " + most + of + " is above the most the operator sets, "
-                    + settings.maxPages() + " (" + CrawlSettings.MAX_PAGES + ")");
-        }
-        String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,
-                var text, _, _) ? language + ":" + text : null;
-        List<String> sources = sitemaps.stream().map(SitemapSeed.Source::text).toList();
-        int depth = crawl.follow() == null ? 0 : crawl.follow().depth();
-        String fetch = crawl.fetch() == null ? null : crawl.fetch().text();
-        String fingerprint = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
-                robotsAllow, fetch, crawl.revisit(), previous);
-        String base = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most, robotsAllow,
-                fetch, null, null);
-        return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
-                settings, previous, base);
-    }
-
-    // the scope of the crawl's within lines, filled in: each except starts with its within's prefix
-    private static Scope scope(Crawl crawl, Filler fill, String of) {
         List<Scope.Line> lines = new ArrayList<>();
         for (int i = 0; i < crawl.within().size(); i++) {
             Within within = crawl.within().get(i);
@@ -107,11 +79,12 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             }
             lines.add(new Scope.Line(prefix, except));
         }
-        return new Scope(lines);
-    }
-
-    // the sitemaps the crawl names, filled in: each a URL of an origin of the scope, named once, or robots.txt's
-    private static List<SitemapSeed.Source> sitemaps(Crawl crawl, Filler fill, Scope scope, String of) {
+        Scope scope = new Scope(lines);
+        String url = CanonicalUrl.of(fill.url(crawl.url(), "url"));
+        if (url == null || !scope.contains(url)) {
+            throw new ExecutionException("crawl.out-of-scope: The URL" + of + " is " + (url == null
+                    ? "no http or https URL a crawl can fetch" : "not in its scope"));
+        }
         List<SitemapSeed.Source> sitemaps = new ArrayList<>();
         Set<String> named = new LinkedHashSet<>();
         for (int k = 0; k < crawl.sitemaps().size(); k++) {
@@ -136,12 +109,6 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             }
             sitemaps.add(SitemapSeed.Source.of(sitemap));
         }
-        return sitemaps;
-    }
-
-    // the prefixes of the crawl's robots allow, filled in: each reaches the scope, on a host the operator lists
-    private static List<String> robotsAllow(Crawl crawl, Filler fill, Scope scope, CrawlSettings settings,
-                                            String of) {
         List<String> robotsAllow = new ArrayList<>();
         for (int i = 0; i < crawl.robotsAllow().size(); i++) {
             String prefix = fill.prefix(crawl.robotsAllow().get(i), "robotsAllow[" + i + "]",
@@ -158,7 +125,22 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             }
             robotsAllow.add(prefix);
         }
-        return robotsAllow;
+        long most = crawl.pages() == null ? settings.maxPages() : crawl.pages();
+        if (most > settings.maxPages()) {
+            throw new ExecutionException("The pages at most " + most + of + " is above the most the operator sets, "
+                    + settings.maxPages() + " (" + CrawlSettings.MAX_PAGES + ")");
+        }
+        String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,
+                var text, _, _) ? language + ":" + text : null;
+        List<String> sources = sitemaps.stream().map(SitemapSeed.Source::text).toList();
+        int depth = crawl.follow() == null ? 0 : crawl.follow().depth();
+        String fetch = crawl.fetch() == null ? null : crawl.fetch().text();
+        String fingerprint = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
+                robotsAllow, fetch, crawl.revisit(), previous);
+        String base = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most, robotsAllow,
+                fetch, null, null);
+        return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
+                settings, previous, base);
     }
 
     /**

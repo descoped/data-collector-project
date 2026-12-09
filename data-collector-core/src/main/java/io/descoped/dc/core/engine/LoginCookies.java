@@ -86,33 +86,28 @@ final class LoginCookies {
      */
     synchronized void held(List<HttpCookie> held, List<URI> origins, Instant now) {
         for (HttpCookie cookie : held) {
-            hold(cookie, origins, now);
-        }
-    }
-
-    // one cookie the browser holds, taken when it has a name and a domain of one of the login's origins
-    private void hold(HttpCookie cookie, List<URI> origins, Instant now) {
-        String written = cookie.getDomain() == null ? "" : cookie.getDomain().toLowerCase(Locale.ROOT);
-        boolean hostOnly = !written.startsWith(".");
-        String domain = strip(written);
-        if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()) {
-            return;
-        }
-        boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(Objects::nonNull)
-                .map(host -> host.toLowerCase(Locale.ROOT))
-                .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
-        if (!ofAnOrigin) {
-            return;
-        }
-        String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath() : "/";
-        long maxAge = cookie.getMaxAge();
-        Instant expires = maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
-        Cookie taken = new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain,
-                hostOnly, path, cookie.getSecure(), expires);
-        cookies.removeIf(kept -> kept.name().equals(taken.name()) && kept.domain().equals(taken.domain())
-                && kept.path().equals(taken.path()));
-        if (expires == null || expires.isAfter(now)) {
-            cookies.add(taken);
+            String written = cookie.getDomain() == null ? "" : cookie.getDomain().toLowerCase(Locale.ROOT);
+            boolean hostOnly = !written.startsWith(".");
+            String domain = strip(written);
+            if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()) {
+                continue;
+            }
+            boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(Objects::nonNull)
+                    .map(host -> host.toLowerCase(Locale.ROOT))
+                    .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
+            if (!ofAnOrigin) {
+                continue;
+            }
+            String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath() : "/";
+            long maxAge = cookie.getMaxAge();
+            Instant expires = maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
+            Cookie taken = new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain,
+                    hostOnly, path, cookie.getSecure(), expires);
+            cookies.removeIf(kept -> kept.name().equals(taken.name()) && kept.domain().equals(taken.domain())
+                    && kept.path().equals(taken.path()));
+            if (expires == null || expires.isAfter(now)) {
+                cookies.add(taken);
+            }
         }
     }
 
