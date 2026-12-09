@@ -333,27 +333,22 @@ final class FunctionShape {
             findings.error(ModelCheckCodes.UNKNOWN_FUNCTION, at, TARGET,
                     "The call names the function " + call.target() + ", which the specification does not have");
         } else {
-            arguments(call, taken, at);
+            for (String parameter : taken) {
+                if (!call.arguments().containsKey(parameter)) {
+                    findings.error(ModelCheckCodes.MISSING_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
+                            + " does not give its parameter " + parameter + ": a function sees only what its call"
+                            + " gives it and the parameters of the specification");
+                }
+            }
+            for (String argument : call.arguments().keySet()) {
+                if (!taken.contains(argument)) {
+                    findings.error(ModelCheckCodes.UNKNOWN_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
+                            + " gives " + argument + ", which the function does not take: it takes "
+                            + (taken.isEmpty() ? "no parameter" : String.join(", ", taken)));
+                }
+            }
         }
         call.arguments().values().forEach(query -> query(query, false, at, ARGUMENTS));
-    }
-
-    // the arguments of a call against the parameters its function takes: each given, and none other
-    private void arguments(Call call, List<String> taken, StepAddress at) {
-        for (String parameter : taken) {
-            if (!call.arguments().containsKey(parameter)) {
-                findings.error(ModelCheckCodes.MISSING_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
-                        + " does not give its parameter " + parameter + ": a function sees only what its call"
-                        + " gives it and the parameters of the specification");
-            }
-        }
-        for (String argument : call.arguments().keySet()) {
-            if (!taken.contains(argument)) {
-                findings.error(ModelCheckCodes.UNKNOWN_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
-                        + " gives " + argument + ", which the function does not take: it takes "
-                        + (taken.isEmpty() ? "no parameter" : String.join(", ", taken)));
-            }
-        }
     }
 
     // json-items and xml-items end a chain of inputs; the first query of the chain is the one the field holds

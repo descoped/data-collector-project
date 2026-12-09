@@ -324,9 +324,8 @@ final class PostgresHostStateStore implements HostStateStore {
         try (PreparedStatement insert = connection.prepareStatement("INSERT INTO " + LEASES + " (budget_key,"
                 + " instance, share, parts, used, wants, at_once, spacing_nanos, expires_millis)"
                 + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-            // a parameter keeps its value from one row of the batch to the next
-            insert.setString(1, key);
             for (Lease lease : leases) {
+                insert.setString(1, key);
                 insert.setString(2, lease.instance());
                 insert.setInt(3, lease.share());
                 insert.setInt(4, lease.parts());
@@ -442,8 +441,16 @@ final class PostgresHostStateStore implements HostStateStore {
                     return done;
                 } catch (SQLException e) {
                     rollback(on);
-                    if (!triedAgain(e.getSQLState(), tried)) {
-                        throw failed(e.getSQLState());
+                    String state = e.getSQLState();
+                    boolean again = "40001".equals(state) || "40P01".equals(state);
+                    if (!again || tried >= TRIES) {
+                        if (state == null || state.startsWith("08")) {
+                            disconnect();
+                            unreachable();
+                        }
+                        // the driver's message may name a setting: only its SQL state is said
+                        throw new IllegalStateException("The store of host state postgres failed (SQL state "
+                                + state + ")");
                     }
                 } catch (RuntimeException | Error e) {
                     rollback(on);
@@ -453,22 +460,6 @@ final class PostgresHostStateStore implements HostStateStore {
         } finally {
             lock.unlock();
         }
-    }
-
-    // a deadlock or a serialization failure is tried again, TRIES times in all
-    private static boolean triedAgain(String state, int tried) {
-        return ("40001".equals(state) || "40P01".equals(state)) && tried < TRIES;
-    }
-
-    // the failure of work that is not tried again; one without a state, or of the connection, makes the database
-    // unreachable for now
-    private IllegalStateException failed(String state) {
-        if (state == null || state.startsWith("08")) {
-            disconnect();
-            unreachable();
-        }
-        // the driver's message may name a setting: only its SQL state is said
-        return new IllegalStateException("The store of host state postgres failed (SQL state " + state + ")");
     }
 
     private Connection connection() {

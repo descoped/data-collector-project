@@ -56,34 +56,27 @@ final class LimitChecks {
             String field = "source.limitsFor[" + i + "]";
             String what = "The limits for block " + (i + 1) + " of the source";
             block(limits.limits(), field, what, findings);
-            origin(limits.origin(), i, field, what, own, hosts, findings);
-        }
-    }
-
-    // the origin of a limits for block, when it is written in full: an origin, another host than the source's, and
-    // than every block's before it
-    private static void origin(Value value, int i, String field, String what, Origin own,
-                               Map<String, Integer> hosts, CheckFindings findings) {
-        String text = written(value);
-        if (text == null) {
-            return;
-        }
-        if (!Origin.isOrigin(text)) {
-            findings.error(ModelCheckCodes.LIMITS_NOT_AN_ORIGIN, null, field, what + " is for what is not an"
-                    + " origin: an origin is http:// or https://, a host and an optional port, with no path, query"
-                    + " or fragment");
-            return;
-        }
-        Origin origin = Origin.of(text);
-        if (own != null && own.host().equals(origin.host())) {
-            findings.error(ModelCheckCodes.LIMITS_OWN_HOST, null, field, what + " is for the host of the"
-                    + " source's URL, whose limits are the source's own limits block");
-            return;
-        }
-        Integer before = hosts.putIfAbsent(origin.host(), i);
-        if (before != null) {
-            findings.error(ModelCheckCodes.LIMITS_DUPLICATE_HOST, null, field, what + " is for the host of the"
-                    + " limits for block " + (before + 1) + ": a host has one block of limits");
+            String text = written(limits.origin());
+            if (text == null) {
+                continue;
+            }
+            if (!Origin.isOrigin(text)) {
+                findings.error(ModelCheckCodes.LIMITS_NOT_AN_ORIGIN, null, field, what + " is for what is not an"
+                        + " origin: an origin is http:// or https://, a host and an optional port, with no path, query"
+                        + " or fragment");
+                continue;
+            }
+            Origin origin = Origin.of(text);
+            if (own != null && own.host().equals(origin.host())) {
+                findings.error(ModelCheckCodes.LIMITS_OWN_HOST, null, field, what + " is for the host of the"
+                        + " source's URL, whose limits are the source's own limits block");
+                continue;
+            }
+            Integer before = hosts.putIfAbsent(origin.host(), i);
+            if (before != null) {
+                findings.error(ModelCheckCodes.LIMITS_DUPLICATE_HOST, null, field, what + " is for the host of the"
+                        + " limits for block " + (before + 1) + ": a host has one block of limits");
+            }
         }
     }
 

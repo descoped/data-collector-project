@@ -9,14 +9,14 @@ import java.util.function.Supplier;
  */
 public class BusinessSSLResourceSupplier {
 
-    private final Supplier<BusinessSSLResource> sslResourceSupplier;
+    private final Supplier<? extends BusinessSSLResource> sslResourceSupplier;
 
     /**
      * Wraps a supplier.
      *
      * @param sslResourceSupplier the supplier of the resource
      */
-    public BusinessSSLResourceSupplier(Supplier<BusinessSSLResource> sslResourceSupplier) {
+    public BusinessSSLResourceSupplier(Supplier<? extends BusinessSSLResource> sslResourceSupplier) {
         this.sslResourceSupplier = sslResourceSupplier;
     }
 
@@ -25,7 +25,7 @@ public class BusinessSSLResourceSupplier {
      *
      * @return the supplier of the resource
      */
-    public Supplier<BusinessSSLResource> get() {
+    public Supplier<? extends BusinessSSLResource> get() {
         return sslResourceSupplier;
     }
 }

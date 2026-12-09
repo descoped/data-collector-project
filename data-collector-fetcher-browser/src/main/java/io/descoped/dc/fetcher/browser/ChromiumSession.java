@@ -404,9 +404,19 @@ final class ChromiumSession implements Session {
         step(() -> {
             long deadline = System.nanoTime() + upTo.toNanos();
             while (true) {
-                if (holds(until)) {
+                // each look has the time of a step, however little of the wait is left
+                JsonNode state = state(stepDeadline());
+                if (state != null && "complete".equals(state.path(0).asText())) {
+                    // a page that failed fails the wait, whatever its URL or text
+                    failedPage(state);
+                }
+                JsonNode value = condition(until, stepDeadline());
+                if (value != null && value.isBoolean() && value.asBoolean()) {
                     matched[0] = true;
                     return;
+                }
+                if (value != null && value.isTextual()) {
+                    throw new FetchFailedException("The browser does not read the selector of a wait");
                 }
                 if (System.nanoTime() - deadline >= 0) {
                     return;
@@ -415,21 +425,6 @@ final class ChromiumSession implements Session {
             }
         });
         return matched[0];
-    }
-
-    // one look at the page: whether the condition of a wait holds
-    private boolean holds(SessionWait until) throws IOException, InterruptedException {
-        // each look has the time of a step, however little of the wait is left
-        JsonNode state = state(stepDeadline());
-        if (state != null && "complete".equals(state.path(0).asText())) {
-            // a page that failed fails the wait, whatever its URL or text
-            failedPage(state);
-        }
-        JsonNode value = condition(until, stepDeadline());
-        if (value != null && value.isTextual()) {
-            throw new FetchFailedException("The browser does not read the selector of a wait");
-        }
-        return value != null && value.isBoolean() && value.asBoolean();
     }
 
     @Override

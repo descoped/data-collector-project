@@ -126,7 +126,24 @@ public final class ModelChecks {
         LimitChecks.check(model, findings);
         parameterNames(model, findings);
         for (Login login : model.logins()) {
-            login(login, model, shape, findings);
+            switch (login) {
+                case RequestLogin requests -> shape.check(requests);
+                case OAuthLogin oauth -> {
+                    oauth(oauth, model.certificate(), findings);
+                    if (oauth.journey() != null && !(model.functions().get(oauth.journey()) instanceof Journey)) {
+                        findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(oauth.id()), "journey", "The"
+                                + " login " + oauth.id() + " goes through " + oauth.journey() + ", which is not a"
+                                + " journey of the specification: a person logs in in the browser of a journey");
+                    }
+                }
+                case JourneyLogin journey when !(model.functions().get(journey.journey()) instanceof Journey) ->
+                        findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
+                                + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
+                                + " journey of the specification: a login from a journey names one");
+                case JourneyLogin _ -> {
+                    // from a journey of the specification
+                }
+            }
         }
         journeysTaken(model.logins(), findings);
         loginCycles(model.logins(), findings);
@@ -142,45 +159,17 @@ public final class ModelChecks {
                     "The start function " + start.id() + " takes parameters, and nothing calls it to give them: a"
                     + " value a task gives is a parameter of the specification");
         }
-        reached(model, start, findings);
-        return findings.sorted();
-    }
-
-    // one login: its own checks, and the journey it goes through or is from, which is one
-    private static void login(Login login, Specification model, FunctionShape shape, CheckFindings findings) {
-        switch (login) {
-            case RequestLogin requests -> shape.check(requests);
-            case OAuthLogin oauth -> {
-                oauth(oauth, model.certificate(), findings);
-                if (oauth.journey() != null && !(model.functions().get(oauth.journey()) instanceof Journey)) {
-                    findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(oauth.id()), "journey", "The"
-                            + " login " + oauth.id() + " goes through " + oauth.journey() + ", which is not a"
-                            + " journey of the specification: a person logs in in the browser of a journey");
+        Set<String> reached = CallPaths.follow(model.functions(), start, findings);
+        if (!findings.isTooLarge()) {
+            for (String id : model.functions().keySet()) {
+                if (!reached.contains(id)) {
+                    findings.warning(ModelCheckCodes.UNREACHABLE_FUNCTION, StepAddress.of(id), null, "No call path"
+                            + " from the start function " + start.id() + " reaches the function " + id
+                            + ", so it never runs");
                 }
             }
-            case JourneyLogin journey when !(model.functions().get(journey.journey()) instanceof Journey) ->
-                    findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
-                            + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
-                            + " journey of the specification: a login from a journey names one");
-            case JourneyLogin _ -> {
-                // from a journey of the specification
-            }
         }
-    }
-
-    // a warning for each function no call path from the start function reaches, unless the findings are too many
-    private static void reached(Specification model, Function start, CheckFindings findings) {
-        Set<String> reached = CallPaths.follow(model.functions(), start, findings);
-        if (findings.isTooLarge()) {
-            return;
-        }
-        for (String id : model.functions().keySet()) {
-            if (!reached.contains(id)) {
-                findings.warning(ModelCheckCodes.UNREACHABLE_FUNCTION, StepAddress.of(id), null, "No call path"
-                        + " from the start function " + start.id() + " reaches the function " + id
-                        + ", so it never runs");
-            }
-        }
+        return findings.sorted();
     }
 
     // an oauth login: its issuer, when written in full, is an issuer identifier; a JWT bearer grant is signed, so its
@@ -189,7 +178,14 @@ public final class ModelChecks {
     // its binding are those FAPI 2.0 allows
     private static void oauth(OAuthLogin login, String certificate, CheckFindings findings) {
         StepAddress at = StepAddress.login(login.id());
-        tlsBinding(login, certificate, at, findings);
+        if (login.binding() == TokenBinding.TLS && (login.client().kind() != ClientProof.Kind.TLS
+                || !login.client().name().equals(certificate))) {
+            findings.error(AuthCodes.TLS_BUNDLE, at, "binding", "The login " + login.id() + " binds its"
+                    + " token to a certificate (bind tls): " + (login.client().kind() != ClientProof.Kind.TLS
+                    ? "its client proves itself with " + login.client().kind().written() + ", and bind tls needs"
+                    + " client tls" : "the source's certificate must be the bundle of its client tls, so that the"
+                    + " resource server sees the certificate the token is bound to"));
+        }
         if (login.profile() == OAuthProfile.FAPI_2) {
             fapi(login, at, findings);
         }
@@ -205,42 +201,20 @@ public final class ModelChecks {
                     + login.grant().written() + ": only a JWT bearer grant has claims of the text's");
         }
         if (login.redirect() instanceof Template(var text) && !text.contains("${")) {
-            redirect(login, text, at, findings);
+            if (!isRedirect(text)) {
+                findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login "
+                        + login.id() + " is not one dc catches in the browser: https://, or http:// to a loopback"
+                        + " host, with a host and no fragment");
+            } else if (namesAnswer(text)) {
+                findings.error(AuthCodes.REDIRECT_QUERY, at, "redirect", "The redirect URI of the login "
+                        + login.id() + " has a query that names state, code, iss or error, which the issuer's answer"
+                        + " adds to it: dc could not tell its own from the answer's");
+            }
         }
         if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
             findings.error(AuthCodes.NOT_AN_ISSUER, at, "issuer", "The issuer of the login " + login.id() + " is not"
                     + " an issuer identifier: https://, a host, an optional port and path, with no query or fragment");
         }
-        reservedClaims(login, at, findings);
-    }
-
-    // bind tls has client tls, and a source whose certificate is that bundle
-    private static void tlsBinding(OAuthLogin login, String certificate, StepAddress at, CheckFindings findings) {
-        if (login.binding() == TokenBinding.TLS && (login.client().kind() != ClientProof.Kind.TLS
-                || !login.client().name().equals(certificate))) {
-            findings.error(AuthCodes.TLS_BUNDLE, at, "binding", "The login " + login.id() + " binds its"
-                    + " token to a certificate (bind tls): " + (login.client().kind() != ClientProof.Kind.TLS
-                    ? "its client proves itself with " + login.client().kind().written() + ", and bind tls needs"
-                    + " client tls" : "the source's certificate must be the bundle of its client tls, so that the"
-                    + " resource server sees the certificate the token is bound to"));
-        }
-    }
-
-    // a redirect URI written in full is one dc catches in the browser, and its query names nothing the answer adds
-    private static void redirect(OAuthLogin login, String text, StepAddress at, CheckFindings findings) {
-        if (!isRedirect(text)) {
-            findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login "
-                    + login.id() + " is not one dc catches in the browser: https://, or http:// to a loopback"
-                    + " host, with a host and no fragment");
-        } else if (namesAnswer(text)) {
-            findings.error(AuthCodes.REDIRECT_QUERY, at, "redirect", "The redirect URI of the login "
-                    + login.id() + " has a query that names state, code, iss or error, which the issuer's answer"
-                    + " adds to it: dc could not tell its own from the answer's");
-        }
-    }
-
-    // no claim is one dc sets or one with a line of its own
-    private static void reservedClaims(OAuthLogin login, StepAddress at, CheckFindings findings) {
         for (String claim : login.claims().keySet()) {
             if (AuthCodes.RESERVED_CLAIMS.contains(claim)) {
                 findings.error(AuthCodes.RESERVED_CLAIM, at.part("claims").key(claim), null, "The login "

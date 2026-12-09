@@ -184,6 +184,16 @@ public final class Plugins {
         return file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
     }
 
+    private static PluginException refused(String plugin, String why) {
+        return new PluginException("Plug-in '" + plugin + "': " + why);
+    }
+
+    // the class of what a plug-in threw; its message is never shown
+    private static String thrown(Throwable e) {
+        Throwable cause = e instanceof ServiceConfigurationError && e.getCause() != null ? e.getCause() : e;
+        return cause.getClass().getName();
+    }
+
     // dc with the plug-ins loaded so far: the names that are taken, and the providers of the language's features
     private static final class Installation {
 
@@ -399,16 +409,6 @@ public final class Plugins {
                 throw refused(name, "dc cannot make the processor " + processor.getName() + ": the class must be"
                         + " public and its package exported or open to dc");
             }
-        }
-
-        private static PluginException refused(String plugin, String why) {
-            return new PluginException("Plug-in '" + plugin + "': " + why);
-        }
-
-        // the class of what a plug-in threw; its message is never shown
-        private static String thrown(Throwable e) {
-            Throwable cause = e instanceof ServiceConfigurationError && e.getCause() != null ? e.getCause() : e;
-            return cause.getClass().getName();
         }
     }
 }

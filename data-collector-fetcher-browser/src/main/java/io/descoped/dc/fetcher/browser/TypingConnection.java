@@ -269,19 +269,6 @@ final class TypingConnection implements AutoCloseable {
         while (out.hasRemaining()) {
             channel.write(out);
         }
-        String[] lines = head(channel, in, deadline).split("\r\n");
-        String[] status = lines[0].split(" ", 3);
-        if (status.length < 2 || !status[0].startsWith("HTTP/1.1") || !"101".equals(status[1])) {
-            throw new FetchFailedException("The browser answered the typing connection with "
-                    + (status.length < 2 ? "no status" : status[1].replaceAll("\\D", "")));
-        }
-        if (!expected(key).equals(accept(lines))) {
-            throw new FetchFailedException("The browser's answer to the typing connection is not one of a WebSocket");
-        }
-    }
-
-    // the head of the browser's answer to the handshake, up to the blank line that ends it
-    private static String head(SocketChannel channel, InputStream in, long deadline) throws IOException {
         ByteArrayOutputStream head = new ByteArrayOutputStream();
         while (true) {
             channel.socket().setSoTimeout(millis(deadline));
@@ -296,13 +283,15 @@ final class TypingConnection implements AutoCloseable {
             byte[] read = head.toByteArray();
             int n = read.length;
             if (n >= 4 && read[n - 4] == '\r' && read[n - 3] == '\n' && read[n - 2] == '\r' && read[n - 1] == '\n') {
-                return head.toString(StandardCharsets.ISO_8859_1);
+                break;
             }
         }
-    }
-
-    // the last Sec-WebSocket-Accept among the lines of the head after its status, or null
-    private static String accept(String[] lines) {
+        String[] lines = head.toString(StandardCharsets.ISO_8859_1).split("\r\n");
+        String[] status = lines[0].split(" ", 3);
+        if (status.length < 2 || !status[0].startsWith("HTTP/1.1") || !"101".equals(status[1])) {
+            throw new FetchFailedException("The browser answered the typing connection with "
+                    + (status.length < 2 ? "no status" : status[1].replaceAll("\\D", "")));
+        }
         String accept = null;
         for (int i = 1; i < lines.length; i++) {
             int colon = lines[i].indexOf(':');
@@ -311,7 +300,9 @@ final class TypingConnection implements AutoCloseable {
                 accept = lines[i].substring(colon + 1).strip();
             }
         }
-        return accept;
+        if (!expected(key).equals(accept)) {
+            throw new FetchFailedException("The browser's answer to the typing connection is not one of a WebSocket");
+        }
     }
 
     // the Sec-WebSocket-Accept of RFC 6455 (4.2.2): the SHA-1 of the key and the protocol's GUID, as the protocol
@@ -361,7 +352,22 @@ final class TypingConnection implements AutoCloseable {
             if ((second & 0x80) != 0) {
                 throw new FetchFailedException("The browser masked a frame of the typing connection");
             }
-            byte[] payload = payload(in, channel, deadline, second & 0x7F, message.size());
+            long length = second & 0x7F;
+            if (length == 126) {
+                length = (read(in, channel, deadline) << 8) | read(in, channel, deadline);
+            } else if (length == 127) {
+                length = 0;
+                for (int i = 0; i < 8; i++) {
+                    length = (length << 8) | read(in, channel, deadline);
+                }
+            }
+            if (length < 0 || length + message.size() > MOST_MESSAGE) {
+                throw new FetchFailedException("A message of the browser on the typing connection is too long");
+            }
+            byte[] payload = new byte[(int) length];
+            for (int i = 0; i < payload.length; i++) {
+                payload[i] = (byte) read(in, channel, deadline);
+            }
             switch (opcode) {
                 case PING -> send(channel, PONG, payload);
                 case PONG -> {
@@ -384,29 +390,6 @@ final class TypingConnection implements AutoCloseable {
                         + " read");
             }
         }
-    }
-
-    // the payload of a frame, its length the seven bits of its header and the two or eight bytes they call for; the
-    // message, with what it holds already, is at most MOST_MESSAGE
-    private static byte[] payload(InputStream in, SocketChannel channel, long deadline, long seven, int held)
-            throws IOException {
-        long length = seven;
-        if (length == 126) {
-            length = (read(in, channel, deadline) << 8) | read(in, channel, deadline);
-        } else if (length == 127) {
-            length = 0;
-            for (int i = 0; i < 8; i++) {
-                length = (length << 8) | read(in, channel, deadline);
-            }
-        }
-        if (length < 0 || length + held > MOST_MESSAGE) {
-            throw new FetchFailedException("A message of the browser on the typing connection is too long");
-        }
-        byte[] payload = new byte[(int) length];
-        for (int i = 0; i < payload.length; i++) {
-            payload[i] = (byte) read(in, channel, deadline);
-        }
-        return payload;
     }
 
     private static int read(InputStream in, SocketChannel channel, long deadline) throws IOException {
