@@ -113,7 +113,7 @@ in the image only. Import `data-collector-bom` to align their versions:
 ```sh
 ./mvnw verify                    # compile and test
 ./mvnw verify javadoc:javadoc    # plus Javadoc
-./mvnw verify -P coverage        # JaCoCo report per module
+./mvnw verify -P coverage        # JaCoCo: per module, and the reactor's in data-collector-coverage
 ```
 
 The code is Java 27. CI builds and tests on JDK 27. See [the build](docs/developer/build.md).

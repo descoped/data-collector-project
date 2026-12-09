@@ -75,6 +75,7 @@ than `embedding` have tests only.
 | `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)). |
 | `data-collector-simulators` | none (class path) | The closed sources the examples read, simulated for dc's own tests. Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
+| `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
 
 ### How the modules depend on each other
 

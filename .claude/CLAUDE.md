@@ -29,6 +29,7 @@ connector writes to rawdata-client topics. The server runs specifications as tas
 | `data-collector-samples` | n/a | example specifications run as tests, `embedding`, a named module that embeds dc (its parent the root POM), and `SdkBoundaryTest` (enhetsregisteret-worker, built last with every module on its path); `embedding` and a sample query language are tested with the test kit; not published |
 | `data-collector-testkit` | n/a (class path) | the test kit for authors of specifications and plug-ins (`docs/developer/sdk.md`, *The test kit*): `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees`; stable, no class of the engine in a signature (`TestKitApiTest`). A case refuses every origin it did not map (loopback literals aside) unless it calls `allowRealRequests()`. It depends on core, so core compiles its sources into its own test classes (`compileSourceRoots`) and the kit uses only what core's tests have; a plug-in that core's tests use cannot test with it |
 | `data-collector-simulators` | n/a (class path) | the closed sources the examples read, simulated for dc's own tests (`ClosedSources`: Maskinporten (Digdir's two environments with their metadata, as strict as Digdir's documentation), FREG, Sirius, Toll, Altinn, MOVEit), and HelseID's shape of the scripted issuer (`HelseIdShape`); not published |
+| `data-collector-coverage` | n/a (packaging `pom`) | build only, last in the reactor: with `-P coverage`, one JaCoCo report of every module's classes from every module's tests (`report-aggregate`), which SonarCloud imports (`sonar.coverage.jacoco.aggregateXmlReportPaths`); every module is its dependency, provided when SonarCloud analyses its main code, test when only its tests count (the test harness testutils, testkit and simulators, which SonarCloud analyses as tests, and the samples); a new module is added there too; not published |
 
 `docs/` holds the documentation (Markdown; diagrams in Mermaid) and `examples/` the compose setups, configuration
 profiles and real-world specifications; neither is a Maven module. `examples/compose/crawl` crawls a local site
@@ -301,6 +302,6 @@ dc writes of its own has no request and the resource type `record`. The
 ```sh
 ./mvnw verify                    # compile with -Xlint:all -Werror, tests
 ./mvnw verify javadoc:javadoc    # plus Javadoc with doclint, warnings fail the build
-./mvnw verify -P coverage        # JaCoCo report per module in <module>/target/site/jacoco
+./mvnw verify -P coverage        # JaCoCo report per module, and the reactor's in data-collector-coverage
 ./mvnw verify -P live            # only the live tests, against real public APIs
 ```
