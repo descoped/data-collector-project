@@ -82,6 +82,36 @@
       "allowedVersions": "/^27([._-]|$)/"
     },
     {
+      "description": "PostgreSQL stays at 18 by the owner's decision (19 is too new): the CI service, the examples and the tests of data-collector-limits-postgres; the owner says when it is raised",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "allowedVersions": "/^18([.-]|$)/"
+    },
+    {
+      "description": "TypeScript stays below 7.1 by the owner's decision, for the documentation site; the owner says when it is raised",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<7.1.0"
+    },
+    {
+      "description": "Maven stays at 3.x: central-publishing-maven-plugin does not work on Maven 4, and the enforcer refuses it (requireMavenVersion in the root POM). The wrapper itself still moves.",
+      "matchManagers": [
+        "maven-wrapper"
+      ],
+      "matchPackageNames": [
+        "org.apache.maven:apache-maven"
+      ],
+      "allowedVersions": "/^3\\./"
+    },
+    {
       "description": "The documentation site's packages wait a day after their release, as pnpm does (minimumReleaseAge in site/pnpm-workspace.yaml), or the Pages build's frozen install refuses the lockfile; krantho, Descoped's own, is used the day it comes out",
       "matchManagers": [
         "npm"

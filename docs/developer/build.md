@@ -135,17 +135,17 @@ publishing token to maven.descoped.io.
 ## The Maven wrapper
 
 `./mvnw` is a script and nothing else (`distributionType=only-script`): no jar of the wrapper is in the repository. On
-first use it downloads the Maven that `.mvn/wrapper/maven-wrapper.properties` names, now 3.10.1, compares the
+first use it downloads the Maven that `.mvn/wrapper/maven-wrapper.properties` names, now 3.10.2, compares the
 download with `distributionSha256Sum`, and unpacks it under `~/.m2/wrapper/dists`. If the checksum differs, the
 script stops: a stale checksum fails the build and never skips the check. CI runs `./mvnw`.
 
 The checksum is the SHA-256 of the zip that `distributionUrl` names:
 
 ```console
-$ curl -sS -f -L -o apache-maven-3.10.1-bin.zip \
-    https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.1/apache-maven-3.10.1-bin.zip
-$ shasum -a 256 apache-maven-3.10.1-bin.zip
-9c1ef9174ef250a5009ed0dec97cbe8699acf7479add4e62bf7b0ea791c0adb5  apache-maven-3.10.1-bin.zip
+$ curl -sS -f -L -o apache-maven-3.10.2-bin.zip \
+    https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.2/apache-maven-3.10.2-bin.zip
+$ shasum -a 256 apache-maven-3.10.2-bin.zip
+7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df  apache-maven-3.10.2-bin.zip
 ```
 
 When Maven is raised, by Renovate or by hand, set `distributionSha256Sum` to the SHA-256 of the new
