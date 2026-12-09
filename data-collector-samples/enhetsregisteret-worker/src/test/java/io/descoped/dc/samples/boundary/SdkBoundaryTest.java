@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The boundary between dc's SDK and its plug-ins (docs/sdk.md, "What is the SDK's and what is a plug-in"), read from
+ * The boundary between dc's SDK and its plug-ins (docs/developer/sdk.md, "What is the SDK's and what is a plug-in's"), read from
  * the built modules: the module descriptor, the classes and the resources of each module of the reactor, as the test's
  * class path has them (its own module's target/classes or jar). It runs here, in the samples, which are built last and
  * have every module of the reactor on their class path; it checks that every module of the repository with a

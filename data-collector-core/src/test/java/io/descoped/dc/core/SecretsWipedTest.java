@@ -44,7 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * secret '...' or that an oauth login or a login by requests sends, and the bytes of a login's answer, which hold its
  * token. The test holds the very requests and responses of the run (its HTTP client is wrapped), and reads their arrays
  * again after the run: the publisher of a body gives dc's array itself, so it shows what the array holds now. What the
- * JDK and the libraries copy is not dc's to wipe, and is not tested here (docs/architecture.md, Secrets in memory).
+ * JDK and the libraries copy is not dc's to wipe, and is not tested here (docs/developer/architecture.md, Secrets in
+ * memory).
  *
  * The refresh token in the worker's secrets provider (the vault's copy) is on no part of the heap of the JVM that ran
  * its login: read into guarded memory, written back from it to prove the provider can write, and sent in the token

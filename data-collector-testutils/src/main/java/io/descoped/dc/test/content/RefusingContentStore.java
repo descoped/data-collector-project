@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * later publish to that topic; everything else goes to the store it wraps. A run on it therefore ends with exactly
  * the positions before the named one written, and a resumed run on the wrapped store must write the rest once.
  * <p>
- * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only
  * adds to it.
  */
 public final class RefusingContentStore {

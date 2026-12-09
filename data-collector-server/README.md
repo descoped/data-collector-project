@@ -14,7 +14,7 @@ repository.
 | `docker/java.args` | The arguments of `java`, the image's entrypoint |
 | `docker/check.args` | The arguments of `java` for the image's check of specification files (`CheckSpecifications`) |
 | `docker/SplitModulePath.java` | Splits the jars into module path and class path at image build |
-| `docker/application-defaults.properties` | The image's own defaults: the folder of the plug-ins, `/opt/dc/plugins` ([Installing a plug-in](../docs/sdk.md#installing-a-plug-in)) |
+| `docker/application-defaults.properties` | The image's own defaults: the folder of the plug-ins, `/opt/dc/plugins` ([Adding plug-ins](../docs/user/operations.md#adding-plug-ins)) |
 | `build-dev.sh` | Builds the server and the debug image as `data-collector:dev` |
 | `build-and-run.sh` | Builds the server and runs it locally, without Docker |
 | `run-dev.sh` | Runs `data-collector:dev` with JMX remote on port 9992, on this machine only, for VisualVM |
@@ -22,7 +22,7 @@ repository.
 
 ## Documentation
 
-- [Getting started](../docs/getting-started.md): build the image, start it, run a specification
-- [REST API](../docs/rest-api.md): every endpoint
-- [Administration](../docs/administration.md): configuration, the image, logging, metrics, Visual VM, client certificates,
+- [Getting started](../docs/user/getting-started.md): build the image, start it, run a specification
+- [REST API](../docs/user/rest-api.md): every endpoint
+- [Running dc](../docs/user/operations.md): configuration, the image, logging, metrics, Visual VM, client certificates,
   encryption, integrity check and recovery

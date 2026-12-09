@@ -82,6 +82,16 @@
       "allowedVersions": "/^27([._-]|$)/"
     },
     {
+      "description": "The documentation site's packages wait a day after their release, as pnpm does (minimumReleaseAge in site/pnpm-workspace.yaml), or the Pages build's frozen install refuses the lockfile; krantho, Descoped's own, is used the day it comes out",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "!@krantho/**"
+      ],
+      "minimumReleaseAge": "1 day"
+    },
+    {
       "description": "Maven bumps through the wrapper: Renovate does not update distributionSha256Sum, so CI fails until it is set by hand (see .claude/CLAUDE.md, Maven Wrapper)",
       "matchManagers": [
         "maven-wrapper"

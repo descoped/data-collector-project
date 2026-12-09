@@ -1,3 +1,9 @@
+---
+title: "xpath 1"
+description: "Queries in XPath 1.0 on XML documents: what a query reads and gives, its bindings and its codes."
+order: 7
+---
+
 # xpath 1: queries in XPath
 
 <!-- generated about -->
@@ -10,9 +16,13 @@
 | JSON document | [`xpath-1.json`](xpath-1.json) |
 <!-- end generated about -->
 
-`xpath` is the query language of XML: an XPath 1.0 expression, as the JDK reads it, that reads the XML document at
-hand. It is built into dc (data-collector-core). A text that writes an XPath query names it:
-`uses api 1, xpath 1`. How a query is used, in a pipeline, as a split or as a value, is [`api`'s](api.md#queries).
+This document is the reference of `xpath 1`, the query language of XML. It tells how dc parses the document a query
+reads, what a query gives as a split and as a value, how a value of the run reaches it through a binding, and which
+mistakes dc reports. It is for people who write specifications that read XML, such as an Atom feed.
+
+A query in `xpath` is an XPath 1.0 expression, as the JDK reads it, on the XML document at hand. The language is
+built into dc. A text that writes an XPath query names it on its `uses` line, as in `uses api 1, xpath 1`. How a
+query is used in a pipeline, as a split or as a value, is in [`api 1`](api.md#queries).
 
 ## Grammar
 
@@ -22,20 +32,30 @@ A term of a query ([api 1](api.md#grammar)):
 term       = "xpath" raw [ "with" "{" binding { "," binding } "}" ] ;
 ```
 
+The raw literal is the expression. A `'` in it is written `''`, as in every raw literal
+([Raw literals](core.md#raw-literals)), so `xpath '/feed/link[@rel=''next'']'` holds the expression
+`/feed/link[@rel='next']`. Double quotes need no escape: `xpath '/feed/link[@rel="next"]'`.
+
 ## What a query reads and gives
 
-- **It reads** the document at hand, XML parsed without namespaces; a document with a DOCTYPE fails.
-- **As a split** each node found becomes a document of its own, so a query on an item starts at the item's root
-  element (`/entry/id`).
-- **As a value** text: an element gives its text, an attribute or a text node its value, and a query that finds
-  nothing fails.
-- **Its text is never a template**: a `${` in it refuses the specification (`query.template`). A value of the run
-  reaches a query through a binding.
-- **Bindings**, `with { name }` or `with { name = other }`, are read as `$name`. A bound value keeps its type: a text
-  is a string, a number a number and a boolean a boolean, and there is no `null`; any other value is its text. A query
-  whose bound name is `null` fails the step, with a message that names the binding and the name, never a value. A
-  binding's name is a letter or an underscore, then letters, digits and underscores (`query.binding-name`).
-- **A query that does not compile** is `query.syntax`. XPath does not say where, so the diagnostic has no offsets.
+- **It reads** the document at hand: the response, an item, or the element of an `each`. dc parses XML without
+  namespaces, so a default namespace (`xmlns="..."`) changes nothing, and `/feed/entry` finds the entries of an Atom
+  feed. A document with a `DOCTYPE` is refused and fails
+  the step, so no entity is declared and nothing outside the document is read. A document that is not XML fails the
+  step with the line and the column of the fault, never its content.
+- **As a split** each node found becomes an item, a document of its own whose root is that node. A query on an item
+  therefore starts at the item's root element, as in `/entry/id`. An item is stored as that document, written as XML
+  with its XML declaration.
+- **As a value** the query gives text. An element gives its text content, and an attribute or a text node its value.
+  A query that finds nothing fails the step. A query must find a node: an expression whose result is a number, a
+  string or a boolean, such as `count(/feed/entry)`, fails the step.
+- **Its text is never a template.** A `${` in it refuses the specification (`query.template`). A value of the run
+  reaches a query only through a binding.
+- **A query that fails** when it runs fails the step. The message names the expression and the class of the
+  failure, never a value of the document.
+
+When XPath queries are all that read a response, dc sends `Accept: application/xml, text/xml;q=0.9` with the
+request, unless the text sets that header itself ([api 1](api.md#the-headers-dc-adds)).
 
 <!-- generated queries -->
 | | |
@@ -46,17 +66,69 @@ term       = "xpath" raw [ "with" "{" binding { "," binding } "}" ] ;
 | Splits | yes: it can be the split of `items` and `each` |
 <!-- end generated queries -->
 
+## Bindings
+
+A binding gives a query a value of the run. `with { name }` binds the name `name` to the variable of that name, and
+`with { name = other }` binds it to the variable `other`. The query reads it as `$name`, as in
+`xpath '/feed/entry[id = $wanted]' with { wanted }`.
+
+A bound value keeps its type. A text is an XPath string, a number an XPath number and a boolean an XPath boolean. Any
+other value is given as its text. XPath has no null, so a query whose bound variable holds nothing fails the step.
+The message names the binding and the variable, never a value.
+
+A binding's name is a letter or an underscore, followed by letters, digits and underscores
+(`query.binding-name`). Two bindings of a query with the same name are `model.duplicate-binding`. A binding on the
+split of an `each`, or on a query under it, is refused (`query.binding-out-of-scope`), since that query runs without
+the run's variables.
+
+## A query that does not compile
+
+An expression the JDK cannot compile is `query.syntax`. The JDK does not say where the fault is, so the diagnostic
+has no offsets. An XPath query after another query in a pipeline is `lower.input-not-taken`, because XPath reads the
+document at hand and takes no input.
+
 ## Examples
 
-From [`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc), the entries of an
-Atom feed, each keyed by its sequence number, and the link to the next page:
+This specification reads an Atom feed of events. Each entry is an item, keyed by its sequence number. The kind of the
+event is an attribute, stored in the item's state. The next page is the sequence number in the feed's link to the
+next page, which a [regular expression](regex.md) takes out of the URL:
 
-```
-items xpath '/feed/entry' key xpath '/entry/content/lagretHendelse/sekvensnummer' {
-  ...
+```text
+specification EVENTS "The events of an Atom feed" {
+  uses api 1, xpath 1, regex 1
+  topic "events"
+
+  source "https://events.example.org" {
+    header accept = "application/atom+xml"
+  }
+
+  feed events "/feed?seq=${sequence}" {
+    start sequence = 1
+    items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
+      var kind = xpath '/entry/content/event/@kind'
+      store event with {
+        kind = "${kind}"
+      }
+    }
+    next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+  }
 }
-next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
 ```
+
+On this page the feed has two items, with the positions `1` and `2` and the kinds `moved` and `born`, and its next
+sequence is `3`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <link rel="next" href="https://events.example.org/feed?seq=3&amp;size=2"/>
+  <entry><id>a</id><content><event kind="moved"><sequence>1</sequence></event></content></entry>
+  <entry><id>b</id><content><event kind="born"><sequence>2</sequence></event></content></entry>
+</feed>
+```
+
+[`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) of the examples reads a
+feed of the same form.
 
 ## Words
 

@@ -5,7 +5,7 @@ import java.util.Optional;
 /**
  * Resolves a path to a URL on the test server.
  * <p>
- * Stable, as a part of the test kit (docs/sdk.md, "The test kit"): from the first SDK release a minor version only
+ * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only
  * adds to it.
  */
 public interface TestUriResolver {

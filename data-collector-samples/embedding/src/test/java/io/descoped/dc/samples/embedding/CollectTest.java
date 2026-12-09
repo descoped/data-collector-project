@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /*
  * The application collects from a scripted source: two pages, the second of them the last, into a store in memory; and
- * it tries a saved page without sending it. Its specification is tested with the test kit (docs/sdk.md, "The test
- * kit"). The application is a named module and core is one, so what it uses of core is what core exports.
+ * it tries a saved page without sending it. Its specification is tested with the test kit
+ * (docs/developer/testkit.md). The application is a named module and core is one, so what it uses of core is what core exports.
  */
 @ExtendWith(TestServerExtension.class)
 class CollectTest {

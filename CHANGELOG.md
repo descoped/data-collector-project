@@ -231,26 +231,26 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
 
 [documentation]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/README.md
-[Getting started]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/getting-started.md
+[Getting started]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/getting-started.md
 [language]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/README.md
 [limits]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#limits
 [headers]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#the-headers-dc-adds
 [credentials]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#where-credentials-go
 [auth]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/auth.md
 [crawl]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/crawl.md
-[crawl guide]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/crawl-guide.md
+[crawl guide]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/crawling.md
 [journey]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/journey.md
-[SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/sdk.md
-[REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/rest-api.md
-[administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md
-[sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/sdk.md#the-artifacts
-[check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#checking-a-specification-file
-[instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#several-instances-of-dc-on-one-host
-[storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#content-store
-[guard]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#redirects-and-the-address-guard
-[encryption]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#encryption-of-rawdata-content
-[token]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/administration.md#the-servers-token
-[secrets in memory]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/architecture.md#secrets-in-memory
+[SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md
+[REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
+[administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
+[sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts
+[check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#checking-a-specification-file
+[instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
+[storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store
+[guard]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-address-guard
+[encryption]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#encryption-of-content
+[token]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-servers-token
+[secrets in memory]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/architecture.md#secrets-in-memory
 
 ## 2.x
 

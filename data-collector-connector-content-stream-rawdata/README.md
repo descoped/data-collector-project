@@ -37,7 +37,7 @@ its UTF-8:
 3. the position;
 4. the content's name in the message (`manifest.json` for the manifest).
 
-See [Administration](../docs/administration.md#encryption-of-rawdata-content) for every provider and for changing keys.
+See [Security](../docs/user/security.md#encryption-of-content) for every provider and for changing keys.
 
-- [Administration](../docs/administration.md)
-- [Architecture](../docs/architecture.md)
+- [Configuration](../docs/user/configuration.md)
+- [Architecture](../docs/developer/architecture.md)

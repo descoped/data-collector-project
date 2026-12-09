@@ -15,8 +15,8 @@ bundle="$1"
 version="$2"
 required="${3:-}"
 
-# The SDK (docs/sdk.md, The artifacts), and the modules the SDK's POMs need: the parent POM, and server-base and the
-# content store rawdata, on which testutils and testkit depend. A change here is a change of what a release costs.
+# The SDK (docs/developer/sdk.md, The artifacts), and the modules the SDK's POMs need: the parent POM, and server-base
+# and the content store rawdata, on which testutils and testkit depend. A change here is a change of what a release costs.
 jars=(data-collector-api data-collector-dsl data-collector-dsl-model data-collector-core data-collector-testkit
   data-collector-testutils data-collector-server-base data-collector-connector-content-stream-rawdata)
 poms=(data-collector-project data-collector-bom)

@@ -5,4 +5,4 @@ scripted, recorded and simulated sources, and the contracts of the plug-ins.
 
 Not a JPMS module (class path). Part of [Data Collector](../README.md); built and released with the whole repository.
 
-- [Developer guide](../docs/developer-guide.md)
+- [The build](../docs/developer/build.md)

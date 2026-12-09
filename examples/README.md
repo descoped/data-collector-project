@@ -13,7 +13,7 @@ are run with Docker Compose alone.
 - [Specifications](#specifications)
 - [Make targets](#make-targets)
 
-For how the server is configured, see [Administration](../docs/administration.md). For the text of a specification, see
+For how the server is configured, see [Configuration](../docs/user/configuration.md). For the text of a specification, see
 [Specification language](../docs/language/README.md).
 
 ## Requirements
@@ -67,7 +67,7 @@ pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which
 [`compose/crawl`](compose/crawl/compose.yaml) crawls a small site of its own through a headless browser: dc built from
 this repository, two [Lightpanda](https://lightpanda.io) browsers of 5 pages each, the site in
 [`compose/crawl/site`](compose/crawl/site), and a one-time container that submits [`crawl.dc`](compose/crawl/crawl.dc)
-and shows what was collected. It needs JDK 27 and Docker with Compose v2; [the crawl guide](../docs/crawl-guide.md)
+and shows what was collected. It needs JDK 27 and Docker with Compose v2; [the crawl guide](../docs/user/crawling.md)
 says how to write a crawl.
 
 ```sh
@@ -105,10 +105,10 @@ docker compose down -v                           # stop, and delete what was col
 
 The topics are kept in the volume `rawdata`, so `docker compose up` again collects nothing new: the crawl of the topic
 `demo-site` has ended. To crawl again, `docker compose down -v` first. A crawl of your own is submitted to
-`127.0.0.1:9990` with the token in `secrets/bearer-token` ([Run it](../docs/crawl-guide.md#run-it-run-it-again)); `DC_PORT` sets
+`127.0.0.1:9990` with the token in `secrets/bearer-token` ([Run it](../docs/user/crawling.md#running-stopping-and-resuming)); `DC_PORT` sets
 another port, and `CRAWL_NET` another prefix than `10.231.77` for the network when that one is taken. To crawl a site
 on the internet, take `--block-cidrs` out of [`compose.yaml`](compose/crawl/compose.yaml)
-([why](../docs/crawl-guide.md#a-site-on-a-private-network)).
+([why](../docs/user/crawling.md#a-site-on-a-private-network)).
 
 Each browser is a service of its own, not a replica of one: dc counts the pages of each by its URL, and Lightpanda
 takes a connection only under the name it was started with.
@@ -197,7 +197,7 @@ against a recording, and the server checks that each is valid.
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `moveit-test-spec.dc` | A MoveIt Automation server | The settings of `profile/postgres/conf/application-sample_moveit.properties` in `application-override.properties`, and the password as a file in a folder you mount on `/secrets/dc` |
 | `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
-| `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([the crawl guide](../docs/crawl-guide.md)) |
+| `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
 These APIs require an agreement with their owners, except the Enhetsregisteret ones. A specification with an `oauth`
 login also needs the settings it reads, each as `spec.<name>` in the configuration, and the operator's binding of its

@@ -124,7 +124,7 @@ import java.util.regex.Pattern;
  * the names of its headers are masked wherever a run masks a secret header ({@link #headerNames}). In a dry run no
  * login runs: a request is made with each header of its login as {@link Masking#MASK}.
  * <p>
- * What is on the heap, and for how long ({@code docs/architecture.md}, Secrets in memory): a client secret and a
+ * What is on the heap, and for how long ({@code docs/developer/architecture.md}, Secrets in memory): a client secret and a
  * refresh token are opened into guarded memory and closed when the login ends; each token request is made as bytes,
  * wiped when it is over; the body of an answer is wiped once it is read. What stays are the session's headers and
  * cookies, and the {@code String}s that reading an answer and sending a header make.

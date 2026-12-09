@@ -1,0 +1,92 @@
+name: Documentation site
+
+# Builds the site (site/, a krantho static site: a landing page, and the markdown files in docs/ as the documentation)
+# and, once Pages is turned on for this repository, publishes it to GitHub Pages when either changes on master.
+# Nothing of the Maven build runs here, and CI does not run for these paths.
+#
+# Publishing waits for the repository variable PAGES_ENABLED to be 'true' (set it once Pages is set to publish from
+# GitHub Actions, on its custom domain). Until then a push to master builds the site and checks its links, and
+# publishes nothing. A pull request that changes docs/, the site or this workflow builds the site and checks its links
+# too, so a broken link or a Renovate update is caught before it merges.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time, and one that has started always finishes; a newer push to a pull request ends its build
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: site
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && vars.PAGES_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # The whole history: each page is dated by its file's last commit
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - id: pages
+        if: env.PUBLISH == 'true'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+      # The AVIF and WebP copies the build makes of the images in public/, kept from the last run: a copy is made
+      # again only for an image that is new or has changed
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: site/public/_krantho
+          key: krantho-images-${{ hashFiles('site/public/**/*.png', 'site/public/**/*.jpg', 'site/public/**/*.jpeg', 'site/public/**/*.webp') }}
+          restore-keys: krantho-images-
+      # Built for the root of the custom domain, which every page's canonical link, the sitemap, robots.txt and
+      # llms.txt name, so the pages have no path before them. Pages publishes from GitHub Actions on the custom
+      # domain dc.descoped.io, as LDS's site does: the domain is a setting of Pages, and no CNAME file is needed.
+      - run: pnpm run build
+        env:
+          KRANTHO_SITE_BASE_URL: https://dc.descoped.io
+      - run: pnpm run check-links
+      - if: env.PUBLISH == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: site/out
+
+  deploy:
+    if: github.event_name != 'pull_request' && vars.PAGES_ENABLED == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

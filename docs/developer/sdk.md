@@ -1,0 +1,394 @@
+---
+title: "The SDK"
+description: "The plug-in API, the embedding API, the test kit and the contracts, and how to build on them."
+order: 1
+section: Extend
+---
+
+# The SDK
+
+This document describes the SDK of Data Collector (dc): the modules a [plug-in](../glossary.md#plug-in) is built
+on, the API an application uses to run dc without the server, how to depend on them, which packages are stable, the
+boundary the build holds between dc and its plug-ins, and what a plug-in must know when the server loads it. It is
+for developers who build a plug-in or embed dc in an application.
+
+## What the SDK is
+
+dc is a server, and it is also a set of libraries that other code builds on. The SDK is the part of those libraries
+that is meant to be built on, and it has four parts.
+
+- **The plug-in API**, the module `data-collector-api` (`io.descoped.dc.api`). It holds the service interfaces a
+  plug-in implements and the plain values they take and give. A plug-in requires this module and nothing else of dc.
+- **The embedding API**, two packages of `data-collector-core` (`io.descoped.dc.core`). An application uses them to
+  check and run a specification in its own JVM, without the server.
+- **The test kit**, the module `data-collector-testkit`. A test runs the text of a specification against a source the
+  test answers for, and asserts on what a caller of dc can see.
+- **The contracts**, abstract JUnit classes in `data-collector-testutils` (`io.descoped.dc.test.contract`), one for
+  each kind of plug-in. The tests of a plug-in extend the contract of its kind and pass.
+
+The kinds of plug-in and how to write each are in [Plug-ins](plugins.md). The embedding API in use is in
+[Embedding dc](embedding.md), the test kit in [The test kit](testkit.md).
+
+The figure shows which module depends on which. An arrow points from a module to a module it requires.
+
+```mermaid
+flowchart BT
+    plugin["a plug-in"] --> api["data-collector-api<br/>the plug-in API"]
+    core["data-collector-core<br/>the engine and the embedding API"] --> api
+    model["data-collector-dsl-model<br/>text to model"] --> api
+    model --> dsl["data-collector-dsl<br/>the language"]
+    core --> dsl
+    app["an application"] --> core
+    app --> model
+    testkit["data-collector-testkit"] --> core
+    testkit --> model
+    testkit --> testutils["data-collector-testutils<br/>the contracts"]
+    plugintest["a plug-in's tests"] -.-> testutils
+    plugintest -.-> testkit
+```
+
+## The artifacts
+
+Every artifact has the group `io.descoped.dc`. Every module of the reactor is built and released with one version, so
+a plug-in or an application is built against one version of dc, and all the artifacts it uses have that version.
+
+The SDK's artifacts are on Maven Central from 4.0.0 on, the first release. Central is Maven's default repository, so
+a build needs nothing but the dependency. A release puts there the BOM and the artifacts it manages:
+`data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`, `data-collector-core`,
+`data-collector-testkit`, `data-collector-testutils`, and what their POMs need: the parent POM
+`data-collector-project`, `data-collector-server-base` (testutils depends on it) and
+`data-collector-connector-content-stream-rawdata` (the test kit's content store). Nothing else is on Central. The
+server and the plug-ins it ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
+`descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
+`discarding` and the store of host state `postgres` are built from the tag of the version, for example
+`./mvnw package -pl data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
+
+| Artifact | For | What is stable in it |
+|---|---|---|
+| `data-collector-bom` | one version for every artifact on Maven Central | not applicable |
+| `data-collector-api` | every plug-in | every package it exports to all modules ([The plug-in API](#the-plug-in-api)) |
+| `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
+| `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
+| `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
+| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
+| `data-collector-testutils` | the tests of a plug-in: the contracts | the classes whose Javadoc says they are stable as part of the test kit (`ScriptedSource`, `RecordedSource`, `RefusingContentStore`, `TestServer`, `TestServerExtension`, `TestUriResolver`); the rest is what dc's own tests need |
+| `data-collector-connector-content-stream-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
+| `data-collector-server-base` | the Undertow application that the test server of testutils runs on | no part of the SDK; not stable in 4.x |
+| `data-collector-connector-content-stream-discarding` | the content store `discarding`, the default of a `Worker` built without a connector setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
+| `data-collector-server` | the server; in the image only | no part of the SDK |
+
+The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
+the language and their versions ([The specification language](../language/README.md)).
+
+Not finished: the Java packages of `data-collector-dsl` and `data-collector-dsl-model` do not yet say in their
+Javadoc whether they are stable, and no test holds their signatures as `PluginApiTest` and `EmbeddingApiTest` hold
+those of the plug-in API and the embedding API. The contracts of `io.descoped.dc.test.contract` do not say it either.
+
+## Depending on the SDK
+
+A project that builds on a release of dc imports the BOM and then names each artifact without a version. Maven
+Central is Maven's default repository, so it names no repository.
+
+dc is not released yet: 4.0.0 is to be the first release on Central. Until then, and for development across
+repositories between releases, CI publishes SNAPSHOTs of every module but the samples and the simulators to
+Descoped's Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
+`X.Y.Z-SNAPSHOT` on every push to `master`, and `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch
+([The build](build.md#snapshots)). A SNAPSHOT also has the modules that are not on Central. A project that builds
+on a SNAPSHOT adds the repository. dc's own POM reads it under the id `descoped-snapshots-public`; use the same id,
+never `descoped-snapshots`, which in CI holds the publishing token, so that Maven sends the repository no credentials
+that a `settings.xml` keeps for another id.
+
+```xml
+<properties>
+    <!-- the version of dc to build against: a release, or a SNAPSHOT from maven.descoped.io -->
+    <dc.version>...</dc.version>
+</properties>
+
+<!-- only for a SNAPSHOT -->
+
+<repositories>
+    <repository>
+        <id>descoped-snapshots-public</id>
+        <url>https://maven.descoped.io/</url>
+        <releases>
+            <enabled>false</enabled>
+        </releases>
+        <snapshots>
+            <enabled>true</enabled>
+        </snapshots>
+    </repository>
+</repositories>
+
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-bom</artifactId>
+            <version>${dc.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-api</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-testutils</artifactId>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+```
+
+That is what a plug-in depends on. An application that embeds dc depends on `data-collector-core`,
+`data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
+the SDK's modules, the ones on Central, and nothing else: a plug-in names the versions of the libraries it brings
+itself.
+
+dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,
+a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embedding.md) gives the flags).
+
+## The plug-in API
+
+The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports thirteen packages to every module,
+and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these thirteen are the only
+packages the module exports to all.
+
+| Package | What it holds |
+|---|---|
+| `io.descoped.dc.api` | The processors of `process` steps: `Processor`, with its one method `process(Processor.Input)` on plain values, and `ProcessorProvider`, which registers a processor's class under the name a specification gives. |
+| `io.descoped.dc.api.model` | The model of a specification as an author writes it: records in sealed families (`Function`, `Step`, `Value`, `RequestBody`, `Query`), standing on the JDK alone. It holds the requests and feeds, the declared logins (`Login`, with `RequestLogin` and `OAuthLogin`), a crawl (`Crawl`), a journey (`Journey`, `JourneyStep`, `JourneyLogin`), a source's limits (`Limits`, `LimitsFor`), the features on the `uses` line (`FeatureVersion`), and `SpecificationDump`, which prints a model with its texts. A record's `toString` never shows text that may be a secret. |
+| `io.descoped.dc.api.plan` | The checks of whether the records of a model fit together: `ModelChecks`, with its codes in `ModelCheckCodes` (`check.*`, and `limits.*` for a source's limits, which `LimitChecks` checks) and `AuthCodes` (`auth.*`); `Diagnostic`; `StepAddress`, the address of a part of a model; `Origin`, the scheme, host and port of a URL; and `PlanException`, the refusal of a specification with an error. The embedding API gives these diagnostics, so the package is stable for that reason too. |
+| `io.descoped.dc.api.query` | The [query languages](../glossary.md#query-language): `QueryLanguage`, found by its name, `CompiledQuery`, `QueryBinding`, `QuerySyntaxException` with its range in the text, and `QueryException`, every failure at run time, whose message never shows the document. |
+| `io.descoped.dc.api.function` | The functions a deployment gives specifications (`name.function(...)` in a text): `FunctionProvider`, each function a `ProvidedFunction` with its `ValueFunction`, and `ArgumentType`. |
+| `io.descoped.dc.api.signing` | The signers of requests: `SignerProvider`, `ProvidedSigner`, `RequestSigner`, `SignedRequest`, and `SigningKey`, a key that signs without giving its private key. |
+| `io.descoped.dc.api.fetch` | The [fetchers](../glossary.md#fetcher): `FetcherProvider`, `Fetcher`, `FetchRequest`, `Fetched`, `FetcherOption`, `FetcherContext` (with `maxBodyBytes()`, and `mayReach(url)`, dc's address guard for the requests a fetcher makes of its own), `FetchFailedException` and `BodyTooLargeException`, and `FetchInfo`, what a fetch gave. Also the browser session of a [journey](../glossary.md#journey): `Session`, `SessionRequest`, `SessionRedirect`, `SessionWait`, and `SecretInput`, a secret a session types, read as a `MemorySegment` off the Java heap. |
+| `io.descoped.dc.api.content` | The [content stores](../glossary.md#content-store): `ContentStoreInitializer`, which opens a store by its name, `ContentStore`, `ContentStream` with its producers, consumers and buffers, `BufferingContentStore`, what every store does the same way, `MetadataContent`, and dc's limits and topic names (`ContentStoreLimits`, `ContentTopics`). |
+| `io.descoped.dc.api.limits` | The [stores of host state](../glossary.md#store-of-host-state): `HostStateStoreInitializer`, which opens a store by its name, `HostStateStore`, `StoredHost`, `HostStateForm`, the versioned form a store keeps a host in, and the shared budget of a host (`Budget`, with its `Lease`s), which `update` changes in one atomic step. |
+| `io.descoped.dc.api.observer` | The engine observers: `EngineObserver`, whose methods all have a default, and the events it is told (`WorkerEvent`, `RunEvent`, `RequestEvent`, `NodeEvent`, `ContentEvent`, `PositionEvent`, `HostEvent`, `LimitWindow`) and gives back (`Observation`, `RequestObservation`). |
+| `io.descoped.dc.api.health` | The health resources the server's health endpoint renders, and their annotations (`HealthResource`, `HealthResourceExclude`, `HealthRenderPriority`). |
+| `io.descoped.dc.api.ids` | `TimeOrderedIds`: UUIDv7 ids, as rawdata-client gives messages, and their order, `TimeOrderedIds.ORDER`. |
+| `io.descoped.dc.api.error` | `ExecutionException`, the base of dc's failures of a run. |
+
+The module has a fourteenth package, `io.descoped.dc.api.internal`. It is exported to `io.descoped.dc.core` and
+`io.descoped.dc.server` alone, so a plug-in cannot read it, and it is no part of the plug-in API. Its `Providers` is
+the one place where dc looks up the providers of a service, those of the boot layer and the class path and those of
+each plug-in's module layer. Its `NamedProviders` chooses a content store or a store of host state by name.
+
+### How dc finds a provider
+
+A provider is a public class with a public constructor without parameters, registered both ways: with `provides` in
+its `module-info.java`, for the module path, and in `META-INF/services/<the interface's name>`, for the class path. It
+need not be exported. The plug-in API declares `uses` for every service it loads, so a provider module on the module
+path is found without being required by anything.
+
+A content store and a store of host state are chosen by the name they give. `ContentStoreInitializer.open(name,
+configuration)` and `HostStateStoreInitializer.open(name, configuration)` make every installed provider of the kind to
+read its name, check that the configuration has every key the chosen one lists in `configurationKeys()`, and call its
+`initialize`. So a provider's constructor and its `name()` are cheap and do no I/O. A provider whose constructor or
+`name()` fails stops the choice of any provider, with an error that names its class, so the choice fails closed. Two
+providers that give one name are refused too.
+
+A processor is the one provider dc makes a second class of. For each `process` step it makes a new instance of the
+class `ProcessorProvider.processorClass()` gives, so that class is public and its package is exported or open to dc.
+
+## The embedding API
+
+An application that runs specifications in its own JVM uses two packages of core. `io.descoped.dc.core.executor` holds
+`Worker` and its builder, `SpecificationCheck`, which checks a model before it runs, `DryRun`, which tries one page
+against a saved response, `DestinationCheck`, with which the application refuses origins before anything is sent or
+resolved, the observers and statuses of a worker, and the failures it throws. `io.descoped.dc.core.certificate` holds
+`BusinessSSLResource` and `SecretManagerSSLResource`, the client certificate bundle a caller gives a worker. Core
+`requires transitive` the plug-in API, so an application that requires `io.descoped.dc.core` reads the plug-in API
+too. The other packages core exports are exported to the server alone.
+
+`EmbeddingApiTest`, a test of core, holds the exports, the list of types in the two packages, and that their
+signatures have types of the JDK, the plug-in API and these two packages only. The records the embedding API gives are
+for an application to read: a minor version may add a component to one, so an application builds none and matches
+none by a record pattern. How to read a text, check it, run it and follow the run is in [Embedding dc](embedding.md).
+
+## What is the SDK's and what is a plug-in's
+
+The SDK holds what every collection needs, and only that. That is the language's core and its generic features, the
+engine and the stream, the host limiter, the declared logins and the standards they follow (OAuth 2, OpenID Connect,
+FAPI 2.0, HTTP, `robots.txt`, sitemaps), the fetcher `http`, the query languages `jq`, `xpath` and `regex`, the
+interfaces of the plug-ins and their contracts.
+
+A feature that exists for one vendor, product or domain is a plug-in on those interfaces, in a module of its own. A
+browser engine, a vault, a vendor's signer or protocol, an agency's functions and a customer's fetcher are such
+plug-ins. A plug-in depends on the plug-in API alone, and in its tests on `data-collector-testutils` and the test kit.
+It never depends on core.
+
+The direction is one way. Core never depends on a plug-in, never names one, and knows no domain. When it is unclear
+where a thing goes, ask whether a second, unrelated source would use it as it is. If it would, it is the SDK's. If it
+exists for one vendor, product or domain, it is a plug-in.
+
+The plug-ins of this repository keep to that. `data-collector-query-css`, `data-collector-fetcher-browser`,
+`data-collector-limits-postgres` and the two content stores each require `io.descoped.dc.api` and their own libraries,
+and nothing of core. The language `css` is the one exception of a kind: core knows its name, because a crawl's
+`follow links in css '...'` takes it, but it names no module or class of the plug-in.
+
+## The boundary
+
+Two tests hold the boundary, and a build that breaks it fails.
+
+`PluginApiTest`, in `data-collector-api`, reads the module and fails when
+
+- the module exports a package to all modules that is not one of the thirteen stable packages, or exports
+  `io.descoped.dc.api.internal` to any module but core and the server;
+- the module `requires transitive` any module (it requires SLF4J and Jackson's databind plainly, for its own code);
+- a public or protected signature of a stable package (a supertype, field, constructor, method, exception or record
+  component) has a type that is neither of a `java.*` package nor of a stable package, so no type of Jackson, SLF4J
+  or the service-provider-api is in what a plug-in sees;
+- an annotation on what a plug-in sees is of another library.
+
+So a plug-in takes and gives JDK types and dc's own records and interfaces, and brings the libraries it uses itself.
+
+`SdkBoundaryTest` runs in `data-collector-samples/enhetsregisteret-worker`, which is built last and has every module
+of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
+The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application` and `.server`; every other
+module of dc is a plug-in, so a module added later is a plug-in unless the test names it. The test fails when
+
+- a plug-in requires a module of dc other than `io.descoped.dc.api`;
+- the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
+  class or resource of theirs holds the name of a plug-in's module or package;
+- a class or resource of the plug-in API, the language or core holds the name of an agency or vendor of the closed
+  sources the samples simulate (a short list in the test); their tests may;
+- a module at the top of the repository with a `module-info.java` is not on the test's class path, so no module is
+  left unread.
+
+The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
+so the test does not read it.
+
+## Stability and versions
+
+A stable package is part of the SDK's promise. From the first release of the SDK, a minor version only adds to a
+stable package, and a removal or a change needs a new major version. The stable packages are the thirteen of the
+plug-in API, the two of the embedding API, and the package of the test kit. Nothing else of dc is an API. On the
+module path an application or a plug-in cannot read the rest; on the class path Java holds nothing back, and what is
+in another package may change in any version.
+
+dc is not released yet. Until the first release, the stable packages still change in place.
+
+A plug-in that adds to the language (a query language, a provider of functions or signers, a fetcher) has a version of
+its own besides. It gives its name, its version (`FeatureVersion`) and the meaning of what it adds; a specification
+names it with that version on its `uses` line, and the server serves its JSON document at
+`GET /language/<name>/<version>` ([The REST API](../user/rest-api.md)). The versions of features are explained in
+[The specification language](../language/README.md).
+
+## What a plug-in must know when the server loads it
+
+The server loads plug-ins from the folder the key `data.collector.plugins.dir` names; the image sets it to
+`/opt/dc/plugins`, which is there and empty. The image's check of specification files loads them the same way. The
+operator's steps of adding a plug-in are in [Operations](../user/operations.md), and the key in
+[Configuration](../user/configuration.md). What a plug-in's author must know is below; the code is
+`io.descoped.dc.server.plugins.Plugins`.
+
+### The folder and the module layer
+
+Each folder directly in the plug-ins' folder is one plug-in: its jar and the jars of the libraries it brings, all
+directly in that folder. Hidden files and folders, whose names start with `.`, and files that are not jars are not
+read. The libraries of a plug-in are its runtime dependencies, which
+`mvn dependency:copy-dependencies -DincludeScope=runtime` copies beside its own jar.
+
+```text
+/opt/dc/plugins/
+  limits-postgres/
+    data-collector-limits-postgres-<version>.jar
+    postgresql-<version>.jar
+```
+
+The server needs its own modules on the module path, as the image has them. Each plug-in gets a module layer of its
+own, whose parent is dc's layer, with one class loader whose parent is the JDK's platform class loader. So:
+
+- Two plug-ins can bring two versions of one library.
+- A module dc has is taken from dc, and the plug-in's copy of it is not read. That holds for the plug-in API, SLF4J,
+  Jackson and the secrets client among others.
+- A plug-in sees only the modules it reads. It never sees what dc has on its class path, and brings its own copy of
+  such a library.
+
+Every kind of provider is loaded from a plug-in: query languages, providers of functions and signers, fetchers,
+content stores, stores of host state, processors and engine observers. A plug-in's query language, functions, signers
+and fetcher are features of the language as dc's own are, listed by `GET /language` with their documents. Other
+services are not loaded from the folder: a secrets provider, a rawdata provider, an authenticator of the server or a
+health resource in a plug-in is not found. dc looks for those on its own module path and class path alone.
+
+### All of them or none
+
+Every provider of every plug-in is made and checked before any is installed. One that cannot be installed stops the
+start, with a message that names its folder and says why in names of modules, classes and providers. What a plug-in
+throws is named by its class alone; its message is never shown. The start is refused when
+
+- a jar lies directly in the plug-ins' folder, a plug-in's folder holds no jar or holds a folder, or two of its jars
+  are the same module;
+- a jar cannot be read as a module, or the plug-in does not resolve: a module it requires is not there (a module of
+  the JDK that the runtime lacks among them), or a package is split;
+- a jar that gives a provider has no `module-info`, since a plug-in is a named module (a library it brings may have
+  none);
+- a named module of the plug-in requires a module of dc other than `io.descoped.dc.api`;
+- the plug-in gives dc no provider;
+- a provider cannot be made, or gives no name;
+- two providers, of two plug-ins or of a plug-in and dc, give one name in one namespace: a feature of the language, a
+  content store, a store of host state (`local` is dc's own) or a processor;
+- the rules of the language refuse a provider of a feature, such as a name that is a word of the language;
+- a processor gives no class, or a class dc cannot make (not public, or its package neither exported nor open to dc).
+
+The rule on what a plug-in requires covers its named modules only. A library without a `module-info` is an automatic
+module, which reads every module, dc's among them. A plug-in runs with dc's rights either way ([Trust](#trust)).
+
+### The modules of the JDK
+
+The image's Java runtime is made with `jlink` (`data-collector-server/Dockerfile`). It holds the modules of the JDK
+that dc and its libraries use, as `jdeps` finds them, and these modules for plug-ins, whether dc uses them or not:
+
+`java.base`, `java.logging`, `java.management`, `java.naming`, `java.net.http`, `java.security.jgss`,
+`java.security.sasl`, `java.sql`, `java.transaction.xa`, `java.xml`, `java.xml.crypto`, `jdk.crypto.cryptoki`,
+`jdk.crypto.ec`, `jdk.unsupported`
+
+A plug-in may require any of them. The runtime may hold more, but only these are promised. `java` resolves every module
+of the runtime (`--add-modules ALL-SYSTEM` in the image's `java.args` and `check.args`). A plug-in that requires a
+module the runtime does not hold is refused at start. A library without a `module-info` that uses such a module fails
+only when it uses it, so list in the plug-in's `module-info.java` the modules of the JDK its libraries need.
+
+### Class loaders
+
+dc does not set a thread's context class loader when it calls a provider, so the context class loader is the
+application's, which does not see the plug-in's layer. A library that looks its own services up with that loader
+(JDBC's `DriverManager`, some XML and JSON libraries) does not find what the plug-in brought. Give such a library the
+plug-in's own class loader or module layer instead. The store of host state `postgres` finds its JDBC driver that way,
+with `ServiceLoader.load(module.getLayer(), Driver.class)` and its own class loader.
+
+### Trust
+
+A plug-in is code that runs with the server's rights. It can read what the server reads, its configuration and its
+secrets included, reach what the server reaches, and write what the server writes. dc checks no signature of a
+plug-in. The image keeps `/opt/dc` owned by root and not writable by the server; an operator installs only plug-ins
+they trust, and mounts them read-only. The rules dc keeps for what a plug-in may see of a run (secrets that stay in
+guarded memory, the address guard a fetcher asks through `mayReach`) hold a well-behaved plug-in to dc's rules; they
+do not hold back a plug-in that means harm.
+
+## The media type a query language accepts
+
+dc sends an `Accept` header with every request whose text sets none. What reads the answer decides it, before anything
+is sent ([The api feature](../language/api.md)). When every query that reads the answer is of one language, the value
+is that language's `QueryLanguage.accept()`. When nothing reads the answer, when queries of more than one language
+read it, or when it is read whole (`body`), by a processor or as an item stream, the value is `*/*`.
+
+`accept()` gives the media types the language reads, written as RFC 9110 writes the value of `Accept`. By default it is
+`contentType()`, the media type of the bytes the language writes its items in. A language that reads more than that
+form says so:
+
+| Language | `accept()` |
+|---|---|
+| `jq` | `application/json`, its `contentType()` |
+| `xpath` | `application/xml, text/xml;q=0.9` |
+| `css` | `text/html, application/xhtml+xml;q=0.9` |
+| `regex` | never asked: it reads the text of the query before it (`readsInput()`) |
+
+A language that reads anything gives `*/*`. `QueryLanguageContract` holds that the value is a list of media ranges,
+and the same each time.

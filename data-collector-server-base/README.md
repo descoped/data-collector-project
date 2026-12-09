@@ -4,5 +4,5 @@ The Undertow application the server is built on: configuration, service discover
 
 JPMS module: `io.descoped.dc.application`. Part of [Data Collector](../README.md); built and released with the whole repository.
 
-- [REST API](../docs/rest-api.md)
-- [Administration](../docs/administration.md)
+- [REST API](../docs/user/rest-api.md)
+- [The server](../docs/developer/server.md)

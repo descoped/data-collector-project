@@ -1,0 +1,1194 @@
+---
+title: "Writing a plug-in"
+description: "How to write each kind of plug-in of dc, register it, and hold it to the contract of its kind."
+order: 2
+section: Extend
+---
+
+# Writing a plug-in
+
+This document tells how to write a [plug-in](../glossary.md#plug-in) for the Data Collector (dc): a query language, a
+provider of functions, a provider of request signers, a fetcher (with the browser session of a journey), a content
+store, a store of host state, an engine observer and a processor. For each kind it names the interfaces of
+`data-collector-api` to implement, says when and how dc calls them, how the plug-in is registered and named, how it
+reports a failure, and which contract its tests extend. It is for developers who write a plug-in, and for those who
+change one of the plug-in interfaces. What the SDK is, where its artifacts come from and what a plug-in may require
+are in [The SDK](sdk.md); how an operator installs a plug-in is in [Operations](../user/operations.md).
+
+## The kinds of plug-in
+
+A plug-in is a named Java module that requires `io.descoped.dc.api` and provides one or more of its services. dc
+finds every provider of a service in one place, `io.descoped.dc.api.internal.Providers`: its own modules first, then
+the module layer of each plug-in the server loaded. Nothing in a specification names a class, and dc loads no class
+by a name a specification gives.
+
+| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.test.contract`) | Example in this repository |
+|---|---|---|---|---|
+| Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` (the samples) |
+| Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
+| Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
+| Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
+| Content store | `content.ContentStoreInitializer` | by its name, `content.stream.connector` | `ContentStoreContract` | `rawdata`, `discarding` (the connectors) |
+| Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
+| Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
+| Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | `test-next-page` (data-collector-testutils' tests) |
+
+The first four are [features](../glossary.md#feature) of the specification language: a
+[specification](../glossary.md#specification) names each one it uses, with its version, on its
+[`uses` line](../glossary.md#uses-line). The next two are chosen by the operator's configuration. Engine observers have
+no name. A processor has a name that only a `process` step reads.
+
+The figure shows where each kind takes part in a run.
+
+```mermaid
+flowchart LR
+    text["specification text"] --> check["check and compile"]
+    check -->|"compiles each query"| ql["query language"]
+    check -->|"reads names, arguments, options"| feat["functions, signers, fetchers"]
+    check --> run["run"]
+    run -->|"each attempt"| fetcher["fetcher"]
+    run -->|"each value with a call"| fn["function"]
+    run -->|"before each attempt"| signer["signer"]
+    run -->|"each query of a document"| ql
+    run -->|"each process step"| proc["processor"]
+    run -->|"buffers and publishes"| store["content store"]
+    run -->|"through the host limiter"| hss["store of host state"]
+    run -.->|"every event"| obs["engine observers"]
+```
+
+## Registration
+
+A provider is registered twice: with `provides` in the module's `module-info.java`, for the module path, and in
+`src/main/resources/META-INF/services/<the interface's name>`, for the class path. Its class is public and has a
+public constructor without parameters. The module exports nothing: dc reaches the provider through the service, not
+through a package. The query language `css` is the whole pattern:
+
+```java
+module io.descoped.dc.query.css {
+
+    requires io.descoped.dc.api;
+    requires org.jsoup;
+
+    provides io.descoped.dc.api.query.QueryLanguage with io.descoped.dc.query.css.CssLanguage;
+}
+```
+
+with the file `META-INF/services/io.descoped.dc.api.query.QueryLanguage`:
+
+```
+io.descoped.dc.query.css.CssLanguage
+```
+
+The POM of a plug-in depends on `data-collector-api`, on its own libraries, and, in test scope, on
+`data-collector-testutils` for the contract of its kind:
+
+```xml
+<dependency>
+    <groupId>io.descoped.dc</groupId>
+    <artifactId>data-collector-api</artifactId>
+    <version>${project.version}</version>
+</dependency>
+<dependency>
+    <groupId>io.descoped.dc</groupId>
+    <artifactId>data-collector-testutils</artifactId>
+    <version>${project.version}</version>
+    <scope>test</scope>
+</dependency>
+```
+
+A plug-in outside this repository takes the version from the BOM ([The SDK](sdk.md)).
+
+Rules that hold for every kind:
+
+- **The constructor is cheap.** dc makes every provider of a kind to read its name, also when it chooses another one,
+  so a constructor and `name()` do no I/O. The work belongs in `open`, `initialize` or the first call. For a content
+  store and a store of host state this is part of the interface: a provider whose constructor or `name()` throws stops
+  the choice of any provider (fail closed), with a `ServiceConfigurationError` that names its class
+  (`NamedProviders`).
+- **A plug-in requires no module of dc but `io.descoped.dc.api`.** The server refuses a plug-in that does
+  (`Plugins.check`), and a jar without a `module-info` that provides a service of dc. `SdkBoundaryTest` holds the same
+  rule for the plug-ins of this repository.
+- **One name, one provider.** The server makes every provider of every plug-in and reads its name before it installs
+  any. Two providers of one name in a namespace refuse the start. The features of the language share one namespace,
+  so no query language, provider of functions or signers, or fetcher may have the name of another. Content stores have
+  one namespace, stores of host state one, processors one. The server starts with all its plug-ins or none.
+- **Loaded once, shared by every run.** Query languages, providers of functions and signers, fetcher providers and
+  engine observers are loaded once in the process and serve every worker and every item at once. They are safe for
+  threads.
+
+## Names, versions and meanings of features
+
+A query language, a provider of functions, a provider of signers and a fetcher provider are features of the language,
+and say four things of themselves:
+
+| Method | What it gives |
+|---|---|
+| `name()` | The name a text writes it by: an ASCII letter or `_`, then ASCII letters, digits, `_` and `-`. |
+| `version()` | A `FeatureVersion`, a major and a minor. A minor version only adds; a new major may change or remove. |
+| `meaning()` | What the feature is for, in a sentence or two, for people. |
+| the parts | A query language's `gives()` and `title()`; a provider's `functions()`, `signers()` or `options()`. |
+
+dc reads them once, to check each specification and to write the feature's JSON document, which the server serves at
+`GET /language/<name>/<version>` ([REST API](../user/rest-api.md)). A text that writes `uses api 1, lines 1` runs
+where dc has `lines 1.2`, since a minor only adds; a text for a version dc does not read is refused
+(`spec.*` codes, [the specification language](../language/README.md)).
+
+A name may not be a word of the core or of `api`, a word kept for later, or the name of a feature dc builds in
+(`io.descoped.dc.core.language.LanguageWords`). A fetcher may not be named `http`, which is dc's own. A query language
+may not be named `body`, `json-items` or `xml-items`, which are terms of a query. A provider that breaks one of these
+rules, or gives no version or no meaning, makes every check and every run fail with an error that names it, as long
+as it is installed.
+
+## What every plug-in keeps secret
+
+A plug-in sees values that may be secrets: a document from outside, a header's value, an argument read from
+`secret '...'` or `setting '...'`, an option of a fetcher, a value of the configuration. The rules are the same for
+every kind:
+
+- A plug-in never logs such a value, at any level, and never puts one in an exception's message.
+- A plug-in never makes another library's exception the cause of its own when that message may show a value. A
+  parser's message often shows a token of the document. Give the failure by its class and place instead.
+- dc shows the class of what a plug-in threw, never its message, wherever the failure is reported (a function, a
+  signer, a fetcher that cannot be opened, a provider that cannot be read). The one exception is a fetcher's
+  `FetchFailedException`, whose reason the fetcher writes itself ([Failures of a fetch](#failures-of-a-fetch)).
+- The `toString()` of every value type of the API (`FetchRequest`, `SignedRequest`, `QueryBinding`, `Processor.Input`
+  and the rest) names its parts and never shows a value, so a plug-in may log one of them.
+
+The contracts test this. Each makes a random secret, passes it where a plug-in sees values, and then reads the
+messages of every failure, their causes and what they suppressed, and every line the plug-in logged at every level
+(`io.descoped.dc.test.log.CapturedLog`). The loggers read are those the hook `loggers()` names, the plug-in's package
+by default. A plug-in that logs through a library adds that library's loggers.
+
+## The contracts
+
+Each kind has a contract in `data-collector-testutils`, package `io.descoped.dc.test.contract`: an abstract JUnit 6
+class whose tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
+class extends it, gives the plug-in and the few samples the contract asks for, and passes. A plug-in that cannot do
+what a test asks (a fetcher that never gives a file, a language that cannot fail at run time) says so through a hook
+of the contract, and the test then holds what follows from that. No test of a contract is skipped, and no plug-in
+weakens one.
+
+| Contract | Abstract hooks | Hooks with a default |
+|---|---|---|
+| `QueryLanguageContract` | `language()`, `document(secret)`, `value()`, `split()`, `syntaxError()` | `failing(secret)`, `notADocument(secret)`, `bound()`, `loggers()` |
+| `FunctionProviderContract` | `provider()`, `call(function, secret)` | `sameForSameArguments(function)`, `loggers()` |
+| `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
+| `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
+| `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
+| `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
+| `EngineObserverContract` | `observer(workerId)` | none |
+
+Each section below says what its contract holds. The contracts call a plug-in as dc does; they are not a test of dc.
+What dc does around a plug-in (an observer that throws changes nothing of a run, a fetcher's redirect is followed) is
+held by dc's own tests. The test kit, for running a whole specification with a plug-in, is in
+[The test kit](testkit.md).
+
+## A query language
+
+A [query language](../glossary.md#query-language) reads a document and gives values and items of it. A query is
+written as the language's name and its text, `css 'a.next::attr(href)'`, and dc looks the name up among the providers
+of `QueryLanguage`. dc has `jq`, `xpath` and `regex` in data-collector-core; `css` is a plug-in. A query language is
+the right kind of plug-in for a document format dc cannot read, or a way of reading one it can.
+
+### The interface
+
+`QueryLanguage` says what the language is and compiles its queries:
+
+| Method | What dc uses it for |
+|---|---|
+| `name()`, `version()`, `meaning()`, `gives()` | The feature ([Names, versions and meanings](#names-versions-and-meanings-of-features)). `gives()` says what a query gives as a split and as a value, and with which type. |
+| `title()` | How a message names a query: `CSS query` in "The CSS query "..." does not compile". |
+| `readsInput()` | `true` for a language that reads the text of the query before it in a pipeline, as `regex` does (`jq '.next' \| regex '[0-9]+'`). Such a query must have a query before it, and its text is never a template. |
+| `takesBindings()` | `true` for a language whose queries read variables of the run as `$name` (`with { name }`). |
+| `splits()` | `true` when a query of the language can be the split of `items` or `each`. |
+| `compile(text)` | A `CompiledQuery`, or a `QuerySyntaxException`. |
+| `isItem(document)` | Whether a document is one the language reads as it is: an item its own split gave. |
+| `parse(bytes)` | A document from bytes: a response's body, or an item of another language. |
+| `serialize(item)` | The bytes stored for an item, which another language reads. |
+| `contentType()` | The content type of what `serialize` writes, such as `text/html`. |
+| `accept()` | The `Accept` dc sends for a request whose answer only queries of this language read and whose text sets none. By default `contentType()`. |
+
+`CompiledQuery` runs a compiled query:
+
+| Method | What it does |
+|---|---|
+| `value(document, bindings)` | The one value the query gives: a `String`, a whole number as `Long`, any other number as `BigDecimal` (or `Double` when not finite), a `Boolean`, or `null`. |
+| `split(document, bindings)` | The items of the document, in its order. By default it throws `UnsupportedOperationException`. |
+| `splits()` | Whether this query splits. A CSS query that gives an attribute answers `false`, though the language splits. |
+
+A `QueryBinding` is a binding with its value: the name the query reads (`$name`), the name of the run's variable and
+its value, which may be `null`. Its `toString()` names the names and never the value.
+
+### How dc calls it
+
+- **Compiled once, run many times.** dc compiles each query text of a specification once, when the specification is
+  checked, and shares the compiled query between every thread of every run. A compiled query keeps no state between
+  documents.
+- **On many threads.** The items of a run are worked on at once (`data.collector.worker.threads` at most), so one
+  compiled query runs on several threads, each with its own document.
+- **The document at hand.** A language that does not read its input reads the response or an item a split gave. It
+  reads its own items as they are (`isItem`) and any other document from its bytes (`parse`). So an item of one
+  language passes to the queries of the next as the bytes `serialize` wrote.
+- **Nothing is run.** A document is input from outside. A language never runs or fetches what a document names.
+
+### Failures
+
+- **A text that is not a query.** `compile` throws `QuerySyntaxException(problem, range, cause)`. dc reports it before
+  any run as the [diagnostic](../glossary.md#diagnostic) `query.syntax` at the query's place, with the message "The
+  &lt;title&gt; "&lt;text&gt;" does not compile: &lt;problem&gt;". The `Range` is the offsets of the problem in the
+  text, from 0, or `null` when the language does not know where.
+- **A failure at run time.** `value`, `split` and `parse` throw a `QueryException` whose message shows nothing of the
+  document. dc fails the step, as for any failure.
+
+`css` shows both. A selector that names no attribute is a syntax error with its place, and jsoup's own parser error
+keeps its message (which shows only the selector, the specification's own text) but gives no place:
+
+```java
+if (matcher.matches()) {
+    selector = matcher.group(1);
+    attribute = matcher.group(2).strip();
+    if (!ATTRIBUTE_NAME.matcher(attribute).matches()) {
+        throw new QuerySyntaxException("::attr( ) names no attribute",
+                new QuerySyntaxException.Range(matcher.start(2), matcher.end(2)), null);
+    }
+}
+```
+
+A page that jsoup cannot read fails with its size and the class of the failure, and jsoup's exception is not the
+cause, since its message may show a part of the page:
+
+```java
+} catch (IOException | RuntimeException e) {
+    throw new QueryException("Error parsing " + (bytes == null ? "no body" : bytes.length + " bytes") + ", "
+            + HTML + ": " + e.getClass().getSimpleName());
+}
+```
+
+### A small language
+
+The samples' `lines` language (`io.descoped.dc.samples.query.LinesLanguage`) is a whole query language in one class
+and one line of `META-INF/services`. A document is text; as a split, `lines 'book '` gives each line that starts with
+the text, and as a value the rest of the first such line. It is at version 1.2, so a text for `lines 1` reads:
+
+```java
+@Override
+public CompiledQuery compile(String text) {
+    if (text.isEmpty()) {
+        throw new QuerySyntaxException("the start of a line is empty", null, null);
+    }
+    return new CompiledQuery() {
+        @Override
+        public List<?> split(Object document, List<QueryBinding> bindings) {
+            return ((String) document).lines().filter(line -> line.startsWith(text)).toList();
+        }
+
+        @Override
+        public Object value(Object document, List<QueryBinding> bindings) {
+            return ((String) document).lines().filter(line -> line.startsWith(text))
+                    .map(line -> line.substring(text.length())).findFirst().orElse(null);
+        }
+    };
+}
+```
+
+A specification uses it as any other language (`QueryLanguageProviderTest`):
+
+```text
+specification LINES "lines" {
+  uses api 1, regex 1, lines 1
+  topic "lines"
+
+  get list "https://api.example.test/list" {
+    items lines 'book ' key lines 'book ' | regex '^[0-9]+' {
+      store item
+    }
+  }
+}
+```
+
+### The contract
+
+`QueryLanguageContract` holds that the language says what it is (its name a name of the text; its version, meaning,
+what it gives, title, content type and `Accept`, the same each time; `splits()` and `takesBindings()` true of its
+queries), that a query is compiled once and runs many times with the same result, that no state is kept between runs,
+that a compiled query is safe on many threads, that a syntax error is a `QuerySyntaxException` with its range, and that
+a failure at run time is a `QueryException` that shows nothing of the document.
+
+The test gives a document that holds the contract's secret, a value query that finds it, a split query and how many
+items it gives, and a text that does not compile with the range of its problem. `css` gives them so:
+
+```java
+class CssLanguageContractTest extends QueryLanguageContract {
+
+    @Override
+    protected QueryLanguage language() {
+        return new CssLanguage();
+    }
+
+    @Override
+    protected byte[] document(String secret) {
+        return utf8("<html><body><a class=\"token\" href=\"" + secret + "\">token</a>"
+                + "<ul><li>1</li><li>2</li><li>3</li></ul></body></html>");
+    }
+
+    @Override
+    protected Sample value() {
+        return new Sample("a.token::attr(href)", secret -> secret);
+    }
+
+    @Override
+    protected Optional<Sample> split() {
+        return Optional.of(new Sample("li", _ -> 3));
+    }
+
+    @Override
+    protected SyntaxError syntaxError() {
+        return new SyntaxError("a::attr( )", new QuerySyntaxException.Range(8, 9));
+    }
+}
+```
+
+The hooks with a default: `failing(secret)` gives a query and a document it fails on, `notADocument(secret)` gives
+bytes that are not a document of the language (the contract tries a bare word with the secret as well), and `bound()`
+gives a query that reads a binding, with two values and what each gives. A language that cannot fail at run time, or
+reads every sequence of bytes, gives none, and the contract then holds that it does not fail. `css` gives neither:
+jsoup reads any bytes as HTML, and a selector never fails on a page.
+
+## A provider of functions
+
+A provider of functions gives specifications functions of a deployment's own, called as
+`provider.function(argument, ...)` as a value or as `${provider.function(...)}` in a text. It is how a specification
+reaches code a deployment writes, such as a scheme of its own for a value of a URL.
+
+### The interface
+
+`FunctionProvider` has `name()`, `version()`, `meaning()` and `functions()`, a map from each function's name to a
+`ProvidedFunction`:
+
+| Part of `ProvidedFunction` | What it is |
+|---|---|
+| `meaning` | What the function does, in one sentence. |
+| `arguments` | Its arguments in order, each a `ProvidedFunction.Argument(name, type, meaning)`. |
+| `gives` | What it gives, and with which type, in one sentence. |
+| `code` | The `ValueFunction`: `Object apply(List<Object> arguments)`. |
+
+The `ArgumentType` of an argument is `TEXT` (the function gets a `String`), `WHOLE_NUMBER` (a `Long`), `BOOLEAN`
+(a `Boolean`) or `ANY`. `KEY` is for a signer only; a function never takes one. A name passes the value it holds, as a
+query gave it, and a setting that is not set is `null`.
+
+The samples' provider `sign` (`io.descoped.dc.samples.functions.TestFunctions`) gives `sign.hmac`:
+
+```java
+@Override
+public Map<String, ProvidedFunction> functions() {
+    Map<String, ProvidedFunction> functions = new LinkedHashMap<>();
+    functions.put("hmac", new ProvidedFunction("The text, signed.",
+            List.of(new ProvidedFunction.Argument("text", ArgumentType.TEXT, "the text to sign")), "text",
+            arguments -> {
+                HMAC_CALLS.incrementAndGet();
+                return "signed:" + arguments.getFirst();
+            }));
+    // ...
+    return functions;
+}
+```
+
+and a text calls it in a URL (`FunctionsTest`):
+
+```text
+specification FUNCTIONS "functions" {
+  uses api 1, jq 1, sign 1
+  topic "functions"
+
+  get page "https://api.example.test/${sign.hmac('x')}/items?page=2" {
+  }
+}
+```
+
+### How dc calls it
+
+- **Before a run** dc checks each call against the provider: a function the provider does not give is
+  `function.unknown`, and a call with another number of arguments than the function has is `function.arguments`.
+- **In a run** dc calls the function each time it fills in a value that holds the call, on the thread of the step,
+  with the values of the arguments in order, in a list the function cannot change. The same function runs on many
+  threads at once.
+- A value that makes a call is secret, as is what reads it: dc masks it wherever it masks a secret.
+
+### Failures
+
+A function that throws fails the step it is in. The message names the provider, the function and the class of what
+was thrown ("The call sign.fail in ... failed with java.lang.IllegalStateException"), never its message, and the
+exception is not kept as the cause. A text that needs the value fails the step when the function gives `null`.
+
+### The contract
+
+`FunctionProviderContract` holds that names and arity are known before a run (the provider's and its functions' names
+are names of the text, the same each time, and no function takes a `key`), that a function takes its arguments as
+given, that a secret it is given, and what it makes of one, is never in a log line or a failure's message, and that a
+function is safe on many threads. The test gives a call of each function with the secret in its text arguments, and
+says with `Call.failing(...)` which calls fail:
+
+```java
+class TestFunctionsContractTest extends FunctionProviderContract {
+
+    @Override
+    protected FunctionProvider provider() {
+        return new TestFunctions();
+    }
+
+    @Override
+    protected Call call(String function, String secret) {
+        return switch (function) {
+            case "hmac" -> Call.of(secret);
+            case "fail" -> Call.failing(secret);
+            default -> throw new IllegalArgumentException("sign 1 has no function " + function);
+        };
+    }
+}
+```
+
+A function that gives a new value each call (a time, a number used once) answers `false` to
+`sameForSameArguments(function)`.
+
+## A provider of request signers
+
+A signer adds the headers that sign a request, as a service with a security scheme of its own asks: an HMAC of the
+method, the path and the body, a signature with a time and a nonce. Neither a login nor a function can do this, since
+neither sees the request as it is sent. A text names a signer as `signed by provider.signer(name = argument, ...)`, in
+the block of its source (every request to the origin of the source's URL) or as a line of one request. Where a
+signer's arguments and keys may go is in [the language's `api` document](../language/api.md) and
+[Security](../user/security.md).
+
+### The interface
+
+`SignerProvider` has `name()`, `version()`, `meaning()` and `signers()`, a map from each signer's name to a
+`ProvidedSigner`:
+
+| Part of `ProvidedSigner` | What it is |
+|---|---|
+| `meaning` | What the signer does, in one sentence. |
+| `arguments` | Its arguments, each a `ProvidedFunction.Argument(name, type, meaning)`. A text gives each by its name, every one and no other. |
+| `headers` | The names of the headers it adds; at least one, each a token of HTTP. |
+| `code` | The `RequestSigner`: `Map<String, String> sign(SignedRequest request, Map<String, Object> arguments)`. |
+
+`SignedRequest` is the request as it will be sent: `method()`, `url()`, `headers()` (every header it sends: the
+source's, its login's, its own and those dc adds) and `body()`.
+
+An argument of the type `KEY` names a private key in the worker's secrets provider. The signer gets a `SigningKey`,
+which signs bytes and never gives the private key:
+
+| Method of `SigningKey` | What it gives |
+|---|---|
+| `algorithms()` | The JOSE algorithms the key signs with, among `PS256`, `RS256`, `RS384`, `RS512`, `ES256` and `EdDSA`; never `none` or an HMAC. |
+| `algorithm()` | The one to use when nothing asks for another: `RS256` for an RSA key that names none, else the first. |
+| `keyId()` | A JWK's `kid`, or the key's JWK thumbprint (RFC 7638, SHA-256). |
+| `publicKey()`, `certificates()`, `certificate()` | The public key and its certificate chain, own certificate first. |
+| `sign(algorithm, content)` | The signature as JOSE writes it (for ECDSA the two numbers, not DER). |
+
+The key is read into guarded memory for each signature and closed when it is made. The samples' signer `jws.sign`
+uses one:
+
+```java
+signers.put("sign", new ProvidedSigner("Signs the method, the path with its query and the body with the key's"
+        + " algorithm.",
+        List.of(new ProvidedFunction.Argument("key", ArgumentType.KEY, "the private key that signs")),
+        List.of(KEY_ID, ALG, SIGNATURE),
+        (request, arguments) -> {
+            SigningKey key = (SigningKey) arguments.get("key");
+            String algorithm = key.algorithm();
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put(KEY_ID, key.keyId());
+            headers.put(ALG, algorithm);
+            headers.put(SIGNATURE, Base64.getUrlEncoder().withoutPadding().encodeToString(key.sign(algorithm,
+                    content(request.method(), pathAndQuery(request), request.body()))));
+            return headers;
+        }));
+```
+
+A text that signs every request to its source with the samples' `hmac.sha256` (shortened from `SignersTest`):
+
+```text
+specification SIGNED "signed requests" {
+  uses api 1, jq 1, hmac 1
+  topic "signed"
+  source "https://api.example.test" {
+    signed by hmac.sha256(keyId = 'sample-key', secret = setting 'hmac.secret')
+  }
+
+  get page "/items?page=0" {
+    items jq '.items[]' key jq '.id' {
+      store item
+    }
+  }
+}
+```
+
+### How dc calls it
+
+- **Before a run** dc checks each `signed by`: a signer the provider does not give is `signer.unknown`, and a missing
+  or unknown argument is `signer.arguments`. A provider whose signer adds no header, or a header whose name HTTP does
+  not allow, stops the worker from being built.
+- **Before each attempt** of the request, once the attempt has its place at the host's [gate](../glossary.md#gate),
+  dc calls `sign` with the request as it will be sent and the values of the arguments by their names. A request tried
+  again is signed again, so a signature with a time or a nonce is new each time. The headers it gives are added after
+  every other header.
+- The arguments are secret, and so are the headers the signer adds, whatever their names: dc masks them wherever it
+  masks a secret header, and a [dry run](../glossary.md#dry-run) calls no signer and shows each header as masked.
+- A request through another fetcher than `http` is never signed ([A fetcher](#a-fetcher)).
+
+### Failures
+
+A signer that throws, gives no header, a header it does not name, or a header without a value, fails the request
+before it is sent. The message names the provider and the signer and, for a header, its name: never a value, and of
+what was thrown only its class ("The signer hmac.sha256 failed with ...").
+
+### The contract
+
+`SignerProviderContract` holds that names, arguments and headers are known before a run and the same each time, that
+a signature adds only the headers the signer names, each with a value, and leaves the request and the arguments as
+they were, that a key is used to sign and never shown (its text and its private key, as PKCS#8 in Base64 and as its
+scalar in hex and Base64url, are in no header, log line or message), that the arguments and the headers are never in
+a log line or a message, and that a signer is safe on many threads.
+
+The hook `signing(signer, secret, key)` gives the arguments of each signer: the secret for each text argument, and the
+contract's key (an EC key on P-256, `ContractKey`) for each `key` argument. `Signing.failing(...)` marks a signer that
+fails for every request.
+
+```java
+class TestKeySignersContractTest extends SignerProviderContract {
+
+    @Override
+    protected SignerProvider provider() {
+        return new TestKeySigners();
+    }
+
+    @Override
+    protected Signing signing(String signer, String secret, SigningKey key) {
+        return Signing.of(Map.of("key", key));
+    }
+}
+```
+
+## A fetcher
+
+A [fetcher](../glossary.md#fetcher) gets the answer of a request. dc's own, `http`, sends it with `java.net.http`; it
+is part of `api 1` and never named. A fetcher provider gives dc a way to reach what `java.net.http` cannot, such as a
+page that a browser renders. A request or a feed names it with `fetch with name(option = value, ...)`, and a crawl
+takes the same line for its HTML pages. A fetcher gives documents. It never writes the stream, and never decides
+scope, order or what is seen: which requests are made, their headers, where they go, the limits of the host, the
+attempts and their waits, and what is stored stay dc's.
+
+### The interface
+
+`FetcherProvider`:
+
+| Method | What it does |
+|---|---|
+| `name()`, `version()`, `meaning()` | The feature. |
+| `options()` | The options it takes, in order, each a `FetcherOption(name, type, meaning, required)`. |
+| `check(options)` | What else is wrong with the options a text writes, each problem a sentence that names the option and never its value. By default nothing. |
+| `sessions()` | Whether its fetchers open browser sessions for a journey. By default `false`. |
+| `open(context)` | The `Fetcher` of one run. |
+
+`Fetcher` is `AutoCloseable`:
+
+| Method | What it does |
+|---|---|
+| `fetch(request)` | Fetches one attempt of a request and gives a `Fetched`. Throws `IOException` when the fetch fails, `InterruptedException` when the thread is interrupted. |
+| `session(request)` | Opens a browser session for a journey ([A journey's session](#a-journeys-session)). By default it throws `UnsupportedOperationException`. |
+| `close()` | Closes the fetcher and what it holds. By default nothing. |
+
+The test fetcher `files` (`io.descoped.dc.test.fetch.FilesFetcher`) is a whole fetcher in one class: it answers a
+request from a folder of files and gives no status.
+
+```java
+@Override
+public List<FetcherOption> options() {
+    return List.of(new FetcherOption(ROOT, ArgumentType.TEXT, "the folder the files are read from", true));
+}
+
+@Override
+public List<String> check(Map<String, Object> options) {
+    if (options.get(ROOT) instanceof String root && !Files.isDirectory(Path.of(root))) {
+        return List.of("the option root names no folder");
+    }
+    return List.of();
+}
+```
+
+### How dc calls it
+
+- **Before a run** dc checks each `fetch with`: a fetcher dc does not have, or `http` named, is `fetch.unknown`. A
+  required option left out, an option the fetcher does not take, and a value of another type than the option's are
+  `fetch.options`, together with what `check` finds. `check` is given only the values the text writes (a text, a whole
+  number or a boolean); an option given as a name or a setting is not in the map, since only the run knows its value.
+  A request through a fetcher that names a login or a signer is `fetch.credentials`.
+- **Once a run.** dc opens the fetcher with `open(context)` the first time a request of the run fetches through it,
+  and closes it when the run ends, whatever the end (`RunFetchers`). Two runs at once each have their own. A provider
+  that throws from `open` fails the request at once, with no more attempts, and every later request of the run
+  through it, without opening it again. A provider keeps what outlives runs itself: the `browser` provider keeps its
+  pools of browser slots for the process and hands each run's fetcher a pool.
+- **Each attempt** is a `FetchRequest`: `method()`, `url()`, `headers()`, `body()`, `options()` (the values of the
+  options by their names) and `attempt()` (from 1). dc calls `fetch` on a virtual thread of its own, named
+  `dc-fetch-<name>`, and the items of a run fetch at once, so `fetch` runs on several threads at the same time.
+- **A timeout.** An attempt that takes longer than `context.timeout()` (`data.collector.http.request.timeout.seconds`)
+  is cancelled by interrupting its thread. The fetcher stops and throws. The attempt counts as failed, and the file of
+  an answer that comes after is deleted.
+- **The headers** of a request are its own `header` lines, its body's `Content-Type` and the headers dc adds where the
+  text sets none (`User-Agent`, `Accept`, `Accept-Language`). They never include the source's or the worker's headers,
+  a login's, a signature or any secret header, and no `Accept-Encoding`. A fetcher sends them only to the origin of
+  the request's URL, never with a request of its own to another origin.
+- **No redirect is followed.** A fetcher gives a redirect as its answer, with its status and its `Location`. dc follows
+  it, one hop at a time, with the same fetcher, under the [host limiter](../glossary.md#host-limiter), the origins of
+  the credentials and the [address guard](../glossary.md#address-guard). A `Fetched` whose final URL differs from the
+  request's is checked as a hop of a redirect.
+- **No secret goes through a fetcher.** A request through a provider's fetcher has no login and no signer, since a
+  fetcher may make requests of its own that dc cannot sign. A [dry run](../glossary.md#dry-run) calls no fetcher.
+
+### What a fetch gives
+
+`Fetched` is made with `Fetched.bytes(...)` or `Fetched.file(...)`:
+
+| Part | What it is |
+|---|---|
+| `finalUrl` | The URL the fetch ended at: the request's, or one a page's script led to. |
+| `status` | The status the source gave, or `OptionalInt.empty()`. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's `401` act only on a fetch with one. |
+| `headers` | The headers of the answer. |
+| `contentType` | The content type of the body, or `null`: dc then takes the `Content-Type` header, or else `application/octet-stream`. |
+| the body | Bytes, or a file that is handed to dc. dc reads it, moves what it needs and deletes it. The file is one only its owner can read. |
+| `details` | What the fetcher reports of the fetch, by name, as text. The manifest writes them under `fetch-info`. |
+
+The body is the document itself. dc decodes a content coding only for `http`, so a fetcher that speaks HTTP asks for
+the codings it can decode and decodes them. dc stores a body from a fetcher as it stores `http`'s, and reads its kind
+the same way. The manifest of a document from another fetcher has `fetch-info` (the fetcher's name, the final URL, the
+status when there is one, and the details) in place of `http-info`. The record is `FetchInfo`.
+
+`files` gives a body as bytes, no status, and the file's path in the details:
+
+```java
+return Fetched.bytes(request.url(), OptionalInt.empty(), Map.of("Content-Type", List.of(contentType)),
+        contentType, Files.readAllBytes(file), Map.of("path", root.relativize(file).toString()));
+```
+
+### Requests of its own
+
+`FetcherContext` is what a fetcher is opened with, once a run:
+
+| Method | What it gives |
+|---|---|
+| `timeout()` | How long an attempt may take before dc interrupts it. |
+| `userAgent()` | The `User-Agent` of dc's requests, which a fetcher sends with requests of its own too. |
+| `maxBodyBytes()` | The most bytes of a body dc takes (`data.collector.http.max-body-bytes`). |
+| `mayReach(url)` | dc's address guard for a request the fetcher makes of its own. |
+| `configuration(key)` | A value of the worker's configuration, from which a fetcher reads keys of its own. |
+
+A request dc gives the fetcher has passed the guard already. A request the fetcher makes of its own does not: a
+sub-resource a page asks for, a frame, a hop of a redirect inside a browser. Before each one the fetcher asks
+`mayReach(url)`, which refuses a URL that is not `http` or `https`, a host that is a loopback, private, link-local,
+shared or metadata address, and a name that resolves to one or does not resolve, unless the operator allows the
+address (`data.collector.http.allowed-addresses`) or the text writes the host. The name is resolved on the thread
+that asks: an engine that resolves it again on its own must refuse those addresses too. The `browser` fetcher lets a
+page's sub-requests go to the page's own origin, which dc reached for the document, and asks the guard for every
+other:
+
+```java
+private boolean reachable(String url) {
+    URI uri;
+    try {
+        uri = new URI(url);
+    } catch (URISyntaxException _) {
+        return false;
+    }
+    return origin.equals(origin(uri)) || context.mayReach(uri);
+}
+```
+
+A fetcher that reads more of a document than `maxBodyBytes()` stops and throws `BodyTooLargeException`. dc fails the
+request as it fails `http`'s body over the most (`response.too-large`) and does not try it again.
+
+A value of the configuration and an option may be secret. A fetcher reads the keys it needs (the `browser` fetcher
+reads `data.collector.browser.endpoints` and its neighbours) and never logs a value. Its keys are listed in
+[Configuration](../user/configuration.md).
+
+### Failures of a fetch
+
+A fetch that fails throws an `IOException`. The attempt counts as failed, and dc tries it again while attempts are
+left. dc logs the class of every failure of a fetch and of each cause, never a message, which may hold a URL's query
+or a part of a document. So that an operator can see why an attempt failed, a fetcher throws
+`FetchFailedException(reason)`, whose reason it writes itself: its own words and the names it chose (a key of the
+configuration, a status, the class of an exception), never a URL's path or query, a part of a document, a value of
+the configuration or another library's message. dc logs that reason beside the class, at most 300 characters of it
+(`RequestSender.failure`). The `browser` fetcher does so:
+
+```java
+if (pool == null) {
+    throw new FetchFailedException(BrowserSettings.ENDPOINTS + " names no Lightpanda to render a page in");
+}
+if (!"GET".equals(request.method())) {
+    throw new FetchFailedException("The browser renders a GET only; a " + request.method() + " is sent through http");
+}
+```
+
+A provider that cannot open a fetcher throws an unchecked exception from `open`. dc reports it by its class only
+("The fetcher browser could not be opened: it failed with java.lang.IllegalArgumentException"), so a provider that
+wants the operator to see the reason logs it first, by the key it concerns and never the value, as
+`BrowserFetcherProvider.open` does.
+
+### A journey's session
+
+A [journey](../glossary.md#journey) runs a login in a real browser. A fetcher whose provider answers `true` to
+`sessions()` opens a `Session` for it with `Fetcher.session(SessionRequest)`. A journey through a fetcher that offers
+none is refused before the run (`journey.no-sessions`). The `browser` fetcher opens sessions with
+`engine = 'chromium'`, in a Chromium of its own behind the operator's egress proxy (`ChromiumSession`).
+
+`SessionRequest` has the URL the session opens first, the values of the options, and, for a login of the
+authorization code grant, a `SessionRedirect`: the client's redirect URI and the state of the pushed request, which the
+session catches before it leaves the browser. A `Session` takes the journey's steps one at a time:
+
+| Method | What it does |
+|---|---|
+| `go(url)` | Opens a URL in the top document and waits until the page has loaded. |
+| `type(selector, secret)` | Types a `SecretInput` into the first element the CSS selector matches in the top document. |
+| `click(selector)` | Clicks the first element the selector matches. |
+| `select(selector, value)` | Chooses the option of a value in a `select` element. |
+| `waitFor(until, upTo)` | Waits until the page matches a `SessionWait` (`Url`, `Text` or `Element`), at most a time. |
+| `waitForRedirect(upTo)` | Gives the URL of the redirect the request names, caught before it left the browser. |
+| `page()` | The HTML of the top document as a `Fetched`, without a status, of the type `text/html`. |
+| `cookies(origins)` | The cookies the browser would send to any of the origins. |
+| `close()` | Closes the session and its browser. |
+
+How dc calls a session:
+
+- dc runs every step on one thread of the journey's own, the same for each step, under its deadline: the opening
+  under twice the time of an attempt, a wait under its bound, the others under the time of an attempt. dc interrupts a
+  step past its deadline; the session stops and throws.
+- dc closes the session when the page and the cookies are read, or the journey failed. The close may come from
+  another thread while a step that did not stop at its interrupt is still in a method. The close then ends that
+  method too.
+- A session asks `context.mayReach(url)` before every URL it opens itself (the first and each `go`). The browser
+  follows its own redirects and loads what a page asks for; those are held by the operator's egress filter around the
+  browser, and a provider opens no session when the operator gave none.
+
+What a session must keep:
+
+- **A secret stays off the heap.** `SecretInput.withSegment(workspace, action)` gives the secret's bytes in UTF-8 as a
+  read-only `MemorySegment` of guarded memory, with a writable workspace beside it, for the length of the call. The
+  session builds the message it sends in the workspace and writes it from there, and keeps no copy of either.
+- **A secret goes only where it may.** Before it types, the session focuses the field and asks
+  `SecretInput.mayGoTo(origin)` of the origin of the frame and of the top document, and types nothing when either is
+  not one. After it typed, it checks that the document, its origin and the focused field are still the ones it
+  checked, and fails when one is not.
+- **No page typed into is read.** Once a session has typed, it gives the page and the cookies only when the top
+  document is another than the one it typed into, since a script of that page may copy what was typed.
+- **Nothing is recorded.** A session never logs, or puts in a message, a URL, a selector, a value, a page's content, a
+  cookie, or what the browser reports of its traffic and its console.
+- **One redirect is stopped.** A session that has a `SessionRedirect` asks the browser to show it the requests to that
+  URL alone, catches a `GET` of a document that `SessionRedirect.isIt(url)` matches, and fails every other request it
+  is shown. `SessionRedirect.pattern()` gives the pattern as Chromium's `Fetch.enable` matches it. The URL caught is
+  secret.
+
+How dc checks the steps of a journey, and what the operator must set for one, is in [Logins](../user/logins.md).
+
+### The contract
+
+`FetcherContract` fetches from a `ContractSite` of its own (two origins on this machine and a folder) as dc calls a
+fetcher: it opens one per run with a `FetcherContext`, gives each attempt on a thread of its own, interrupts that
+thread at the timeout, and closes the fetcher when the run ends. It holds:
+
+- `open` and `close` once a run: two runs at once each have their own, opening one sends nothing, and closing one
+  leaves the other at work;
+- a body as bytes or a file, never both; a file only its owner can read, and still there after the fetcher is closed
+  until dc deletes it;
+- a timeout honoured, and an interrupt answered with an `InterruptedException` or the thread's interrupt kept;
+- no redirect followed, and the request's headers only to the request's origin;
+- a secret header never in a log line, a failure's message, the details or the text of what is fetched;
+- what is fetched has what dc and the manifest read;
+- for a provider that offers sessions, that a session types a secret only where it may go, reads it once on the thread
+  that typed, gives neither the page nor the cookies of the document it typed into, and catches its redirect before
+  the browser sends it.
+
+The hook `options(ask, site)` gives the options that make the fetcher answer as each test asks (`Ask.PAGE`, `FILE`,
+`SLOW`, `FAIL`, `REDIRECT`), or empty when it cannot. `sendsRequests()` says whether the fetcher sends a request to the
+URL's origin (`files` does not). `configuration()` gives the keys a run gives the fetcher, such as a browser's
+endpoint. `sessionOptions(site)` gives the options of a session at the site's session pages, and
+`sessionsTypeNothing()` says why a provider's sessions type nothing (a test's double that runs no browser). The
+`browser` fetcher runs its contract against the scripted browsers of data-collector-testutils:
+
+```java
+@Override
+protected Optional<Map<String, Object>> options(Ask ask, ContractSite site) {
+    return ask == Ask.FILE ? Optional.empty() : Optional.of(Map.of());
+}
+
+@Override
+protected boolean sendsRequests() {
+    return true;
+}
+
+@Override
+protected Map<String, String> configuration() {
+    return Map.of(BrowserSettings.ENDPOINTS, browser.endpoint().toString(),
+            BrowserSettings.CHROMIUM_ENDPOINTS, chromium.endpoint().toString(),
+            BrowserSettings.CHROMIUM_EGRESS, "http://egress.test:3128");
+}
+```
+
+The contract's site answers without a content coding, so no test of it holds that a fetcher decodes one.
+
+## A content store
+
+A [content store](../glossary.md#content-store) is where the engine buffers the documents of each
+[position](../glossary.md#position) and publishes them to a [topic](../glossary.md#topic). dc has two: `rawdata`,
+which writes rawdata-client topics, optionally encrypted, and `discarding`, which behaves as `rawdata` does and drops
+the content. A worker built without `content.stream.connector` uses `discarding`. The server opens one store, of the
+provider `content.stream.connector` names, for all its tasks.
+
+### The interfaces
+
+`ContentStoreInitializer` makes the store:
+
+| Method | What it does |
+|---|---|
+| `name()` | The name dc chooses the provider by, unique among content stores. |
+| `configurationKeys()` | The keys it requires. `open` checks each is there before it calls `initialize`. By default none. |
+| `initialize(configuration)` | Makes the store from an unmodifiable map of the configuration. |
+| `open(name, configuration)` | A static method: the store of the provider of a name. |
+
+A store extends `BufferingContentStore`, which does what every store does the same way: it buffers the documents of a
+position until it is published, checks what it is given (topic names with `ContentTopics`, the limits of a publish with
+`ContentStoreLimits`), counts it for the health monitor, reads a topic back, and hands a published position to its
+content stream. A provider gives the stream, a `ContentStream` with a `ContentStreamProducer` and a
+`ContentStreamConsumer` per topic, and, when it changes the content on the way to the stream, overrides
+`stored(topic, position, contentKey, content)` and its inverse `given(...)`. The `discarding` store is the whole
+pattern:
+
+```java
+public class DiscardingContentStore extends BufferingContentStore {
+
+    private final DiscardingContentStream contentStream;
+
+    public DiscardingContentStore(ContentStoreLimits limits) {
+        super(limits);
+        this.contentStream = new DiscardingContentStream(limits);
+    }
+
+    @Override
+    public ContentStream contentStream() {
+        return contentStream;
+    }
+}
+```
+
+and its initializer reads the limits from the configuration and requires nothing:
+
+```java
+@Override
+public ContentStore initialize(Map<String, String> configuration) {
+    return new DiscardingContentStore(ContentStoreLimits.of(configuration));
+}
+```
+
+The `rawdata` store encrypts in `stored` and decrypts in `given`, binding each content to its topic, position and
+content key, when the configuration names keys:
+
+```java
+@Override
+protected byte[] stored(String topic, String position, String contentKey, byte[] content) {
+    return keys == null ? content : keys.encrypt(topic, position, contentKey, content);
+}
+```
+
+### How dc calls it
+
+The engine is the one writer of a topic. It buffers each document of a position with `bufferDocument` or
+`bufferPaginationEntryDocument`, publishes the positions of a page in their order with `publish`, writes a page
+document at once with `addPaginationDocument`, drops what it will not publish with `discard`, and asks `lastPosition`
+when a run starts. A crawl reads its page topic back with `read` when it resumes, and a recrawl reads an earlier
+crawl's topics. A document without a request is a record dc writes itself, with the resource type `record` in its
+manifest. A worker calls `discard(topic)` when it ends, and `closeTopic` when its topic is done. The rules each call
+keeps are in the Javadoc of `ContentStore`.
+
+### Failures
+
+A store refuses what it cannot hold the same way in every provider: a topic name `ContentTopics` does not take with
+an `IllegalArgumentException`, a missing part with a `NullPointerException`, a publish that breaks the limits with an
+`IllegalArgumentException`, and every call after `close()` with a `ClosedContentStreamException`. A store whose
+configuration is wrong throws from `initialize`. A store that encrypts fails closed: when any `rawdata.encryption.*`
+key is set and a key or its secret is missing, `rawdata` is not created, and content is never written in clear
+instead.
+
+### The contract
+
+`ContentStoreContract` holds that a caller cannot tell the stores apart, except in what a store says of itself with
+the hooks: `keepsContent()` (whether what is published can be read back), `keepsPositionsAfterClose()` (whether the
+last positions outlive the store) and `encrypts()` (whether its stored lengths differ from what it was given). Every
+test makes its own store with `store(limits)` and closes it. A difference a caller can see is either in the by-design
+table of [Architecture](architecture.md) or a defect, and a provider gets no limit or feature of its own. `rawdata`
+runs the contract three times (on the memory provider, the filesystem provider, and encrypted):
+
+```java
+class RawdataMemoryContentStoreContractTest extends ContentStoreContract {
+
+    @Override
+    protected ContentStore store(Map<String, String> limits) {
+        Map<String, String> configuration = new LinkedHashMap<>(limits);
+        configuration.put("rawdata.client.provider", "memory");
+        return ContentStoreInitializer.open("rawdata", configuration);
+    }
+
+    @Override
+    protected boolean keepsContent() {
+        return true;
+    }
+
+    @Override
+    protected boolean keepsPositionsAfterClose() {
+        return false;
+    }
+}
+```
+
+## A store of host state
+
+A [store of host state](../glossary.md#store-of-host-state) is where the host limiter keeps what it knows of each host
+between runs and restarts: what it learned of the host, the ceiling a [block](../glossary.md#block) left, a block in
+force, and, when several instances of dc share the store, the leases by which they divide each host's budget. A
+store only stores. What the records mean, how a budget is divided and when a lease expires are the limiter's, the same
+for every store. dc has `memory` (core's default), `local` (the server's LMDB, its default) and the plug-in
+`postgres`, which the server opens when `data.collector.limits.store=postgres`.
+
+### The interfaces
+
+`HostStateStoreInitializer` has `name()`, `configurationKeys()` and `initialize(configuration)`, as a content store's
+initializer has, and the static `names()` and `open(name, configuration)`. `postgres` requires its host, database and
+user, and reads its password with the secrets client, never from dc's configuration:
+
+```java
+@Override
+public Set<String> configurationKeys() {
+    return Set.of(PostgresSettings.HOST, PostgresSettings.DATABASE, PostgresSettings.USER);
+}
+```
+
+`HostStateStore` keeps records under a budget key: the host name in lower case, and `@` and the egress when the
+instance names one (`data.collector.limits.egress`), never a URL.
+
+| Method | What it does |
+|---|---|
+| `name()` | The store's name, as the health shows it. |
+| `shared()` | Whether other instances of dc may use the store. By default `false`. |
+| `load(host)` | The `StoredHost` kept of a host, or empty (also for a form this dc does not read). |
+| `save(host, state)` | Keeps a host's state in place of the one kept; its leases stay. |
+| `delete(host)` | Forgets a host, its state and its leases. |
+| `hosts()`, `count()` | The hosts kept, sorted, and their number, also those in a form this dc does not read. |
+| `deleteStale(writtenBefore, now)` | Forgets every host written before a time with no block in force now. |
+| `update(key, change)` | Reads the `Budget` (state and every `Lease`), applies the change, and keeps the result, in one transaction. |
+| `close()` | Closes the store. |
+
+A store keeps each state as the bytes of `HostStateForm`, a small JSON object whose `version` says how to read the
+rest. `HostStateForm.write` and `read` turn a `StoredHost` into a form and back, `writeLeases` and `readLeases` do the
+same for the leases, and `written`, `blockUntil` and `stale` read what a store needs for its bound and its sweep
+without the rest. A form of a version this dc does not read is ignored and logged by the host's name, never a failure,
+and never stale, since a later dc may read it.
+
+### How dc calls it
+
+- The limiter reads a host's state when it makes the host's gate, and writes it at once on a block (before the
+  request that met it fails) and on its clear, at most once a minute otherwise, and when it drops the gate. It never
+  calls the store under its registry's lock.
+- A store is bounded: it keeps at most `data.collector.limits.hosts-kept` hosts (10 000 by default,
+  `HostStateStore.HOSTS_KEPT`), and a save of a new host past the bound drops the host written longest ago, a form it
+  cannot read first.
+- On a shared store, the limiter takes a lease when it makes a gate and renews every lease each lease period
+  (`data.collector.limits.lease`) with `update`, on a thread of its own (`dc-host-leases`). Requests on other threads
+  call `update` too. `update` is one transaction that no other update of the key interleaves with, also one of another
+  instance on the same storage. The change is a pure function of the budget, so a store may call it again when it
+  retries the transaction; only the last call's result is kept. A change that throws changes nothing.
+- A store that fails throws an unchecked exception. The limiter logs it by the host's name and goes on in memory, and
+  no run fails for it. A renewal that fails drops the host to a safe share (1 at once) until a renewal succeeds. A
+  shared store therefore fails fast in an outage: `postgres` refuses every call at once for one lease period after it
+  could not reach its database, so no call waits behind another for a timeout.
+
+`postgres` makes `update` one transaction that locks the budget's row:
+
+```java
+try (PreparedStatement select = connection.prepareStatement(
+        "SELECT form FROM " + BUDGETS + " WHERE budget_key = ? FOR UPDATE")) {
+    select.setString(1, key);
+    try (ResultSet row = select.executeQuery()) {
+        row.next();
+        form = row.getBytes(1);
+    }
+}
+StoredHost state = form == null ? null : HostStateForm.read(key, form).orElse(null);
+Budget changed = change.apply(new Budget(state, leases(connection, key)));
+```
+
+A store that cannot be opened throws from `initialize`, and the server does not start. A secret the store needs never
+reaches a log or a message. How an operator deploys `postgres` is in [Operations](../user/operations.md).
+
+### The contract
+
+`HostStateStoreContract` holds that a state is kept, replaced and forgotten, that a form of another version is
+ignored, that the bound drops the host written longest ago, that a stale host is forgotten unless its block holds,
+that saves from many threads are all kept, and, for leases, that an update grants and renews one instance's lease and
+keeps the others', that a lease past its expiry is given back as it was written, that the state an update gives is
+kept as given, that a change that throws changes nothing, and that concurrent renewals lose nothing. The hooks:
+`store(hostsKept)` makes a store, `writeForm(store, host, form)` puts a form in it as it is, as a later dc might have
+written it, `keepsAfterClose()` says whether a store made after it is closed reads what it kept, and
+`sameStorage(store)` gives a second store on the same storage, as another instance opens it, or `null` for a store of
+one process. `postgres` runs it against the PostgreSQL 18 the environment names (`DC_LIMITS_POSTGRES_HOST` and its
+neighbours, a service of CI) and skips without one:
+
+```java
+@Override
+protected HostStateStore store(int hostsKept) {
+    return open(configuration(hostsKept));
+}
+
+@Override
+protected void writeForm(HostStateStore store, String host, byte[] form) {
+    ((PostgresHostStateStore) store).putForm(host, form);
+}
+
+@Override
+protected boolean keepsAfterClose() {
+    return true;
+}
+
+@Override
+protected HostStateStore sameStorage(HostStateStore store) {
+    return store(10);
+}
+```
+
+## An engine observer
+
+An engine observer hears what the engine does, for monitoring: workers and runs, requests and their retries, feeds
+and their pages, the fan-out of items, the content store, and the host limiter. dc's Prometheus metrics
+(`io.descoped.dc.core.metrics.PrometheusEngineObserver`) and the health of a running worker (`HealthWorkerMonitor`) are
+observers.
+
+### The interface
+
+`EngineObserver` has a method for each event, and each does nothing by default, so a provider overrides what it
+needs. The main ones:
+
+| Method | When |
+|---|---|
+| `workerStarted`, `workerFinished` | A worker starts, and finishes with `COMPLETED`, `CANCELED` or `FAILED`. |
+| `runStarted`, `runEnded` | A run starts with its settings (`RunEvent`), and ends with its status, time and failure. |
+| `requestStarted` | An HTTP request is sent. It gives a `RequestObservation`, told `responded` or `failed`, then closed. |
+| `requestRetried`, `attemptFailed`, `requestCompleted`, `operationFailed` | The attempts of a request. |
+| `feedStarted`, `pageStarted`, `pageCompleted`, `pageEntriesCompleted` | A feed and its pages. |
+| `positionsExpected`, `positionsCompleted`, `positionsReleased`, `entryFannedOut` | Positions and items. |
+| `addingPage`, `publishing` | Writes of the content store. Each gives an `Observation`, closed when the write ends. |
+| `entryBuffered`, `documentBuffered` | Buffers of the content store. |
+| `limitChanged`, `limitWindowEnded`, `hostPaused`, `hostBlocked`, `retryRefused` | The host limiter. |
+
+The events carry no bodies and no request headers. The start of a run carries its settings, with the values of secret
+headers masked, as the health shows them. The worker, run, function and position events carry the worker's id; the
+request and content events do not.
+
+### How dc calls it
+
+dc finds every provider of `EngineObserver`, dc's own and the plug-ins', and calls them in the order of their class
+names, then the observers added for a while (such as a worker's health monitor). It calls an observer synchronously,
+on the thread that does the work, so an observer must not block. The items of a run send their events on many threads
+at once, and an observer hears every worker of the JVM, also one it never heard start. A `RuntimeException` an
+observer throws is logged once for that observer and event, with its class only, and never fails a run or changes its
+stream (`ThrowingObserverTest` in data-collector-core). An `Error` is not caught.
+
+An observer has no name and no version. It is registered as every provider is:
+
+```java
+provides io.descoped.dc.api.observer.EngineObserver with io.descoped.dc.core.metrics.PrometheusEngineObserver;
+```
+
+### The contract
+
+`EngineObserverContract` holds that no exception reaches the engine for every event of a run in the engine's order,
+of a run that completed, failed, was cancelled or never started; that events it did not expect are heard (a worker it
+never heard start, another worker, what the engine leaves empty); that events from many threads at once are heard;
+that `requestStarted`, `addingPage` and `publishing` give an observation, never `null`; and that the observer does not
+block. The one hook makes the observer for a worker:
+
+```java
+class PrometheusEngineObserverContractTest extends EngineObserverContract {
+
+    @Override
+    protected EngineObserver observer(UUID workerId) {
+        return new PrometheusEngineObserver();
+    }
+}
+```
+
+## A processor
+
+A processor is code that a `process` step runs: `process "name" yields names`. It is given the answer of the step's
+function and the names the step sees, and the names it gives back are seen by the later steps of the function. The
+rules of the step are in [the language's `api` document](../language/api.md).
+
+### The interfaces
+
+`ProcessorProvider` registers a processor under a name:
+
+| Method | What it gives |
+|---|---|
+| `name()` | The name a `process` step gives. |
+| `processorClass()` | The class of the processor. |
+
+`Processor` has one method, `Map<String, Object> process(Processor.Input input)`. `Processor.Input` is a record of plain
+values:
+
+| Part | What it is |
+|---|---|
+| `url` | The URL the answer came from. |
+| `status` | The status, or `-1` for a fetch that has none. |
+| `headers` | The headers of the answer by name, in the order they came. |
+| `body` | The body, or empty when it was written to a file, as for an item stream. Each call of `body()` gives a new copy, so read it once. |
+| `variables` | The names the step sees, which the processor cannot change. |
+
+The tests of data-collector-testutils have the smallest pair:
+
+```java
+public static class NextPageProcessor implements Processor {
+    @Override
+    public Map<String, Object> process(Input input) {
+        return Map.of("next", "42");
+    }
+}
+
+public static class NextPageProcessorProvider implements ProcessorProvider {
+    @Override
+    public String name() {
+        return "test-next-page";
+    }
+
+    @Override
+    public Class<? extends Processor> processorClass() {
+        return NextPageProcessor.class;
+    }
+}
+```
+
+### How dc calls it
+
+- The worker resolves the name of each `process` step once, when it is built (`ProcessorRegistry`): the name of a
+  provider, or the qualified name of a class registered with `WorkerBuilder.processor(Class)`
+  ([Embedding dc](embedding.md)). A name no provider and no class has stops the build. A name more than one provider
+  gives throws an `IllegalStateException`, so a second jar cannot replace a processor unnoticed.
+- dc makes a new processor for each `process` step that runs, with the class's public constructor. So the processor's
+  class is public, and its package is exported or open to dc (`io.descoped.dc.core`). This is the one plug-in class
+  that a module exports. The server checks it when it loads the plug-in, and refuses one that does not
+  (`Plugins.checkProcessor`).
+- The processor runs on the thread of the step.
+
+### Failures
+
+`process` returns a map, never `null`, and the map holds every name the step `yields`. A processor that gives `null`,
+or leaves out a name the step yields, fails the step. A processor that throws fails the step as any failure does.
+
+Not finished: a processor has no contract in `io.descoped.dc.test.contract`. No provider of processors exists outside
+the tests, and the rules a processor keeps (no state between steps, nothing of the answer or the variables in a log
+line or a message) are held by no shared test.

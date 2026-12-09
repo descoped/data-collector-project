@@ -6,8 +6,8 @@ name: CodeQL
 # one of each is scanned. Here the Java is built as CI builds it, with ./mvnw on JDK 27 (the baseline, preview features
 # on), so the class path is Maven's and each module is extracted as it compiles; CodeQL extracts JDK 27's class files
 # and preview features without warnings. The default setup is off, or GitHub would refuse the upload. A change of
-# documentation only is not analysed (CI's paths-ignore, the workflows kept, which the actions analysis reads); the
-# weekly run analyses everything.
+# documentation or of the documentation site only is not analysed (CI's paths-ignore, the workflows kept, which the
+# actions analysis reads); the weekly run analyses everything.
 on:
   push:
     branches: [master]
@@ -17,6 +17,7 @@ on:
       - '.claude/**'
       - '.github/renovate.json'
       - '.gitignore'
+      - 'site/**'
   pull_request:
     branches: [master]
     paths-ignore:
@@ -25,6 +26,7 @@ on:
       - '.claude/**'
       - '.github/renovate.json'
       - '.gitignore'
+      - 'site/**'
   schedule:
     - cron: '27 4 * * 1'
   workflow_dispatch:

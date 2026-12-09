@@ -5,7 +5,7 @@
  * the plug-in API, io.descoped.dc.api.
  * <p>
  * An application that embeds dc reads the text of a specification with {@code io.descoped.dc.dsl.model}, and checks,
- * runs and dry-runs it with this module's two exported packages, the embedding API (see {@code docs/sdk.md}):
+ * runs and dry-runs it with this module's two exported packages, the embedding API (see {@code docs/developer/embedding.md}):
  * {@code io.descoped.dc.core.executor} and {@code io.descoped.dc.core.certificate}. Both are stable: from the first
  * SDK release a minor version only adds to them, and no signature of theirs has a type of another library. Every other
  * export is for dc's server alone.

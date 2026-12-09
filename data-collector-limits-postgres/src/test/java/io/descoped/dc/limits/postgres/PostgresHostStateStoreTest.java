@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * The store postgres keeps the contract of every store, and what it keeps outlives it and is seen by a second store on
  * the same database, as another instance of dc opens one. Each test has a schema of its own. It runs against a
  * PostgreSQL 18 that the environment names (CI's service container; locally, a container started as
- * docs/administration.md says):
+ * docs/user/operations.md says):
  *
  *   DC_LIMITS_POSTGRES_HOST, DC_LIMITS_POSTGRES_PORT, DC_LIMITS_POSTGRES_USER, DC_LIMITS_POSTGRES_DATABASE and
  *   DC_LIMITS_POSTGRES_PASSWORD

@@ -33,7 +33,7 @@
 # configuration JAVA_TOOL_OPTIONS names.
 #
 # Plug-ins are added without building an image: each folder of /opt/dc/plugins is one, its jar and its libraries, and
-# the server and the check load them at start (docs/sdk.md). The folder is there, empty; mount plug-ins on it, or COPY
+# the server and the check load them at start (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY
 # them in an image of your own. A plug-in is code with the server's rights. The image's own configuration
 # (/opt/dc/application-defaults.properties) names the folder.
 #
@@ -63,7 +63,7 @@ FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f33
 # their descriptors name; jlink links them all. Modules are added that no class names: jdk.charsets (character sets a
 # source may name that java.base lacks) and jdk.localedata; the debug runtime also has java.instrument, for a
 # diagnostic agent given with JAVA_TOOL_OPTIONS. Both runtimes also hold the modules a plug-in may need, whether dc uses
-# them or not (docs/sdk.md lists them), and java resolves every module of the runtime (--add-modules ALL-SYSTEM, in
+# them or not (docs/developer/sdk.md lists them), and java resolves every module of the runtime (--add-modules ALL-SYSTEM, in
 # java.args and check.args), so a plug-in can require any of them. /jre, of the regular and the distroless image, has no debug information, and of the
 # archives of classes (CDS) that jlink writes only the one of the default settings of the JVM. /jre-debug, of the debug image, keeps the debug information and has the
 # modules of diagnostics.
