@@ -36,7 +36,7 @@ services:
   # and Docker starts a fresh one: a browser is used once. dc sets the proxy on each session's browser context; the
   # flags keep the browser's own traffic and WebRTC from going around it.
   chromium:
-    image: chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f
+    image: chromedp/headless-shell:161.0.8198.0@sha256:c63c2657b82b26c70d617ba2fa164a40e4105b63addf67a4e01d99ed845cea55
     restart: always
     command:
       - --proxy-server=http://egress:3128

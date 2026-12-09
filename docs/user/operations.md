@@ -472,7 +472,7 @@ when a session ends it closes the browser, whose process ends, and the platform 
 
 ```sh
 docker run -d --name chromium --network browser --restart always \
-  chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
+  chromedp/headless-shell:161.0.8198.0@sha256:c63c2657b82b26c70d617ba2fa164a40e4105b63addf67a4e01d99ed845cea55 \
   --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
   --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
 ```
