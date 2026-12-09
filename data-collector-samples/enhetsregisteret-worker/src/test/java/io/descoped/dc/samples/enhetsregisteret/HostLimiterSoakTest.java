@@ -115,8 +115,8 @@ class HostLimiterSoakTest {
             }
         };
         Instant started = Instant.now();
-        try (LimitsRecord record = new LimitsRecord(worker.getWorkerId(), RECORD)) {
-            EngineObservers.instance().add(record);
+        try (LimitsRecord soak = new LimitsRecord(worker.getWorkerId(), RECORD)) {
+            EngineObservers.instance().add(soak);
             EngineObservers.instance().add(ending);
             try {
                 CompletableFuture<Void> run = worker.runAsync();
@@ -136,21 +136,21 @@ class HostLimiterSoakTest {
                 }
             } finally {
                 EngineObservers.instance().remove(ending);
-                EngineObservers.instance().remove(record);
-                record.ended(HOST, String.valueOf(status.get()), Duration.between(started, Instant.now()));
+                EngineObservers.instance().remove(soak);
+                soak.ended(HOST, String.valueOf(status.get()), Duration.between(started, Instant.now()));
             }
 
-            assertEquals(List.of(), record.blocks, "the host blocked dc; the record shows why");
+            assertEquals(List.of(), soak.blocks, "the host blocked dc; the record shows why");
             assertTrue("CANCELED".equals(status.get()) || "COMPLETED".equals(status.get()),
                     () -> "the run ends by its stop, or completes: " + status.get() + ", " + failure.get());
-            assertFalse(record.windows.isEmpty(), "the limiter ended windows");
-            for (LimitWindow window : record.windows) {
+            assertFalse(soak.windows.isEmpty(), "the limiter ended windows");
+            for (LimitWindow window : soak.windows) {
                 assertTrue(window.limit() <= AT_ONCE && window.next() <= AT_ONCE && window.inUse() <= AT_ONCE,
                         () -> "within at most 4 at once: " + window);
                 assertTrue(window.spacing().compareTo(SPACING) >= 0, () -> "within 5 per second: " + window);
             }
-            for (int limit : record.limits) {
-                assertTrue(limit >= 1 && limit <= AT_ONCE, () -> "within at most 4 at once: " + record.limits);
+            for (int limit : soak.limits) {
+                assertTrue(limit >= 1 && limit <= AT_ONCE, () -> "within at most 4 at once: " + soak.limits);
             }
             HostLimiters limiters = HostLimiters.shared();
             assertEquals(0, limiters.openPasses(), "every place taken is given back");

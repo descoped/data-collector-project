@@ -3,6 +3,7 @@ package io.descoped.dc.test.contract;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.signing.ProvidedSigner;
+import io.descoped.dc.api.signing.RequestSigner;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.api.signing.SigningKey;
@@ -192,7 +193,9 @@ public abstract class SignerProviderContract {
             assertArguments(name, signer, signing, key);
             SignedRequest request = request(secret);
             if (signing.fails()) {
-                assertThrows(RuntimeException.class, () -> signer.code().sign(request, signing.arguments()),
+                RequestSigner code = signer.code();
+                Map<String, Object> arguments = signing.arguments();
+                assertThrows(RuntimeException.class, () -> code.sign(request, arguments),
                         () -> "the signature by " + name + " fails");
                 return;
             }
@@ -325,8 +328,10 @@ public abstract class SignerProviderContract {
                     String name = signer.getKey();
                     Signing signing = signing(name, secret, key);
                     if (signing.fails()) {
-                        assertThrows(RuntimeException.class,
-                                () -> signer.getValue().code().sign(request(secret), signing.arguments()));
+                        RequestSigner code = signer.getValue().code();
+                        SignedRequest request = request(secret);
+                        Map<String, Object> arguments = signing.arguments();
+                        assertThrows(RuntimeException.class, () -> code.sign(request, arguments));
                         continue;
                     }
                     Map<String, String> headers = sign(name, signer.getValue(), request(secret), signing);

@@ -28,6 +28,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -183,21 +184,11 @@ public final class Plugins {
         return file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
     }
 
-    private static PluginException refused(String plugin, String why) {
-        return new PluginException("Plug-in '" + plugin + "': " + why);
-    }
-
-    // the class of what a plug-in threw; its message is never shown
-    private static String thrown(Throwable e) {
-        Throwable cause = e instanceof ServiceConfigurationError && e.getCause() != null ? e.getCause() : e;
-        return cause.getClass().getName();
-    }
-
     // dc with the plug-ins loaded so far: the names that are taken, and the providers of the language's features
     private static final class Installation {
 
         private final ModuleLayer dc;
-        private final Map<Namespace, Map<String, String>> taken = new HashMap<>();
+        private final Map<Namespace, Map<String, String>> taken = new EnumMap<>(Namespace.class);
         private final List<QueryLanguage> languages = new ArrayList<>();
         private final List<FunctionProvider> functions = new ArrayList<>();
         private final List<SignerProvider> signers = new ArrayList<>();
@@ -408,6 +399,16 @@ public final class Plugins {
                 throw refused(name, "dc cannot make the processor " + processor.getName() + ": the class must be"
                         + " public and its package exported or open to dc");
             }
+        }
+
+        private static PluginException refused(String plugin, String why) {
+            return new PluginException("Plug-in '" + plugin + "': " + why);
+        }
+
+        // the class of what a plug-in threw; its message is never shown
+        private static String thrown(Throwable e) {
+            Throwable cause = e instanceof ServiceConfigurationError && e.getCause() != null ? e.getCause() : e;
+            return cause.getClass().getName();
         }
     }
 }

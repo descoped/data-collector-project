@@ -194,7 +194,8 @@ class ContentKeysTest {
             assertEquals("The content key k is not 32 bytes, or 44 characters of Base64 of 32 bytes", e.getMessage());
         }
         assertThrows(IllegalArgumentException.class, () -> of("", older));
-        assertThrows(IllegalArgumentException.class, () -> of("x".repeat(ContentKeys.MAX_ID_BYTES + 1), older));
+        String tooLong = "x".repeat(ContentKeys.MAX_ID_BYTES + 1);
+        assertThrows(IllegalArgumentException.class, () -> of(tooLong, older));
         try (ContentKeys keys = of("x".repeat(ContentKeys.MAX_ID_BYTES), older)) {
             assertEquals(ContentKeys.MAX_ID_BYTES, keys.writeId().length());
         }

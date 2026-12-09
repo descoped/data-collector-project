@@ -51,6 +51,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -277,7 +278,7 @@ public abstract class FetcherContract {
 
     // the body of what was fetched, from its bytes or its file
     private static byte[] body(Fetched fetched) {
-        assertTrue(fetched.bytes().isPresent() != fetched.file().isPresent(),
+        assertNotEquals(fetched.bytes().isPresent(), fetched.file().isPresent(),
                 "the body is bytes or a file, never both and never neither");
         return fetched.bytes().orElseGet(() -> {
             try {
@@ -532,7 +533,7 @@ public abstract class FetcherContract {
                 body(fetch(fetcher, request(Ask.PAGE).orElseThrow()));
             } catch (IOException e) {
                 fail("the fetch of a page failed with " + e.getClass().getName(), e);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 fail("the fetch of a page was interrupted");
             }
@@ -547,7 +548,7 @@ public abstract class FetcherContract {
                             "a fetcher gives the redirect's Location");
                 } catch (IOException e) {
                     fail("the fetch of a redirect failed with " + e.getClass().getName(), e);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     fail("a fetch of a redirect was interrupted");
                 }

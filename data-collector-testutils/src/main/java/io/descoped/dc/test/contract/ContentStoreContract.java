@@ -680,20 +680,20 @@ public abstract class ContentStoreContract {
             try (ContentStreamConsumer consumer = store.contentStream().consumer(TOPIC)) {
                 JsonNode manifest = manifest(consumer.receive(5, TimeUnit.SECONDS));
                 assertEquals(2, manifest.size());
-                JsonNode record = manifest.get(0);
-                assertEquals("record 7", record.get("metadata").get("resource-type").asText() + " "
-                        + record.get("metadata").get("content-length").asInt());
+                JsonNode written = manifest.get(0);
+                assertEquals("record 7", written.get("metadata").get("resource-type").asText() + " "
+                        + written.get("metadata").get("content-length").asInt());
                 for (String absent : List.of("url", "kind", "size", "sha-256", "content-type")) {
-                    assertNull(record.get("metadata").get(absent), "a record has no " + absent);
+                    assertNull(written.get("metadata").get(absent), "a record has no " + absent);
                 }
-                assertNull(record.get("http-info"), "a record has no HTTP info");
-                assertNull(record.get("fetch-info"), "a record has no fetch info");
+                assertNull(written.get("http-info"), "a record has no HTTP info");
+                assertNull(written.get("fetch-info"), "a record has no fetch info");
                 assertEquals("document", manifest.get(1).get("metadata").get("resource-type").asText());
             }
             try (ContentStreamConsumer consumer = store.contentStream().consumer(PAGES)) {
-                JsonNode record = manifest(consumer.receive(5, TimeUnit.SECONDS)).get(0);
-                assertEquals("record", record.get("metadata").get("resource-type").asText());
-                assertNull(record.get("http-info"));
+                JsonNode written = manifest(consumer.receive(5, TimeUnit.SECONDS)).get(0);
+                assertEquals("record", written.get("metadata").get("resource-type").asText());
+                assertNull(written.get("http-info"));
             }
         }
     }

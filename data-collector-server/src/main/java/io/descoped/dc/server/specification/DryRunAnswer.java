@@ -143,13 +143,20 @@ final class DryRunAnswer {
 
     private static void stored(ObjectNode node, DryRun.Stored stored) {
         node.put("key", stored.key());
-        // a record dc writes itself, a crawl's, has no content type
-        node.put("resourceType", stored.entry() ? "entry" : stored.contentType() == null ? "record" : "document");
+        node.put("resourceType", resourceType(stored));
         node.put("contentType", stored.contentType());
         node.put("size", stored.size());
         node.put("sha256", stored.sha256());
         node.put("text", stored.text());
         values(node.putObject("state"), stored.state());
+    }
+
+    // a record dc writes itself, a crawl's, has no content type
+    private static String resourceType(DryRun.Stored stored) {
+        if (stored.entry()) {
+            return "entry";
+        }
+        return stored.contentType() == null ? "record" : "document";
     }
 
     private static void calls(ArrayNode array, List<DryRun.ReportedCall> calls) {

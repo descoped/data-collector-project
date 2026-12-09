@@ -61,6 +61,7 @@ class TestKitApiTest {
         switch (type) {
             case Class<?> of when of.isArray() -> check(of.getComponentType(), where, found);
             case Class<?> of when of.isPrimitive() -> {
+                // a primitive belongs to no library
             }
             case Class<?> of -> {
                 if (PACKAGES.stream().noneMatch(of.getName()::startsWith) && !OF_TESTUTILS.contains(of.getName())) {

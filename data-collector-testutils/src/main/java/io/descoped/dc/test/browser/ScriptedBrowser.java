@@ -86,7 +86,6 @@ public final class ScriptedBrowser implements AutoCloseable {
 
     private final Undertow server;
     private final int port;
-    private final int maxConnections;
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(Duration.ofSeconds(5)).build();
     private final ExecutorService fetching = Executors.newVirtualThreadPerTaskExecutor();
@@ -108,7 +107,6 @@ public final class ScriptedBrowser implements AutoCloseable {
     }
 
     private ScriptedBrowser(int maxConnections) {
-        this.maxConnections = maxConnections;
         server = Undertow.builder().addHttpListener(0, "127.0.0.1")
                 .setHandler(Handlers.websocket((_, channel) -> {
                     connections.incrementAndGet();
@@ -372,10 +370,10 @@ public final class ScriptedBrowser implements AutoCloseable {
                         }
                     });
                     response = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
-                } catch (IOException | IllegalArgumentException e) {
+                } catch (IOException | IllegalArgumentException _) {
                     later(() -> unanswered(request));
                     return;
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return;
                 }

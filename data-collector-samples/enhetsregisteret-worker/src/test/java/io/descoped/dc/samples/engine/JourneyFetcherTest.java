@@ -42,8 +42,8 @@ class JourneyFetcherTest {
                 SpecificationCheck.of(ExampleSpecifications.read("bank.dc", SPECIFICATION)).diagnostics().stream()
                         .map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " " + diagnostic.field())
                         .toList());
-        assertThrows(PlanException.class, () -> Worker.newBuilder()
-                .specification(ExampleSpecifications.read("bank.dc", SPECIFICATION))
-                .build());
+        Worker.WorkerBuilder builder = Worker.newBuilder()
+                .specification(ExampleSpecifications.read("bank.dc", SPECIFICATION));
+        assertThrows(PlanException.class, builder::build);
     }
 }

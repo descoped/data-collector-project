@@ -312,7 +312,6 @@ public final class ScriptedFetcher implements FetcherProvider {
         // when it is the request's, as a browser's pattern would; elsewhere a redirect with the code scripted-code
         @Override
         public Optional<URI> waitForRedirect(Duration upTo) throws IOException {
-            SessionRedirect redirect = this.redirect;
             if (redirect == null) {
                 throw new FetchFailedException("The session catches no redirect");
             }

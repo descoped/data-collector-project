@@ -352,7 +352,9 @@ public abstract class QueryLanguageContract {
     @Test
     public void thatASyntaxErrorIsAQuerySyntaxExceptionWithItsPlace() {
         SyntaxError error = syntaxError();
-        QuerySyntaxException thrown = assertThrows(QuerySyntaxException.class, () -> language().compile(error.text()));
+        QueryLanguage language = language();
+        String text = error.text();
+        QuerySyntaxException thrown = assertThrows(QuerySyntaxException.class, () -> language.compile(text));
         assertFalse(blank(thrown.problem()), "the problem is said");
         assertEquals(error.range(), thrown.range(), "the place of the problem");
         if (thrown.range() != null) {
@@ -388,7 +390,8 @@ public abstract class QueryLanguageContract {
             }
             Optional<byte[]> notADocument = notADocument(secret);
             if (notADocument.isPresent()) {
-                QueryException thrown = assertThrows(QueryException.class, () -> language.parse(notADocument.get()),
+                byte[] notOne = notADocument.get();
+                QueryException thrown = assertThrows(QueryException.class, () -> language.parse(notOne),
                         "bytes that are not a document");
                 Leaks.assertNotShown(thrown, secrets, "the failure to read a document");
             } else {
@@ -408,8 +411,8 @@ public abstract class QueryLanguageContract {
                 .orElse(List.of(value().query()))) {
             CompiledQuery query = language.compile(text);
             if (!query.splits()) {
-                assertThrows(UnsupportedOperationException.class,
-                        () -> query.split(read(language, document(secret)), List.of()),
+                Object document = read(language, document(secret));
+                assertThrows(UnsupportedOperationException.class, () -> query.split(document, List.of()),
                         "a query that splits nothing, asked to split");
             }
         }
