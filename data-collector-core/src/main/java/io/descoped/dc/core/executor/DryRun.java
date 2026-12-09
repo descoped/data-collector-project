@@ -390,7 +390,7 @@ public final class DryRun {
         if (crawled == null) {
             return null;
         }
-        CrawlRecord written = crawled.record();
+        CrawlRecord written = crawled.crawlRecord();
         Links links = written.links();
         return new CrawledEntry(written.entry().url(), written.entry().depth(), written.outcome().label(),
                 written.status(), written.kind(), written.code(), crawled.noindex(), crawled.nofollow(),

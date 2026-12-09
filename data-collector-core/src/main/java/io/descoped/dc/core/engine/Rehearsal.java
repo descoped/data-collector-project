@@ -38,12 +38,12 @@ public final class Rehearsal implements Page.Listener {
     /**
      * What became of the one entry of a crawl's dry run: its record, as a run writes it, and what its page says.
      *
-     * @param record     the entry's record, its links with their fates among them; a dry run reads no robots.txt,
-     *                   so no link is disallowed
-     * @param noindex    whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
-     * @param nofollow   whether the page says {@code nofollow}
+     * @param crawlRecord the entry's record, its links with their fates among them; a dry run reads no robots.txt,
+     *                    so no link is disallowed
+     * @param noindex     whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
+     * @param nofollow    whether the page says {@code nofollow}
      */
-    public record Crawled(CrawlRecord record, boolean noindex, boolean nofollow) {
+    public record Crawled(CrawlRecord crawlRecord, boolean noindex, boolean nofollow) {
     }
 
     /**
