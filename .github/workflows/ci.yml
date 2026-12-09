@@ -6,8 +6,8 @@ name: CI
 # SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed before the merge and
 # not in another round after it; master's analysis records only.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
-# (job snapshot), never a release. Releases, the SDK's jars on Maven Central and the images on Docker Hub, are made
-# only by release.yml (docs/releasing.md).
+# (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
+# (docs/releasing.md).
 on:
   push:
     branches: [master]
@@ -17,7 +17,10 @@ on:
       - 'LICENSE'
       - '.claude/**'
       - '.github/workflows/claude.yml'
+      - '.github/workflows/codeql.yml'
+      - '.github/workflows/live.yml'
       - '.github/workflows/pages.yml'
+      - '.github/workflows/release.yml'
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
@@ -28,7 +31,10 @@ on:
       - 'LICENSE'
       - '.claude/**'
       - '.github/workflows/claude.yml'
+      - '.github/workflows/codeql.yml'
+      - '.github/workflows/live.yml'
       - '.github/workflows/pages.yml'
+      - '.github/workflows/release.yml'
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'

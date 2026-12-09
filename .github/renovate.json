@@ -130,7 +130,7 @@
       "allowedVersions": "<7.1.0"
     },
     {
-      "description": "Maven stays at 3.x: central-publishing-maven-plugin does not work on Maven 4, and the enforcer refuses it (requireMavenVersion in the root POM). The wrapper itself still moves.",
+      "description": "Maven stays at 3.x: dc is built and tested on Maven 3 only, a move to 4 is a change of its own, and the enforcer refuses 4 (requireMavenVersion in the root POM). The wrapper itself still moves.",
       "matchManagers": [
         "maven-wrapper"
       ],

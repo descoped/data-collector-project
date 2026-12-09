@@ -18,8 +18,7 @@
     </description>
 
     <properties>
-        <!-- never on Maven Central either (docs/releasing.md) -->
-        <skipPublishing>true</skipPublishing>
+        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
         <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module

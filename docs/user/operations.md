@@ -518,8 +518,8 @@ than one instance would. They do when they share one store, `postgres`, in Postg
 budget, and each instance holds a lease on a share of it, renewed every `data.collector.limits.lease` (10 seconds by
 default).
 
-The store `postgres` is a plug-in, which the image does not ship, and it is not on Maven Central (only the SDK is).
-Build its jar from the tag of the image's version (`v<version>`), and add it as a [plug-in](#adding-plug-ins):
+The store `postgres` is a plug-in, which the image does not ship, and no released jar of it is published. Build its
+jar from the tag of the image's version (`v<version>`), and add it as a [plug-in](#adding-plug-ins):
 
 ```sh
 ./mvnw package -pl data-collector-limits-postgres -am -DskipTests

@@ -20,9 +20,9 @@ together the jars the server image is made of. With `javadoc:javadoc` it also ch
 
 A build publishes nothing. Two workflows publish. CI publishes the SNAPSHOTs of the modules to Descoped's Maven
 repository, read at <https://maven.descoped.io/> (see [SNAPSHOTs](#snapshots)). A release is published by a workflow
-the owner starts by hand: the SDK's jars on Maven Central, the images of the server on Docker Hub, and a release on
-GitHub (see [How a release is made](#how-a-release-is-made)). The documentation site is published to GitHub Pages
-(see [The documentation site](#the-documentation-site)).
+the owner starts by hand: the images of the server on Docker Hub, and a release on GitHub (see
+[How a release is made](#how-a-release-is-made)). The documentation site is published to GitHub Pages (see
+[The documentation site](#the-documentation-site)).
 
 ## What is needed
 
@@ -40,7 +40,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | File | What it holds |
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
-| `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules, the ones on Maven Central, and nothing else. |
+| `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules, and nothing else. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
 | `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit and simulators. |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
@@ -48,8 +48,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
 | `.github/workflows/live.yml` | The live tests, weekly. |
 | `.github/workflows/claude.yml` | The review of a pull request by Claude, and its answer to an `@claude` mention. |
-| `.github/workflows/release.yml` | The release: the SDK's jars on Maven Central, the images on Docker Hub, the release on GitHub. |
-| `.github/scripts/check-central-bundle.sh` | The check of the bundle a release uploads to Maven Central: the SDK's modules at the version, and nothing else. |
+| `.github/workflows/release.yml` | The release: the images on Docker Hub, the release on GitHub. |
 | `.github/workflows/pages.yml` | The build of the documentation site and its publication to GitHub Pages. |
 | `.github/renovate.json` | What Renovate moves, what it merges by itself, and what it groups. |
 | `data-collector-server/Dockerfile`, `data-collector-server/docker/` | The image of the server (see [the server](server.md)). |
@@ -60,7 +59,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 
 The root POM is the parent of every module and lists them in `<modules>` in the order of their dependencies:
 
-| Maven module | JPMS module | On Maven Central, in the BOM | Published as a SNAPSHOT |
+| Maven module | JPMS module | The SDK's, in the BOM | Published as a SNAPSHOT |
 |---|---|---|---|
 | `data-collector-bom` | none (packaging `pom`) | yes, it is the BOM | yes |
 | `data-collector-api` | `io.descoped.dc.api` | yes | yes |
@@ -81,16 +80,13 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `collectors` | none (class path) | no | no |
 | `data-collector-coverage` | none (packaging `pom`) | no | no |
 
-The root POM, `data-collector-project`, goes to Central with them, as the parent of their POMs. Every module that is
-not on Central sets `skipPublishing`.
-
 What each module holds and how they depend on each other is in [the architecture](architecture.md).
 
 `data-collector-samples` is an aggregator of two submodules (group `io.descoped.dc.samples`): `embedding` and
 `enhetsregisteret-worker`.
 The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
 nothing more. The samples and the simulators are neither installed nor deployed (`maven.install.skip`,
-`maven.deploy.skip`, and `skipPublishing` for Central), and the samples have no Javadoc (`maven.javadoc.skip`).
+`maven.deploy.skip`), and the samples have no Javadoc (`maven.javadoc.skip`).
 `enhetsregisteret-worker` is built after every module of dc and has each on its class path, which is why
 `SdkBoundaryTest` runs there.
 
@@ -126,16 +122,16 @@ plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar sca
 
 ### The BOM
 
-`data-collector-bom` manages the 8 artifacts of the SDK that a release puts on Maven Central, all at
+`data-collector-bom` manages the 8 artifacts of the SDK, all at
 `${project.version}`: the API, the DSL, the DSL model, core, the content store connector `rawdata`, the server base,
 the test utilities and the test kit. It manages no library of another project, and none of the modules that are in
 the image only or built from the tag. A module added to the SDK is the owner's decision, and goes into `<modules>` of
-the root POM, the BOM, `.github/scripts/check-central-bundle.sh` and [Releasing](../releasing.md) in one pull request.
+the root POM and the BOM in one pull request.
 How a plug-in or an application uses the BOM is in [the SDK](sdk.md#the-artifacts).
 
 ### Where the build reads from
 
-Release versions come from Maven Central. SNAPSHOTs of the Descoped libraries come from
+Release versions of dependencies come from Maven Central. SNAPSHOTs come from
 <https://maven.descoped.io/>, read without credentials under the id `descoped-snapshots-public`, which reads SNAPSHOTs
 only. The id differs from `descoped-snapshots`, the id of the server CI publishes to, so Maven never sends the
 publishing token to maven.descoped.io.
@@ -160,10 +156,9 @@ When Maven is raised, by Renovate or by hand, set `distributionSha256Sum` to the
 `apache-maven-<version>-bin.zip`, after comparing that zip with the `.sha512` file Maven publishes next to it
 (`<zip URL>.sha512`). Renovate does not change the checksum; its pull request gets the label `maven-wrapper` and a note
 that says so. The enforcer plugin asks for Maven from 3.9.0 and below 4 (`requireMavenVersion`
-`[3.9.0,4.0.0-alpha)`): the pinned help and versions plugins need 3.9.0, and central-publishing-maven-plugin does not
-work on Maven 4. The bound `4.0.0-alpha` also refuses Maven 4's alphas, betas and release candidates.
-
-Not finished: no rule of `renovate.json` holds Maven at 3. A Maven 4 that Renovate offers fails the enforcer rule.
+`[3.9.0,4.0.0-alpha)`): the pinned help and versions plugins need 3.9.0, and dc is built and tested on Maven 3 only: a
+move to Maven 4 is a change of its own. The bound `4.0.0-alpha` also refuses Maven 4's alphas, betas and release
+candidates, and a rule of `renovate.json` holds the wrapper at 3.
 
 ## What a build does
 
@@ -298,11 +293,8 @@ module of the repository with a `module-info.java` is on its class path, so a ne
 | `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`, except in the test harness (`data-collector-testutils`, `-testkit`, `-simulators`), which SonarCloud analyses as tests. `data-collector-coverage`, the reactor's last module, joins every module's classes and every module's execution data in one report (`report-aggregate`, in `data-collector-coverage/target/site/jacoco-aggregate`), so a class is covered by the tests of any module that runs it. A module added to the reactor is added to its dependencies too: provided when SonarCloud analyses its main code, test when only its tests count. |
 | `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor. Its coverage is the report of `data-collector-coverage` (`sonar.coverage.jacoco.aggregateXmlReportPaths`), and each module's own report, at the importer's default `target/site/jacoco/jacoco.xml`. The test harness sets `sonar.sources` to its POM and `sonar.tests` to its sources, so its code is analysed as tests. `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
 | `live` | Runs the tests tagged `live` and only those, with a test timeout of 45 minutes and a fork timeout of an hour (see [Live tests](#live-tests)). |
-| `central` | For a release to Maven Central only. The enforcer refuses a SNAPSHOT version and a SNAPSHOT dependency (the second rule is skipped with `-Dcentral.allowSnapshotDependencies=true`, which only the release workflow's dry run sets); the sources and Javadoc jars are attached; and central-publishing-maven-plugin makes the bundle, `target/central-publishing/central-bundle.zip`, with MD5 and SHA-1 checksums only. The release workflow builds it with `-DskipUpload=true` and uploads the file itself (see [Releasing](../releasing.md)). |
-| `sign` | maven-gpg-plugin signs every artifact at `verify`, with the one secret key in the keyring and the passphrase from `MAVEN_GPG_PASSPHRASE`. Central requires a signature on every file. |
 
-No profile is active by default. Only the release workflow uses `central` and `sign`, and nothing in the POM uploads
-anywhere: there is no `<distributionManagement>`.
+No profile is active by default, and nothing in the POM uploads anywhere: there is no `<distributionManagement>`.
 
 ## How the tests run
 
@@ -662,9 +654,9 @@ offers a later major when there is one.
 
 The job `snapshot` of `ci.yml` publishes the SNAPSHOTs of the modules, each jar with its sources jar, to Descoped's
 repository of SNAPSHOTs in AWS CodeArtifact, which is read publicly at <https://maven.descoped.io/>. They are for
-development across repositories: a plug-in or an application built against the SDK between releases (see
-[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the samples and the simulators, so a SNAPSHOT
-has the modules that are not on Maven Central too. Only CI publishes; no developer deploys by hand.
+development across repositories: a plug-in or an application built against the SDK (see
+[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the samples, the collectors and the
+simulators. Only CI publishes; no developer deploys by hand.
 
 It runs when `build` has passed, and only:
 
@@ -698,14 +690,13 @@ add one.
 
 ## How a release is made
 
-A release, `X.Y.Z`, is the SDK's jars on Maven Central (`io.descoped.dc`: the BOM, the modules it manages and the
-root POM), the three images of the server on Docker Hub (`descoped/data-collector`), each for linux/amd64 and
-linux/arm64, and a release on GitHub of the tag `vX.Y.Z` with its notes. It is made only on the owner's word, from
-`master`: `release:prepare` sets the version, tags it and tests it, and the workflow `.github/workflows/release.yml`
-checks the tag, signs and uploads the bundle, pushes and signs the images, and in a second run makes the GitHub
-release. The build is reproducible, with the time of the commit in every jar (`project.build.outputTimestamp`) and
-in every file and layer of the images (`SOURCE_DATE_EPOCH`). [Releasing](../releasing.md) has the steps, the checks,
-what a release costs on Central, and what to do when something goes wrong.
+A release, `X.Y.Z`, is the three images of the server on Docker Hub (`descoped/data-collector`), each for linux/amd64
+and linux/arm64, and a release on GitHub of the tag `vX.Y.Z` with its notes. No jar is released. It is made only on
+the owner's word, from `master`: `release:prepare` sets the version, tags it and tests it, and the workflow
+`.github/workflows/release.yml` checks the tag, pushes and signs the images, and makes the GitHub release. The build
+is reproducible, with the time of the commit in every jar (`project.build.outputTimestamp`) and in every file and
+layer of the images (`SOURCE_DATE_EPOCH`). [Releasing](../releasing.md) has the steps, the checks,
+and what to do when something goes wrong.
 
 ## The documentation site
 

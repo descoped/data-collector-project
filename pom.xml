@@ -4,8 +4,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <!-- Parent and aggregator of every module. All modules share this version and are released together. A release
-         puts this POM and the SDK's modules on Maven Central (docs/releasing.md); a module that is not the SDK's sets
-         skipPublishing. -->
+         is the server's image on Docker Hub; the modules are published only as SNAPSHOTs, by CI, to
+         maven.descoped.io (docs/releasing.md). -->
     <groupId>io.descoped.dc</groupId>
     <artifactId>data-collector-project</artifactId>
     <version>4.0.0-SNAPSHOT</version>
@@ -196,116 +196,6 @@
                                 <phase>prepare-package</phase>
                                 <goals>
                                     <goal>report</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- Releases to Maven Central only: the enforcer stops a SNAPSHOT at validate, then
-             central-publishing-maven-plugin makes the bundle (target/central-publishing/central-bundle.zip). The
-             Release workflow builds it with -DskipUpload=true, checks it, and uploads that very file with the Portal's
-             publisher API (.github/workflows/release.yml), so the plugin never uploads and never gets the Portal
-             token. Only the SDK's modules and this POM go: every other module sets skipPublishing, and the workflow
-             refuses a bundle that holds another module.
-             The steps: docs/releasing.md. -->
-        <profile>
-            <id>central</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-enforcer-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>only-releases-to-central</id>
-                                <goals>
-                                    <goal>enforce</goal>
-                                </goals>
-                                <configuration>
-                                    <rules>
-                                        <requireReleaseVersion>
-                                            <message>Only releases go to Maven Central; SNAPSHOTs go to maven.descoped.io (published by CI).</message>
-                                        </requireReleaseVersion>
-                                    </rules>
-                                </configuration>
-                            </execution>
-                            <!-- A rule of its own, so that the release workflow's dry run can build the bundle while a
-                                 Descoped library dc needs is still a SNAPSHOT (-Dcentral.allowSnapshotDependencies=true);
-                                 a release never sets it, and checks the dependencies before it signs. -->
-                            <execution>
-                                <id>no-snapshot-dependencies</id>
-                                <goals>
-                                    <goal>enforce</goal>
-                                </goals>
-                                <configuration>
-                                    <skip>${central.allowSnapshotDependencies}</skip>
-                                    <rules>
-                                        <requireReleaseDeps>
-                                            <message>A release has no SNAPSHOT dependency.</message>
-                                        </requireReleaseDeps>
-                                    </rules>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-source-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>attach-sources</id>
-                                <goals>
-                                    <goal>jar-no-fork</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-javadoc-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>attach-javadocs</id>
-                                <goals>
-                                    <goal>jar</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.sonatype.central</groupId>
-                        <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.12.0</version>
-                        <extensions>true</extensions>
-                        <configuration>
-                            <!-- MD5 and SHA-1 only, the checksums Central requires: the default (all) adds SHA-256 and
-                                 SHA-512, two more files per artifact on the namespace's monthly file count. -->
-                            <checksums>required</checksums>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- Central requires a signature on every file. In the Release workflow gpg signs with the release signing
-             subkey, the only secret key in its keyring, and the plugin reads its passphrase from MAVEN_GPG_PASSPHRASE.
-             maven-gpg-plugin's sign goal runs at verify by default. -->
-        <profile>
-            <id>sign</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-gpg-plugin</artifactId>
-                        <version>3.2.8</version>
-                        <executions>
-                            <execution>
-                                <id>sign-artifacts</id>
-                                <goals>
-                                    <goal>sign</goal>
                                 </goals>
                             </execution>
                         </executions>
@@ -917,9 +807,9 @@
                                     <version>${java.version}</version>
                                 </requireJavaVersion>
                                 <!-- 3.9.0: the pinned maven-help-plugin and versions-maven-plugin need it (the
-                                     wrapper pins 3.10). Not Maven 4: central-publishing-maven-plugin does not work on
-                                     it (Central's documentation); the upper bound 4.0.0-alpha also refuses Maven 4's
-                                     alphas, betas and release candidates, which [,4) lets through. -->
+                                     wrapper pins 3.10). Not Maven 4: dc is built and tested on Maven 3 only, and a
+                                     move to 4 is a change of its own; the upper bound 4.0.0-alpha also refuses Maven
+                                     4's alphas, betas and release candidates, which [,4) lets through. -->
                                 <requireMavenVersion>
                                     <version>[3.9.0,4.0.0-alpha)</version>
                                 </requireMavenVersion>
