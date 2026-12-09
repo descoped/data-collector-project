@@ -205,7 +205,7 @@ written in these places, and they change together:
 |---|---|
 | root `pom.xml`, `java.version` | `maven.compiler.release` and the enforcer rule. |
 | `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (both jobs), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
-| `data-collector-server/Dockerfile` | The stage `runtime`, `FROM eclipse-temurin:27_...-jdk-resolute@sha256:...`, whose `jlink` makes the runtime of the image. |
+| `data-collector-server/Dockerfile` | The stage `runtime`, `FROM eclipse-temurin:27...-jdk-resolute@sha256:...` (a release of 27, such as `27.0.1.1_4`), whose `jlink` makes the runtime of the image. |
 | `.github/renovate.json` | A rule that switches off `java-jdk` in the workflows, and one that allows `eclipse-temurin` versions of 27 only. |
 | `.claude/CLAUDE.md` | The invariant of the baseline. |
 

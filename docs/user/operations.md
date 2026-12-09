@@ -197,8 +197,8 @@ The tools of the JDK run in the container and attach to the server, the process 
 ```console
 $ docker exec dc-ops-doc jcmd 1 VM.version
 1:
-OpenJDK 64-Bit Server VM version 27+35
-JDK 27.0.0
+OpenJDK 64-Bit Server VM version 27.0.1.1+4
+JDK 27.0.1.1
 ```
 
 ```sh
