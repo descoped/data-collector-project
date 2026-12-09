@@ -90,7 +90,7 @@
         <encryption-util.version>4.0.0-SNAPSHOT</encryption-util.version>
         <!-- safe-buffers holds the guarded memory of secrets-client and encryption-util: pinned here so both get the
              same version. -->
-        <safe-buffers.version>0.1.0-SNAPSHOT</safe-buffers.version>
+        <safe-buffers.version>0.1.0</safe-buffers.version>
         <rawdata-client.version>3.2.1</rawdata-client.version>
 
         <slf4j.version>2.0.20</slf4j.version>
