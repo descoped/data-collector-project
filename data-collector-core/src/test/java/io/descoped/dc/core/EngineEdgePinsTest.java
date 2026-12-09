@@ -19,7 +19,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -163,22 +162,22 @@ class EngineEdgePinsTest {
 
     // ---- a stop while the engine waits ----
 
-    // the run is stopped, as the server stops a task, while the source holds a request; the request is not aborted:
-    // the run has not ended when the stop returns, and ends once the source answers. A held page is answered and its
-    // entries fan out, but none of them runs a step. The run ends CANCELED, with a TerminationException as the failure
-    // or as its cause (whether it is wrapped depends on which thread sees the stop first).
+    // the run is stopped, as the server stops a task, while the source holds a request; the stop's interrupt cancels
+    // the request (an interrupted HttpClient.send cancels its exchange), so the run ends without the source's answer,
+    // and nothing more is written. The run ends CANCELED, with a TerminationException as the failure or as its cause
+    // (whether it is wrapped depends on which thread sees the stop first).
     static void stopWhileHeld(EngineCase engineCase, String heldTarget, BooleanSupplier readyToStop) throws InterruptedException {
         ScriptedSource.Hold hold = engineCase.source().hold(GET, heldTarget);
         Run run = engineCase.start(SPECIFICATION);
+        Ending ending;
         try {
             assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the source holds " + heldTarget);
             EngineCase.await(readyToStop, "the run is where the test stops it");
             run.stop();
-            assertFalse(run.hasEnded(), "the run does not end while the source holds its request");
+            ending = run.awaitEnd();
         } finally {
             hold.release();
         }
-        Ending ending = run.awaitEnd();
         assertEquals(WorkerStatus.CANCELED, ending.status());
         assertTrue(ending.isStopped(), () -> "the run is stopped: " + ending.causes());
     }
