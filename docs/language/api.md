@@ -76,7 +76,7 @@ answer. The next page starts at the id after the last update of the page, and th
 In the notation of [the core's grammar](core.md#grammar). `api` adds `source` to the core's `header`, and defines
 `function`:
 
-```
+```ebnf
 header     = source ;
 source     = "source" value [ "{" { source-line } "}" ] ;
 source-line

@@ -143,7 +143,7 @@ The grammar is written in EBNF: `[ ... ]` is optional, `{ ... }` repeats zero or
 alternatives, and a word or sign in quotes is written as it stands. `name`, `string`, `raw` and `integer` are the
 tokens of the [lexical rules](#lexical-rules).
 
-```
+```ebnf
 file       = "specification" name string "{" uses { header } function { function } "}" ;
 uses       = "uses" feature-use { "," feature-use } ;
 feature-use

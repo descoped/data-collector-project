@@ -29,7 +29,7 @@ its `uses` line, as in `uses api 1, regex 1`. How a query is used in a pipeline 
 
 A term of a query ([api 1](api.md#grammar)), always after a `|`:
 
-```
+```ebnf
 term       = "regex" raw ;
 ```
 

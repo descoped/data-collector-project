@@ -106,7 +106,7 @@ Both requests of the specification name `auth altinn`.
 In the notation of [the core's grammar](core.md#grammar). `auth` adds a login to the core's `header`, and the line
 `auth name` to `api`'s `request-line` and to `crawl`'s `crawl-line`, where it is the first line of a crawl:
 
-```
+```ebnf
 header     = login ;
 request-line
            = "auth" name ;

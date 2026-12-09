@@ -89,7 +89,7 @@ This text passes `POST /specifications/validate`. A run of it needs what the ope
 In the notation of [the core's grammar](core.md#grammar). `journey` adds a journey to the `function` of
 [`api`](api.md#grammar):
 
-```
+```ebnf
 function     = journey ;
 journey      = "journey" name [ value ] "{" fetch { journey-step } { step } "}" ;
 journey-step = "go" "to" value

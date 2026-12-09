@@ -106,7 +106,7 @@ The server checked each of these texts with `POST /specifications/validate` and 
 The grammar is written in the notation of [the core's grammar](core.md#grammar). `crawl` adds a crawl to the
 `function` of [`api`](api.md#grammar):
 
-```
+```ebnf
 function   = crawl ;
 crawl      = "crawl" name value "{" { crawl-line } "}" ;
 crawl-line = "within" value [ "except" value { "," value } ]
