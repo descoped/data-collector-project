@@ -723,7 +723,7 @@ flowchart LR
 |---|---|---|
 | `base-distroless` | `gcr.io/distroless/base-debian13`, by digest | Debian 13 with glibc, CA certificates, time zones and OpenSSL 3, and no shell. |
 | `base-shell` | `gcr.io/distroless/base-debian13:debug`, by digest | The same with busybox in `/busybox`. |
-| `runtime` | `eclipse-temurin:27_35-jdk-resolute`, by digest | Splits the jars into a module path and a class path, finds the JDK modules, links the two Java runtimes, and makes the users and directories. |
+| `runtime` | `eclipse-temurin:27.0.1.1_4-jdk-resolute`, by digest | Splits the jars into a module path and a class path, finds the JDK modules, links the two Java runtimes, and makes the users and directories. |
 | `app` | `scratch` | Puts together what the three images share: `/etc/passwd` and `/etc/group`, `/opt/dc`, and the directories the server writes. |
 | `distroless` | `base-distroless` | `/jre` and `app`. |
 | `debug` | `base-shell` | `/jre-debug` and `app`. |

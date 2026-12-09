@@ -51,10 +51,10 @@
 # (rawdata.encryption.safe.memory.lock, data.collector.sslBundle.safe.memory.lock), which accepts swap.
 
 # No shell, no package manager, no program; OpenSSL 3's libraries.
-FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04e1bc61ce268caf3f2cbae765fa8fd4fd3e8 AS base-distroless
+FROM gcr.io/distroless/base-debian13:latest@sha256:c2a088eab6618548f6f9077d9db72fe5a8ddc4829e20c7d4a93d1e1bd3105cec AS base-distroless
 
 # The same, with busybox in /busybox: sh, wget, ls, ps, top, vi, ...
-FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f336736b9279e301f5a9755c74907d951f060 AS base-shell
+FROM gcr.io/distroless/base-debian13:debug@sha256:e7ac1ba6a544da5eb3086891db084c95d424eba721bbd6ca5d003be86e207d1c AS base-shell
 
 # The server's jars, split into a module path and a class path the way Maven Surefire runs the tests, and the Java
 # runtimes. jdeps finds the modules of the JDK that dc and its libraries use, in the classes of every jar taken out
@@ -69,7 +69,7 @@ FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f33
 # modules of diagnostics.
 # Temurin 27 is built on Ubuntu 26.04 (resolute) only; the runtime that jlink makes from it does not depend on the
 # Ubuntu of this stage.
-FROM eclipse-temurin:27_35-jdk-resolute@sha256:11fb95031e5720b9f6efc684658fde4f3d5a2318cced98602c882df0b328d22c AS runtime
+FROM eclipse-temurin:27.0.1.1_4-jdk-resolute@sha256:3240edc68020ae7017f807988f1cae752b5d083879a351c1f28dc6b270a084a2 AS runtime
 
 COPY target/dependency/ /dc/lib/
 COPY target/data-collector-*.jar /dc/lib/
