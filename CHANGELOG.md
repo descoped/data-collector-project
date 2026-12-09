@@ -170,6 +170,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   working on.
 - The body of a specification is at most 16 MiB (`http.max-body-bytes`). An unknown path is `404`.
 - Without `data.collector.certs.directory` no certificate bundles are looked for.
+- A certificate bundle's `secret.passphrase` is needed only for an encrypted key.
 - JVM and process metrics have the names of Prometheus client_java 1.x (`jvm_memory_used_bytes`, `jvm_runtime_info`).
   dc's client and content store metrics keep their names.
 
@@ -183,6 +184,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The image's `JAVA_OPTS`, `PROXY_*` and `ENABLE_JMX_REMOTE_DEBUGGING` variables and `/run.sh`.
 - Keys and salts written in the configuration, and Google service account key files for Secret Manager.
 - The Kafka examples: rawdata-client 3 has no Kafka provider.
+- PKCS#12 certificate bundles (`archive.certificate`, `data.collector.sslBundle.type` and `.archiveCertificate`): Java's
+  key store would hold their key on the heap, and their usual protection is outdated. A `.p12` is converted once with
+  OpenSSL into its key and chain in PEM ([certificates]).
 
 ### Fixed
 
@@ -254,6 +258,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
 [storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store
 [guard]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-address-guard
+[certificates]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#a-pkcs12-archive
 [encryption]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#encryption-of-content
 [token]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-servers-token
 [secrets in memory]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/architecture.md#secrets-in-memory

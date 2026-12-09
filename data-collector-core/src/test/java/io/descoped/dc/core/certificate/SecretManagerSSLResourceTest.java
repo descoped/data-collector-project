@@ -46,7 +46,6 @@ class SecretManagerSSLResourceTest {
         write("passphrase", "pässphrase".getBytes(StandardCharsets.UTF_8));
         write("anchors", "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n".getBytes(StandardCharsets.UTF_8));
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.type", "pem",
                 "data.collector.sslBundle.publicCertificate", "certificate",
                 "data.collector.sslBundle.privateCertificate", "key",
                 "data.collector.sslBundle.passphrase", "passphrase",
@@ -56,41 +55,23 @@ class SecretManagerSSLResourceTest {
             assertEquals("-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n", new String(resource.privateCertificate()));
             assertEquals("pässphrase", new String(resource.passphrase()));
             assertEquals("-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n", new String(resource.trustCertificates()));
-            assertArrayEquals(new byte[0], resource.archiveCertificate());
-        }
-    }
-
-    @Test
-    void thatAnArchiveBundleIsRead() throws IOException {
-        byte[] archive = {0x30, (byte) 0x82, 0x0a, 0x00, (byte) 0xff, 0x0d, 0x0a};
-        write("archive", archive);
-        write("passphrase", "changeit".getBytes(StandardCharsets.UTF_8));
-        try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.type", "p12",
-                "data.collector.sslBundle.archiveCertificate", "archive",
-                "data.collector.sslBundle.passphrase", "passphrase"))) {
-            assertArrayEquals(archive, resource.archiveCertificate());
-            assertEquals("changeit", new String(resource.passphrase()));
-            assertArrayEquals(new char[0], resource.publicCertificate());
-            assertArrayEquals(new char[0], resource.trustCertificates(), "no trust anchors configured: cacerts only");
         }
     }
 
     @Test
     void thatAMissingSecretIsEmpty() {
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.type", "p12",
-                "data.collector.sslBundle.archiveCertificate", "no-such-archive",
+                "data.collector.sslBundle.privateCertificate", "no-such-key",
                 "data.collector.sslBundle.passphrase", "no-such-passphrase"))) {
-            assertNull(resource.archiveCertificate());
+            assertArrayEquals(new char[0], resource.privateCertificate());
             assertArrayEquals(new char[0], resource.passphrase());
+            assertArrayEquals(new char[0], resource.trustCertificates(), "no trust anchors configured: cacerts only");
         }
     }
 
     @Test
     void thatMissingTrustCertificatesAreRefused() {
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.type", "pem",
                 "data.collector.sslBundle.trustCertificates", "no-such-anchors"))) {
             IllegalStateException e = assertThrows(IllegalStateException.class, resource::trustCertificates);
             assertEquals("The secret named by data.collector.sslBundle.trustCertificates is missing or empty", e.getMessage());

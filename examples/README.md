@@ -142,7 +142,8 @@ certificate bundle to the issuer (`data.collector.credentials.<bundle>.issuers`)
 Their configuration goes in `data-collector-server/local/conf/application.properties`, which the stack mounts on
 `/conf` (`just restart` reads it again), and their client certificates in `data-collector-server/local/certs`, one
 folder for each bundle (`ske-test-certs/` with its `secret.properties` and PEM files, and so on), mounted on `/certs`.
-A specification with an `oauth` login and a bundle from Google Secret Manager:
+A specification with an `oauth` login and a bundle from Google Secret Manager, its certificate chain and key in PEM
+(a `.p12` is converted once, as [Security](../docs/user/security.md#a-pkcs12-archive) shows):
 
 ```properties
 spec.maskinporten.clientId=
@@ -154,10 +155,9 @@ spec.ssb.altinn.appId=
 data.collector.sslBundle.secrets.provider=google-secret-manager
 data.collector.sslBundle.secrets.project-id=
 data.collector.sslBundle.secrets.credentials-path=/certs/application_default_credentials.json
-data.collector.sslBundle.type=p12
 data.collector.sslBundle.name=ssb-test-certs
-data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
-data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
+data.collector.sslBundle.publicCertificate=ssb-test-certificate
+data.collector.sslBundle.privateCertificate=ssb-test-private-key
 
 # The issuers the bundle may go to; without this line it goes to none
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/

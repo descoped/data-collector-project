@@ -32,11 +32,6 @@ class CertificateContextTest {
             }
 
             @Override
-            public String getType() {
-                return "pem";
-            }
-
-            @Override
             public char[] publicCertificate() {
                 return publicCertificate.clone();
             }
@@ -44,11 +39,6 @@ class CertificateContextTest {
             @Override
             public char[] privateCertificate() {
                 return privateKey.clone();
-            }
-
-            @Override
-            public byte[] archiveCertificate() {
-                return new byte[0];
             }
 
             @Override

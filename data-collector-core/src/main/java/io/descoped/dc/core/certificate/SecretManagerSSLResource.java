@@ -37,7 +37,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
      * Creates the resource from the configuration, with a secrets client of the provider in {@value #PROVIDER_KEY}.
      *
      * @param configuration the configuration, copied: the {@code data.collector.sslBundle.*} keys, which name the
-     *                      bundle, its type and the secrets that hold it
+     *                      bundle and the secrets that hold it
      * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set, or names no secrets provider
      * @throws NullPointerException  when the configuration is {@code null}, or a bundle key in it has a {@code null}
      *                               value
@@ -78,28 +78,18 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
     }
 
     @Override
-    public String getType() {
-        return configuration.get(BUNDLE + "type");
-    }
-
-    @Override
     public String bundleName() {
         return configuration.get(BUNDLE + "name");
     }
 
     @Override
     public char[] publicCertificate() {
-        return isPEM() ? chars(BUNDLE + "publicCertificate") : new char[0];
+        return chars(BUNDLE + "publicCertificate");
     }
 
     @Override
     public char[] privateCertificate() {
-        return isPEM() ? chars(BUNDLE + "privateCertificate") : new char[0];
-    }
-
-    @Override
-    public byte[] archiveCertificate() {
-        return isPEM() ? new byte[0] : bytes(BUNDLE + "archiveCertificate");
+        return chars(BUNDLE + "privateCertificate");
     }
 
     @Override
@@ -127,7 +117,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
 
     /*
      * The secret named by the key, as a copy that the caller owns: the JDK's KeyStore and KeyManagerFactory and
-     * BouncyCastle's PEM parser take the bundle as char[] and byte[], so the copy leaves the callback, and the
+     * BouncyCastle's PEM parser take the bundle as char[], so the copy leaves the callback, and the
      * certificate factory wipes it once the bundle's SSLContext is built (CertificateBundle.dispose). The value is
      * decoded from strict UTF-8 in guarded memory, and the library wipes its own copy when the callback returns. A key
      * that is not set, or a secret that is not found, is empty.
@@ -141,19 +131,6 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
             return secret.withChars(char[]::clone);
         } catch (SecretNotFoundException _) {
             return new char[0];
-        }
-    }
-
-    // as bytes, for the archive; a key that is not set, or a secret that is not found, is null
-    private byte[] bytes(String key) {
-        String name = configuration.get(key);
-        if (name == null) {
-            return null;
-        }
-        try (Secret secret = secretManagerClient.read(name)) {
-            return secret.withBytes(byte[]::clone);
-        } catch (SecretNotFoundException _) {
-            return null;
         }
     }
 }
