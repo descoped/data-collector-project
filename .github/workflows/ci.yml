@@ -2,9 +2,9 @@ name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
 # run: build, tests and Javadoc of every module, the made-up cases of the engine again on one processor, and the three
-# server images, each built and started without being pushed. Pushes to master add coverage and the SonarCloud
-# analysis (not gating). A pull request has neither: its findings cost a round on every pull request, and master's
-# analysis shows the same code after the merge.
+# server images, each built and started without being pushed. A pull request and a push to master add coverage and the
+# SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed before the merge and
+# not in another round after it; master's analysis records only.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
 # (job snapshot), never a release. Releases, the SDK's jars on Maven Central and the images on Docker Hub, are made
 # only by release.yml (docs/releasing.md).
@@ -67,8 +67,9 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     env:
-      # Coverage and SonarCloud: for pushes to master only, not for a pull request or a run by hand.
-      ANALYSE: ${{ github.event_name == 'push' }}
+      # Coverage and SonarCloud: for a pull request, so its findings are seen before it is merged, and for pushes to
+      # master, which keep master's analysis the base a pull request is compared with; not for a run by hand.
+      ANALYSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
       DC_LIMITS_POSTGRES_HOST: localhost
       DC_LIMITS_POSTGRES_PORT: '5432'
       DC_LIMITS_POSTGRES_USER: dc
@@ -284,13 +285,22 @@ jobs:
           echo "The stack is ready"
           "${stack[@]}" down --volumes
 
-      # Analysis only: a SonarCloud outage or token problem must not fail the build, so this step does not gate.
+      # A pull request waits for SonarCloud's quality gate and fails when the gate fails, so nothing reaches master that
+      # the analysis refuses. On master the analysis only records: a SonarCloud outage must not fail master's build.
+      # A pull request from a fork gets no secrets, so it has no token: it is built and tested, and not analysed.
       - name: SonarCloud
-        if: env.ANALYSE == 'true'
-        continue-on-error: true
+        if: >-
+          env.ANALYSE == 'true'
+          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
-        run: ./mvnw --batch-mode --no-transfer-progress -P sonar org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          QUALITY_GATE: ${{ github.event_name == 'pull_request' }}
+        # package first, without the tests the build ran: a module's jar is then there for the modules that depend on
+        # it, so the scanner gets every module's class path (sonar.java.libraries)
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress -P sonar package -DskipTests
+          org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait="$QUALITY_GATE"
 
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on

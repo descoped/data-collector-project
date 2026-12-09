@@ -528,15 +528,16 @@ The job `build` has a PostgreSQL 18 service (`postgres:18`, by digest) with a pa
 | checkout, `setup-java` | JDK 27 (Temurin) with the Maven cache. The whole history only when the analysis runs. |
 | `Lightpanda` | Starts Lightpanda from its official image by digest: telemetry off, `--block-private-networks` with the one exception of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only. Waits until `/json/version` answers. |
 | `Chromium` | Starts Squid (`ubuntu/squid`, by digest) with the test's `squid.conf`, which lets through the test's site alone, and Chromium (`chromedp/headless-shell`, by digest) behind it on a network of their own, its DevTools port on 127.0.0.1:9223 only, restarted by Docker each time a session ends it. |
-| `Build, test and Javadoc` | `./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc`, on a pull request and a start by hand. `--update-snapshots` tests a SNAPSHOT dependency at its newest build. |
-| `Build, test, Javadoc and coverage` | The same with `-P coverage`, on a push to `master`. |
+| `Build, test and Javadoc` | `./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc`, on a start by hand. `--update-snapshots` tests a SNAPSHOT dependency at its newest build. |
+| `Build, test, Javadoc and coverage` | The same with `-P coverage`, on a pull request and a push to `master`. |
 | `Made-up cases on one processor` | `GeneratedCasesTest` again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Keep the test reports of a failed build` | On a failure or a cancel, uploads every `target/surefire-reports/` for 7 days. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) for the runner's platform, pushes none, and checks each (below). |
-| `SonarCloud` | On a push only, the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`. It has `continue-on-error`, so an outage or a fault of the token does not fail the build. |
+| `SonarCloud` | On a pull request and a push to `master`, `package -DskipTests` and the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`: the jars of the modules are there, so the scanner gets every module's class path. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
 
-A pull request gets neither coverage nor an analysis: its findings would cost a round on every pull request, and the
-analysis of `master` shows the same code after the merge.
+A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
+request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is
+compared with.
 
 The step `Images` checks, for each of the three images, that:
 
@@ -601,9 +602,10 @@ never overlap.
 - `review` reads a pull request when it is opened or reopened, and posts one review against the invariants of
   `.claude/CLAUDE.md`. It reviews documentation too: only a pull request that changes nothing but `LICENSE`,
   `.claude/`, `claude.yml`, `renovate.json` or `.gitignore` is not reviewed, and neither is one that `claude[bot]`
-  opened. Its token cannot write to the repository, and it runs no test. The job fails when the review was not
-  posted, which shows as a box left unticked in the comment it fills in. Reopening a pull request is the way to have it
-  reviewed again.
+  or Renovate opened: a version bump gives a review nothing to read, and CI's build and the quality gate check it.
+  Its token cannot write to the repository, and it runs no test. The job fails when the review was not posted, which
+  shows as a box left unticked in the comment it fills in. Reopening a pull request is the way to have it reviewed
+  again.
 - `respond` answers an `@claude` mention from the owner, a member or a collaborator, in a pull request or an issue. It
   may run `./mvnw --batch-mode --no-transfer-progress verify` or `package` on JDK 27 and push a fix.
 
@@ -615,9 +617,16 @@ exists". There is no such script in the repository.
 `.github/renovate.json` extends `config:recommended` and has the dependency dashboard. It leaves out
 `node_modules`, `vendor` and the test folders (`**/test/**`, `**/tests/**`, `**/__tests__/**`, `**/__fixtures__/**`).
 
+Renovate runs once a week, in the night to Monday (`schedule` and `automergeSchedule`: from 00:00 to 06:00 on Monday,
+`Europe/Oslo`). It batches what it finds: every minor, patch and digest update of the week in one pull request, `all
+non-major dependencies`, and every major in another, `all major dependencies`, so each week's updates are fixed and
+merged at once. A vulnerability alert does not wait for the schedule.
+
 | Rule | What it does |
 |---|---|
-| managers `maven` and `github-actions`, minor, patch and digest, version 1.0 or later | Merged by itself when CI passes (`automerge`). |
+| every minor, patch, digest and pin update | One pull request a week, `all non-major dependencies`. |
+| every major update | One pull request a week, `all major dependencies`. |
+| managers `maven` and `github-actions`, minor, patch and digest, version 1.0 or later | Merged by itself when CI passes (`automerge`), once the whole batch may be. |
 | manager `maven`, major | Waits for review. |
 | manager `maven`, version 0.x | Never merged by itself: a 0.x minor may break, as lmdbjava 0.9.3 did when it changed its JPMS module name. |
 | `io.descoped.spi`, `io.descoped.config`, `io.descoped.secrets`, `io.descoped.encryption`, `io.descoped.safe`, `io.descoped.rawdata` | Their majors come in one pull request, `Descoped libraries (major)`. |

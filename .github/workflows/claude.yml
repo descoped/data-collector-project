@@ -47,10 +47,14 @@ jobs:
   # Runs on every opened pull request, Renovate's too, so its token cannot
   # write to the repository: a review reads the diff and posts a comment.
   review:
-    # No check on who opened it: the instruction is the fixed text below (the
-    # pull request's own text never becomes the instruction), and Renovate
-    # opens pull requests as an outsider, so a check would end its reviews.
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'claude[bot]'
+    # The instruction is the fixed text below (the pull request's own text
+    # never becomes the instruction). Renovate's pull requests are not
+    # reviewed: a version bump gives a review nothing to read, and CI's build
+    # and SonarCloud's quality gate check it.
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.user.login != 'claude[bot]'
+      && github.event.pull_request.user.login != 'renovate[bot]'
     runs-on: ubuntu-latest
     # A review cut off by the timeout still reports success with a half-filled
     # comment, so the ceiling is generous.

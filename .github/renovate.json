@@ -1,8 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Renovate runs once a week, in the night to Monday (Oslo time), and batches its updates: every minor, patch and digest update in one pull request, every major in another. Security updates come at once.",
   "extends": [
     "config:recommended",
     ":dependencyDashboard"
+  ],
+  "timezone": "Europe/Oslo",
+  "schedule": [
+    "* 0-5 * * 1"
+  ],
+  "automergeSchedule": [
+    "* 0-5 * * 1"
   ],
   "ignorePaths": [
     "**/node_modules/**",
@@ -14,6 +22,26 @@
     "**/__fixtures__/**"
   ],
   "packageRules": [
+    {
+      "description": "Every minor, patch and digest update of the week comes in one pull request, fixed and merged at once",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "all non-major dependencies",
+      "groupSlug": "all-minor-patch"
+    },
+    {
+      "description": "Every major update of the week comes in one pull request, which waits for review",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "all major dependencies",
+      "groupSlug": "all-major"
+    },
     {
       "description": "Minor and patch updates of stable (1.0 and later) versions merge on their own when CI is green",
       "matchManagers": [
