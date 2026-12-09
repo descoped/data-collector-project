@@ -135,12 +135,10 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
         List<String> sources = sitemaps.stream().map(SitemapSeed.Source::text).toList();
         int depth = crawl.follow() == null ? 0 : crawl.follow().depth();
         String fetch = crawl.fetch() == null ? null : crawl.fetch().text();
-        String fingerprint = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
-                robotsAllow, fetch, crawl.revisit(), previous);
-        String base = Fingerprint.of(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most, robotsAllow,
-                fetch, null, null);
-        return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow), fingerprint,
-                settings, previous, base);
+        Fingerprint identity = new Fingerprint(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
+                robotsAllow, fetch);
+        return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow),
+                identity.full(crawl.revisit(), previous), settings, previous, identity.base());
     }
 
     /**
