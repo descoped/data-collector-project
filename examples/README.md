@@ -133,6 +133,7 @@ against a recording, and the server checks that each is valid.
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `moveit-test-spec.dc` | A MoveIt Automation server | The settings below, and the password as the file `local/secrets/specs/moveIt.server.password` |
 | `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
+| `extract-job-spec.dc` | The customer register of Acme at `api.acme.example.com`, a made-up host: read through an extract job | A register of your own in its place |
 | `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
 These APIs require an agreement with their owners, except the Enhetsregisteret ones. A specification with an `oauth`

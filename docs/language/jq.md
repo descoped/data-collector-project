@@ -29,7 +29,7 @@ it on its `uses` line, as in `uses api 1, jq 1`. How a query is used in a pipeli
 
 A term of a query ([api 1](api.md#grammar)):
 
-```
+```ebnf
 term       = "jq" raw [ "with" "{" binding { "," binding } "}" ] ;
 ```
 

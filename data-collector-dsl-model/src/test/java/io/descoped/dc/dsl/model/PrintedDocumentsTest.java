@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The 16 documents of the language's design printed from their models: each document is read, its model printed,
+ * The documents of the language's design printed from their models: each document is read, its model printed,
  * and the text read again, which gives the same model. And the printed text is the document itself, once every
  * comment and every blank line of the document are taken away and the rest is formatted: the formatter puts back the
  * blank lines its layout always has, before the first function and between functions.

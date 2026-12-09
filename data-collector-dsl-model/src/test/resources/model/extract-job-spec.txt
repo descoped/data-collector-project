@@ -1,0 +1,121 @@
+Specification
+  id "ACME-EXTRACT"
+  name "Collect Acme's customer register through an extract job"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+  topic
+    Template "acme-customers"
+  parameters
+    "fromChange"
+      Literal 0
+  source
+    Source
+      url
+        Template "https://api.acme.example.com"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
+      limits null
+      limitsFor []
+      signer null
+  logins []
+  functions
+    Request
+      id "create-job"
+      parameters []
+      method GET
+      url
+        Template "/v1/extracts?from-change=${fromChange}"
+      login null
+      signer null
+      fetch null
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Call
+          target "batches"
+          arguments
+            "jobId"
+              LanguageQuery
+                language "jq"
+                text ".jobId"
+                input null
+                bindings {}
+    Feed
+      id "batches"
+      parameters ["jobId"]
+      url
+        Template "/v1/extracts/${jobId}/batches/${batch}"
+      login null
+      signer null
+      fetch null
+      headers {}
+      retry
+        Retry
+          status 404
+          every PT1S
+      accept []
+      start
+        Start
+          name "batch"
+          value
+            Literal 0
+          url null
+          query null
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".customers[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text "."
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "entry"
+              state {}
+            Call
+              target "customer"
+              arguments
+                "id"
+                  Reference "key"
+      next
+        Next
+          name "batch"
+          query
+            Reference "batch"
+          add 1
+      stop null
+    Request
+      id "customer"
+      parameters ["id"]
+      method GET
+      url
+        Template "/v1/customers/${id}"
+      login null
+      signer null
+      fetch null
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Store
+          key
+            Template "customer"
+          state {}
+  start "create-job"

@@ -25,6 +25,7 @@ const escape = (text: string): string =>
 const languages: Record<string, string> = {
   dc: 'DCL',
   dcl: 'DCL',
+  ebnf: 'EBNF',
   sh: 'Shell',
   console: 'Console',
   json: 'JSON',
@@ -48,13 +49,25 @@ const dcGrammar = (): Promise<LanguageRegistration> =>
     (text) => JSON.parse(text) as LanguageRegistration,
   )
 
+// The grammar of the EBNF that the language documents write their grammars in; Shiki has none of its own
+const ebnfGrammar = (): Promise<LanguageRegistration> =>
+  readFile(join(process.cwd(), 'lib', 'ebnf.tmLanguage.json'), 'utf8').then(
+    (text) => JSON.parse(text) as LanguageRegistration,
+  )
+
+// The languages whose grammars the site brings itself
+const ownGrammars = new Set(['dc', 'ebnf'])
+
 // One highlighter for the whole build: loading the grammars and the themes is the slow part
 let highlighter: Promise<Highlighter> | undefined
 function getHighlighter(): Promise<Highlighter> {
-  highlighter ??= dcGrammar().then((dc) =>
+  highlighter ??= Promise.all([dcGrammar(), ebnfGrammar()]).then((own) =>
     createHighlighter({
       themes: ['github-light', 'github-dark'],
-      langs: [dc, ...new Set(Object.keys(languages).map((lang) => grammarOf[lang] ?? lang).filter((lang) => lang !== 'dc'))],
+      langs: [
+        ...own,
+        ...new Set(Object.keys(languages).map((lang) => grammarOf[lang] ?? lang).filter((lang) => !ownGrammars.has(lang))),
+      ],
     }),
   )
   return highlighter

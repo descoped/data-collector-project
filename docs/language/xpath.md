@@ -28,7 +28,7 @@ query is used in a pipeline, as a split or as a value, is in [`api 1`](api.md#qu
 
 A term of a query ([api 1](api.md#grammar)):
 
-```
+```ebnf
 term       = "xpath" raw [ "with" "{" binding { "," binding } "}" ] ;
 ```
 

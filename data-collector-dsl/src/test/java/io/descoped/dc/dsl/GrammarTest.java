@@ -1359,7 +1359,9 @@ class GrammarTest {
 
     /** The production names of the grammar in a document, in camel case: {@code jwt-line} is {@code jwtLine}. */
     private static Set<String> productions(String document) {
-        String grammar = document.split(GRAMMAR, 2)[1].split("```", 3)[1];
+        String block = document.split(GRAMMAR, 2)[1].split("```", 3)[1];
+        // the block's first line is its fence's language, ebnf
+        String grammar = block.substring(block.indexOf('\n') + 1);
         Matcher matcher = Pattern.compile("(?m)^([a-z][a-z-]*)\\s*(=|$)").matcher(grammar);
         Set<String> productions = new TreeSet<>();
         while (matcher.find()) {

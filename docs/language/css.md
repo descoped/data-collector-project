@@ -30,7 +30,7 @@ selector of this language too ([crawl 1](crawl.md)).
 
 A term of a query ([api 1](api.md#grammar)):
 
-```
+```ebnf
 term       = "css" raw ;
 ```
 

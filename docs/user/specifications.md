@@ -990,6 +990,7 @@ Each file of `examples/specs` is a specification the build of dc checks and runs
 | `html-list-spec.dc` | an HTML list read with CSS, `var` lines and the state of a `store`, and limits |
 | `ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
 | `ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
+| `extract-job-spec.dc` | a request that starts a job and calls a feed with its id, `retry while`, a feed with a counter of its own, and an item's key given to a call |
 | `ske-freg-bulk-uttrekk-spec.dc` | `retry while`, and a feed with a counter of its own |
 | `moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |
 | `altinn3-test-spec.dc` | `oauth` logins, `each`, and a content key made of a value |

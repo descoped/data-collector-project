@@ -1,0 +1,21 @@
+[
+  {"method": "GET", "target": "/v1/extracts?from-change=0", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "job-0.json"},
+  {"method": "GET", "target": "/v1/extracts?from-change=7", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "job-7.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0001/batches/0", "status": 404, "headers": {"Content-Type": ["application/json"]}, "body": "not-ready.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0001/batches/0", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0001-batch-0.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0001/batches/1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0001-batch-1.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0001/batches/2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0001-batch-2.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0001/batches/3", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0001-batch-3.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0002/batches/0", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0002-batch-0.json"},
+  {"method": "GET", "target": "/v1/extracts/j-0002/batches/1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "j-0002-batch-1.json"},
+  {"method": "GET", "target": "/v1/customers/c-1001", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1001.json"},
+  {"method": "GET", "target": "/v1/customers/c-1002", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1002.json"},
+  {"method": "GET", "target": "/v1/customers/c-1003", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1003.json"},
+  {"method": "GET", "target": "/v1/customers/c-1004", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1004.json"},
+  {"method": "GET", "target": "/v1/customers/c-1005", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1005.json"},
+  {"method": "GET", "target": "/v1/customers/c-1006", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1006.json"},
+  {"method": "GET", "target": "/v1/customers/c-1007", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1007.json"},
+  {"method": "GET", "target": "/v1/customers/c-1008", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1008.json"},
+  {"method": "GET", "target": "/v1/customers/c-1009", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1009.json"},
+  {"method": "GET", "target": "/v1/customers/c-1010", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "customer-c-1010.json"}
+]
