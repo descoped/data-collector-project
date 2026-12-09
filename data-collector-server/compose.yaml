@@ -56,8 +56,9 @@ services:
       # variable, wins over the file
       - ./local/conf:/conf:ro
       - ./local/certs:/certs:ro
-      # the secrets of the specifications, as files named by their secrets (data.collector.secrets.mounted.directory)
-      - ./local/secrets:/secrets:ro
+      # the secrets of the specifications, as files named by their secrets (data.collector.secrets.mounted.directory);
+      # a folder of their own, so the server's token and content key are no names a specification can ask for
+      - ./local/secrets/specs:/secrets:ro
       - ./local/rawdata:/rawdata
     # dc answers /health/ready with 200 while it runs and no task has lost its content stream; it requires the token
     healthcheck:

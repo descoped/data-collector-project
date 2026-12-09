@@ -800,12 +800,12 @@ docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java data-colle
 
 ### On a developer's machine
 
-`just dev` runs the server without Docker. It runs `package dependency:copy-dependencies -DskipTests` on the module
-and the modules it needs, copies the server's jar into `target/dependency`, splits the jars with `SplitModulePath` into
-`target/dependency` and `target/classpath`, and starts `Server` with the arguments of `docker/java.args` and this
-build's paths, without `-XX:+UseContainerSupport`, which only a JVM on Linux knows. It gives the server the token of
-the stack, the secret file `data-collector-server/local/secrets/bearer-token` through the provider `mounted`, made the
-first time by `just token` (readable by this machine's user only).
+`just dev` runs the server without Docker. It builds as `just build` does (`package -DskipTests` on the module and the
+modules it needs, `target/dependency` made anew), copies the server's jar into `target/dependency`, splits the jars with
+`SplitModulePath` into `target/dependency` and `target/classpath`, and starts `Server` with the arguments of
+`docker/java.args` and this build's paths, without `-XX:+UseContainerSupport`, which only a JVM on Linux knows. It gives
+the server the token of the stack, the secret file `data-collector-server/local/secrets/bearer-token` through the
+provider `mounted`, made the first time by `just token` (readable by this machine's user only).
 
 `just up` starts the stack of `compose.yaml`: the image built from this checkout, run as this machine's user in group
 0, so what it writes to `local/` is that user's, its ports published on 127.0.0.1 only, the token as a compose secret

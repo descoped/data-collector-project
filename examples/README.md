@@ -131,7 +131,7 @@ against a recording, and the server checks that each is valid.
 | `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
-| `moveit-test-spec.dc` | A MoveIt Automation server | The settings below, and the password as the file `local/secrets/moveIt.server.password` |
+| `moveit-test-spec.dc` | A MoveIt Automation server | The settings below, and the password as the file `local/secrets/specs/moveIt.server.password` |
 | `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
 | `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
@@ -164,8 +164,8 @@ data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
 
 The MoveIt specification reads its user name as a setting and its password as a secret, from the files of
-`local/secrets`, which the stack mounts on `/secrets`; the file holds the password exactly, without a final line break
-(`printf '%s' "$password" > data-collector-server/local/secrets/moveIt.server.password`):
+`local/secrets/specs`, which the stack mounts on `/secrets`; the file holds the password exactly, without a final line break
+(`printf '%s' "$password" > data-collector-server/local/secrets/specs/moveIt.server.password`):
 
 ```properties
 spec.moveIt.server.url=https://moveitapitest.ssb.no

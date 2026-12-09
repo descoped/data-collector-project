@@ -54,9 +54,10 @@ just up
 `just up` runs these commands:
 
 ```sh
+rm -rf data-collector-server/target/dependency data-collector-server/target/classpath
 ./mvnw -pl data-collector-server -am package -DskipTests
 just token
-docker compose -f data-collector-server/compose.yaml up --build --detach --wait
+DC_USER="$(id -u):0" docker compose -f data-collector-server/compose.yaml up --build --detach --wait
 ```
 
 The image is the regular variant, tagged `data-collector:dev`. [Operations](operations.md) tells the three variants

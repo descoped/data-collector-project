@@ -23,8 +23,10 @@ verify *args:
 test module *args:
     ./mvnw test -pl {{ module }} -am -Dsurefire.failIfNoSpecifiedTests=false {{ args }}
 
-# The jars of the server and what it needs, which its image is made of
+# The jars of the server and what it needs, which its image is made of. target/dependency is made anew, since
+# copy-dependencies only adds: an old jar left beside a new one would put two versions of a module in the image
 build:
+    rm -rf {{ server }}/target/dependency {{ server }}/target/classpath
     ./mvnw -pl {{ server }} -am package -DskipTests
 
 # The image of the server: regular (with a shell), distroless or debug (the JDK's tools), as data-collector:<target>
@@ -35,8 +37,8 @@ image target="regular": build
 token:
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p {{ local }}/secrets {{ local }}/conf {{ local }}/certs {{ local }}/rawdata
-    chmod 700 {{ local }}/secrets
+    mkdir -p {{ local }}/secrets/specs {{ local }}/conf {{ local }}/certs {{ local }}/rawdata
+    chmod 700 {{ local }}/secrets {{ local }}/secrets/specs
     [ -s {{ token-file }} ] || (umask 077 && openssl rand -hex 32 > {{ token-file }})
     [ -s {{ local }}/secrets/content-key ] || (umask 077 && openssl rand 32 > {{ local }}/secrets/content-key)
 
@@ -68,10 +70,9 @@ jmx *setups:
       {{ compose }} {{ replace_regex(setups, '(\S+)', '-f ' + server + '/compose.$1.yaml') }} up --detach --wait dc
 
 # Run the server from this build, without Docker, as the image runs it, with the token of local/secrets
-dev: token
+dev: build token
     #!/usr/bin/env bash
     set -euo pipefail
-    ./mvnw -pl {{ server }} -am package dependency:copy-dependencies -DskipTests
     cd {{ server }}
     cp target/data-collector-server-*[0-9T].jar target/dependency/
     # the jars split into a module path and a class path, as Maven Surefire runs the tests
@@ -101,7 +102,7 @@ check +files: build
 run file *settings:
     curl --silent --show-error --fail-with-body --include --request PUT \
       --header "Authorization: Bearer $(cat {{ token-file }})" --header 'Content-Type: text/plain; charset=utf-8' \
-      --data-binary @{{ file }} 'http://localhost:{{ port }}/tasks{{ if settings == "" { "" } else { "?" + replace(settings, " ", "&") } }}'
+      --data-binary @{{ quote(file) }} 'http://localhost:{{ port }}/tasks{{ if settings == "" { "" } else { "?" + replace(settings, " ", "&") } }}'
 
 # The tasks that run and those that ended
 tasks:

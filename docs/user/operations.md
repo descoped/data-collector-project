@@ -344,7 +344,8 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
   after a change.
 - **Certificates.** `local/certs` is mounted as `/certs`, for the specifications that use business certificates.
   [Security](security.md) tells how a bundle is laid out.
-- **Secrets of the specifications.** `local/secrets` is mounted as `/secrets`, read-only: a `secret '...'` of a
+- **Secrets of the specifications.** `local/secrets/specs` is mounted as `/secrets`, read-only, apart from the
+  server's token and content key: a `secret '...'` of a
   specification is a file there named by the secret, read with `data.collector.secrets.provider=mounted` and
   `data.collector.secrets.mounted.directory=/secrets` in `local/conf/application.properties`.
 - **The ports.** Every port is published on 127.0.0.1 only, so dc and the services beside it are not reached from
