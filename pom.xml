@@ -85,8 +85,8 @@
              move between majors together. -->
         <service-provider-api.version>3.1.1</service-provider-api.version>
         <dynamic-configuration.version>3.2.0</dynamic-configuration.version>
-        <secrets-client-api.version>3.2.0-SNAPSHOT</secrets-client-api.version>
-        <secrets-provider.version>3.2.0-SNAPSHOT</secrets-provider.version>
+        <secrets-client-api.version>3.2.0</secrets-client-api.version>
+        <secrets-provider.version>3.2.0</secrets-provider.version>
         <encryption-util.version>4.0.0</encryption-util.version>
         <!-- safe-buffers holds the guarded memory of secrets-client and encryption-util: pinned here so both get the
              same version. -->
