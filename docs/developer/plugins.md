@@ -293,7 +293,7 @@ public CompiledQuery compile(String text) {
 
 A specification uses it as any other language (`QueryLanguageProviderTest`):
 
-```text
+```dc
 specification LINES "lines" {
   uses api 1, regex 1, lines 1
   topic "lines"
@@ -395,7 +395,7 @@ public Map<String, ProvidedFunction> functions() {
 
 and a text calls it in a URL (`FunctionsTest`):
 
-```text
+```dc
 specification FUNCTIONS "functions" {
   uses api 1, jq 1, sign 1
   topic "functions"
@@ -507,7 +507,7 @@ signers.put("sign", new ProvidedSigner("Signs the method, the path with its quer
 
 A text that signs every request to its source with the samples' `hmac.sha256` (shortened from `SignersTest`):
 
-```text
+```dc
 specification SIGNED "signed requests" {
   uses api 1, jq 1, hmac 1
   topic "signed"

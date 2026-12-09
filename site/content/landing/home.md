@@ -17,7 +17,7 @@ secondary-href: "/docs/user/concepts/"
 ## A whole specification
 
 <!-- label: Every unit of Norway's public register of companies -->
-```text
+```dc
 specification Enhetsregisteret "Collect enhetsregiseret" {
   uses api 1, jq 1
   topic "enhetsregister"

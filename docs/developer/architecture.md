@@ -241,7 +241,7 @@ flowchart TB
 The check can be run on its own. The image has a command that reads a file and runs steps 1 to 3, with no server and
 no topic. A text whose URL reads a name it does not have:
 
-```text
+```dc
 specification broken "a mistake" {
   uses api 1, jq 1
   topic "broken"

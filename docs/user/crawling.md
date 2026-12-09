@@ -49,7 +49,7 @@ specifications can.
 `examples/compose/crawl` runs dc, two Lightpanda browsers and a small site with Docker Compose, and crawls the site.
 `examples/README.md` says how to start it. Its `crawl.dc` is the crawl to start from:
 
-```text
+```dc
 specification demo-site "Crawl the demo site through a browser" {
   uses api 1, crawl 1, browser 1
   topic "demo-site"
@@ -93,7 +93,7 @@ closes and the other site were not fetched. The rest of this guide explains each
 A crawl needs a start, a scope, and a way to find more URLs than the start: sitemaps, links, or both. The smallest
 useful crawl of a site:
 
-```text
+```dc
 specification site "The demo site" {
   uses api 1, crawl 1
   topic "site-${run}"
@@ -144,7 +144,7 @@ percent-encoding normalised, `.` and `..` removed from the path, and the fragmen
 
 A crawl may span hosts. A `within` with a whole URL adds another origin:
 
-```text
+```dc
   crawl site "/" {
     within "/" except "/logg-inn", "/sok"
     within "https://filer.example.no/"
@@ -209,7 +209,7 @@ small, and raise the bound when the scope is right.
 `POST /specifications/validate` checks the text and answers with its [diagnostics](../glossary.md#diagnostic)
 ([REST API](rest-api.md)). Here is a crawl whose scope leaves out its own start:
 
-```text
+```dc
 specification demo-site "Crawl the demo site" {
   uses api 1, crawl 1
   topic "demo-site-http"
@@ -320,7 +320,7 @@ dc says who it is in every request: `User-Agent: data-collector/<version>`. It n
 For a service of your own you can fetch what its `robots.txt` closes. It takes two settings that must agree. The text
 says where, with `robots allow`:
 
-```text
+```dc
   crawl site "/" {
     within "/"
     sitemaps from robots

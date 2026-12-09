@@ -43,7 +43,7 @@ A bank's web site. The person's national identity number is typed from the secre
 login in the BankID app, the accounts on the page the browser ends on are stored, and the transactions are read from
 the bank's API with the cookies the login left in the browser.
 
-```text
+```dc
 specification BANK "Accounts of a bank" {
   uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
   topic "bank"
@@ -161,7 +161,7 @@ Without the proxy no session opens.
 
 This journey uses every step but `type` and `wait for redirect`:
 
-```text
+```dc
 specification STEPS "Every step in the browser" {
   uses api 1, journey 1, css 1, browser 1
   topic "steps"
@@ -187,7 +187,7 @@ specification STEPS "Every step in the browser" {
 A journey runs in the browser session of a [fetcher](../glossary.md#fetcher). The fetcher `browser`, which the image
 ships, opens one with the option `engine = 'chromium'`:
 
-```text
+```dc
     fetch with browser(engine = 'chromium')
 ```
 
@@ -214,7 +214,7 @@ the journey's steps in the browser end, dc reads the browser's cookies, once, fo
 for the origins the login lists with `for`. A request, a feed or a crawl names the login with `auth bank`, as any
 other login.
 
-```text
+```dc
   auth bank from login {
     for "https://api.example-bank.no"
   }
@@ -243,7 +243,7 @@ person's login at the issuer in the journey's browser. [The authorization code
 grant](auth.md#the-authorization-code-grant) describes the requests dc makes. The journey it goes through follows
 these rules.
 
-```text
+```dc
   journey login {
     fetch with browser(engine = 'chromium')
     wait for redirect up to 5m
@@ -360,7 +360,7 @@ journey reaches.
 
 This journey's `select` takes its option from a parameter that reads a setting, and its `click` has an XPath selector:
 
-```text
+```dc
 specification FORM "A form on a page" {
   uses api 1, journey 1, css 1, xpath 1, browser 1
   topic "form"

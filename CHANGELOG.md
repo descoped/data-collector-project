@@ -36,6 +36,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   one text collects to a topic for each value.
 - CSS selectors for HTML, beside jq, XPath and regular expressions. A query's text is never a template: jq and XPath
   get values of the run through bindings, `with { name }`.
+- A TextMate grammar of the language, `docs/language/dc.tmLanguage.json`, written from the tables of the features,
+  so editors and the documentation site colour a specification (a Markdown code block names it `dc` or `dcl`).
 
 **Trying a specification before it runs**
 

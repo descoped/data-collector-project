@@ -188,8 +188,9 @@ class FormatterTest {
     @Test
     void theExampleInTheDocumentFormatsAsShown() {
         String[] blocks = formattingSection().split("Before and after", 2)[1].split("```");
-        String before = blocks[1].substring(1);
-        String after = blocks[3].substring(1);
+        // each block after its fence's line, which names the language
+        String before = blocks[1].substring(blocks[1].indexOf('\n') + 1);
+        String after = blocks[3].substring(blocks[3].indexOf('\n') + 1);
         assertEquals(after, format(before));
     }
 

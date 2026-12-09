@@ -44,7 +44,7 @@ with a login names the feature on its [`uses` line](../glossary.md#uses-line): `
 The Altinn 3 example of `examples/specs`, `altinn3-test-spec.dc`. Maskinporten gives a token by the JWT bearer grant,
 Altinn exchanges it for a token of its own, and every request to Altinn carries that one.
 
-```text
+```dc
 specification ALTINN-TEST "Altinn 3" {
   uses api 1, auth 1, jq 1, regex 1
   topic "altinn-test"
@@ -169,7 +169,7 @@ The [table of words](#words) gives, for each word, where it stands and how often
 A login by requests is for a source that has no standard grant. Its block holds the requests that get a token, then
 the headers the token gives, then the origins besides the source's that those headers may go to.
 
-```text
+```dc
 specification MOVEIT "Files behind a login by requests" {
   uses api 1, auth 1, jq 1
   topic "moveit"
@@ -245,7 +245,7 @@ itself and the grant, and dc makes the requests the standards describe. `auth 1`
 A token may be bound to a key dc holds, by DPoP (RFC 9449) or by the client's certificate (RFC 8705), and a login may
 hold to the FAPI 2.0 Security Profile.
 
-```text
+```dc
 specification RECORDS "Records by the client credentials grant" {
   uses api 1, auth 1, jq 1
   topic "records"
@@ -405,7 +405,7 @@ client line is `client certificate` or `client key` (`auth.client-proof`).
 client earlier, outside dc. It is a credential, as a key is: bound to the issuers it may go to
 ([Credentials bound to issuers](#credentials-bound-to-issuers)), never a value, never in the text.
 
-```text
+```dc
   auth api oauth {
     issuer "https://login.example.org/"
     client id "dc-collector"
@@ -452,7 +452,7 @@ of the name, with a pushed authorization request (RFC 9126), PKCE (RFC 7636) and
 catches in the browser. [A login through a journey](journey.md#a-login-through-a-journey) gives the rules of that
 journey.
 
-```text
+```dc
 specification PERSON "Records a person logs in to" {
   uses api 1, journey 1, auth 1, jq 1, browser 1
   topic "person-records"
@@ -595,7 +595,7 @@ bound to. A text that does not is refused with `auth.tls-bundle`. The issuer's m
 `tls_client_certificate_bound_access_tokens` is `true`, or the login fails before the token request, since an issuer
 that does not bind the token would give one that works without the certificate. The token is `Bearer`.
 
-```text
+```dc
 specification LEDGER "A ledger behind certificate-bound tokens" {
   uses api 1, auth 1, jq 1
   topic "ledger"
@@ -710,7 +710,7 @@ request that names the login and goes to another origin fails before it is sent,
 whole, the check refuses it with `check.not-for-host`. A crawl's login goes to the same origins, for every request of
 the crawl, `robots.txt` and sitemaps included.
 
-```text
+```dc
 specification INTRANET "A site behind a login" {
   uses api 1, crawl 1, auth 1
   topic "intranet"
@@ -769,7 +769,7 @@ The reading of the text reports what the model cannot hold, before these checks:
 This text signs a JWT bearer grant with a client secret, sets the claim `iss` itself, and sends its login to a host
 that is not the source's:
 
-```text
+```dc
 specification WRONG "Mistakes of an oauth login" {
   uses api 1, auth 1, jq 1
   topic "wrong"

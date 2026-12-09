@@ -9,6 +9,7 @@ import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.dsl.language.FeatureTables;
 import io.descoped.dc.dsl.language.Part;
 import io.descoped.dc.dsl.language.SlotKind;
+import io.descoped.dc.dsl.language.TextMateGrammar;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.test.language.LanguageDocuments;
@@ -36,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * never by hand: each feature's JSON document is the file {@code <name>-<version>.json} and has the form of
  * {@code feature.schema.json}; no file is left of a feature dc does not have; each feature's Markdown document,
  * {@code <name>.md}, holds its tables as {@link FeatureTables} writes them; and what a table names (a code, a block,
- * a kind of slot) is defined. {@code -Dgolden.update=true} writes the files.
+ * a kind of slot) is defined; and the TextMate grammar of the language, {@code dc.tmLanguage.json}, is written from the
+ * same tables. {@code -Dgolden.update=true} writes the files.
  */
 class LanguageDocumentsTest {
 
@@ -63,11 +65,19 @@ class LanguageDocumentsTest {
         Set<String> expected = features().stream().map(FeatureDocument::fileName)
                 .collect(Collectors.toCollection(TreeSet::new));
         expected.add("feature.schema.json");
+        expected.add(TextMateGrammar.FILE_NAME);
         try (Stream<Path> files = Files.list(LanguageDocuments.directory())) {
             Set<String> found = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".json"))
                     .collect(Collectors.toCollection(TreeSet::new));
             assertEquals(expected, found);
         }
+    }
+
+    // the TextMate grammar that the site and editors colour a text with is written from the same tables
+    @Test
+    void theGrammarOfTheColoursIsWrittenFromTheTables() {
+        LanguageDocuments.assertGolden(TextMateGrammar.json(features()),
+                LanguageDocuments.directory().resolve(TextMateGrammar.FILE_NAME));
     }
 
     @Test

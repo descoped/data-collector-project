@@ -69,7 +69,7 @@ the headers that the token gives, then any origins besides the source's that the
 example, `examples/specs/moveit-test-spec.dc`, posts a user name and a password and gets a token. These are its
 first lines, its login and the first request that names it:
 
-```text
+```dc
 specification MOVEIT-TEST "MoveIt Test" {
   uses api 1, auth 1, jq 1
   topic "moveit-test"
@@ -153,7 +153,7 @@ Every request of the specification names `auth altinn`. When the Altinn token en
 A login may use another, but never one that uses it. Logins that use each other in a ring are refused when the text
 is checked. This text has two logins that each use the other:
 
-```text
+```dc
 specification RING "Two logins in a ring" {
   uses api 1, auth 1, jq 1
   topic "ring"
@@ -294,7 +294,7 @@ issuer may refuse what dc signs when the clocks differ. The login goes on.
 `grant_type=client_credentials`, the `scope`, each `resource`, and the client's proof: a signed client assertion for a
 certificate or a key, HTTP Basic for a client secret, or mutual TLS for `client tls`.
 
-```text
+```dc
 specification RECORDS "Records behind a FAPI 2.0 issuer" {
   uses api 1, auth 1, jq 1
   topic "records"
@@ -340,7 +340,7 @@ lists: `aud` (the issuer), `iss` (the client id), `iat`, `exp` (60 seconds later
 token is in the secrets provider under the name. It is a credential, bound to its issuers like a key. It is never a
 value and never in the text.
 
-```text
+```dc
 specification ACCOUNTS "Accounts with a refresh token" {
   uses api 1, auth 1, jq 1
   topic "accounts"
@@ -462,7 +462,7 @@ The HelseID shape of [The client credentials grant](#the-client-credentials-gran
 grant does not. Here is the FREG login of [the worked example](#maskinporten-a-worked-example) with `profile fapi 2`
 added:
 
-```text
+```dc
 specification FREG "FREG under FAPI 2.0" {
   uses api 1, auth 1, xpath 1
   topic "freg"
@@ -609,7 +609,7 @@ them to the requests that name it.
 
 The example `examples/compose/journey` runs one against a small demo site:
 
-```text
+```dc
 specification demo-bank "Log in to the demo site through a browser" {
   uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
   topic "demo-bank"
@@ -744,7 +744,7 @@ A [dry run](../glossary.md#dry-run) of a journey is refused, as it would open a 
 journey's browser, and dc gets the token. dc uses a pushed authorization request (RFC 9126) and PKCE (RFC 7636), and
 needs an issuer that offers both.
 
-```text
+```dc
 specification PERSON "Records a person logs in to" {
   uses api 1, journey 1, auth 1, jq 1, browser 1
   topic "person-records"
