@@ -24,7 +24,7 @@ flowchart LR
     server -->|"GET /enheter/?page=..."| brreg["data.brreg.no"]
     server --> topic["topic enhetsregister"]
     server --> pages["topic enhetsregister-pages"]
-    topic --> disk["examples/target/avro/rawdata-store"]
+    topic --> disk["data-collector-server/local/rawdata/store"]
     pages --> disk
 ```
 
@@ -33,77 +33,60 @@ flowchart LR
 - A copy of the dc repository. The commands of this guide start in its root unless they say otherwise.
 - JDK 27, to build the server. `./mvnw` is in the repository and fetches Maven itself.
 - Docker with `docker compose`, to build the image and run it.
-- `curl`, `make` and `openssl`. The examples' `Makefile` makes the server's token with `openssl`.
+- [`just`](https://just.systems), which runs the tasks of the repository's `justfile`, and `curl` and `openssl`.
+  `just` makes the server's token with `openssl`.
 - `jq`, to read the JSON that dc stores. It is optional.
 - Access from the server to `https://data.brreg.no`, the public API of Enhetsregisteret, the Norwegian register of
   legal entities.
 
-## Build the image
-
-dc is not released yet. The published image will be `descoped/data-collector` on Docker Hub; until then you build the
-image yourself. One script builds the server with Maven and then the debug variant of the image, tagged
-`data-collector:dev`:
-
-```sh
-cd data-collector-server
-./build-dev.sh
-```
-
-The script runs these two commands:
-
-```sh
-./mvnw -pl data-collector-server -am clean package -DskipTests
-docker build -t data-collector:dev --target debug data-collector-server
-```
-
-`make build-data-collector-dev-image`, in `examples/`, does the same. The debug image is the regular image with the
-diagnostic tools of the JDK added, none of them on. [Operations](operations.md) tells the three variants of the image
-apart.
-
-Check that the image is there:
-
-```console
-$ docker images data-collector:dev
-IMAGE                ID             DISK USAGE   CONTENT SIZE   EXTRA
-data-collector:dev   bcb7967a873e        383MB          114MB
-```
+`just` with no arguments lists every task.
 
 ## Start the server
 
-The folder `examples/` has a `Makefile`, compose files and configuration profiles. The profile `filesystem` makes the
-server write each topic as files under `examples/target`. Start the server with that profile and the image you built:
+dc is not released yet. The published image will be `descoped/data-collector` on Docker Hub; until then you build the
+image yourself. One command builds the server with Maven, builds its image, starts it with a browser for crawls, and
+waits until the server is ready:
 
 ```sh
-cd examples
-make start-filesystem-dev
+just up
 ```
 
-This runs `docker compose -f docker-compose-filesystem.yml up -d` with the image `data-collector:dev`. The compose
-file mounts four folders of `examples/` in the container:
+`just up` runs these commands:
 
-| Folder in `examples/` | In the container | What it holds |
+```sh
+rm -rf data-collector-server/target/dependency data-collector-server/target/classpath
+./mvnw -pl data-collector-server -am package -DskipTests
+just token
+DC_USER="$(id -u):0" docker compose -f data-collector-server/compose.yaml up --build --detach --wait
+```
+
+The image is the regular variant, tagged `data-collector:dev`. [Operations](operations.md) tells the three variants
+apart. The compose file, `data-collector-server/compose.yaml`, starts two containers: the server, and Lightpanda, the
+browser that crawls which render their pages use. It mounts three folders of `data-collector-server/local/`, which
+git ignores, in the server's container:
+
+| Folder in `data-collector-server/local/` | In the container | What it holds |
 |---|---|---|
-| `profile/filesystem/conf` | `/conf` | the configuration, `application.properties`, and the log configuration |
-| `.dc-secrets` | `/dc-secrets`, read-only | the server's token |
-| `certs` | `/certs` | client certificates; empty here |
-| `target` | `/target` | the topics the server writes |
+| `rawdata` | `/rawdata` | the topics the server writes, as Avro files |
+| `conf` | `/conf`, read-only | configuration of your own, `application.properties`; empty here |
+| `certs` | `/certs`, read-only | client certificates; empty here |
 
-The profile's `application.properties` chooses where the topics go. These are its main lines:
+The compose file sets where the topics go as environment variables. A variable that starts with `DC_` sets the key
+after the prefix. These are its main lines:
 
-```properties
-content.stream.connector=rawdata
-rawdata.client.provider=filesystem
-filesystem.storage-folder=/target/avro/rawdata-store
-local-temp-folder=/target/avro/temp
+```yaml
+DC_rawdata.client.provider: filesystem
+DC_filesystem.storage-folder: /rawdata/store
+DC_local-temp-folder: /rawdata/temp
 ```
 
-`content.stream.connector` names the [content store](../glossary.md#content-store) the server writes topics with:
-`rawdata` writes them with the rawdata client. `rawdata.client.provider=filesystem` makes the rawdata client keep them
-as files, in `filesystem.storage-folder`. The image's own default is `memory`, which keeps topics only while the
-server runs. [Configuration](configuration.md) has every key.
+The server writes topics with the rawdata client (`content.stream.connector=rawdata`, the image's default).
+`rawdata.client.provider=filesystem` makes the rawdata client keep them as files, in `filesystem.storage-folder`. The
+image's own default is `memory`, which keeps topics only while the server runs. [Configuration](configuration.md) has
+every key.
 
-Follow the server's log with `make tail-filesystem-dev`, and stop following with Ctrl-C. The server has started when
-the log has these lines:
+The server runs as your user, in group 0, so the files it writes in `local/rawdata` are yours. Follow its log with
+`just logs`, and stop following with Ctrl-C. The server has started when the log has these lines:
 
 ```
 22:46:26.802 [main] INFO  UndertowApplication - Started Data Collector. PID 1
@@ -111,66 +94,51 @@ the log has these lines:
 22:46:26.802 [main] INFO  Server - Server started in 1168ms..
 ```
 
-The container runs as the user 10001. On Docker Desktop the mounted folders are writable from the container. On Linux,
-`examples/target` must be writable for that user, or the server cannot write its topics.
-
 ### The bearer token
 
 Every endpoint of the server requires a bearer token in the header `Authorization`. The server does not start without
 one. The token is a [secret](../glossary.md#secret), never a value of the configuration: the server reads it with the
-secrets client. The first time `make` runs in `examples/`, it makes a token of 64 random hexadecimal characters as the
-file `examples/.dc-secrets/bearer-token`, which git ignores. A token of your own in that file replaces it. The server
-does not start with a token shorter than 32 bytes. The file is readable by every user of the machine, as the
-container's user must read it, so on a shared machine write a token of your own elsewhere and mount that.
+secrets client. The first time, `just up` makes a token of 64 random hexadecimal characters as the file
+`data-collector-server/local/secrets/bearer-token`, readable by you alone. A token of your own in that file replaces
+it. The server does not start with a token shorter than 32 bytes.
 
-The compose file gives the server three keys as environment variables. A variable that starts with `DC_` sets the key
-after the prefix:
+The compose file gives the file to the server as a compose secret, in `/run/secrets`, and names it with three keys:
 
 ```yaml
-environment:
-  - DC_http.authentication.secrets.provider=mounted
-  - DC_http.authentication.secrets.mounted.directory=/dc-secrets
-  - DC_http.authentication.bearer.secret=bearer-token
+DC_http.authentication.secrets.provider: mounted
+DC_http.authentication.secrets.mounted.directory: /run/secrets
+DC_http.authentication.bearer.secret: bearer-token
 ```
 
 The secrets provider `mounted` reads a secret as a file in its folder, and `http.authentication.bearer.secret` names
 the file. [Security](security.md) tells more about the token and the secret stores.
 
-The commands below send the token from the variable `DC_TOKEN`. Set it in the shell you use, in `examples/`:
+The commands below send the token from the variable `DC_TOKEN`. Set it in the shell you use, in the root of the
+repository:
 
 ```sh
-export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
+export DC_TOKEN="$(cat data-collector-server/local/secrets/bearer-token)"
 ```
+
+`just tasks`, `just health` and `just run` send it themselves.
 
 ### Another port
 
 The compose file publishes the server's port 9990, and 9992 for JMX, on the loopback address of your machine only. If
-another program uses port 9990, give the server another port with a compose file of your own that replaces the ports.
-This one, `ports.yml`, publishes the server on port 19967 of the loopback address:
-
-```yaml
-services:
-  data-collector-filesystem:
-    ports: !override
-      - 127.0.0.1:19967:9990
-```
-
-Start the server with both files, and a project name of your own:
+another program uses port 9990, give the server another port with `DC_PORT`:
 
 ```sh
-WORKDIR="$PWD" PROFILE=filesystem DC_IMAGE=data-collector:dev \
-  docker compose -p dc-getting-started -f docker-compose-filesystem.yml -f ports.yml up -d
+DC_PORT=19967 just up
 ```
 
-The answers in this guide come from a server started this way, on port 19967. With `make start-filesystem-dev` the
-port is 9990: use that port in every address below.
+The answers in this guide come from a server on port 9990.
 
 ### Check that the server answers
 
 Without the token the server answers `401 Unauthorized`, and names the scheme it takes:
 
 ```console
-$ curl -i 'http://localhost:19967/ping'
+$ curl -i 'http://localhost:9990/ping'
 HTTP/1.1 401 Unauthorized
 WWW-Authenticate: Bearer realm="data-collector"
 Content-Length: 0
@@ -179,11 +147,11 @@ Content-Length: 0
 With the token, `/ping` answers `200 OK` with no body, and `/health/ready` answers `200 OK` when the server is ready:
 
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/ping'
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/ping'
 HTTP/1.1 200 OK
 Content-Length: 0
 
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/health/ready'
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/health/ready'
 HTTP/1.1 200 OK
 Content-Length: 0
 ```
@@ -236,8 +204,8 @@ specification Enhetsregisteret "Collect enhetsregiseret" {
 nothing. The body is the text of the specification. `--data-binary` sends the file as it is:
 
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X POST 'http://localhost:19967/specifications/validate' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X POST 'http://localhost:9990/specifications/validate' \
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 200 OK
 Content-Type: application/json
 ```
@@ -278,10 +246,12 @@ The image can also check a specification file without a server. It checks the fi
 result and runs nothing:
 
 ```console
-$ docker run --rm --volume "$PWD/specs/enhetsregisteret-test-spec.dc:/spec.dc:ro" \
+$ docker run --rm --volume "$PWD/examples/specs/enhetsregisteret-test-spec.dc:/spec.dc:ro" \
          --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc
 /spec.dc: valid
 ```
+
+`just check examples/specs/enhetsregisteret-test-spec.dc` does the same, and takes several files.
 
 It ends with the exit code 1 when the file has a mistake, and prints each diagnostic on a line of its own.
 
@@ -295,21 +265,22 @@ query parameters are [task settings](../glossary.md#task-settings):
 - `read-ahead=30` lets the feed ask for its next page while fewer than 30 positions are waiting to be written.
 
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:19967/tasks?limit=499&read-ahead=30' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:9990/tasks?limit=499&read-ahead=30' \
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 201 Created
 Content-Length: 0
 ```
 
-`make collect-enheter-test` sends the same request, to port 9990. The answer has no body and does not give the id of
-the task. A specification that is not valid starts no task: the answer is `400 Bad Request`, with its diagnostics.
+`just run examples/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30` sends the same request. The answer has
+no body and does not give the id of the task. A specification that is not valid starts no task: the answer is `400 Bad
+Request`, with its diagnostics.
 
 A topic has one writer, so the server runs one task on a topic at a time. The same request while the task runs is
 answered `409 Conflict`:
 
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:19967/tasks?limit=499&read-ahead=30' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:9990/tasks?limit=499&read-ahead=30' \
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 409 Conflict
 Content-Length: 0
 ```
@@ -319,7 +290,7 @@ Content-Length: 0
 `GET /tasks` lists the running tasks:
 
 ```console
-$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/tasks'
+$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/tasks'
 ```
 
 ```http
@@ -335,7 +306,7 @@ positions it has published. When a task ends, it leaves `GET /tasks`, and its la
 `worker-history`, the newest first. This task ended in less than two seconds. Its report, trimmed:
 
 ```console
-$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/health'
+$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/health'
 ```
 
 ```http
@@ -379,7 +350,7 @@ A task without a limit runs until the source ends. To stop a task before it ends
 
 ```console
 $ curl -i -H "Authorization: Bearer $DC_TOKEN" -X DELETE \
-       'http://localhost:19967/tasks/01a257da-30f2-79d6-bd48-337f37d86ac5'
+       'http://localhost:9990/tasks/01a257da-30f2-79d6-bd48-337f37d86ac5'
 HTTP/1.1 200 OK
 ```
 
@@ -389,47 +360,47 @@ An id that no running task has is answered `400 Bad Request`.
 
 ### The topic on disk
 
-The task wrote two topics: `enhetsregister`, with one position for each organisation, and `enhetsregister-pages`,
-with each [page](../glossary.md#page) it completed. The profile keeps them under `examples/target/avro`:
+The task wrote two topics: `enhetsregister`, with one position for each organisation, and `enhetsregister-pages`, with
+each [page](../glossary.md#page) it completed. The compose file keeps them under `data-collector-server/local/rawdata`:
 
 ```console
-$ find target/avro -type f
-target/avro/temp/enhetsregister-pages/.lock
-target/avro/temp/enhetsregister/.lock
-target/avro/rawdata-store/enhetsregister-pages/segments/0000000000000000000.avro
-target/avro/rawdata-store/enhetsregister/segments/0000000000000000000.avro
+$ find data-collector-server/local/rawdata -type f
+data-collector-server/local/rawdata/store/.rawdata-store
+data-collector-server/local/rawdata/temp/enhetsregister-pages/.lock
+data-collector-server/local/rawdata/temp/enhetsregister/.lock
+data-collector-server/local/rawdata/store/enhetsregister-pages/segments/0000000000000000000.avro
+data-collector-server/local/rawdata/store/enhetsregister/segments/0000000000000000000.avro
 ```
 
-Each topic is a folder of segments, Avro files of the rawdata client. The server reads them back; they are not meant
-to be read by hand.
+Each topic is a folder of segments, Avro files of the rawdata client, on your machine where any reader of Avro opens
+them. The server reads them back when a task resumes.
 
 ### Read the messages
 
 The server can write the messages of one topic as plain files, one folder for each position. Three keys turn this on.
-A file `application-override.properties` beside `application.properties` adds keys to the profile, and git ignores
-it. Write it as `examples/profile/filesystem/conf/application-override.properties`:
+The server reads keys of your own from `/conf/application.properties`, which is the file
+`data-collector-server/local/conf/application.properties`. Write it with these lines:
 
 ```properties
 data.collector.rawdata.dump.enabled=true
 data.collector.rawdata.dump.topic=enhetsregister
-data.collector.rawdata.dump.location=/target/dump
+data.collector.rawdata.dump.location=/rawdata/dump
 ```
 
 The server reads the keys when it starts, so restart it:
 
 ```sh
-docker compose -p dc-getting-started restart
+just restart
 ```
 
-With `make start-filesystem-dev`, the project name is `examples`, the name of the folder. The log then has the line
-`Starting rawdata exporter!`. The server writes every message of the topic, from its first position, and goes on with
-those a later task adds while the server runs. Each position is a folder under `target/dump/enhetsregister`, with one
-file for each part of the message:
+The log then has the line `Starting rawdata exporter!`. The server writes every message of the topic, from its first
+position, and goes on with those a later task adds while the server runs. Each position is a folder under
+`data-collector-server/local/rawdata/dump/enhetsregister`, with one file for each part of the message:
 
 ```console
-$ ls target/dump/enhetsregister | wc -l
+$ ls data-collector-server/local/rawdata/dump/enhetsregister | wc -l
      476
-$ ls target/dump/enhetsregister/916627939
+$ ls data-collector-server/local/rawdata/dump/enhetsregister/916627939
 enhet.json
 manifest.json
 ```
@@ -438,7 +409,7 @@ manifest.json
 
 ```console
 $ jq '{organisasjonsnummer, navn, organisasjonsform: .organisasjonsform.beskrivelse}' \
-     target/dump/enhetsregister/916627939/enhet.json
+     data-collector-server/local/rawdata/dump/enhetsregister/916627939/enhet.json
 ```
 
 ```json
@@ -492,10 +463,10 @@ The integrity check reads a topic from its first position to its last and counts
 than once. Start it with `PUT`, and read its result with `GET`:
 
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:19967/check-integrity/enhetsregister'
+$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:9990/check-integrity/enhetsregister'
 HTTP/1.1 201 Created
 
-$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:19967/check-integrity/enhetsregister'
+$ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/check-integrity/enhetsregister'
 ```
 
 ```http
@@ -548,21 +519,17 @@ each position once. [Concepts](concepts.md) tells how the stream keeps this.
 ## Stop the server
 
 ```sh
-make stop-filesystem-dev
+just down
 ```
 
-This runs `docker compose -f docker-compose-filesystem.yml down -v`, which stops the server and removes its container.
-The server asks its running tasks to stop, and waits for them at most 30 seconds
-(`data.collector.worker.stop.timeoutInSeconds`) before it closes its topics. A server started with
-`-p dc-getting-started` is stopped with the same name:
+This runs `docker compose -f data-collector-server/compose.yaml down`, which stops the server and the browser and
+removes their containers. The server asks its running tasks to stop, and waits for them at most 30 seconds
+(`data.collector.worker.stop.timeoutInSeconds`) before it closes its topics.
 
-```sh
-docker compose -p dc-getting-started down -v
-```
-
-The topics stay in `examples/target`, and the token in `examples/.dc-secrets`. Remove `examples/target` to start
-again from nothing. What the server keeps in the container, among it the index of the integrity check and what the
-host limiter learned of each host, is under `/var/lib/dc` and goes with the container.
+The topics stay in `data-collector-server/local/rawdata`, and the token in `data-collector-server/local/secrets`.
+`just clean` stops the server too and removes `local/rawdata`, to start again from nothing. What the server keeps in
+the container, among it the index of the integrity check and what the host limiter learned of each host, is under
+`/var/lib/dc` and goes with the container.
 
 ## Where to go next
 
@@ -573,5 +540,6 @@ host limiter learned of each host, is under `/var/lib/dc` and goes with the cont
 - [The specification language](../language/README.md): the rules of every word.
 - [The REST API](rest-api.md): every endpoint, its parameters and its answers.
 - [Configuration](configuration.md): every key, and how to set it.
-- [Operations](operations.md): the image, the other compose setups of `examples/`, plug-ins, health and metrics.
+- [Operations](operations.md): the image, the other setups of the stack (PostgreSQL, encryption, metrics, buckets),
+  plug-ins, health and metrics.
 - [Security](security.md): the token, secrets and where credentials may go.

@@ -1,0 +1,3 @@
+# The image takes only what the Dockerfile copies (target/, docker/). local/ holds the stack's token, content key and
+# topics, which never go to the build.
+local/

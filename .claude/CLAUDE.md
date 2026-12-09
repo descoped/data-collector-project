@@ -60,14 +60,14 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
 - **JDK 27 baseline** (`maven.compiler.release` 27; owner's decision, 2026-11-26): dc is built for, tested on and runs
   on JDK 27 only (`ci.yml`, the image). JDK 17 and JDK 28 are out of scope. Its preview features are on everywhere
   (`--enable-preview`: javac, Javadoc, every Surefire `argLine` after `@{argLine}` as `${preview.argLine}`, the
-  server's `java.args` and `check.args`, `build-and-run.sh`, `sonar.java.enablePreview`), for the structured
+  server's `java.args` and `check.args`, the `justfile`'s recipe `dev`, `sonar.java.enablePreview`), for the structured
   concurrency of the engine. They are used only for `StructuredTaskScope` and its types, each use
   with `@SuppressWarnings("preview")`, and only in `io.descoped.dc.core.engine.TaskGroup`, which names the API by
   its full name (an import of a preview API cannot carry the suppression). The secrets client keeps secrets in guarded
   native memory and needs native access: `--enable-native-access=io.descoped.safe` in every Surefire `argLine`
   after `${preview.argLine}` as `${native-access.argLine}` (empty in the modules whose tests make no secrets client,
   `ALL-UNNAMED` in the samples that run on the class path (the module `embedding` runs on the module path, with it empty)), in the server's `java.args` and `check.args`, and in
-  `build-and-run.sh`.
+  the `justfile`'s recipe `dev`.
 - **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the modernisation
   is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message per position, in
   the source's order, each position once, also after a resume; nothing after a refused publish; a page in

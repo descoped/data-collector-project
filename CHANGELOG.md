@@ -132,6 +132,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   ([sdk]). The server and its plug-ins are in the image only. The tag is `v4.0.0`. SNAPSHOT jars are at
   `https://maven.descoped.io/`.
 - All modules are in one repository with one version.
+- A `justfile` at the root replaces the `Makefile` and the scripts of the server and the examples: `just up` builds the
+  image from the checkout and starts it with a browser for crawls, the topics written as Avro files to
+  `data-collector-server/local/rawdata` and the token made in `local/secrets`; `just up postgres encrypted metrics gcs
+  s3` adds a setup of its own each (PostgreSQL 18 with Adminer, encrypted content, Prometheus and Grafana, buckets);
+  `just run`, `just tasks` and `just health` talk to the server, `just check` checks specification files, and
+  `just dev` runs the server without Docker ([administration]).
 - The configuration is read once, at startup. `io.descoped.dc` logs at `INFO`.
 
 **Requests**
@@ -195,8 +201,6 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   restart; a failed recovery says `FAILED`.
 - Before the first integrity check, `GET /check-integrity` and `GET /recovery` list nothing (they answered `500` and
   `400`).
-- `build-and-run.sh` starts the server with the arguments of the image (`docker/java.args`) and, unless the
-  environment names one, the token of the examples, `examples/.dc-secrets/bearer-token`.
 
 ### Security
 

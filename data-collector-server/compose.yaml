@@ -1,0 +1,97 @@
+# A whole dc to try on one machine: the server, built from this repository, and a browser (Lightpanda) for the crawls
+# that render their pages. What it collects is written as Avro files to local/rawdata, a folder of this machine, so
+# that they can be opened where they are. For development only: every port is published on 127.0.0.1.
+#
+#   just up                      build the jars and the image, start, and wait until dc is ready (justfile, the root)
+#   just up postgres metrics     the same with the setups of compose.postgres.yaml and compose.metrics.yaml
+#   just down                    stop; local/ is kept
+#
+# Without just, from the root of the repository:
+#
+#   ./mvnw -pl data-collector-server -am package -DskipTests
+#   just token                   (or write a token of your own to data-collector-server/local/secrets/bearer-token)
+#   DC_USER="$(id -u):0" docker compose -f data-collector-server/compose.yaml up --build --wait
+#
+# The setups, each a file next to this one that changes it: postgres (the topics in PostgreSQL 18, with adminer),
+# encrypted (the content encrypted with a key of local/secrets), metrics (Prometheus and Grafana), gcs and s3 (the
+# topics in a bucket of Google Cloud Storage or Amazon S3). A port that is taken on this machine is moved with
+# DC_PORT, DC_JMX_PORT, ADMINER_PORT, PROMETHEUS_PORT or GRAFANA_PORT (DC_PORT=9991 just up).
+name: dc
+
+services:
+
+  dc:
+    build: .
+    image: ${DC_IMAGE:-data-collector:dev}
+    # The server runs as the user of this machine (just sets DC_USER to its uid, in group 0, which the image lets
+    # write its folders), so the files it writes to local/ are that user's.
+    user: ${DC_USER:-10001:0}
+    ports:
+      - "127.0.0.1:${DC_PORT:-9990}:9990"
+      # JMX, when JAVA_TOOL_OPTIONS turns it on (just jmx); nothing answers here otherwise
+      - "127.0.0.1:${DC_JMX_PORT:-9992}:9992"
+    environment:
+      # Every endpoint requires the bearer token, read with the secrets provider mounted from the compose secrets
+      DC_http.authentication.secrets.provider: mounted
+      DC_http.authentication.secrets.mounted.directory: /run/secrets
+      DC_http.authentication.bearer.secret: bearer-token
+      # The topics: Avro files in local/rawdata, a file closed each minute, so that what was collected is soon there
+      DC_rawdata.client.provider: filesystem
+      DC_filesystem.storage-folder: /rawdata/store
+      DC_local-temp-folder: /rawdata/temp
+      DC_avro-file.max.seconds: "60"
+      DC_avro-file.max.bytes: "67108864"
+      DC_avro-file.sync.interval: "200"
+      DC_listing.min-interval-seconds: "0"
+      # The client certificates of the specifications that use them, one folder each in local/certs
+      DC_data.collector.certs.directory: /certs
+      # The browser of the fetcher browser: one Lightpanda of 5 pages at once
+      DC_data.collector.browser.endpoints: ws://browser:9222/
+      DC_data.collector.browser.slots-per-endpoint: "5"
+      JAVA_TOOL_OPTIONS: ${DC_JAVA_TOOL_OPTIONS:-}
+    secrets:
+      - bearer-token
+    volumes:
+      # more configuration, if local/conf/application.properties is there: it adds keys; a key set above, as a DC_
+      # variable, wins over the file
+      - ./local/conf:/conf:ro
+      - ./local/certs:/certs:ro
+      # the secrets of the specifications, as files named by their secrets (data.collector.secrets.mounted.directory);
+      # a folder of their own, so the server's token and content key are no names a specification can ask for
+      - ./local/secrets/specs:/secrets:ro
+      - ./local/rawdata:/rawdata
+    # dc answers /health/ready with 200 while it runs and no task has lost its content stream; it requires the token
+    healthcheck:
+      # busybox's shell and wget, which the regular and debug images have (the distroless image has neither)
+      test: ["CMD", "/busybox/sh", "-c", "wget -q -O /dev/null --header \"Authorization: Bearer $$(cat /run/secrets/bearer-token)\" http://127.0.0.1:9990/health/ready"]
+      start_period: 60s
+      start_interval: 2s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      browser:
+        condition: service_healthy
+
+  # Lightpanda, the browser the fetcher browser drives, as an operator runs it: telemetry off, the pages kept from
+  # private addresses, its port published nowhere (whoever reaches it drives it). It answers a connection only when the
+  # Host header is the name of --advertise-host, which is the name dc reaches it by.
+  browser:
+    image: lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28
+    environment:
+      LIGHTPANDA_DISABLE_TELEMETRY: "true"
+    restart: on-failure
+    entrypoint: [/usr/bin/tini, --, /bin/lightpanda, serve, --host, 0.0.0.0, --port, "9222",
+                 --cdp-max-connections, "5", --block-private-networks, --advertise-host, browser]
+    # healthy when its DevTools port takes a connection: the image has bash, and no curl or wget
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9222"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+secrets:
+  bearer-token:
+    file: ./local/secrets/bearer-token

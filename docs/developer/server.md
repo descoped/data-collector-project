@@ -68,8 +68,7 @@ connector `rawdata`, the query language `css`, the fetcher `browser`, the provid
 | `data-collector-server/src/main/resources/log4j2.xml`, `log4j2-logstash.xml`, `log4j2-check.xml` | The logging of the server, of the image's JSON logs, and of the check. |
 | `data-collector-server/src/main/resources/worker.config/page-test.dc` | An example specification, which the tests of the language read. |
 | `data-collector-server/Dockerfile`, `docker/` | The image and the files it adds. |
-| `data-collector-server/build-dev.sh`, `build-and-run.sh`, `run-dev.sh` | Scripts for a developer's machine. |
-| `data-collector-server/docker-compose.yml`, `init-db-and-user.sql`, `docker-postgres-init-db.bash` | A PostgreSQL 18 and Adminer for running the server against PostgreSQL on a developer's machine. |
+| `data-collector-server/compose.yaml`, `compose.*.yaml`, `compose/` | The stack for a developer's machine and its setups, which the root's `justfile` starts ([operations](../user/operations.md#the-stack)). |
 
 ## How the server starts and stops
 
@@ -685,12 +684,12 @@ A plug-in cannot add any of these. It gives providers of the plug-in API ([plug-
 
 ## The image's build
 
-The image is built from what Maven has built, with the module's directory as the context. `build-dev.sh` builds the
-debug image as `data-collector:dev`:
+The image is built from what Maven has built, with the module's directory as the context. `just image` builds it, the
+regular variant unless another is named, as `data-collector:<variant>`:
 
 ```sh
-(cd .. && ./mvnw -pl data-collector-server -am clean package -DskipTests) &&\
-docker build -t data-collector:dev --target debug .
+./mvnw -pl data-collector-server -am package -DskipTests
+docker build --tag data-collector:debug --target debug data-collector-server
 ```
 
 The regular image is the last stage, built when no target is named (`docker build -t data-collector
@@ -799,21 +798,20 @@ called with `java`, so it works in the distroless image, which has no shell:
 docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java data-collector @/opt/dc/check.args /spec.dc
 ```
 
-### The scripts
+### On a developer's machine
 
-`build-and-run.sh` runs the server on a developer's machine without Docker. It runs `clean verify
-dependency:copy-dependencies -DskipTests` on the module and the modules it needs, copies the server's jar into
-`target/dependency`, splits the jars with `SplitModulePath` into `target/dependency` and `target/classpath`, and starts
-`Server` with the arguments of `docker/java.args` and this build's paths, without `-XX:+UseContainerSupport`, which
-only a JVM on Linux knows. It must be run from `data-collector-server`. With `ENABLE_JMX_REMOTE_DEBUGGING=true` it
-turns on JMX remote on port 9992, without authentication. Unless the environment names the server's token
-(`DC_http.authentication.bearer.secret`), it gives the server the one the examples use, the secret file
-`examples/.dc-secrets/bearer-token` through the provider `mounted`, and makes it the first time, as the `examples/`
-Makefile does: the folder and the file readable by all, as a container's user (10001) must read them.
+`just dev` runs the server without Docker. It builds as `just build` does (`package -DskipTests` on the module and the
+modules it needs, `target/dependency` made anew), copies the server's jar into `target/dependency`, splits the jars with
+`SplitModulePath` into `target/dependency` and `target/classpath`, and starts `Server` with the arguments of
+`docker/java.args` and this build's paths, without `-XX:+UseContainerSupport`, which only a JVM on Linux knows. It gives
+the server the token of the stack, the secret file `data-collector-server/local/secrets/bearer-token` through the
+provider `mounted`, made the first time by `just token` (readable by this machine's user only).
 
-`run-dev.sh` runs `data-collector:dev` with ports 9990 and 9992 published on 127.0.0.1 only, JMX remote on 9992
-without authentication or TLS, the same token (made the same way) mounted on `/dc-secrets`, and `$PWD/certs` mounted
-on `/certs` as the directory of certificate bundles (`data.collector.certs.directory=/certs`).
+`just up` starts the stack of `compose.yaml`: the image built from this checkout, run as this machine's user in group
+0, so what it writes to `local/` is that user's, its ports published on 127.0.0.1 only, the token as a compose secret
+in `/run/secrets`, and `local/certs` mounted on `/certs` as the directory of certificate bundles
+(`data.collector.certs.directory=/certs`). `just jmx` starts its server again with JMX remote on 9992, without
+authentication or TLS.
 
 ## Tests
 
@@ -853,8 +851,8 @@ server's arguments: what lmdbjava reaches, `java.net.http` for the test client, 
 - An answer, a log line or an exception message never holds a secret, a configuration value, the text of a
   specification or a request's body. The configuration in `/health` is masked.
 - The image runs on JDK 27 with preview features and native access for `io.descoped.safe`, in `java.args`,
-  `check.args` and `build-and-run.sh` alike. `/opt/dc` is root's and not writable by the server, and what it writes
-  goes to `/var/lib/dc` or `/rawdata`.
+`check.args` and the `justfile`'s recipe `dev` alike. `/opt/dc` is root's and not writable by the server, and what it
+writes goes to `/var/lib/dc` or `/rawdata`.
 
 ## What is not finished or known to be wrong
 
@@ -869,4 +867,4 @@ when the start fails.
 
 Not finished: the Dockerfile's comment says the server reads the certificates in `/certs`. The server reads a
 directory of certificate bundles only when `data.collector.certs.directory` names one, and the image's defaults do not
-set it. `run-dev.sh` mounts its certificates on `/certs` and sets it.
+set it. The stack of `compose.yaml` mounts `local/certs` on `/certs` and sets it.

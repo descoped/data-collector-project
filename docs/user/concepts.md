@@ -55,7 +55,7 @@ endpoint requires. Set them first:
 
 ```sh
 DC=http://localhost:9990
-DC_TOKEN="$(cat .dc-secrets/bearer-token)"
+DC_TOKEN="$(cat data-collector-server/local/secrets/bearer-token)"
 ```
 
 The server sends JSON indented; here it is shown with two spaces, the fields in the order the server sent them.

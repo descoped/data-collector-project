@@ -1,0 +1,11 @@
+# Prometheus of the setup metrics (compose.metrics.yaml): dc's metrics, read with its bearer token.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: data-collector
+    authorization:
+      credentials_file: /run/secrets/bearer-token
+    static_configs:
+      - targets: ['dc:9990']
