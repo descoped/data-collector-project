@@ -51,7 +51,7 @@
 # (rawdata.encryption.safe.memory.lock, data.collector.sslBundle.safe.memory.lock), which accepts swap.
 
 # No shell, no package manager, no program; OpenSSL 3's libraries.
-FROM gcr.io/distroless/base-debian13:latest@sha256:1eb7e763df3f75a0d0eab87368f04e1bc61ce268caf3f2cbae765fa8fd4fd3e8 AS base-distroless
+FROM gcr.io/distroless/base-debian13:latest@sha256:c2a088eab6618548f6f9077d9db72fe5a8ddc4829e20c7d4a93d1e1bd3105cec AS base-distroless
 
 # The same, with busybox in /busybox: sh, wget, ls, ps, top, vi, ...
 FROM gcr.io/distroless/base-debian13:debug@sha256:e8de98c7a8f6565f2a0d66544d4f336736b9279e301f5a9755c74907d951f060 AS base-shell
