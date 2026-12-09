@@ -382,19 +382,7 @@ final class Lexer {
             return placeholderRaw();
         }
         if (at(pos, '-') || (pos < text.length() && isDigit(text.charAt(pos)))) {
-            pos++;
-            while (pos < text.length() && isDigit(text.charAt(pos))) {
-                pos++;
-            }
-            String written = text.substring(start, pos);
-            if (written.equals("-")) {
-                return null;
-            }
-            try {
-                return new IntegerLiteral(span(start), written, Long.parseLong(written));
-            } catch (NumberFormatException _) {
-                return null;
-            }
+            return integerArgument(start);
         }
         Name name = scanNameNode();
         if (name == null) {
@@ -411,6 +399,24 @@ final class Lexer {
             return setting == null ? null : new SettingValue(span(start), setting);
         }
         return name;
+    }
+
+    // a whole number as an argument of a call in a string, at its sign or first digit: null when it is a sign alone or
+    // does not fit a long
+    private IntegerLiteral integerArgument(int start) {
+        pos++;
+        while (pos < text.length() && isDigit(text.charAt(pos))) {
+            pos++;
+        }
+        String written = text.substring(start, pos);
+        if (written.equals("-")) {
+            return null;
+        }
+        try {
+            return new IntegerLiteral(span(start), written, Long.parseLong(written));
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
     // a raw literal in a placeholder: null when it is not closed on its line, which the placeholder reports

@@ -58,18 +58,35 @@ final class CrawlReader {
     static Crawl crawl(Reading reading, io.descoped.dc.dsl.syntax.Crawl crawl, StepAddress at) {
         reading.put(at.part("url"), crawl.url().span());
         Value url = ValueReader.value(reading, crawl.url());
-        String login = null;
-        Fetch fetch = null;
-        List<Within> within = new ArrayList<>();
-        List<SitemapSource> sitemaps = new ArrayList<>();
-        FollowLinks follow = null;
-        boolean follows = false;
-        List<String> keep = new ArrayList<>();
-        Long pages = null;
-        Long revisit = null;
-        List<Value> robotsAllow = new ArrayList<>();
-        Map<String, Span> seen = new HashMap<>();
-        for (CrawlLine line : crawl.lines()) {
+        CrawlLines lines = new CrawlLines(reading, at);
+        crawl.lines().forEach(lines::read);
+        return new Crawl(crawl.name().text(), url, lines.login, lines.fetch, lines.within, lines.sitemaps,
+                lines.followLinks(), lines.keep, lines.pages, lines.revisit, lines.robotsAllow);
+    }
+
+    // what the lines of a crawl say, as they are read
+    private static final class CrawlLines {
+
+        private final Reading reading;
+        private final StepAddress at;
+        private final List<Within> within = new ArrayList<>();
+        private final List<SitemapSource> sitemaps = new ArrayList<>();
+        private final List<String> keep = new ArrayList<>();
+        private final List<Value> robotsAllow = new ArrayList<>();
+        private final Map<String, Span> seen = new HashMap<>();
+        private String login;
+        private Fetch fetch;
+        private FollowLinks follow;
+        private boolean follows;
+        private Long pages;
+        private Long revisit;
+
+        CrawlLines(Reading reading, StepAddress at) {
+            this.reading = reading;
+            this.at = at;
+        }
+
+        void read(CrawlLine line) {
             switch (line) {
                 case RequestAuth auth -> {
                     if (reading.once(seen, "auth", auth.span())) {
@@ -116,10 +133,12 @@ final class CrawlReader {
                 }
             }
         }
+
         // the parser refuses a crawl without a within or a source of URLs; a follow whose depth is reported is read
         // as a depth of 1, so that the crawl still has a source of URLs
-        return new Crawl(crawl.name().text(), url, login, fetch, within, sitemaps, follow == null && follows
-                ? new FollowLinks(1, null) : follow, keep, pages, revisit, robotsAllow);
+        FollowLinks followLinks() {
+            return follow == null && follows ? new FollowLinks(1, null) : follow;
+        }
     }
 
     private static Within within(Reading reading, io.descoped.dc.dsl.syntax.Within within, StepAddress at) {

@@ -84,73 +84,94 @@ final class OAuthReader {
 
     OAuthLogin read() {
         reading.put(at, oauth.span());
-        for (OAuthLine line : oauth.lines()) {
-            switch (line) {
-                case Issuer written -> {
-                    if (first("issuer", written.span())) {
-                        issuer = ValueReader.value(reading, written.value());
-                    }
-                }
-                case ClientId written -> clientId(written);
-                case ClientProof written -> proof(written);
-                case Grant written -> {
-                    if (first("grant", written.span())) {
-                        grant = switch (written.kind()) {
-                            case JWT_BEARER -> OAuthGrant.JWT_BEARER;
-                            case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
-                            case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
-                            case AUTHORIZATION_CODE -> OAuthGrant.AUTHORIZATION_CODE;
-                        };
-                        if (written.refreshToken() != null) {
-                            reading.put(at.part("refreshToken"), written.refreshToken().span());
-                            refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
-                                    + Reading.block("oauth login", oauth.name()));
-                        }
-                        if (written.journey() != null) {
-                            reading.put(at.part("journey"), written.journey().span());
-                            journey = written.journey().text();
-                        }
-                    }
-                }
-                case Redirect written -> {
-                    if (first("redirect", written.span())) {
-                        redirect = ValueReader.value(reading, written.value());
-                        redirectSpan = written.span();
-                    }
-                }
-                case Level written -> {
-                    if (first("level", written.span())) {
-                        level = ValueReader.value(reading, written.value());
-                        levelSpan = written.span();
-                    }
-                }
-                case Bind written -> {
-                    if (first("binding", written.span())) {
-                        binding = AuthFeature.DPOP.equals(written.kind()) ? TokenBinding.DPOP : TokenBinding.TLS;
-                    }
-                }
-                case Profile written -> {
-                    if (first("profile", written.span())) {
-                        profile = OAuthProfile.FAPI_2;
-                    }
-                }
-                case Scope written -> {
-                    if (first("scope", written.span())) {
-                        scope = ValueReader.value(reading, written.value());
-                    }
-                }
-                case Resource written -> {
-                    reading.put(at.part("resources").index(resources.size()), written.span());
-                    resources.add(ValueReader.value(reading, written.value()));
-                }
-                case Claim claim -> claim(claim);
-                case LoginOrigin origin -> {
-                    reading.put(at.part("origins").index(origins.size()), origin.span());
-                    origins.add(ValueReader.value(reading, origin.origin()));
+        oauth.lines().forEach(this::line);
+        String block = Reading.block("oauth login", oauth.name());
+        missing(block);
+        // redirect and level are the authorization code grant's, and it requires its redirect
+        boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
+        notForGrant(block, code);
+        // the parser refuses a login without its issuer or its grant
+        return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
+                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
+                grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null,
+                code ? orStandIn(journey) : null, code ? orStandIn(redirect) : null, scope, code ? level : null,
+                resources, claims, binding, profile, origins);
+    }
+
+    private void line(OAuthLine line) {
+        switch (line) {
+            case Issuer written -> {
+                if (first("issuer", written.span())) {
+                    issuer = ValueReader.value(reading, written.value());
                 }
             }
+            case ClientId written -> clientId(written);
+            case ClientProof written -> proof(written);
+            case Grant written -> grant(written);
+            case Redirect written -> {
+                if (first("redirect", written.span())) {
+                    redirect = ValueReader.value(reading, written.value());
+                    redirectSpan = written.span();
+                }
+            }
+            case Level written -> {
+                if (first("level", written.span())) {
+                    level = ValueReader.value(reading, written.value());
+                    levelSpan = written.span();
+                }
+            }
+            case Bind written -> bind(written);
+            case Profile written -> {
+                if (first("profile", written.span())) {
+                    profile = OAuthProfile.FAPI_2;
+                }
+            }
+            case Scope written -> {
+                if (first("scope", written.span())) {
+                    scope = ValueReader.value(reading, written.value());
+                }
+            }
+            case Resource written -> {
+                reading.put(at.part("resources").index(resources.size()), written.span());
+                resources.add(ValueReader.value(reading, written.value()));
+            }
+            case Claim claim -> claim(claim);
+            case LoginOrigin origin -> {
+                reading.put(at.part("origins").index(origins.size()), origin.span());
+                origins.add(ValueReader.value(reading, origin.origin()));
+            }
         }
-        String block = Reading.block("oauth login", oauth.name());
+    }
+
+    private void grant(Grant written) {
+        if (!first("grant", written.span())) {
+            return;
+        }
+        grant = switch (written.kind()) {
+            case JWT_BEARER -> OAuthGrant.JWT_BEARER;
+            case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
+            case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
+            case AUTHORIZATION_CODE -> OAuthGrant.AUTHORIZATION_CODE;
+        };
+        if (written.refreshToken() != null) {
+            reading.put(at.part("refreshToken"), written.refreshToken().span());
+            refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
+                    + Reading.block("oauth login", oauth.name()));
+        }
+        if (written.journey() != null) {
+            reading.put(at.part("journey"), written.journey().span());
+            journey = written.journey().text();
+        }
+    }
+
+    private void bind(Bind written) {
+        if (first("binding", written.span())) {
+            binding = AuthFeature.DPOP.equals(written.kind()) ? TokenBinding.DPOP : TokenBinding.TLS;
+        }
+    }
+
+    // the client id and the proof of the client, which the parser cannot require
+    private void missing(String block) {
         if (clientId == null) {
             reading.report(AuthCodes.MISSING_LINE, oauth.name().span(), block + " has no client id line: the"
                     + " grant names the client by its id");
@@ -159,8 +180,10 @@ final class OAuthReader {
             reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no line of how its client"
                     + " proves itself: client certificate, client key, client secret or client tls");
         }
-        // redirect and level are the authorization code grant's, and it requires its redirect
-        boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
+    }
+
+    // the redirect, which the authorization code grant requires, and the redirect and level no other grant has
+    private void notForGrant(String block, boolean code) {
         if (code && redirect == null) {
             reading.report(AuthCodes.NOT_FOR_GRANT, oauth.name().span(), block + " has the authorization code"
                     + " grant and no redirect line: the issuer sends the person's browser to the client's redirect"
@@ -175,12 +198,6 @@ final class OAuthReader {
                     + grant.written() + ": only the authorization code grant asks for a level of the person's"
                     + " login");
         }
-        // the parser refuses a login without its issuer or its grant
-        return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
-                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
-                grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null,
-                code ? orStandIn(journey) : null, code ? orStandIn(redirect) : null, scope, code ? level : null,
-                resources, claims, binding, profile, origins);
     }
 
     private void clientId(ClientId line) {

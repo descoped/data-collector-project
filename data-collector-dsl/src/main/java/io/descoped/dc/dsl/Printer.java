@@ -611,8 +611,8 @@ final class Printer {
             }
             case Redirect redirect -> line(redirect.trivia(), new Line().word("redirect")
                     .value(required(redirect.value(), "the redirect URI")));
-            case Level level -> line(level.trivia(), new Line().word("level")
-                    .value(required(level.value(), "the level")));
+            case Level assurance -> line(assurance.trivia(), new Line().word("level")
+                    .value(required(assurance.value(), "the level")));
             case Bind bind -> line(bind.trivia(), new Line().word("bind").word(bind.kind()));
             case Profile profile -> line(profile.trivia(), new Line().word("profile").word(profile.name())
                     .word(Long.toString(profile.version())));
@@ -764,10 +764,8 @@ final class Printer {
             case RequestAuth auth -> line(auth.trivia(), new Line().word("auth").name(auth.name()));
             case SignedBy signed -> line(signed.trivia(), new Line().signer(signed));
             case FetchWith fetch -> line(fetch.trivia(), new Line().fetcher(fetch));
-            case Body body -> {
-                line(body.trivia(), new Line().word("body").word(body.encoding().name().toLowerCase(Locale.ROOT))
-                        .value(body.value()));
-            }
+            case Body body -> line(body.trivia(), new Line().word("body")
+                    .word(body.encoding().name().toLowerCase(Locale.ROOT)).value(body.value()));
             case Part part -> {
                 Line text = new Line().word("part").name(part.name());
                 if (part.file() != null) {

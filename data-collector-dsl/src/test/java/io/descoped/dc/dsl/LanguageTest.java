@@ -150,22 +150,27 @@ class LanguageTest {
         Block block = new Block("other-block", "the other block", "A block.", List.of("the lines"), null, List.of());
         Word inOther = new Word("get", "other-block", "line", 0, List.of(), false, true, List.of(), null, "A word.",
                 List.of());
-        IllegalArgumentException notABase = assertThrows(IllegalArgumentException.class, () -> new Language(List.of(
-                CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block, List.of(),
-                        List.of(new Feature.Taken(ApiFeature.NAME, inOther))))));
+        List<Feature> takesFromNoBase = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block,
+                List.of(), List.of(new Feature.Taken(ApiFeature.NAME, inOther))));
+        IllegalArgumentException notABase = assertThrows(IllegalArgumentException.class,
+                () -> new Language(takesFromNoBase));
         assertTrue(notABase.getMessage().contains("takes get"), notABase.getMessage());
-        IllegalArgumentException notItsBlock = assertThrows(IllegalArgumentException.class, () -> new Language(
-                List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, CrawlFeature.FEATURE, AuthFeature.FEATURE,
-                        domain(List.of(ApiFeature.NAME),
-                        block, List.of(), List.of(new Feature.Taken(ApiFeature.NAME, get))))));
+        List<Feature> takesIntoAnother = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, CrawlFeature.FEATURE,
+                AuthFeature.FEATURE, domain(List.of(ApiFeature.NAME), block, List.of(),
+                        List.of(new Feature.Taken(ApiFeature.NAME, get))));
+        IllegalArgumentException notItsBlock = assertThrows(IllegalArgumentException.class,
+                () -> new Language(takesIntoAnother));
         assertTrue(notItsBlock.getMessage().contains("not a block of its own"), notItsBlock.getMessage());
         Word inRequest = new Word("other", ApiFeature.REQUEST, "line", 0, List.of(), false, true, List.of(), null,
                 "A word.", List.of());
-        IllegalArgumentException notBuilt = assertThrows(IllegalArgumentException.class, () -> new Language(List.of(
-                CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block, List.of(inRequest), List.of()))));
+        List<Feature> addsToNoBase = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block,
+                List.of(inRequest), List.of()));
+        IllegalArgumentException notBuilt = assertThrows(IllegalArgumentException.class,
+                () -> new Language(addsToNoBase));
         assertTrue(notBuilt.getMessage().contains("does not build on"), notBuilt.getMessage());
-        assertThrows(IllegalArgumentException.class, () -> new Language(List.of(CoreFeature.FEATURE,
-                AuthFeature.FEATURE)), "auth without api, which it builds on");
+        List<Feature> authAlone = List.of(CoreFeature.FEATURE, AuthFeature.FEATURE);
+        assertThrows(IllegalArgumentException.class, () -> new Language(authAlone),
+                "auth without api, which it builds on");
     }
 
     // conformance holds the rule: a word of auth needs auth on the uses line, and a login by requests, whose block

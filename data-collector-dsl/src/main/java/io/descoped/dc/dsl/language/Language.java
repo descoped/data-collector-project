@@ -44,6 +44,23 @@ public final class Language {
      */
     public Language(List<Feature> features) {
         this.features = List.copyOf(features);
+        Set<String> names = indexBlocks();
+        checkBases(names);
+        for (Feature feature : this.features) {
+            for (Word word : feature.words()) {
+                checkWord(word, feature);
+                index(word, feature);
+            }
+        }
+        for (Feature feature : this.features) {
+            for (Feature.Taken taken : feature.takes()) {
+                index(taken.word(), takenOwner(taken, feature));
+            }
+        }
+    }
+
+    // the blocks of the features, with their owners, and the words kept for later; the names of the features
+    private Set<String> indexBlocks() {
         Set<String> names = new LinkedHashSet<>();
         for (Feature feature : this.features) {
             if (!names.add(feature.name())) {
@@ -57,6 +74,11 @@ public final class Language {
             });
             reserved.addAll(feature.reserved());
         }
+        return names;
+    }
+
+    // each feature builds on others of the language only
+    private void checkBases(Set<String> names) {
         for (Feature feature : this.features) {
             for (String base : feature.buildsOn()) {
                 if (!names.contains(base) || base.equals(feature.name())) {
@@ -65,48 +87,47 @@ public final class Language {
                 }
             }
         }
-        for (Feature feature : this.features) {
-            for (Word word : feature.words()) {
-                Feature owner = ownerOfWord.putIfAbsent(word.word(), feature);
-                if (owner != null && owner != feature) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " is a word of " + owner.name());
-                }
-                if (reserved.contains(word.word())) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " is kept for later");
-                }
-                if (!blocks.containsKey(word.in()) && !word.in().equals(CoreFeature.VALUE)
-                        && !word.in().equals(ApiFeature.QUERY)) {
-                    throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
-                            + ", which no feature defines");
-                }
-                Feature blockOwner = blockOwners.get(word.in());
-                if (blockOwner != null && blockOwner != feature && blockOwner.kind() != Feature.Kind.CORE
-                        && !feature.buildsOn().contains(blockOwner.name())) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " stands in " + word.in() + ", a block of " + blockOwner.name() + ", which "
-                            + feature.name() + " does not build on");
-                }
-                index(word, feature);
-            }
+    }
+
+    // a word a feature defines: its own, not kept for later, in a block that is there and that its feature may add to
+    private void checkWord(Word word, Feature feature) {
+        Feature owner = ownerOfWord.putIfAbsent(word.word(), feature);
+        if (owner != null && owner != feature) {
+            throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
+                    + " is a word of " + owner.name());
         }
-        for (Feature feature : this.features) {
-            for (Feature.Taken taken : feature.takes()) {
-                Word word = taken.word();
-                Feature owner = ownerOfWord.get(word.word());
-                if (owner == null || !owner.name().equals(taken.owner()) || !feature.buildsOn().contains(owner.name())) {
-                    throw new IllegalArgumentException("the block " + word.in() + " of " + feature.name() + " takes "
-                            + word.word() + ", which is not a word of " + taken.owner() + " or of a feature "
-                            + feature.name() + " builds on");
-                }
-                if (blockOwners.get(word.in()) != feature) {
-                    throw new IllegalArgumentException(feature.name() + " takes " + word.word() + " into "
-                            + word.in() + ", which is not a block of its own");
-                }
-                index(word, owner);
-            }
+        if (reserved.contains(word.word())) {
+            throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
+                    + " is kept for later");
         }
+        if (!blocks.containsKey(word.in()) && !word.in().equals(CoreFeature.VALUE)
+                && !word.in().equals(ApiFeature.QUERY)) {
+            throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
+                    + ", which no feature defines");
+        }
+        Feature blockOwner = blockOwners.get(word.in());
+        if (blockOwner != null && blockOwner != feature && blockOwner.kind() != Feature.Kind.CORE
+                && !feature.buildsOn().contains(blockOwner.name())) {
+            throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
+                    + " stands in " + word.in() + ", a block of " + blockOwner.name() + ", which "
+                    + feature.name() + " does not build on");
+        }
+    }
+
+    // the owner of a word a block of the feature takes: a feature it builds on, which defines the word
+    private Feature takenOwner(Feature.Taken taken, Feature feature) {
+        Word word = taken.word();
+        Feature owner = ownerOfWord.get(word.word());
+        if (owner == null || !owner.name().equals(taken.owner()) || !feature.buildsOn().contains(owner.name())) {
+            throw new IllegalArgumentException("the block " + word.in() + " of " + feature.name() + " takes "
+                    + word.word() + ", which is not a word of " + taken.owner() + " or of a feature "
+                    + feature.name() + " builds on");
+        }
+        if (blockOwners.get(word.in()) != feature) {
+            throw new IllegalArgumentException(feature.name() + " takes " + word.word() + " into "
+                    + word.in() + ", which is not a block of its own");
+        }
+        return owner;
     }
 
     // a word where it stands, and its owner

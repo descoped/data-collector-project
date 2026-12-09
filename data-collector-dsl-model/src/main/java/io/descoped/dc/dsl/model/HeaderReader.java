@@ -107,14 +107,23 @@ final class HeaderReader {
         }
         reading.put(SourceMap.Key.of(SourceMap.Key.SOURCE_URL), line.url().span());
         Value url = ValueReader.value(reading, line.url());
-        Map<String, List<Value>> headers = new LinkedHashMap<>();
-        Map<String, Span> lines = new HashMap<>();
-        String certificate = null;
-        Limits limits = null;
-        Span own = null;
-        List<LimitsFor> limitsFor = new ArrayList<>();
-        Signer signer = null;
-        for (SourceLine sourceLine : line.lines()) {
+        SourceLines lines = new SourceLines();
+        line.lines().forEach(lines::read);
+        source = new Source(url, lines.headers, lines.certificate, lines.limits, lines.limitsFor, lines.signer);
+    }
+
+    // what the lines of the source's block say, as they are read
+    private final class SourceLines {
+
+        private final Map<String, List<Value>> headers = new LinkedHashMap<>();
+        private final Map<String, Span> lines = new HashMap<>();
+        private final List<LimitsFor> limitsFor = new ArrayList<>();
+        private String certificate;
+        private Limits limits;
+        private Span own;
+        private Signer signer;
+
+        void read(SourceLine sourceLine) {
             switch (sourceLine) {
                 case HeaderLine header -> {
                     String name = reading.stringOrName(header.name(), "the name of the header");
@@ -134,26 +143,28 @@ final class HeaderReader {
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Limits block -> {
-                    if (!block.forOrigin()) {
-                        if (own == null) {
-                            own = block.span();
-                            reading.put(SourceMap.Key.of(SourceMap.Key.LIMITS), block.span());
-                            limits = LimitsReader.read(reading, block.lines());
-                        } else {
-                            reading.report(ModelCodes.DUPLICATE_LIMITS, block.span(), "a second limits block of the"
-                                    + " source without for; the first is at " + own.line() + ":" + own.column());
-                        }
-                    } else if (block.origin() != null) {
-                        reading.put(new SourceMap.Key(SourceMap.Key.LIMITS, null, null, limitsFor.size() + 1),
-                                block.span());
-                        limitsFor.add(new LimitsFor(ValueReader.value(reading, block.origin()),
-                                LimitsReader.read(reading, block.lines())));
-                    }
-                }
+                case io.descoped.dc.dsl.syntax.Limits block -> limits(block);
             }
         }
-        source = new Source(url, headers, certificate, limits, limitsFor, signer);
+
+        // the source's own limits block once, and a limits for block of each origin
+        private void limits(io.descoped.dc.dsl.syntax.Limits block) {
+            if (!block.forOrigin()) {
+                if (own == null) {
+                    own = block.span();
+                    reading.put(SourceMap.Key.of(SourceMap.Key.LIMITS), block.span());
+                    limits = LimitsReader.read(reading, block.lines());
+                } else {
+                    reading.report(ModelCodes.DUPLICATE_LIMITS, block.span(), "a second limits block of the"
+                            + " source without for; the first is at " + own.line() + ":" + own.column());
+                }
+            } else if (block.origin() != null) {
+                reading.put(new SourceMap.Key(SourceMap.Key.LIMITS, null, null, limitsFor.size() + 1),
+                        block.span());
+                limitsFor.add(new LimitsFor(ValueReader.value(reading, block.origin()),
+                        LimitsReader.read(reading, block.lines())));
+            }
+        }
     }
 
     private void login(Name name, Login login) {

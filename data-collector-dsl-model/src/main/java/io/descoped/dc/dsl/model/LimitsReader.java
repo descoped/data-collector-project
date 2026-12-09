@@ -45,28 +45,30 @@ final class LimitsReader {
      * @return the limits
      */
     static Limits read(Reading reading, List<LimitLine> lines) {
-        Map<String, Span> seen = new HashMap<>();
-        Map<Integer, Span> busy = new LinkedHashMap<>();
-        Map<Integer, Span> blocked = new LinkedHashMap<>();
-        Integer atOnce = null;
-        Rate rate = null;
-        Integer startWith = null;
-        Integer under = null;
-        for (LimitLine line : lines) {
+        Block block = new Block(reading);
+        lines.forEach(block::read);
+        return block.limits();
+    }
+
+    // what the lines of one block say, as they are read
+    private static final class Block {
+
+        private final Reading reading;
+        private final Map<String, Span> seen = new HashMap<>();
+        private final Map<Integer, Span> busy = new LinkedHashMap<>();
+        private final Map<Integer, Span> blocked = new LinkedHashMap<>();
+        private Integer atOnce;
+        private Rate rate;
+        private Integer startWith;
+        private Integer under;
+
+        Block(Reading reading) {
+            this.reading = reading;
+        }
+
+        void read(LimitLine line) {
             switch (line) {
-                case AtMost limit -> {
-                    boolean once = limit.kind() == LimitKind.AT_ONCE;
-                    if (first(reading, seen, once ? "at once" : "in a time", limit.span(), once
-                            ? "a second at most n at once" : "a second at most n in a time")) {
-                        int count = count(reading, limit.count(), Integer.MAX_VALUE, "the most requests of a limit");
-                        if (once) {
-                            atOnce = count;
-                        } else {
-                            rate = new Rate(count, limit.kind() == LimitKind.PER_SECOND ? ChronoUnit.SECONDS
-                                    : ChronoUnit.MINUTES);
-                        }
-                    }
-                }
+                case AtMost limit -> atMost(limit);
                 case StartWith start -> {
                     if (reading.once(seen, "start", start.span())) {
                         startWith = count(reading, start.count(), Integer.MAX_VALUE, "the start of a limit");
@@ -83,8 +85,27 @@ final class LimitsReader {
                 }
             }
         }
-        return new Limits(atOnce, rate, startWith, new ArrayList<>(busy.keySet()), new ArrayList<>(blocked.keySet()),
-                under);
+
+        // at most n at once, or n per second or minute, each once in a block
+        private void atMost(AtMost limit) {
+            boolean once = limit.kind() == LimitKind.AT_ONCE;
+            if (!first(reading, seen, once ? "at once" : "in a time", limit.span(), once
+                    ? "a second at most n at once" : "a second at most n in a time")) {
+                return;
+            }
+            int count = count(reading, limit.count(), Integer.MAX_VALUE, "the most requests of a limit");
+            if (once) {
+                atOnce = count;
+            } else {
+                rate = new Rate(count, limit.kind() == LimitKind.PER_SECOND ? ChronoUnit.SECONDS
+                        : ChronoUnit.MINUTES);
+            }
+        }
+
+        Limits limits() {
+            return new Limits(atOnce, rate, startWith, new ArrayList<>(busy.keySet()),
+                    new ArrayList<>(blocked.keySet()), under);
+        }
     }
 
     // whether a line is the first of its kind in the block; a second is reported

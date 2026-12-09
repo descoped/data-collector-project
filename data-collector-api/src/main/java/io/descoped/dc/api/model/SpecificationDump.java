@@ -49,6 +49,9 @@ public final class SpecificationDump {
     private static final String BODY = "body";
     private static final String RETRY = "retry";
     private static final String ACCEPT = "accept";
+    private static final String ORIGINS = "origins";
+    private static final String LOGIN = "login";
+    private static final String TARGET = "target";
 
     private final StringBuilder text = new StringBuilder();
 
@@ -148,11 +151,11 @@ public final class SpecificationDump {
         switch (login) {
             case RequestLogin requests -> requestLogin(requests, depth);
             case OAuthLogin oauth -> oauthLogin(oauth, depth);
-            case JourneyLogin journey -> {
+            case JourneyLogin(var id, var journey, var origins) -> {
                 line(depth, "JourneyLogin");
-                property(depth + 1, ID, journey.id());
-                property(depth + 1, "journey", journey.journey());
-                list(depth + 1, "origins", journey.origins(), this::value);
+                property(depth + 1, ID, id);
+                property(depth + 1, "journey", journey);
+                list(depth + 1, ORIGINS, origins, this::value);
             }
         }
     }
@@ -163,7 +166,7 @@ public final class SpecificationDump {
         property(field, ID, login.id());
         list(field, "requests", login.requests(), this::loginRequest);
         valueLists(field, HEADERS, login.headers());
-        list(field, "origins", login.origins(), this::value);
+        list(field, ORIGINS, login.origins(), this::value);
     }
 
     private void oauthLogin(OAuthLogin login, int depth) {
@@ -183,7 +186,7 @@ public final class SpecificationDump {
         map(field, "claims", login.claims(), this::value);
         property(field, "binding", login.binding());
         property(field, "profile", login.profile());
-        list(field, "origins", login.origins(), this::value);
+        list(field, ORIGINS, login.origins(), this::value);
     }
 
     private void loginRequest(LoginRequest request, int depth) {
@@ -191,7 +194,7 @@ public final class SpecificationDump {
         int field = depth + 1;
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
-        property(field, "login", request.login());
+        property(field, LOGIN, request.login());
         valueLists(field, HEADERS, request.headers());
         node(field, SIGNER, request.signer(), this::signer);
         node(field, BODY, request.body(), this::body);
@@ -226,18 +229,18 @@ public final class SpecificationDump {
         switch (step) {
             case GoTo(var url) -> node(field, URL, url, this::value);
             case TypeSecret(var target, var secret) -> {
-                node(field, "target", target, this::query);
+                node(field, TARGET, target, this::query);
                 node(field, "secret", secret, this::value);
             }
-            case Click(var target) -> node(field, "target", target, this::query);
+            case Click(var target) -> node(field, TARGET, target, this::query);
             case SelectOption(var target, var option) -> {
-                node(field, "target", target, this::query);
+                node(field, TARGET, target, this::query);
                 node(field, "option", option, this::value);
             }
             case WaitFor(var until, var upTo) -> {
                 switch (until) {
                     case WaitFor.Url(var url) -> node(field, URL, url, this::value);
-                    case WaitFor.Text(var text) -> node(field, "text", text, this::value);
+                    case WaitFor.Text(var words) -> node(field, "text", words, this::value);
                     case WaitFor.Element(var selector) -> node(field, "selector", selector, this::query);
                     case WaitFor.Redirect _ -> property(field, "redirect", true);
                 }
@@ -251,7 +254,7 @@ public final class SpecificationDump {
         int field = depth + 1;
         property(field, ID, crawl.id());
         node(field, URL, crawl.url(), this::value);
-        property(field, "login", crawl.login());
+        property(field, LOGIN, crawl.login());
         node(field, FETCH, crawl.fetch(), this::fetch);
         list(field, "within", crawl.within(), this::within);
         list(field, "sitemaps", crawl.sitemaps(), this::sitemap);
@@ -277,9 +280,9 @@ public final class SpecificationDump {
     private void sitemap(SitemapSource source, int depth) {
         switch (source) {
             case RobotsSitemaps _ -> line(depth, "RobotsSitemaps");
-            case SitemapUrl sitemap -> {
+            case SitemapUrl(var url) -> {
                 line(depth, "SitemapUrl");
-                node(depth + 1, URL, sitemap.url(), this::value);
+                node(depth + 1, URL, url, this::value);
             }
         }
     }
@@ -291,7 +294,7 @@ public final class SpecificationDump {
         property(field, PARAMETERS, request.parameters());
         property(field, METHOD, request.method());
         node(field, URL, request.url(), this::value);
-        property(field, "login", request.login());
+        property(field, LOGIN, request.login());
         node(field, SIGNER, request.signer(), this::signer);
         node(field, FETCH, request.fetch(), this::fetch);
         valueLists(field, HEADERS, request.headers());
@@ -307,7 +310,7 @@ public final class SpecificationDump {
         property(field, ID, feed.id());
         property(field, PARAMETERS, feed.parameters());
         node(field, URL, feed.url(), this::value);
-        property(field, "login", feed.login());
+        property(field, LOGIN, feed.login());
         node(field, SIGNER, feed.signer(), this::signer);
         node(field, FETCH, feed.fetch(), this::fetch);
         valueLists(field, HEADERS, feed.headers());
@@ -403,7 +406,7 @@ public final class SpecificationDump {
         switch (step) {
             case Call(String target, Map<String, Query> arguments) -> {
                 line(depth, "Call");
-                property(field, "target", target);
+                property(field, TARGET, target);
                 map(field, "arguments", arguments, this::query);
             }
             case Items(Query split, Query key, Map<String, Query> variables, List<Step> steps) -> {

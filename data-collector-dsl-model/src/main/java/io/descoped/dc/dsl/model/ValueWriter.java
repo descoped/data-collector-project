@@ -60,8 +60,7 @@ final class ValueWriter {
             case Template template -> template(printing, template, address, field, what);
             case Literal literal -> literal(literal);
             case Setting setting -> setting(printing, setting, address, field, what);
-            case Secret secret -> new SecretValue(Printing.NO_SPAN, raw(printing, secret.name(), address, field,
-                    what));
+            case Secret(var name) -> new SecretValue(Printing.NO_SPAN, raw(printing, name, address, field, what));
             case FunctionCall call -> call(printing, call, address, field, what);
         };
     }
