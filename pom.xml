@@ -106,7 +106,7 @@
         <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
         <undertow.version>2.4.4.Final</undertow.version>
         <freemarker.version>2.3.35</freemarker.version>
-        <tika.version>4.2.0</tika.version>
+        <tika.version>4.3.0</tika.version>
         <lmdbjava.version>0.9.3</lmdbjava.version>
         <jnr-ffi.version>2.3.7</jnr-ffi.version>
         <javax-inject.version>1</javax-inject.version>
