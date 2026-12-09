@@ -66,8 +66,8 @@ A login from a journey, and a person's login through a journey, run once and nev
 
 A login by requests is for a source that has no standard grant. Its block holds the requests that get a token, then
 the headers that the token gives, then any origins besides the source's that the headers may go to. The MOVEit
-example, `examples/specs/moveit-test-spec.dc`, posts a user name and a password and gets a token. These are its
-first lines, its login and the first request that names it:
+collector's specification, `collectors/moveit/specs/moveit-test-spec.dc`, posts a user name and a password and gets
+a token. These are its first lines, its login and the first request that names it:
 
 ```dc
 specification MOVEIT-TEST "MoveIt Test" {
@@ -526,8 +526,9 @@ the issuer.
 ## Maskinporten, a worked example
 
 Maskinporten, Digdir's issuer for machine-to-machine access to Norwegian public APIs, takes the JWT bearer grant signed
-with an enterprise certificate. The example `examples/specs/ske-freg-brsv-konsument-test-spec.dc` reads the events of
-the Svalbard register in the National Population Register (FREG) with a token from Maskinporten's test environment:
+with an enterprise certificate. The FREG collector's `collectors/freg/specs/ske-freg-brsv-konsument-test-spec.dc`
+reads the events of the Svalbard register in the National Population Register (FREG) with a token from Maskinporten's
+test environment:
 
 ```text
 specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {

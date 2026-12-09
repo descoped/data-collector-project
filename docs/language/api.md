@@ -1444,14 +1444,20 @@ Real specifications are in [`examples/specs`](../../examples/specs). The tests o
 | [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) | a feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
 | [`enhetsregisteret-updates-spec.dc`](../../examples/specs/enhetsregisteret-updates-spec.dc) | a feed whose start is a request: the first update of a page of one |
 | [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
-| [`altinn3-test-spec.dc`](../../examples/specs/altinn3-test-spec.dc) | an `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
-| [`moveit-test-spec.dc`](../../examples/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
-| [`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) | an XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
 | [`extract-job-spec.dc`](../../examples/specs/extract-job-spec.dc) | an extract job: a request starts it and calls a feed with its id (`call batches(jobId = ...)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
-| [`ske-freg-bulk-uttrekk-spec.dc`](../../examples/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
-| [`ske-sirius-person-spec.dc`](../../examples/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
-| [`toll-tvinn-test-spec.dc`](../../examples/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
 | [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
+
+The [collectors](../../collectors/README.md) hold the specifications of one domain each, run by their own golden
+runs against a simulator of their source:
+
+| File | Shows |
+|---|---|
+| [`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc) | an `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
+| [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
+| [`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc) | an XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
+| [`ske-freg-bulk-uttrekk-spec.dc`](../../collectors/freg/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
+| [`ske-sirius-person-spec.dc`](../../collectors/sirius/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
+| [`toll-tvinn-test-spec.dc`](../../collectors/toll-tvinn/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
 
 [`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
 server ships. It pages through an XML feed, stores each entry and the event document it calls under the entry's

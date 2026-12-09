@@ -9,7 +9,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.closed.HelseIdShape;

@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-project</artifactId>
+        <version>4.0.0-SNAPSHOT</version>
+    </parent>
+    <groupId>io.descoped.dc.collectors</groupId>
+
+    <artifactId>data-collector-collectors</artifactId>
+    <packaging>pom</packaging>
+
+    <name>Data Collector Collectors</name>
+    <description>The collectors: the specifications of one domain each, with their tests and the simulator of their
+        source. Not published, and no part of dc.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-server-base</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-server</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-connector-content-stream-discarding</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the collectors read the specifications they run as text -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl-model</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testutils</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the simulated Maskinporten, and the certificate bundles the specifications name -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulators</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.spi</groupId>
+            <artifactId>service-provider-api</artifactId>
+            <version>${service-provider-api.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.config</groupId>
+            <artifactId>dynamic-configuration</artifactId>
+            <version>${dynamic-configuration.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.encryption</groupId>
+            <artifactId>encryption-util</artifactId>
+            <version>${encryption-util.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-client-api</artifactId>
+            <version>${secrets-client-api.version}</version>
+        </dependency>
+        <!-- Secret and SecretMemory; pinned for secrets-client and encryption-util alike -->
+        <dependency>
+            <groupId>io.descoped.safe</groupId>
+            <artifactId>safe-buffers</artifactId>
+            <version>${safe-buffers.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-google-secret-manager</artifactId>
+            <version>${secrets-provider.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.secrets</groupId>
+            <artifactId>secrets-provider-safe-configuration</artifactId>
+            <version>${secrets-provider.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.rawdata</groupId>
+            <artifactId>rawdata-client-api</artifactId>
+            <version>${rawdata-client.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.rawdata</groupId>
+            <artifactId>rawdata-client-provider-gcs</artifactId>
+            <version>${rawdata-client.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.rawdata</groupId>
+            <artifactId>rawdata-client-provider-postgres</artifactId>
+            <version>${rawdata-client.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jul-to-slf4j</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jcl-over-slf4j</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+            <version>${log4j2.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-api</artifactId>
+            <version>${log4j2.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-slf4j2-impl</artifactId>
+            <version>${log4j2.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.lmax</groupId>
+            <artifactId>disruptor</artifactId>
+            <version>${disruptor.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.fusesource.jansi</groupId>
+            <artifactId>jansi</artifactId>
+            <version>${jansi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <properties>
+        <!-- never on Maven Central either (docs/releasing.md) -->
+        <skipPublishing>true</skipPublishing>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!-- the collectors run on the class path, where the secrets client is in the unnamed module -->
+        <native-access.argLine>--enable-native-access=ALL-UNNAMED</native-access.argLine>
+    </properties>
+
+    <modules>
+        <module>freg</module>
+        <module>sirius</module>
+        <module>toll-tvinn</module>
+        <module>altinn3</module>
+        <module>moveit</module>
+    </modules>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <!-- a test server opens the store of host state in LMDB when it starts: lmdbjava, on the
+                             class path here, reads the address of a direct buffer, as the server's tests and the
+                             image let it -->
+                        <argLine>
+                            @{argLine} ${preview.argLine} ${native-access.argLine}
+                            --add-opens=java.base/java.nio=ALL-UNNAMED
+                            --add-exports=java.base/sun.nio.ch=ALL-UNNAMED
+                            -Xmx1500m
+                        </argLine>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+
+</project>

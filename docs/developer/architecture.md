@@ -73,8 +73,9 @@ than `embedding` have tests only.
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | The test harness: the embedded test server, the scripted, recorded and simulated sources, and the contracts of the plug-ins (`io.descoped.dc.test.contract`). |
 | `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)). |
-| `data-collector-simulators` | none (class path) | The closed sources the examples read, simulated for dc's own tests. Not published. |
+| `data-collector-simulators` | none (class path) | Maskinporten and the shape of HelseID, simulated for dc's own tests and the collectors', and the certificate bundles of tests (`TestCertificates`). Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
+| `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
 
 ### How the modules depend on each other
@@ -383,7 +384,7 @@ These are the rules of dc. New and changed code meets them.
   anywhere else.
 - **The SDK boundary.** A plug-in requires no dc module but `io.descoped.dc.api`. The plug-in API, the language,
   `dsl-model` and core require no plug-in, name no plug-in's module or package, and name no closed source of the
-  samples. `SdkBoundaryTest` reads this from the built modules' descriptors, classes and resources. Core names the
+  collectors. `SdkBoundaryTest` reads this from the built modules' descriptors, classes and resources. Core names the
   language `css`, which a crawl's `follow links in` takes, and no class or module of it.
 - **Plug-ins behave the same.** Every plug-in's tests extend the contract of its kind in
   `io.descoped.dc.test.contract` and pass. A plug-in that cannot meet a point says so through the contract's hook,

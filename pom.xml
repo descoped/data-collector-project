@@ -41,6 +41,8 @@
         <module>data-collector-testkit</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
+        <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->
+        <module>collectors</module>
         <!-- last: it reads the coverage of every module before it -->
         <module>data-collector-coverage</module>
     </modules>

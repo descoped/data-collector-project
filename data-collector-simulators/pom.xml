@@ -13,8 +13,8 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Simulators</name>
-    <description>The simulated closed sources that dc's own tests run the example specifications against: an agency's or
-        a vendor's API, with made-up data. Not published: they are no part of the SDK.
+    <description>The simulated closed sources that dc's own tests and the collectors' need: Maskinporten and the shape of
+        HelseID, with made-up data, and the certificate bundles of tests. Not published: they are no part of the SDK.
     </description>
 
     <properties>

@@ -1,0 +1,185 @@
+Specification
+  id "TOKEN-EXCHANGE"
+  name "Acme's documents behind a token exchange"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "auth"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+    "regex"
+      FeatureVersion 1.0
+  topic
+    Template "acme-documents"
+  parameters
+    "appId"
+      Setting "acme.appId"
+  source
+    Source
+      url
+        Template "https://platform.acme.example.com"
+      headers {}
+      certificate null
+      limits null
+      limitsFor []
+      signer null
+  logins
+    OAuthLogin
+      id "idp"
+      issuer
+        Template "https://login.acme.example.com/"
+      clientId
+        Setting "acme.clientId"
+      client
+        ClientProof
+          kind CERTIFICATE
+          name "acme-certs"
+      grant JWT_BEARER
+      refreshToken null
+      journey null
+      redirect null
+      scope
+        Template "instances.read instances.write"
+      level null
+      resources
+        Template "https://platform.acme.example.com/api/"
+      claims {}
+      binding null
+      profile null
+      origins []
+    RequestLogin
+      id "platform"
+      requests
+        LoginRequest
+          method GET
+          url
+            Template "/authentication/api/v1/exchange"
+          login "idp"
+          headers
+            "Content-Type"
+              Template "text/plain"
+          signer null
+          body null
+          retry null
+          accept []
+          next
+            Next
+              name "platformToken"
+              query
+                ResponseBody
+              add 0
+          expires null
+      headers
+        "Authorization"
+          Template "Bearer ${platformToken}"
+      origins []
+  functions
+    Request
+      id "page"
+      parameters []
+      method GET
+      url
+        Template "/storage/api/v1/instances?org=acme&appId=${appId}"
+      login "platform"
+      signer null
+      fetch null
+      headers {}
+      body null
+      retry null
+      accept []
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".instances[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "regex"
+              text "([^\\/]+$)"
+              input
+                LanguageQuery
+                  language "jq"
+                  text ".id"
+                  input null
+                  bindings {}
+              bindings {}
+          variables
+            "ownerPartyId"
+              LanguageQuery
+                language "jq"
+                text ".instanceOwner.partyId"
+                input null
+                bindings {}
+          steps
+            Store
+              key
+                Template "entry"
+              state
+                "ownerPartyId"
+                  Template "${ownerPartyId}"
+                "instanceGuid"
+                  Template "${key}"
+                "ackURL"
+                  Template "https://platform.acme.example.com/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
+            Each
+              split
+                LanguageQuery
+                  language "jq"
+                  text ".data[]"
+                  input null
+                  bindings {}
+              steps
+                Call
+                  target "download"
+                  arguments
+                    "ownerPartyId"
+                      Reference "ownerPartyId"
+                    "instanceGuid"
+                      LanguageQuery
+                        language "jq"
+                        text ".instanceGuid"
+                        input null
+                        bindings {}
+                    "dataId"
+                      LanguageQuery
+                        language "jq"
+                        text ".id"
+                        input null
+                        bindings {}
+    Request
+      id "download"
+      parameters ["ownerPartyId", "instanceGuid", "dataId"]
+      method GET
+      url
+        Template "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"
+      login "platform"
+      signer null
+      fetch null
+      headers
+        "Accept"
+          Template "application/xml"
+      body null
+      retry null
+      accept
+        Accept
+          codes
+            StatusRange
+              from 200
+              to 200
+            StatusRange
+              from 404
+              to 404
+            StatusRange
+              from 500
+              to 500
+          when null
+      steps
+        Store
+          key
+            Template "file-${dataId}"
+          state {}
+  start "page"

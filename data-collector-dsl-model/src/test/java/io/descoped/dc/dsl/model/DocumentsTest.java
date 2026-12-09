@@ -23,8 +23,8 @@ class DocumentsTest {
     private static final String TXT = ".txt";
 
     @Test
-    void thereAreSeventeenDocuments() {
-        assertEquals(17, Texts.documents().size());
+    void thereAreSevenDocuments() {
+        assertEquals(7, Texts.documents().size());
     }
 
     @TestFactory
@@ -38,9 +38,12 @@ class DocumentsTest {
 
     @TestFactory
     Stream<DynamicTest> theModelsBuiltByHandAreTheModelsRead() {
-        return Stream.of("enhetsregisteret-test-spec", "altinn3-test-spec").map(name ->
-                DynamicTest.dynamicTest(name, () -> {
-                    ReadResult result = Texts.valid(Texts.read(Texts.EXAMPLES.resolve(name + ".dc")));
+        // an example, and a text of a login by requests that exchanges an oauth login's token, which no example has
+        return Stream.of(Texts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc"),
+                Texts.RESOURCES.resolve("page-model/token-exchange-spec.dc")).map(file ->
+                DynamicTest.dynamicTest(Texts.name(file), () -> {
+                    String name = Texts.name(file);
+                    ReadResult result = Texts.valid(Texts.read(file));
                     assertEquals(Texts.read(Texts.PAGE_MODEL.resolve(name + TXT)),
                             SpecificationDump.dump(result.specification()));
                 }));

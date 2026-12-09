@@ -12,19 +12,10 @@ import java.util.Map;
 final class ExampleSettings {
 
     // the read-ahead of each example's feed; an example not named reads no page ahead
-    static final Map<String, Integer> READ_AHEAD = Map.ofEntries(
-            Map.entry("page-test", 5),
-            Map.entry("enhetsregisteret-test", 30),
-            Map.entry("enhetsregisteret-updates", 30),
-            Map.entry("moveit-test", 8),
-            Map.entry("ske-freg-bulk-uttrekk", 100_000),
-            Map.entry("ske-freg-brsv-bulk-uttrekk", 100_000),
-            Map.entry("ske-freg-konsument-test", 1500),
-            Map.entry("ske-freg-brsv-konsument-test", 1500),
-            Map.entry("ske-freg-playground", 1500),
-            Map.entry("ske-sirius-person", 150),
-            Map.entry("toll-tvinn-test", 150),
-            Map.entry("toll-tvinn-api-test", 150));
+    static final Map<String, Integer> READ_AHEAD = Map.of(
+            "page-test", 5,
+            "enhetsregisteret-test", 30,
+            "enhetsregisteret-updates", 30);
 
     // the entry limit of each example; an example not named has none
     static final Map<String, Integer> LIMIT = Map.of("enhetsregisteret-test", 499);

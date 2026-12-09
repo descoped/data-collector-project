@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;

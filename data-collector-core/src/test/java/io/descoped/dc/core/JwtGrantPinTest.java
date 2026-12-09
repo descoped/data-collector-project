@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.test.closed.ClosedSources;
 import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
@@ -33,10 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pin: the JWT grant of an oauth login (auth 1, grant jwt bearer), as the examples send it to Maskinporten
- * (toll-tvinn-test, altinn3-test, the FREG BRSV specifications): the token endpoint from the issuer's metadata, and a
- * POST of grant_type and assertion to it, the grant signed with the key of a certificate bundle and holding the claims
- * Digdir lists and no other. What a closed source receives is on the wire, so this pin keeps every assertion about it.
+ * Pin: the JWT grant of an oauth login (auth 1, grant jwt bearer), as a specification sends it to Maskinporten: the
+ * token endpoint from the issuer's metadata, and a POST of grant_type and assertion to it, the grant signed with the
+ * key of a certificate bundle and holding the claims Digdir lists and no other. What a closed source receives is on the wire, so this pin keeps every assertion about it.
  * Each test is the text of a specification (EngineCase); the issuer is the simulated Maskinporten, which serves its
  * metadata, decodes the assertion, verifies its signature with the x5c certificate and refuses what Digdir documents
  * it refuses; or the scripted source, which serves metadata of its own. The bundle is made by TestCertificates and
