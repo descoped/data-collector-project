@@ -1520,28 +1520,44 @@ final class Logins {
                         + status + (status < 400 ? ", a redirect, which dc does not follow" : ""));
             }
             JsonNode metadata = json(fetched.body(), "The metadata of the issuer of the login '" + id + "'");
-            if (!issuer.equals(text(metadata, "issuer"))) {
-                throw new ExecutionException("The metadata of the issuer of the login '" + id + "' names another"
-                        + " issuer: it must name the login's exactly");
-            }
-            String token = https(id, text(metadata, TOKEN_ENDPOINT_FIELD), TOKEN_ENDPOINT_FIELD);
-            JsonNode aliases = metadata.get("mtls_endpoint_aliases");
-            String mtls = aliases != null && aliases.isObject() && aliases.get(TOKEN_ENDPOINT_FIELD) != null
-                    ? https(id, text(aliases, TOKEN_ENDPOINT_FIELD), "mtls_endpoint_aliases.token_endpoint") : null;
-            JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
-            String par = "pushed_authorization_request_endpoint";
-            String mtlsPar = aliases != null && aliases.isObject() && aliases.get(par) != null
-                    ? https(id, text(aliases, par), "mtls_endpoint_aliases." + par) : null;
-            JsonNode iss = metadata.get("authorization_response_iss_parameter_supported");
-            return new Endpoints(token, mtls, texts(metadata.get("token_endpoint_auth_signing_alg_values_supported")),
-                    texts(metadata.get("dpop_signing_alg_values_supported")), bound != null && bound.isBoolean()
-                    && bound.asBoolean(), optional(id, metadata, "authorization_endpoint"), optional(id, metadata, par),
-                    mtlsPar, optional(id, metadata, "jwks_uri"), texts(metadata.get("code_challenge_methods_supported")),
-                    iss != null && iss.isBoolean() && iss.asBoolean(),
-                    texts(metadata.get("id_token_signing_alg_values_supported")));
+            return endpointsOf(id, issuer, metadata);
         }
         throw new ExecutionException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
                 + " OpenID Connect's is there");
+    }
+
+    // the endpoints and what the issuer supports, read from its metadata: the issuer first, then the token endpoint,
+    // its mTLS alias, the mTLS alias of the pushed request endpoint, and the authorization, pushed request and JWKS
+    // endpoints, the first that is not https failing the login
+    private static Endpoints endpointsOf(String id, String issuer, JsonNode metadata) {
+        if (!issuer.equals(text(metadata, "issuer"))) {
+            throw new ExecutionException("The metadata of the issuer of the login '" + id + "' names another"
+                    + " issuer: it must name the login's exactly");
+        }
+        String token = https(id, text(metadata, TOKEN_ENDPOINT_FIELD), TOKEN_ENDPOINT_FIELD);
+        JsonNode aliases = metadata.get("mtls_endpoint_aliases");
+        String mtlsToken = aliases != null && aliases.isObject() && aliases.get(TOKEN_ENDPOINT_FIELD) != null
+                ? https(id, text(aliases, TOKEN_ENDPOINT_FIELD), "mtls_endpoint_aliases.token_endpoint") : null;
+        String parField = "pushed_authorization_request_endpoint";
+        String mtlsPar = aliases != null && aliases.isObject() && aliases.get(parField) != null
+                ? https(id, text(aliases, parField), "mtls_endpoint_aliases." + parField) : null;
+        List<String> algorithms = texts(metadata.get("token_endpoint_auth_signing_alg_values_supported"));
+        List<String> dpopAlgorithms = texts(metadata.get("dpop_signing_alg_values_supported"));
+        boolean tlsBound = flag(metadata, "tls_client_certificate_bound_access_tokens");
+        String authorization = optional(id, metadata, "authorization_endpoint");
+        String par = optional(id, metadata, parField);
+        String jwks = optional(id, metadata, "jwks_uri");
+        List<String> challengeMethods = texts(metadata.get("code_challenge_methods_supported"));
+        boolean issParameter = flag(metadata, "authorization_response_iss_parameter_supported");
+        List<String> idTokenAlgorithms = texts(metadata.get("id_token_signing_alg_values_supported"));
+        return new Endpoints(token, mtlsToken, algorithms, dpopAlgorithms, tlsBound, authorization, par, mtlsPar, jwks,
+                challengeMethods, issParameter, idTokenAlgorithms);
+    }
+
+    // a boolean of the metadata: true only when it is there and the JSON true
+    private static boolean flag(JsonNode metadata, String field) {
+        JsonNode value = metadata.get(field);
+        return value != null && value.isBoolean() && value.asBoolean();
     }
 
     // the texts of an array of the metadata, or null when it has none

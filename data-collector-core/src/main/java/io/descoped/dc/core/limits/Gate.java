@@ -245,9 +245,10 @@ final class Gate {
                 if (blocked && (mine == null || !mine.settings.waitForBlock())) {
                     throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
                 }
-                if (waiting.peekFirst() != me || share.hold() || inFlight >= decision.limit()
-                        || (renewing && inFlight >= frozen)) {
-                    if (waiting.peekFirst() == me && (share.hold() || inFlight >= decision.limit())) {
+                boolean first = waiting.peekFirst() == me;
+                boolean busy = share.hold() || inFlight >= decision.limit();
+                if (!first || busy || (renewing && inFlight >= frozen)) {
+                    if (first && busy) {
                         // busy: it could use more than it has, whatever holds it back
                         wanted = true;
                     }
@@ -255,12 +256,10 @@ final class Gate {
                     continue;
                 }
                 long at = startAt(now, blocked ? block.untilNanos() : now);
-                if (at - now > 0 && me.condition.awaitNanos(at - now) > 0) {
-                    // woken before its start time (a new decision, a place given back): look again at once
-                    continue;
-                }
                 if (at - now > 0) {
-                    // its start time came: look again, since the decision may have changed while it waited
+                    // it waits for its start time; woken before it (a new decision, a place given back) or when it
+                    // came, it looks again, since the decision may have changed while it waited
+                    me.condition.awaitNanos(at - now);
                     continue;
                 }
                 waiting.removeFirst();

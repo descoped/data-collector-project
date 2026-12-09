@@ -99,15 +99,8 @@ final class LoginCookies {
                 continue;
             }
             String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath() : "/";
-            long maxAge = cookie.getMaxAge();
-            Instant expires = maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
-            Cookie taken = new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain,
-                    hostOnly, path, cookie.getSecure(), expires);
-            cookies.removeIf(kept -> kept.name().equals(taken.name()) && kept.domain().equals(taken.domain())
-                    && kept.path().equals(taken.path()));
-            if (expires == null || expires.isAfter(now)) {
-                cookies.add(taken);
-            }
+            store(new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain, hostOnly,
+                    path, cookie.getSecure(), expires(cookie, now)), now);
         }
     }
 
@@ -120,13 +113,22 @@ final class LoginCookies {
         }
         String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath()
                 : defaultPath(requestPath);
+        store(new Cookie(cookie.getName(), cookie.getValue(), domain == null ? host : domain, domain == null, path,
+                cookie.getSecure(), expires(cookie, now)), now);
+    }
+
+    // when a cookie expires, from its Max-Age (or Expires, which HttpCookie reads as one), or null for the run
+    private static Instant expires(HttpCookie cookie, Instant now) {
         long maxAge = cookie.getMaxAge();
-        Instant expires = maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
-        Cookie taken = new Cookie(cookie.getName(), cookie.getValue(), domain == null ? host : domain,
-                domain == null, path, cookie.getSecure(), expires);
+        return maxAge < 0 ? null : now.plus(Duration.ofSeconds(maxAge));
+    }
+
+    // a cookie replaces the kept one of the same name, domain and path, and is kept only while it has not expired, so
+    // one that expires at once removes the one before
+    private void store(Cookie taken, Instant now) {
         cookies.removeIf(kept -> kept.name().equals(taken.name()) && kept.domain().equals(taken.domain())
                 && kept.path().equals(taken.path()));
-        if (expires == null || expires.isAfter(now)) {
+        if (taken.expires() == null || taken.expires().isAfter(now)) {
             cookies.add(taken);
         }
     }
