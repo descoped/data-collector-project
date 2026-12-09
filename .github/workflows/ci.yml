@@ -109,7 +109,7 @@ jobs:
             /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 \
             --block-private-networks --block-cidrs "-$gateway/32"
           echo "DC_BROWSER_SITE_BIND=$gateway" >> "$GITHUB_ENV"
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:9222/json/version; then
               exit 0
             fi
@@ -139,7 +139,7 @@ jobs:
             chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
             --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
             --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:9223/json/version; then
               exit 0
             fi
@@ -203,6 +203,7 @@ jobs:
             shift 4
             output="$(docker run --rm "$@" --volume "$PWD/$file:/spec.dc:ro" --entrypoint java "data-collector:$target" \
               @/opt/dc/check.args /spec.dc 2>&1)" || status=$?
+            # shellcheck disable=SC2053  # the pattern is a glob on purpose, so it is not quoted
             if [ "$status" != "$expected" ] || [[ "$output" == *$'\n'* ]] || [[ "$output" != $pattern ]]; then
               echo "$output"
               echo "::error::The check of $file in the $target image ended with $status and printed the above, not $expected and $pattern"
