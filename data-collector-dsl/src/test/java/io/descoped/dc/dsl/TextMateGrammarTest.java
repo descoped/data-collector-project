@@ -13,13 +13,16 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The TextMate grammar is written from the tables of the language: every pattern in it is a regular expression, and
  * the words of the features stand in it, a statement's at the start of a line, the name of a query language before its
- * query.
+ * query. The patterns are compiled with {@code java.util.regex}, while editors and Shiki read them with Oniguruma: the
+ * grammar uses only what both read alike (alternation, fixed-width lookbehind, {@code (?!)}), and the site's build,
+ * which loads the grammar into Shiki, fails on one Shiki cannot read.
  */
 class TextMateGrammarTest {
 
@@ -55,12 +58,11 @@ class TextMateGrammarTest {
         String statement = pattern("statement");
         for (String word : List.of("specification", "topic", "source", "feed", "items", "store", "next", "crawl",
                 "journey", "auth")) {
-            assertTrue(Pattern.compile(statement).matcher("  " + word + " x").lookingAt() || word.equals("specification"),
-                    word);
+            assertTrue(Pattern.compile(statement).matcher("  " + word + " x").lookingAt(), word);
         }
         Matcher declaration = Pattern.compile(pattern("declaration")).matcher("  feed enheter \"/enheter\" {");
         assertTrue(declaration.lookingAt());
-        assertTrue(declaration.group(2).equals("enheter"));
+        assertEquals("enheter", declaration.group(2));
         assertFalse(Pattern.compile(statement).matcher("  feeds x").lookingAt(), "a longer name is no word");
     }
 
@@ -70,9 +72,10 @@ class TextMateGrammarTest {
         String query = "items jq '._embedded.enheter[]' key";
         Matcher matcher = Pattern.compile(pattern("query")).matcher(query);
         assertTrue(matcher.find());
-        assertTrue(matcher.group(1).equals("jq"));
+        assertEquals("jq", matcher.group(1));
         Matcher keyword = Pattern.compile(pattern("keyword")).matcher(query);
-        assertTrue(keyword.find() && keyword.group().equals("key"), "key, which follows a query, is a keyword");
+        assertTrue(keyword.find());
+        assertEquals("key", keyword.group(), "key, which follows a query, is a keyword");
         Matcher argument = Pattern.compile(pattern("keyword")).matcher("call doc(id = page, url = next)");
         assertFalse(argument.find(), "id and url, the names of arguments, are no keywords");
     }
