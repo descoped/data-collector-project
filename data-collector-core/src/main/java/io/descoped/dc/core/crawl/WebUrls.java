@@ -25,7 +25,7 @@ final class WebUrls {
      */
     static URI absolute(String text) {
         // U+FFFD stands where the bytes were not UTF-8: the URL the site meant is not known
-        if (text.length() >= LENGTH_LIMIT || text.indexOf('�') >= 0) {
+        if (text.length() >= LENGTH_LIMIT || text.indexOf('\uFFFD') >= 0) {
             return null;
         }
         try {

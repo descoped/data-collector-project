@@ -424,7 +424,7 @@ public final class CanonicalUrl {
                 int codePoint = text.codePointAt(i);
                 int length = Character.charCount(codePoint);
                 // a lone surrogate is no character: it is written as U+FFFD, as UTF-8 does
-                String character = Character.isSurrogate(c) && length == 1 ? "�" : text.substring(i, i + length);
+                String character = Character.isSurrogate(c) && length == 1 ? "\uFFFD" : text.substring(i, i + length);
                 for (byte b : character.getBytes(StandardCharsets.UTF_8)) {
                     int value = b & 0xFF;
                     encoded.append('%').append(HEX.charAt(value >> 4)).append(HEX.charAt(value & 0xF));

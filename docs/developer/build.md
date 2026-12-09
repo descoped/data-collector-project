@@ -533,7 +533,7 @@ The job `build` has a PostgreSQL 18 service (`postgres:18`, by digest) with a pa
 | `Made-up cases on one processor` | `GeneratedCasesTest` again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Keep the test reports of a failed build` | On a failure or a cancel, uploads every `target/surefire-reports/` for 7 days. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) for the runner's platform, pushes none, and checks each (below). |
-| `SonarCloud` | On a pull request and a push to `master`, the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. |
+| `SonarCloud` | On a pull request and a push to `master`, `package -DskipTests` and the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`: the jars of the modules are there, so the scanner gets every module's class path. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. |
 
 A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
 request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is

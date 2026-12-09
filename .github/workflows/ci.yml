@@ -293,9 +293,11 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
           QUALITY_GATE: ${{ github.event_name == 'pull_request' }}
+        # package first, without the tests the build ran: a module's jar is then there for the modules that depend on
+        # it, so the scanner gets every module's class path (sonar.java.libraries)
         run: >-
-          ./mvnw --batch-mode --no-transfer-progress -P sonar org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
-          -Dsonar.qualitygate.wait="$QUALITY_GATE"
+          ./mvnw --batch-mode --no-transfer-progress -P sonar package -DskipTests
+          org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait="$QUALITY_GATE"
 
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on
