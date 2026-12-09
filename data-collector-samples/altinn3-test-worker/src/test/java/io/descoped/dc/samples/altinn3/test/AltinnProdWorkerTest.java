@@ -40,10 +40,9 @@ class AltinnProdWorkerTest {
 
             .value("data.collector.sslBundle.secrets.provider", "google-secret-manager")
             .value("data.collector.sslBundle.secrets.project-id", "descoped-team")
-            .value("data.collector.sslBundle.type", "p12")
             .value("data.collector.sslBundle.name", "ssb-test-certs")
-            .value("data.collector.sslBundle.archiveCertificate", "ssb-prod-p12-certificate")
-            .value("data.collector.sslBundle.passphrase", "ssb-prod-p12-passphrase")
+            .value("data.collector.sslBundle.publicCertificate", "ssb-prod-certificate")
+            .value("data.collector.sslBundle.privateCertificate", "ssb-prod-private-key")
 
             .value("rawdata.encryption.secrets.provider", "google-secret-manager")
             .value("rawdata.encryption.secrets.project-id", "descoped-team")

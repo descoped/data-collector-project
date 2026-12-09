@@ -10,7 +10,6 @@ class CertificateBundle {
     final char[] passphrase;
     final char[] privateKey;  // base64 pem certificate
     final char[] publicCert;  // base64 pem certificate
-    final byte[] archiveCert; // binary certificate archive
     final char[] trustCertificates; // the bundle's trust anchors, PEM CA certificates, or null
     static final String PROTOCOL = "TLSv1.2";
 
@@ -19,16 +18,6 @@ class CertificateBundle {
         this.passphrase = passphrase;
         this.privateKey = privateKey;
         this.publicCert = publicCert;
-        this.archiveCert = null;
-        this.trustCertificates = trustCertificates;
-    }
-
-    private CertificateBundle(Path secretPropertiesPath, char[] passphrase, byte[] archiveCert, char[] trustCertificates) {
-        this.secretPropertiesPath = secretPropertiesPath;
-        this.passphrase = passphrase;
-        this.privateKey = null;
-        this.publicCert = null;
-        this.archiveCert = archiveCert;
         this.trustCertificates = trustCertificates;
     }
 
@@ -36,23 +25,11 @@ class CertificateBundle {
         return Optional.ofNullable(secretPropertiesPath);
     }
 
-    boolean isArchive() {
-        return privateKey == null && publicCert == null && archiveCert != null;
-    }
-
     void dispose() {
         emptyCharArray(passphrase);
         emptyCharArray(privateKey);
         emptyCharArray(publicCert);
-        emptyByteArray(archiveCert);
         emptyCharArray(trustCertificates);
-    }
-
-    void emptyByteArray(byte[] array) {
-        if (array == null) {
-            return;
-        }
-        Arrays.fill(array, (byte) 0);
     }
 
     void emptyCharArray(char[] array) {
@@ -70,7 +47,6 @@ class CertificateBundle {
         return Arrays.equals(passphrase, that.passphrase) &&
                 Arrays.equals(privateKey, that.privateKey) &&
                 Arrays.equals(publicCert, that.publicCert) &&
-                Arrays.equals(archiveCert, that.archiveCert) &&
                 Arrays.equals(trustCertificates, that.trustCertificates);
     }
 
@@ -80,7 +56,6 @@ class CertificateBundle {
         result = 31 * result + Arrays.hashCode(passphrase);
         result = 31 * result + Arrays.hashCode(privateKey);
         result = 31 * result + Arrays.hashCode(publicCert);
-        result = 31 * result + Arrays.hashCode(archiveCert);
         result = 31 * result + Arrays.hashCode(trustCertificates);
         return result;
     }
@@ -97,7 +72,6 @@ class CertificateBundle {
         private char[] passphrase;
         private char[] privateKey;
         private char[] publicCert;
-        private byte[] archiveCert;
         private char[] trustCertificates;
 
         Builder secretFileNamePath(Path secretFileNamePath) {
@@ -120,22 +94,13 @@ class CertificateBundle {
             return this;
         }
 
-        Builder archiveCert(byte[] archiveCert) {
-            this.archiveCert = archiveCert;
-            return this;
-        }
-
         Builder trustCertificates(char[] trustCertificates) {
             this.trustCertificates = trustCertificates;
             return this;
         }
 
         CertificateBundle build() {
-            if (privateKey != null && publicCert != null) {
-                return new CertificateBundle(secretFileNamePath, passphrase, privateKey, publicCert, trustCertificates);
-            } else {
-                return new CertificateBundle(secretFileNamePath, passphrase, archiveCert, trustCertificates);
-            }
+            return new CertificateBundle(secretFileNamePath, passphrase, privateKey, publicCert, trustCertificates);
         }
     }
 }

@@ -99,34 +99,25 @@ public class GetFregXsdTest {
             return "ssb-prod-certs";
         }
 
-        @Override
-        public String getType() {
-            return "p12";
-        }
-
+        // copies, which the certificate factory wipes once the bundle's SSLContext is built
         @Override
         public char[] publicCertificate() {
-            throw new UnsupportedOperationException();
+            try (Secret certificate = client.read("ssb-prod-certificate")) {
+                return certificate.withChars(char[]::clone);
+            }
         }
 
         @Override
         public char[] privateCertificate() {
-            throw new UnsupportedOperationException();
-        }
-
-        // copies, which the certificate factory wipes once the bundle's SSLContext is built
-        @Override
-        public byte[] archiveCertificate() {
-            try (Secret archive = client.read("ssb-prod-p12-certificate")) {
-                return archive.withBytes(byte[]::clone);
+            try (Secret key = client.read("ssb-prod-private-key")) {
+                return key.withChars(char[]::clone);
             }
         }
 
+        // the key is kept unencrypted, as a secret of its own
         @Override
         public char[] passphrase() {
-            try (Secret passphrase = client.read("ssb-prod-p12-passphrase")) {
-                return passphrase.withChars(char[]::clone);
-            }
+            return new char[0];
         }
 
         @Override

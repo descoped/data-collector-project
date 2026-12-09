@@ -60,10 +60,10 @@ public class CertificateFactory {
             for (Map.Entry<String, CertificateBundle> entry : bundles.entrySet()) {
                 CertificateBundle certificateBundle = entry.getValue();
                 try {
-                    SslKeyStore sslKeyStore = certificateBundle.isArchive() ? new SslP12KeyStore(certificateBundle) : new SslPEMKeyStore(certificateBundle);
+                    SslKeyStore sslKeyStore = new SslPEMKeyStore(certificateBundle);
                     String bundleName = entry.getKey();
                     CertificateContext businessSSLContext = sslKeyStore.buildSSLContext();
-                    LOG.info("Loaded certificate {} bundle: {}", (certificateBundle.isArchive() ? "P12" : "PEM"), bundleName);
+                    LOG.info("Loaded certificate bundle: {}", bundleName);
                     certificateContextMap.put(bundleName, businessSSLContext);
                 } finally {
                     certificateBundle.dispose(); // dispose secrets from heap
@@ -74,7 +74,7 @@ public class CertificateFactory {
     }
 
     /**
-     * Scans the directory tree for {@code secret.properties} files and loads each as a bundle, PEM or PKCS#12, named
+     * Scans the directory tree for {@code secret.properties} files and loads each as a PEM bundle, named
      * after the file's directory. An incomplete bundle or a bundle name found twice ends the scan.
      *
      * @param scanDirectory the directory to scan
@@ -93,7 +93,7 @@ public class CertificateFactory {
     }
 
     /**
-     * Loads the bundle of the resource, PEM or PKCS#12, and closes the resource.
+     * Loads the PEM bundle of the resource, and closes the resource.
      *
      * @param businessSSLResource the bundle's resource
      * @return the factory with the one bundle
@@ -109,12 +109,8 @@ public class CertificateFactory {
             CertificateFactory.Builder factoryBuilder = new CertificateFactory.Builder();
 
             CertificateBundle.Builder bundleBuilder = new CertificateBundle.Builder();
-            if (businessSSLResource.isPEM()) {
-                bundleBuilder.publicCert(businessSSLResource.publicCertificate());
-                bundleBuilder.privateKey(businessSSLResource.privateCertificate());
-            } else {
-                bundleBuilder.archiveCert(businessSSLResource.archiveCertificate());
-            }
+            bundleBuilder.publicCert(businessSSLResource.publicCertificate());
+            bundleBuilder.privateKey(businessSSLResource.privateCertificate());
             bundleBuilder.passphrase(businessSSLResource.passphrase());
             bundleBuilder.trustCertificates(businessSSLResource.trustCertificates());
 

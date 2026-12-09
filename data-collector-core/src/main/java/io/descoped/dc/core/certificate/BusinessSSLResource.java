@@ -1,10 +1,8 @@
 package io.descoped.dc.core.certificate;
 
-import java.util.Objects;
-
 /**
- * The secrets of a business certificate bundle: PEM certificate and key, or a PKCS#12 archive, with its
- * passphrase. It is closed once the bundle is loaded, so an implementation can clear the secrets.
+ * The secrets of a business certificate bundle: its certificates and private key in PEM, with the key's passphrase.
+ * It is closed once the bundle is loaded, so an implementation can clear the secrets.
  */
 public interface BusinessSSLResource extends AutoCloseable {
 
@@ -16,35 +14,21 @@ public interface BusinessSSLResource extends AutoCloseable {
     String bundleName();
 
     /**
-     * The bundle's type: {@code pem} for PEM, anything else for an archive.
-     *
-     * @return the type
-     */
-    String getType();
-
-    /**
-     * The certificate, in PEM; read for a PEM bundle.
+     * The certificate of the private key, in PEM, with the certificates of its issuers, in any order.
      *
      * @return the certificate
      */
     char[] publicCertificate();
 
     /**
-     * The private key, in PEM; read for a PEM bundle.
+     * The private key, in PEM.
      *
      * @return the private key
      */
     char[] privateCertificate();
 
     /**
-     * The PKCS#12 archive; read for a bundle that is not PEM.
-     *
-     * @return the archive
-     */
-    byte[] archiveCertificate();
-
-    /**
-     * The passphrase of the key or the archive.
+     * The passphrase of the key, or empty for a key that is not encrypted.
      *
      * @return the passphrase
      */
@@ -65,15 +49,4 @@ public interface BusinessSSLResource extends AutoCloseable {
      */
     @Override
     void close();
-
-    /**
-     * Whether the bundle is PEM: its type is {@code pem}, in any case.
-     *
-     * @return {@code true} for PEM
-     * @throws NullPointerException if the type is {@code null}
-     */
-    default boolean isPEM() {
-        Objects.requireNonNull(getType());
-        return "pem".equalsIgnoreCase(getType());
-    }
 }
