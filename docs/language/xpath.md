@@ -93,7 +93,7 @@ This specification reads an Atom feed of events. Each entry is an item, keyed by
 event is an attribute, stored in the item's state. The next page is the sequence number in the feed's link to the
 next page, which a [regular expression](regex.md) takes out of the URL:
 
-```text
+```dc
 specification EVENTS "The events of an Atom feed" {
   uses api 1, xpath 1, regex 1
   topic "events"

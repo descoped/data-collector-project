@@ -45,7 +45,7 @@ because every text is the core.
 This specification pages through Enhetsregisteret, the public register of Norwegian legal entities, and stores
 each unit it lists:
 
-```text
+```dc
 specification Enhetsregisteret "Collect enhetsregisteret" {
   uses api 1, jq 1
   topic "enhetsregister"
@@ -217,7 +217,7 @@ names like any other word.
 The first line of every specification is its `uses` line. It names each feature the text uses, with its
 [version](README.md#versions):
 
-```text
+```dc
 specification Enhetsregisteret "Collect enhetsregisteret" {
   uses api 1, jq 1
   topic "enhetsregister"
@@ -251,7 +251,7 @@ of the same major and the same or an earlier minor. If the server has `jq 1.2`, 
 `POST /specifications/validate` reports these mistakes with their places. Here the text asks for a version of `jq`
 the server does not have and a feature it does not have at all:
 
-```text
+```dc
 specification Example "A feature dc does not have" {
   uses api 1, jq 2, yaml 1
   topic "example"
@@ -321,7 +321,7 @@ the [task settings](../glossary.md#task-settings) (`check.reserved-name`). Two p
 A parameter whose default reads a setting, makes a call or reads a secret is itself secret, and is masked wherever a
 secret is.
 
-```text
+```dc
 specification Example "Parameters" {
   uses api 1, jq 1
   topic "example-${kind}"
@@ -490,7 +490,7 @@ This is where the parser reports a mistake:
 A message says what was expected, with the words that fit, and what was found. In this text `store` is misspelt
 on line 7, and the `}` of the `items` block is missing:
 
-```text
+```dc
 specification Example "Two mistakes" {
   uses api 1, jq 1
   topic "example"
@@ -590,7 +590,7 @@ The rules:
 
 Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 
-```
+```dc
 specification EXAMPLE "Example" { uses api 1, jq 1 topic "example"
 parameter pageSize = 20 // per page
 parameter sort="name"
@@ -601,7 +601,7 @@ next page = // the next page
   jq '.next' } }
 ```
 
-```
+```dc
 specification EXAMPLE "Example" {
   uses api 1, jq 1
   topic "example"

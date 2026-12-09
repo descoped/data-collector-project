@@ -238,7 +238,7 @@ The second request names the topic of the first, `enhetsregister`, which the run
 
 A value of a parameter is given in the query. `enhetsregisteret-updates-spec.dc` has the parameter `since`:
 
-```text
+```dc
 specification ENHETSREGISTERET-UPDATE "Collect Enhetsregiseret Updates" {
   uses api 1, jq 1
   topic "enhetsregister-update"

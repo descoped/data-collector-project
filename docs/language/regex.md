@@ -74,7 +74,7 @@ The regular expression "([0-9]+" does not compile: Unclosed group near index 7
 This specification reads an Atom feed whose link to the next page carries the sequence number in its URL. The
 regular expression takes the value of `seq` out of the link:
 
-```text
+```dc
 specification EVENTS "The events of an Atom feed" {
   uses api 1, xpath 1, regex 1
   topic "events"
@@ -99,7 +99,7 @@ specification EVENTS "The events of an Atom feed" {
 For the link `https://events.example.org/feed?seq=3&size=2` the next sequence is `3`. This one takes the year out of
 the text of an element of an HTML page:
 
-```text
+```dc
 specification HTML-LIST "Collect the books of an HTML list" {
   uses api 1, regex 1, css 1
   topic "books"

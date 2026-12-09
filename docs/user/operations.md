@@ -806,7 +806,7 @@ port, no topic, no connection and no bearer token. It is `java` with the argumen
 in the distroless image too, which has no shell. The file `broken.dc` of this run held a specification with no
 function:
 
-```text
+```dc
 specification broken "x" {
   uses api 1
   topic "t"

@@ -67,7 +67,7 @@ A [plug-in](../glossary.md#plug-in) may add more.
 
 The next lines are the topic and the source:
 
-```text
+```dc
   topic "enhetsregister-updates"
   parameter since = "2026-12-01T00:00:00.000Z"
 
@@ -96,7 +96,7 @@ source wants a media type of its own.
 A function is the part of a specification that makes a request. The run starts at the first function of the text,
 the start function. The smallest specification that stores something is one `get` with an `items` step:
 
-```text
+```dc
 specification ENHETER "Units of Enhetsregisteret" {
   uses api 1, jq 1
   topic "enheter"
@@ -122,7 +122,7 @@ specification ENHETER "Units of Enhetsregisteret" {
 
 A `post` with a JSON body, from a made-up API of an archive:
 
-```text
+```dc
   post search "/cases/search" {
     header Content-Type = "application/json"
     body text "{\"year\": ${year}, \"status\": \"closed\"}"
@@ -182,7 +182,7 @@ back-off. [Configuration](configuration.md) tells the keys. [Requests](../langua
 Most APIs give their content in pages. A **`feed`** asks for one page after another. It is a function, as a `get` is,
 with three lines of its own:
 
-```text
+```dc
   feed enheter "/enheter/?page=${page}&size=20" {
     start page = 0
     items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
@@ -215,7 +215,7 @@ The rows come from `ske-sirius-person-spec.dc`, `html-list-spec.dc`, `ske-freg-p
 The updates of Enhetsregisteret page by the id of an update. The first id is not known. It is the id of the first
 update since a date, and **`start id = get "url" query`** asks the source for it, once, before the first page:
 
-```text
+```dc
   feed updates "/oppdateringer/enheter?oppdateringsid=${id}&page=0&size=20" {
     start id = get "/oppdateringer/enheter?dato=${since}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
     items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
@@ -242,7 +242,7 @@ pages ahead while the items of earlier pages run ([Run it as a task](#run-it-as-
 An entry of the updates feed says that an entity changed, and links to the entity. **`call`** makes a request for
 each item, here for the entity:
 
-```text
+```dc
     items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
       store entry
       call unit(url = jq '._links.enhet.href')
@@ -268,7 +268,7 @@ each item, here for the entity:
 **`each query { ... }`** runs its steps for each part of the item, one after the other, without making items of them.
 It is for a list inside an item, as the documents of a case in the made-up archive:
 
-```text
+```dc
     items jq '.cases[]' key jq '.caseId' {
       store case
       each jq '.documents[]' {
@@ -315,7 +315,7 @@ line names each language the text uses. Choose the language by what the source a
 - **The text of a query is never a template.** A `${` in it is refused. A value of the run reaches a jq or XPath
   query through a binding, which the query reads as `$name`:
 
-  ```text
+  ```dc
   call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
   ```
 
@@ -382,7 +382,7 @@ A parameter cannot be named `limit`, `read-ahead`, `debug` or `previous`, which 
 
 A made-up weather API shows a setting and a secret. The station is a setting, and the API key a secret:
 
-```text
+```dc
 specification WEATHER "Observations of a weather API" {
   uses api 1, jq 1
   topic "observations-${station}"
@@ -459,14 +459,14 @@ Some APIs tell on each page whether more pages follow, a count of pages or a fla
 **`stop when query op query`** ends the feed at the page where the comparison holds. It is asked after the steps of
 the page, so the page's items are stored.
 
-```text
+```dc
     next cursor = jq '.next_cursor'
     stop when jq '.remaining' = 0
 ```
 
 `examples/specs/moveit-test-spec.dc` compares two values of the page:
 
-```text
+```dc
     next page = jq '.paging.page' + 1
     stop when jq '.paging.page' >= jq '.paging.totalPages'
 ```
@@ -480,7 +480,7 @@ dc's [host limiter](../glossary.md#host-limiter) decides when each request is se
 a word in the text: it learns how much a host takes, and backs off when the host answers that it is busy. A
 `limits` block in the source says what the owner of the source allows, and the limiter never goes past it:
 
-```text
+```dc
   source "https://data.brreg.no/enhetsregisteret/api" {
     header Accept = "application/json"
 
@@ -505,7 +505,7 @@ The limits hold for every task on the host together. [Limits](../language/api.md
 
 The finished specification:
 
-```text
+```dc
 specification ENHETSREGISTERET-UPDATES "Collect the updates of Enhetsregisteret" {
   uses api 1, jq 1
   topic "enhetsregister-updates"

@@ -36,7 +36,7 @@ A site and its file server. The crawl takes the sitemaps that the site's `robots
 links of its pages to depth 2, keeps four kinds of document, stops at 5000 URLs, lets a recrawl leave a URL unasked
 for a week, and overrides `robots.txt` for one folder:
 
-```text
+```dc
 specification SITE "Example site" {
   uses api 1, crawl 1
   topic "example-site-${run}"
@@ -67,7 +67,7 @@ specification SITE "Example site" {
 
 A site whose `robots.txt` lists no sitemap names its sitemap itself:
 
-```text
+```dc
 specification SITE "A site with sitemaps of its own" {
   uses api 1, crawl 1
   topic "site"
@@ -85,7 +85,7 @@ A site without sitemaps is crawled from its URL and the links of its pages. With
 the links inside the page's `main` element, so the links of its menus are not followed. The query is a query of
 [`css`](css.md), so the uses line names `css 1`:
 
-```text
+```dc
 specification SITE "A site without sitemaps" {
   uses api 1, crawl 1, css 1
   topic "site"
@@ -137,7 +137,7 @@ lines, then `sitemaps` and `follow` (in either order), then `keep`, then `pages 
 the `robots allow` lines. A line before one that belongs before it is an error, `syntax.out-of-order`, and the text is
 not valid. This crawl writes `follow` before `within`:
 
-```text
+```dc
 specification SITE "Out of order" {
   uses api 1, crawl 1
   topic "site"
@@ -237,7 +237,7 @@ The canonical form of a canonical form is itself. dc does not read `<link rel="c
 
 ### `crawl`
 
-```text
+```dc
 crawl site "/" {
   ...
 }
@@ -249,7 +249,7 @@ function's id must be unique in the specification (`model.duplicate-function`).
 
 ### `within`
 
-```text
+```dc
 within "/docs/" except "/docs/old/", "/docs/draft/"
 within "/docs-archive/"
 ```
@@ -268,7 +268,7 @@ dc fetches nothing outside the scope: no entry, no link and no hop of a redirect
 
 ### `sitemaps from`
 
-```text
+```dc
 sitemaps from robots, "/sitemap-extra.xml"
 ```
 
@@ -306,7 +306,7 @@ When the crawl runs:
 
 ### `follow links`
 
-```text
+```dc
 follow links to depth 2
 follow links in css 'main' to depth 3
 ```
@@ -349,7 +349,7 @@ document; the entry's outcome is `noindex`, and its links are still read. `nofol
 
 ### `keep`
 
-```text
+```dc
 keep html, pdf, docx, xlsx
 ```
 
@@ -361,7 +361,7 @@ refused (`crawl.unknown-kind`), and a kind written twice is refused too (`model.
 
 ### `pages at most`
 
-```text
+```dc
 pages at most 5000
 ```
 
@@ -372,7 +372,7 @@ when its frontier holds as many and each is fetched. Without the line, the opera
 
 ### `revisit after`
 
-```text
+```dc
 revisit after 7 days
 ```
 
@@ -384,7 +384,7 @@ then ([A recrawl](#a-recrawl)).
 
 ### `robots allow`
 
-```text
+```dc
 robots allow "/data/"
 ```
 
@@ -407,7 +407,7 @@ do not hold there. The record of an entry that the override let through, or whos
 
 ### `fetch with`
 
-```text
+```dc
 specification SITE "Through a browser" {
   uses api 1, crawl 1, browser 1
   topic "site"
@@ -451,7 +451,7 @@ feature the server does not have is refused there (`spec.unknown-feature`), and 
 
 ### `auth`
 
-```text
+```dc
 specification SHOP "A shop behind a login" {
   uses api 1, crawl 1, auth 1, jq 1
   topic "shop"
@@ -741,7 +741,7 @@ fault may show only once the first is mended.
 A check of this crawl, whose scope is `/docs/` and whose sitemap and `robots allow` are of another origin, gives three
 diagnostics:
 
-```text
+```dc
 specification SITE "Out of scope" {
   uses api 1, crawl 1
   topic "site"

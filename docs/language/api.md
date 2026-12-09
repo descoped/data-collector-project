@@ -38,7 +38,7 @@ take its source, the source's headers and its limits.
 This specification collects the updates of Enhetsregisteret, the Norwegian register of legal entities, from its open
 API:
 
-```text
+```dc
 specification ENHETSREGISTERET-UPDATE "Collect Enhetsregisteret updates" {
   uses api 1, jq 1
   topic "enhetsregister-update"
@@ -222,7 +222,7 @@ dc. A text says only what is true of its source: what the owner allows, and how 
 ([Limits per host](../user/configuration.md#limits-per-host)).
 [Concepts](../user/concepts.md#limits-per-host) explains the limiter as a user meets it.
 
-```text
+```dc
 source "https://www.example.no" {
   header Accept = "text/html"
 
@@ -470,7 +470,7 @@ A `feed` asks for a source page by page. It sends one request for each [page](..
 each page's answer, and moves its [paging value](../glossary.md#paging-value), which its URL reads, from page to page.
 A feed is a function, and it is called as any function is.
 
-```text
+```dc
 feed enheter "/enheter/?page=${page}&size=${pageSize}" {
   start page = 0
   items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
@@ -572,7 +572,7 @@ The example below shows the steps together. A `post` searches for open orders an
 is stored with a value of its state, its lines are fetched by a call, and each attachment of the order is fetched by
 a call in an `each`. The token is a [secret](../glossary.md#secret) that the operator binds to the origin of the API.
 
-```text
+```dc
 specification ORDERS "Orders and their lines" {
   uses api 1, jq 1
   topic "orders"
@@ -677,7 +677,7 @@ binding of a name that the function does not see is refused before the run (`var
 name the run has not set, after a `process` step, fails the step with a message that names the binding and the name,
 never a value. Here the folder to list is a parameter of the specification, and the query that finds its id binds it:
 
-```text
+```dc
 specification FILES "Files of a folder" {
   uses api 1, jq 1
   topic "files"
@@ -791,7 +791,7 @@ a specification without a source is refused too (`check.no-source`).
 
 For example, this request names the login `session` and goes to another host than the source's:
 
-```text
+```dc
 specification LOGIN "A login to another host" {
   uses api 1, jq 1, auth 1
   topic "login"
@@ -959,7 +959,7 @@ its document lists its options, their types and which are required. A fetcher re
 page that a browser renders. The server image has the fetcher `browser`, which renders a page in Lightpanda
 ([Crawling](../user/crawling.md#pages-made-by-scripts-the-browser)).
 
-```text
+```dc
 specification RENDERED "Pages a browser renders" {
   uses api 1, css 1, browser 1
   topic "rendered"
@@ -1059,7 +1059,7 @@ A setting is never a finding, nor is the provider or the function of a call, sin
 names the name and where it is read, and says what a function sees, never a value or a text. This feed reads a name
 that nothing sets in its start, and its URL does not read its paging value:
 
-```text
+```dc
 specification LOOP "A feed with two mistakes" {
   uses api 1, jq 1
   topic "loop"

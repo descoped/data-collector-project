@@ -194,3 +194,13 @@ With these documents, `POST /specifications/validate`, which gives each diagnost
 the dry run of one page (`POST /specifications/dry-run`), a tool has what it needs without reading dc's code. A
 provider of functions has a document of the same form. The sample provider of dc's tests gives
 [`sign-1.json`](../../data-collector-samples/enhetsregisteret-worker/src/test/resources/language/sign-1.json).
+
+## The grammar of the colours
+
+[`dc.tmLanguage.json`](dc.tmLanguage.json) is a TextMate grammar of the language. Editors such as VS Code and
+highlighters such as Shiki use it to colour a text, and this site colours its examples with it. A code block of
+Markdown names the language `dc`, as the extension of a specification's file, or `dcl`. The grammar is written from
+the same tables as the documents, so a word a feature adds is coloured as the others are. A TextMate grammar reads a
+line by patterns, not by the grammar of the language, so it colours a word by where it stands. A word that starts a
+statement is coloured at the start of a line. The name of a query language is coloured before its query. A name that
+is also a word may now and then be coloured as the word.

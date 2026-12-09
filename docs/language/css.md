@@ -90,7 +90,7 @@ This specification reads a list of books, page by page. Each `li.book` is an ite
 is the text of its `h2`, and a [regular expression](regex.md) takes the year out of the text of `span.year`. The next
 page is the `href` of the link marked `rel=next`:
 
-```text
+```dc
 specification HTML-LIST "Collect the books of an HTML list" {
   uses api 1, regex 1, css 1
   topic "books"

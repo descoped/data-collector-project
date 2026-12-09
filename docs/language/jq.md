@@ -96,7 +96,7 @@ takes no input.
 This specification pages through the units of Enhetsregisteret. The split gives each unit of a page, the key is its
 organisation number, and the next page is the number of this one plus one:
 
-```text
+```dc
 specification Enhetsregisteret "Collect enhetsregisteret" {
   uses api 1, jq 1
   topic "enhetsregister"
@@ -118,7 +118,7 @@ specification Enhetsregisteret "Collect enhetsregisteret" {
 This one finds the id of a folder by its path, which a parameter gives through a binding, and stores the files of
 that folder with their names:
 
-```text
+```dc
 specification FOLDERS "The files of one folder" {
   uses api 1, jq 1
   topic "folders"

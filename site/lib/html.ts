@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import GithubSlugger from 'github-slugger'
-import { createHighlighter, type Highlighter } from 'shiki'
+import { createHighlighter, type Highlighter, type LanguageRegistration } from 'shiki'
 
 /** One entry of a page's contents: a `##` or `###` heading */
 export interface TocEntry {
@@ -23,6 +23,8 @@ const escape = (text: string): string =>
 
 /** The languages of the code blocks in the documentation, and the name each is labelled with */
 const languages: Record<string, string> = {
+  dc: 'DCL',
+  dcl: 'DCL',
   sh: 'Shell',
   console: 'Console',
   json: 'JSON',
@@ -38,15 +40,23 @@ const languages: Record<string, string> = {
 }
 
 // Shiki's name of a language, where it differs
-const grammarOf: Record<string, string> = { console: 'shellsession', svg: 'xml' }
+const grammarOf: Record<string, string> = { console: 'shellsession', svg: 'xml', dcl: 'dc' }
+
+// The grammar of the specification language, which data-collector-dsl writes from the tables of the language
+const dcGrammar = (): Promise<LanguageRegistration> =>
+  readFile(join(process.cwd(), '..', 'docs', 'language', 'dc.tmLanguage.json'), 'utf8').then(
+    (text) => JSON.parse(text) as LanguageRegistration,
+  )
 
 // One highlighter for the whole build: loading the grammars and the themes is the slow part
 let highlighter: Promise<Highlighter> | undefined
 function getHighlighter(): Promise<Highlighter> {
-  highlighter ??= createHighlighter({
-    themes: ['github-light', 'github-dark'],
-    langs: [...new Set(Object.keys(languages).map((lang) => grammarOf[lang] ?? lang))],
-  })
+  highlighter ??= dcGrammar().then((dc) =>
+    createHighlighter({
+      themes: ['github-light', 'github-dark'],
+      langs: [dc, ...new Set(Object.keys(languages).map((lang) => grammarOf[lang] ?? lang).filter((lang) => lang !== 'dc'))],
+    }),
+  )
   return highlighter
 }
 

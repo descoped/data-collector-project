@@ -444,7 +444,7 @@ obeys each origin's `robots.txt` and each page's `noindex` and `nofollow`, and s
 (`keep html, pdf, xlsx`), raw. dc decides the kind of a document from its `Content-Type` and its first bytes, never
 from its URL.
 
-```text
+```dc
 specification SITE-CRAWL "Crawl a web site and its file server from their sitemaps and links" {
   uses api 1, crawl 1, css 1
   topic "site"

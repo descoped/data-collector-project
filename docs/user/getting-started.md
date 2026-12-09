@@ -196,7 +196,7 @@ The answers in this guide show the status line and the body; most headers are le
 The specification of this guide is `examples/specs/enhetsregisteret-test-spec.dc`. It asks Enhetsregisteret for its
 organisations, twenty to a page, and keeps each organisation:
 
-```text
+```dc
 specification Enhetsregisteret "Collect enhetsregiseret" {
   uses api 1, jq 1
   topic "enhetsregister"

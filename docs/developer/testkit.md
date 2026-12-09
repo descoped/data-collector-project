@@ -70,7 +70,7 @@ A test class runs under `TestServerExtension`, which starts the test server of t
 A case is made from it with `SpecificationCase.of(testServer)`, and is closed at the end of the test. This is the
 specification of the kit's own `SpecificationCaseTest`, a [feed](../glossary.md#function) of two pages of events:
 
-```text
+```dc
 specification events "Collect events" {
   uses api 1, jq 1
   topic "events"
@@ -425,7 +425,7 @@ and a text names it on its `uses` line. The sample query language `lines` of `en
 `LinesLanguage`, and one line in `src/test/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage`. Its
 test, `QueryLanguageProviderTest`, runs a text that uses it:
 
-```text
+```dc
 specification LINES "lines" {
   uses api 1, regex 1, lines 1
   topic "lines"

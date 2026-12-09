@@ -55,7 +55,7 @@ nothing of the model or the engine. It exports `io.descoped.dc.dsl`, `io.descope
 | `Language` | The features the parser reads (`Language.BUILT_IN`), indexed by where a word stands, with the checks that every word has one owner. |
 | `Feature`, `Word`, `Block`, `Part`, `SlotKind`, `FeatureOption`, `FeatureFunction`, `FeatureSigner`, `DiagnosticCode`, `Version` | The records the tables are made of. `WordBuilder` (package-private) builds a `Word`. |
 | `SpecCodes` | The `spec.*` codes of conformance. |
-| `FeatureDocument`, `FeatureTables`, `Json` | A feature as its JSON document, and as the tables of its Markdown document. |
+| `FeatureDocument`, `FeatureTables`, `TextMateGrammar`, `Json` | A feature as its JSON document, and as the tables of its Markdown document; the features as the TextMate grammar that colours a text. |
 | `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text)` gives the model and its `SourceMap`, or the diagnostics. |
 | `Reading` and the readers (`HeaderReader`, `FunctionReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `ValueReader`, `LoginReader`, `OAuthReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `CrawlReader`, `JourneyReader`) (package-private) | One reading for each production. `Reading` is the state of one reading: the diagnostics, the places, the functions. |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
@@ -298,7 +298,7 @@ items jq '.entries[]' key jq '.id' { store entry }
 
 prints as:
 
-```text
+```dc
 specification events "Collect events" {
   uses api 1, jq 1
   topic "events"
@@ -569,6 +569,11 @@ The documents a tool and an author read are written from the same tables the par
   table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`
   (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
   examples, and the grammar under the heading `## Grammar`.
+- **`TextMateGrammar.json(features)`** writes the TextMate grammar of the language, `docs/language/dc.tmLanguage.json`,
+  which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or
+  `dcl`). It reads the tables: the words that start a statement (any word not of a query or a value), the words that
+  declare a function (the group `function`), the words written inside a statement (each `Part.Keyword`), and the
+  names of the query languages. It reads lines by patterns, so a word is coloured by where it stands.
 
 `LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of
 `LanguageFeatures.installed()`. data-collector-query-css is on the path of core's tests, so the features are `core`,
@@ -576,8 +581,9 @@ The documents a tool and an author read are written from the same tables the par
 
 - `everyFeatureOfDcHasItsJsonDocument`: each `<name>-<version>.json` is the document `FeatureDocument` writes, and
   has the form of the schema (`LanguageDocuments.assertDocument`, data-collector-testutils, with `JsonSchemaCheck`).
-- `noJsonDocumentIsLeftOfAFeatureDcDoesNotHave`: the JSON files of `docs/language` are those documents and the
-  schema, nothing else.
+- `noJsonDocumentIsLeftOfAFeatureDcDoesNotHave`: the JSON files of `docs/language` are those documents, the
+  schema and the TextMate grammar, nothing else.
+- `theGrammarOfTheColoursIsWrittenFromTheTables`: `dc.tmLanguage.json` is the grammar `TextMateGrammar` writes.
 - `everyFeatureOfDcHasItsTablesInItsMarkdownDocument`: each `<name>.md` has every table its feature has, and no other,
   each as `FeatureTables` writes it.
 - `whatAFeatureNamesIsDefined`: every block a word stands in or opens, every section, excluded word, group, kind of

@@ -1,0 +1,180 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc",
+  "displayName": "Data Collector Language (DCL)",
+  "aliases": ["dcl"],
+  "scopeName": "source.dc",
+  "fileTypes": ["dc"],
+  "patterns": [
+    {"include": "#comment"},
+    {"include": "#specification"},
+    {"include": "#uses"},
+    {"include": "#declaration"},
+    {"include": "#statement"},
+    {"include": "#expression"}
+  ],
+  "repository": {
+    "comment": {"match": "//.*$", "name": "comment.line.double-slash.dc"},
+    "specification": {
+      "match": "^\\s*(specification)\\s+([A-Za-z_][A-Za-z0-9_-]*)",
+      "captures": {
+        "1": {"name": "keyword.control.dc"},
+        "2": {"name": "entity.name.type.dc"}
+      }
+    },
+    "uses": {
+      "begin": "^\\s*(uses)(?![A-Za-z0-9_-])",
+      "beginCaptures": {
+        "1": {"name": "keyword.control.dc"}
+      },
+      "end": "$",
+      "patterns": [
+        {"include": "#comment"},
+        {"match": "(?<![A-Za-z0-9_-])[A-Za-z_][A-Za-z0-9_-]*", "name": "support.type.feature.dc"},
+        {"match": "[0-9]+(?:\\.[0-9]+)?", "name": "constant.numeric.dc"},
+        {"match": ",", "name": "punctuation.separator.dc"}
+      ]
+    },
+    "declaration": {
+      "match": "^\\s*(journey|delete|crawl|feed|post|get|put)\\s+([A-Za-z_][A-Za-z0-9_-]*)",
+      "captures": {
+        "1": {"name": "keyword.control.dc"},
+        "2": {"name": "entity.name.function.dc"}
+      }
+    },
+    "statement": {
+      "match": "^\\s*(specification|certificate|parameter|redirect|resource|sitemaps|blocked|expires|journey|process|profile|revisit|accept|client|delete|follow|header|issuer|limits|robots|select|signed|source|within|claim|click|crawl|fetch|grant|items|level|pages|retry|scope|start|store|topic|auth|bind|body|busy|call|each|feed|keep|next|part|post|stop|type|uses|wait|for|get|put|var|at|go)(?![A-Za-z0-9_-])",
+      "captures": {
+        "1": {"name": "keyword.control.dc"}
+      }
+    },
+    "string": {
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "\"|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "string.quoted.double.dc",
+      "patterns": [
+        {"match": "\\\\[\"\\\\$nrt]", "name": "constant.character.escape.dc"},
+        {"match": "\\\\.", "name": "invalid.illegal.escape.dc"},
+        {
+          "begin": "\\$\\{",
+          "beginCaptures": {
+            "0": {"name": "punctuation.section.embedded.begin.dc"}
+          },
+          "end": "\\}|$",
+          "endCaptures": {
+            "0": {"name": "punctuation.section.embedded.end.dc"}
+          },
+          "name": "meta.embedded.placeholder.dc",
+          "patterns": [
+            {"include": "#named"},
+            {"include": "#raw"},
+            {"include": "#provided"},
+            {"include": "#constant"},
+            {"include": "#number"},
+            {"match": "(?<![A-Za-z0-9_-])[A-Za-z_][A-Za-z0-9_-]*", "name": "variable.other.dc"},
+            {"match": "[(),.]", "name": "punctuation.separator.dc"}
+          ]
+        }
+      ]
+    },
+    "query": {
+      "begin": "(?<![A-Za-z0-9_-])(regex|xpath|css|jq)\\s*(')",
+      "beginCaptures": {
+        "1": {"name": "support.function.query.dc"},
+        "2": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "'(?!')|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "meta.query.dc",
+      "contentName": "string.regexp.query.dc",
+      "patterns": [
+        {"match": "''", "name": "constant.character.escape.dc"}
+      ]
+    },
+    "named": {
+      "begin": "(?<![A-Za-z0-9_-])(setting|secret)\\s*(')",
+      "beginCaptures": {
+        "1": {"name": "storage.type.dc"},
+        "2": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "'(?!')|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "meta.named.dc",
+      "contentName": "string.quoted.single.dc",
+      "patterns": [
+        {"match": "''", "name": "constant.character.escape.dc"}
+      ]
+    },
+    "raw": {
+      "begin": "(')",
+      "beginCaptures": {
+        "1": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "'(?!')|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "string.quoted.single.dc",
+      "patterns": [
+        {"match": "''", "name": "constant.character.escape.dc"}
+      ]
+    },
+    "provided": {
+      "match": "(?<![A-Za-z0-9_-])([A-Za-z_][A-Za-z0-9_-]*)(\\.)([A-Za-z_][A-Za-z0-9_-]*)(?=\\()",
+      "captures": {
+        "1": {"name": "entity.name.namespace.dc"},
+        "2": {"name": "punctuation.accessor.dc"},
+        "3": {"name": "entity.name.function.dc"}
+      }
+    },
+    "call": {
+      "match": "(?<![A-Za-z0-9_-])([A-Za-z_][A-Za-z0-9_-]*)(?=\\()",
+      "captures": {
+        "1": {"name": "entity.name.function.dc"}
+      }
+    },
+    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(authorization|certificate|credentials|json-items|xml-items|redirect|charset|refresh|seconds|through|bearer|client|except|minute|option|robots|second|secret|status|yields|after|allow|depth|every|links|oauth|token|under|while|body|code|days|dpop|fapi|file|form|from|most|once|text|when|with|for|get|jwt|key|per|tls|url|KB|at|by|id|in|is|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc"},
+    "constant": {"match": "(?<![A-Za-z0-9_-])(true|false)(?![A-Za-z0-9_-])", "name": "constant.language.boolean.dc"},
+    "duration": {
+      "match": "(?<![A-Za-z0-9_-])(-?[0-9]+)(ms|s|m|h)(?![A-Za-z0-9_-])",
+      "captures": {
+        "1": {"name": "constant.numeric.dc"},
+        "2": {"name": "keyword.other.unit.dc"}
+      }
+    },
+    "number": {"match": "(?<![A-Za-z0-9_-])-?[0-9]+(?:\\.[0-9]+)?(?![A-Za-z0-9_-])", "name": "constant.numeric.dc"},
+    "name": {"match": "(?<![A-Za-z0-9_-])[A-Za-z_][A-Za-z0-9_-]*"},
+    "operator": {"match": "\\.\\.|[!<>]=?|=|\\+|-|\\|", "name": "keyword.operator.dc"},
+    "punctuation": {"match": "[{}()]", "name": "punctuation.section.dc"},
+    "separator": {"match": ",|\\.", "name": "punctuation.separator.dc"},
+    "expression": {
+      "patterns": [
+        {"include": "#comment"},
+        {"include": "#string"},
+        {"include": "#query"},
+        {"include": "#named"},
+        {"include": "#raw"},
+        {"include": "#provided"},
+        {"include": "#call"},
+        {"include": "#keyword"},
+        {"include": "#constant"},
+        {"include": "#duration"},
+        {"include": "#number"},
+        {"include": "#name"},
+        {"include": "#operator"},
+        {"include": "#punctuation"},
+        {"include": "#separator"}
+      ]
+    }
+  }
+}
