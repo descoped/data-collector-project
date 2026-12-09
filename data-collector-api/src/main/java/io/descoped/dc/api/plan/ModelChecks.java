@@ -136,12 +136,12 @@ public final class ModelChecks {
                                 + " journey of the specification: a person logs in in the browser of a journey");
                     }
                 }
-                case JourneyLogin journey -> {
-                    if (!(model.functions().get(journey.journey()) instanceof Journey)) {
+                case JourneyLogin journey when !(model.functions().get(journey.journey()) instanceof Journey) ->
                         findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
                                 + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
                                 + " journey of the specification: a login from a journey names one");
-                    }
+                case JourneyLogin _ -> {
+                    // from a journey of the specification
                 }
             }
         }
@@ -350,7 +350,7 @@ public final class ModelChecks {
                 continue;
             }
             List<String> ring = ring(id, uses);
-            if (ring != null) {
+            if (!ring.isEmpty()) {
                 reported.addAll(ring);
                 findings.error(AuthCodes.CYCLE, StepAddress.login(id), null, "The logins " + String.join(", ", ring)
                         + " use each other in a ring: a login may use another, never one that uses it");
@@ -358,7 +358,7 @@ public final class ModelChecks {
         }
     }
 
-    // the logins of a ring through the login, in order from it, or null when no path from it comes back to it
+    // the logins of a ring through the login, in order from it, or none when no path from it comes back to it
     private static List<String> ring(String start, Map<String, List<String>> uses) {
         Map<String, String> before = new LinkedHashMap<>();
         List<String> pending = new ArrayList<>(List.of(start));
@@ -379,7 +379,7 @@ public final class ModelChecks {
                 }
             }
         }
-        return null;
+        return List.of();
     }
 
     // a parameter of the specification is not named key, the key of an item, nor as a setting of a task

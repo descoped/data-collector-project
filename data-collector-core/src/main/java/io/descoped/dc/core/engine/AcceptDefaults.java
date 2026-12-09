@@ -22,6 +22,7 @@ import io.descoped.dc.core.query.CompiledQueries;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -140,15 +141,15 @@ final class AcceptDefaults {
     private void steps(List<Step> steps, boolean onResponse, Set<String> read) {
         for (Step step : steps) {
             switch (step) {
-                case Items items -> {
-                    query(items.split(), onResponse, read);
-                    query(items.key(), false, read);
-                    items.variables().values().forEach(variable -> query(variable, false, read));
-                    steps(items.steps(), false, read);
+                case Items(Query split, Query key, Map<String, Query> variables, List<Step> itemSteps) -> {
+                    query(split, onResponse, read);
+                    query(key, false, read);
+                    variables.values().forEach(variable -> query(variable, false, read));
+                    steps(itemSteps, false, read);
                 }
-                case Each each -> {
-                    query(each.split(), onResponse, read);
-                    steps(each.steps(), false, read);
+                case Each(Query split, List<Step> eachSteps) -> {
+                    query(split, onResponse, read);
+                    steps(eachSteps, false, read);
                 }
                 case Call call -> call.arguments().values().forEach(argument -> query(argument, onResponse, read));
                 case ProcessStep _ -> read.add(ANY);
@@ -170,10 +171,9 @@ final class AcceptDefaults {
                 }
             }
             case ResponseBody _ -> read.add(ANY);
+            case StreamItems _ when onResponse -> read.add(ANY);
             case StreamItems _ -> {
-                if (onResponse) {
-                    read.add(ANY);
-                }
+                // an item stream read from an item reads no document of the response
             }
             case Reference _ -> {
                 // a name reads no document

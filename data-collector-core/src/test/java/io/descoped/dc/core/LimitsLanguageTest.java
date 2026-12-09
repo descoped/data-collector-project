@@ -260,8 +260,7 @@ class LimitsLanguageTest {
                 } finally {
                     at.decrementAndGet();
                 }
-                return request.path().equals("/auth/token") ? Answer.json("{\"access_token\": \"tok\"}")
-                        : Answer.json("{}");
+                return Answer.json(request.path().equals("/auth/token") ? "{\"access_token\": \"tok\"}" : "{}");
             });
 
             Ending ending = engineCase.run("""

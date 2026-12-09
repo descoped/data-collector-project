@@ -390,11 +390,11 @@ public final class DryRun {
         if (crawled == null) {
             return null;
         }
-        CrawlRecord record = crawled.record();
-        Links links = record.links();
-        return new CrawledEntry(record.entry().url(), record.entry().depth(), record.outcome().label(),
-                record.status(), record.kind(), record.code(), crawled.noindex(), crawled.nofollow(),
-                record.overridden(), links == null ? null : links.total(), links == null ? List.of()
+        CrawlRecord written = crawled.crawlRecord();
+        Links links = written.links();
+        return new CrawledEntry(written.entry().url(), written.entry().depth(), written.outcome().label(),
+                written.status(), written.kind(), written.code(), crawled.noindex(), crawled.nofollow(),
+                written.overridden(), links == null ? null : links.total(), links == null ? List.of()
                 : links.listed().stream().map(link -> new CrawledLink(link.url(), link.fate().label())).toList(),
                 ROBOTS_NOT_READ);
     }

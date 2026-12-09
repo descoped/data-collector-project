@@ -327,10 +327,15 @@ public final class CanonicalUrl {
         if (gap >= 0 && text.indexOf("::", gap + 1) >= 0) {
             return null;
         }
-        List<Integer> head = gap < 0 ? hexGroups(text, true)
-                : gap == 0 ? List.of() : hexGroups(text.substring(0, gap), false);
-        List<Integer> tail = gap < 0 ? List.of() : gap + 2 == text.length() ? List.of()
-                : hexGroups(text.substring(gap + 2), true);
+        List<Integer> head;
+        List<Integer> tail;
+        if (gap < 0) {
+            head = hexGroups(text, true);
+            tail = List.of();
+        } else {
+            head = gap == 0 ? List.of() : hexGroups(text.substring(0, gap), false);
+            tail = gap + 2 == text.length() ? List.of() : hexGroups(text.substring(gap + 2), true);
+        }
         if (head == null || tail == null) {
             return null;
         }

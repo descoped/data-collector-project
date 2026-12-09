@@ -137,7 +137,7 @@ final class FunctionShape {
             StepAddress step = at.part("browserSteps").index(i);
             switch (journey.browserSteps().get(i)) {
                 case GoTo(var url) -> url(url, step, URL);
-                case WaitFor(WaitFor.Url(var url), var _) -> url(url, step, "until");
+                case WaitFor(WaitFor.Url(var url), _) -> url(url, step, "until");
                 default -> {
                     // a selector, a secret or a text is not a URL
                 }

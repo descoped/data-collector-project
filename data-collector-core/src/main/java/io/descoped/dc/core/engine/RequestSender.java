@@ -50,6 +50,7 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
@@ -62,6 +63,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -220,6 +222,8 @@ final class RequestSender {
     private static final String ACCEPT_ENCODING = "Accept-Encoding";
     private static final String COOKIE = "Cookie";
     private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
+    // the code of a redirect that would carry a secret where it may not go
+    private static final String REDIRECT_SECRET = "redirect.secret";
     // the bytes of an answer the limiter reads to tell an HTML page
     private static final int FIRST_BYTES = 512;
     // the most of an answer to a request of a login: its tokens and metadata are small
@@ -356,6 +360,29 @@ final class RequestSender {
      *                  over; {@code null} for a request without one
      */
     record OAuthAttempt(Map<String, Object> variables, byte[] form) {
+
+        /**
+         * Whether another attempt has the same variables and form; the form, which holds secrets, is compared in
+         * constant time.
+         *
+         * @param other the other
+         * @return {@code true} when it has
+         */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof OAuthAttempt that && Objects.equals(variables, that.variables)
+                    && (form == null ? that.form == null : that.form != null && MessageDigest.isEqual(form, that.form));
+        }
+
+        /**
+         * The hash of the variables alone, never of the form.
+         *
+         * @return the hash
+         */
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(variables);
+        }
 
         /**
          * Shows that there is one, never a variable or the form.
@@ -638,19 +665,19 @@ final class RequestSender {
                              boolean ofALogin, Read read, RequestBodies.Body body) {
         List<Line> own = new ArrayList<>();
         function.headers().forEach((name, written) -> written.forEach(value -> {
-            Set<String> secrets = new LinkedHashSet<>();
-            String filled = values.fill(value, variables, "headers[" + name + "]", secrets::add);
-            own.add(new Line(name, filled, Set.copyOf(secrets)));
+            Set<String> lineSecrets = new LinkedHashSet<>();
+            String filled = values.fill(value, variables, "headers[" + name + "]", lineSecrets::add);
+            own.add(new Line(name, filled, Set.copyOf(lineSecrets)));
         }));
         Values.Filled filled = values.fillStored(function.url(), variables, "url", read.url::add);
         String url = url(filled.text());
         String stored = url(filled.stored());
-        Set<String> secrets = read.all(own);
+        Set<String> requestSecrets = read.all(own);
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
             throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
-            requireBound(secrets, url);
+            requireBound(requestSecrets, url);
             return new Prepared(function, accept, variables, body, List.of(), own, url, stored, function.signer(), null,
                     true, read);
         }
@@ -660,7 +687,7 @@ final class RequestSender {
         List<Map.Entry<String, String>> shared = new ArrayList<>();
         if ((toSource || source == null) && function.fetch() == null) {
             if (!sourceHeaders.isEmpty()) {
-                fill(shared, parameters, sourceHeaders, "the source's headers", secrets::add);
+                fill(shared, parameters, sourceHeaders, "the source's headers", requestSecrets::add);
             } else {
                 workerHeaders.forEach((name, written) -> written.forEach(value -> shared.add(header(name, value))));
             }
@@ -674,8 +701,8 @@ final class RequestSender {
             signer = sourceSigner;
         }
         Fetching fetching = fetchWith(function, signer, own, variables, read.options::add);
-        secrets.addAll(read.options);
-        requireBound(secrets, url);
+        requestSecrets.addAll(read.options);
+        requireBound(requestSecrets, url);
         return new Prepared(function, accept, variables, body, shared, own, url, stored, signer, fetching, false,
                 read);
     }
@@ -1608,16 +1635,16 @@ final class RequestSender {
             Hop next = new Hop(url, method, shared, withSession, signs, List.copyOf(own));
             String to = origin(url);
             if (next.carriesBody() && !credentials.secrets().mayGo(prepared.read.body, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect " + status + " to " + to + " keeps the body,"
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect " + status + " to " + to + " keeps the body,"
                         + " which reads a secret that may not go there");
             }
             if (!prepared.read.url.isEmpty() && target(url).equals(target(prepared.url))
                     && !credentials.secrets().mayGo(prepared.read.url, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect to " + to + " repeats the request's path and"
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect to " + to + " repeats the request's path and"
                         + " query, which read a secret that may not go there");
             }
             if (prepared.fetching != null && !credentials.secrets().mayGo(prepared.read.options, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect to " + to + " is fetched with the options of"
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect to " + to + " is fetched with the options of"
                         + " the fetcher " + prepared.fetching.fetcher() + ", which read a secret that may not go"
                         + " there");
             }
@@ -1685,7 +1712,10 @@ final class RequestSender {
                     requireLock();
                 }
                 boolean withSession = session != null && hop.session();
-                Request sending = first ? request : prepared.build(hop, withSession ? session : null, Map.of());
+                Request sending = request;
+                if (!first) {
+                    sending = prepared.build(hop, withSession ? session : null, Map.of());
+                }
                 signedNames = Set.of();
                 if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
                     sending = signed(hop, sending, withSession);

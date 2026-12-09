@@ -79,13 +79,13 @@ class CrawlLinksTest {
     // the record of each message by its path, read once a case: each read of the stream waits a second at its end
     private final Map<EngineCase, Map<String, JsonNode>> records = new IdentityHashMap<>();
 
-    private JsonNode record(EngineCase crawl, String path) throws InterruptedException {
+    private JsonNode recordOf(EngineCase crawl, String path) throws InterruptedException {
         Map<String, JsonNode> read = records.get(crawl);
         if (read == null) {
             read = new LinkedHashMap<>();
             for (Message message : crawl.messages("site")) {
-                JsonNode record = CrawlRunTest.json(message.text("crawl"));
-                read.put(record.get("url").asText().replace(SITE, ""), record);
+                JsonNode crawlRecord = CrawlRunTest.json(message.text("crawl"));
+                read.put(crawlRecord.get("url").asText().replace(SITE, ""), crawlRecord);
             }
             records.put(crawl, read);
         }
@@ -93,9 +93,9 @@ class CrawlLinksTest {
     }
 
     // the links of a record: each its path (or its URL off the site) and its fate
-    private static List<String> fates(JsonNode record) {
+    private static List<String> fates(JsonNode crawlRecord) {
         List<String> fates = new ArrayList<>();
-        record.get("links").get("listed").forEach(link -> fates.add((link.has("url")
+        crawlRecord.get("links").get("listed").forEach(link -> fates.add((link.has("url")
                 ? link.get("url").asText().replace(SITE, "") + " " : "") + link.get("fate").asText()));
         return fates;
     }
@@ -118,11 +118,11 @@ class CrawlLinksTest {
                     "/c stored +document", "/d stored +document", "/e stored +document"),
                     CrawlRunTest.stream(crawl));
             assertEquals(List.of("/a followed", "/b followed", "/a seen", "/ seen", "/c followed"),
-                    fates(record(crawl, "/")));
-            assertEquals(List.of("/d followed", "/b seen"), fates(record(crawl, "/a")));
-            assertEquals(List.of("/f too-deep"), fates(record(crawl, "/d")));
-            assertNull(record(crawl, "/c").get("links"), "a PDF's links are not read");
-            JsonNode d = record(crawl, "/d");
+                    fates(recordOf(crawl, "/")));
+            assertEquals(List.of("/d followed", "/b seen"), fates(recordOf(crawl, "/a")));
+            assertEquals(List.of("/f too-deep"), fates(recordOf(crawl, "/d")));
+            assertNull(recordOf(crawl, "/c").get("links"), "a PDF's links are not read");
+            JsonNode d = recordOf(crawl, "/d");
             assertEquals("link", d.get("found").asText());
             assertEquals(2, d.get("depth").asInt());
             assertEquals(CrawlEntry.position(SITE + "/a"), d.get("from").asText(),
@@ -148,8 +148,8 @@ class CrawlLinksTest {
                     within "/"
                     follow links in css 'main' to depth 3"""));
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("/a followed", "/b followed"), fates(record(crawl, "/")));
-            assertEquals(0, record(crawl, "/b").get("links").get("total").asInt(), "no region, no links");
+            assertEquals(List.of("/a followed", "/b followed"), fates(recordOf(crawl, "/")));
+            assertEquals(0, recordOf(crawl, "/b").get("links").get("total").asInt(), "no region, no links");
             assertFalse(site().requests().contains("GET " + SITE + "/menu"));
             assertFalse(site().requests().contains("GET " + SITE + "/side"));
         }
@@ -180,11 +180,11 @@ class CrawlLinksTest {
             assertEquals(List.of("/ stored +document", "/quiet noindex", "/closed noindex", "/doc.pdf noindex",
                     "/tagged stored +document", "/theirs stored +document", "/rel stored +document",
                     "/q1 stored +document", "/o1 stored +document"), CrawlRunTest.stream(crawl));
-            assertEquals(List.of("/q1 followed"), fates(record(crawl, "/quiet")), "noindex reads the links");
-            assertEquals(List.of("/c1 nofollow"), fates(record(crawl, "/closed")));
-            assertEquals(List.of("/t1 nofollow"), fates(record(crawl, "/tagged")));
-            assertEquals(List.of("/r1 nofollow"), fates(record(crawl, "/rel")));
-            assertNull(record(crawl, "/quiet").get("robots"));
+            assertEquals(List.of("/q1 followed"), fates(recordOf(crawl, "/quiet")), "noindex reads the links");
+            assertEquals(List.of("/c1 nofollow"), fates(recordOf(crawl, "/closed")));
+            assertEquals(List.of("/t1 nofollow"), fates(recordOf(crawl, "/tagged")));
+            assertEquals(List.of("/r1 nofollow"), fates(recordOf(crawl, "/rel")));
+            assertNull(recordOf(crawl, "/quiet").get("robots"));
             for (String never : List.of("/c1", "/t1", "/r1")) {
                 assertFalse(site().requests().contains("GET " + SITE + never), never);
             }
@@ -212,11 +212,11 @@ class CrawlLinksTest {
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/own/page stored +document", "/public/page noindex",
                     "/own/next stored +document", "/own/rel stored +document"), CrawlRunTest.stream(crawl));
-            JsonNode own = record(crawl, "/own/page");
+            JsonNode own = recordOf(crawl, "/own/page");
             assertEquals("overridden", own.get("robots").asText());
             assertEquals(List.of("/own/next followed", "/own/rel followed"), fates(own));
-            assertEquals(List.of("/public/next nofollow"), fates(record(crawl, "/public/page")));
-            assertNull(record(crawl, "/").get("robots"), "a page without directives says nothing");
+            assertEquals(List.of("/public/next nofollow"), fates(recordOf(crawl, "/public/page")));
+            assertNull(recordOf(crawl, "/").get("robots"), "a page without directives says nothing");
         }
     }
 
@@ -233,7 +233,7 @@ class CrawlLinksTest {
                     follow links to depth 1
                     pages at most 5000"""));
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            JsonNode start = record(crawl, "/");
+            JsonNode start = recordOf(crawl, "/");
             assertEquals(4100, start.get("links").get("total").asInt());
             List<String> fates = fates(start);
             assertEquals(4096, fates.size());
@@ -251,8 +251,8 @@ class CrawlLinksTest {
                     follow links to depth 3
                     pages at most 2"""));
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("/a followed", "/b cut", "/c cut"), fates(record(crawl, "/")));
-            assertEquals(List.of("/d cut"), fates(record(crawl, "/a")));
+            assertEquals(List.of("/a followed", "/b cut", "/c cut"), fates(recordOf(crawl, "/")));
+            assertEquals(List.of("/d cut"), fates(recordOf(crawl, "/a")));
             assertEquals(List.of("GET " + SITE + "/robots.txt", "GET " + SITE + "/", "GET " + SITE + "/a"),
                     site().requests());
         }
@@ -275,8 +275,8 @@ class CrawlLinksTest {
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/hop redirect crawl.disallowed", "/moved stored +document",
                     "/later stored +document"), CrawlRunTest.stream(crawl));
-            assertEquals(List.of("/later followed"), fates(record(crawl, "/moved")), "the base is the final URL");
-            assertEquals(List.of("/landing seen"), fates(record(crawl, "/later")));
+            assertEquals(List.of("/later followed"), fates(recordOf(crawl, "/moved")), "the base is the final URL");
+            assertEquals(List.of("/landing seen"), fates(recordOf(crawl, "/later")));
             assertFalse(site().requests().contains("GET " + SITE + "/private/z"));
             assertEquals(1, site().requests().stream().filter(line -> line.equals("GET " + SITE + "/landing"))
                     .count());

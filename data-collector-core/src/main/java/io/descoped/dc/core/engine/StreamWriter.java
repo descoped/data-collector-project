@@ -197,7 +197,7 @@ final class StreamWriter {
      * @param key     the content key
      * @param content the record
      */
-    void record(Slot slot, String key, byte[] content) {
+    void storeRecord(Slot slot, String key, byte[] content) {
         contentStore.bufferDocument(topic, slot.position(), key, content, null);
         slot.stored();
     }

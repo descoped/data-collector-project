@@ -228,7 +228,7 @@ public final class ModelEngine {
     // opened are closed when it ends, and it leaves the hosts it reached, once nothing of it sends any more
     private void work() {
         Parts parts = parts(null);
-        try (RunLimits _ = parts.limits(); RunFetchers _ = parts.fetchers()) {
+        try (var _ = parts.limits(); var _ = parts.fetchers()) {
             setup.credentials().requireSecretsBound(setup.model());
             requireKeysBound(parts.signing());
             parts.logins().runVariables(setup.parameters());

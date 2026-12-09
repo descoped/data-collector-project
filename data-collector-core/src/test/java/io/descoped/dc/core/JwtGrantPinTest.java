@@ -219,8 +219,8 @@ class JwtGrantPinTest {
         }
     }
 
-    // a token endpoint that is down for a while (503) is tried again after the back-off, with a grant signed anew: a
-    // new jti, never the same bytes twice
+    // a token endpoint that is down for a while (503) is tried again after the back-off, with a grant signed
+    // anew: a new jti, never the same bytes twice
     @Test
     @Timeout(120)
     void thatATokenEndpointThatIsDownForAWhileIsTriedAgainWithANewGrant() throws Exception {

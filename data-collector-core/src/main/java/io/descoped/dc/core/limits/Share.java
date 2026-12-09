@@ -46,10 +46,22 @@ record Share(boolean hold, Integer atOnce, Duration spacing, int instances, bool
         if (hold || (atOnce == null && spacing == null)) {
             return caps;
         }
-        Integer most = atOnce == null ? caps.atOnce() : caps.atOnce() == null ? atOnce
-                : Math.min(caps.atOnce(), atOnce);
-        Duration least = spacing == null ? caps.minSpacing() : caps.minSpacing() == null ? spacing
-                : caps.minSpacing().compareTo(spacing) >= 0 ? caps.minSpacing() : spacing;
+        Integer most;
+        if (atOnce == null) {
+            most = caps.atOnce();
+        } else if (caps.atOnce() == null) {
+            most = atOnce;
+        } else {
+            most = Math.min(caps.atOnce(), atOnce);
+        }
+        Duration least;
+        if (spacing == null) {
+            least = caps.minSpacing();
+        } else if (caps.minSpacing() == null) {
+            least = spacing;
+        } else {
+            least = caps.minSpacing().compareTo(spacing) >= 0 ? caps.minSpacing() : spacing;
+        }
         return new Caps(most, least, caps.crawlDelay(), caps.ceiling());
     }
 

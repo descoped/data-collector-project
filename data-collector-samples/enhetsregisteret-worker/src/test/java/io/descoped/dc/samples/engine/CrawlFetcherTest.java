@@ -164,8 +164,8 @@ class CrawlFetcherTest {
                 .toList());
     }
 
-    private static String outcome(JsonNode record) {
-        return record.get("outcome").asText() + (record.has("code") ? " " + record.get("code").asText() : "");
+    private static String outcome(JsonNode json) {
+        return json.get("outcome").asText() + (json.has("code") ? " " + json.get("code").asText() : "");
     }
 
     // a fetcher that says it ended at another URL than the entry's is held to what a redirect's hop is, in its order:
@@ -237,9 +237,9 @@ class CrawlFetcherTest {
             }
             store.read("again", store.lastPosition("again"), (position, contents) -> {
                 try {
-                    JsonNode record = FetchersTest.JSON.readTree(contents.apply("crawl"));
-                    entries.add(record.get("url").asText().replace(SITE, "") + " " + outcome(record) + " "
-                            + record.get("status").asInt() + (contents.apply("document") == null ? "" : " +document"));
+                    JsonNode json = FetchersTest.JSON.readTree(contents.apply("crawl"));
+                    entries.add(json.get("url").asText().replace(SITE, "") + " " + outcome(json) + " "
+                            + json.get("status").asInt() + (contents.apply("document") == null ? "" : " +document"));
                 } catch (java.io.IOException e) {
                     throw new java.io.UncheckedIOException(e);
                 }

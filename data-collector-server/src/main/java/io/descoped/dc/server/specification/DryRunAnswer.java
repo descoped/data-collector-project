@@ -22,6 +22,7 @@ import java.util.Map;
 final class DryRunAnswer {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String STATE = "state";
 
     private DryRunAnswer() {
     }
@@ -117,9 +118,9 @@ final class DryRunAnswer {
         limits.blockedWhen().forEach(blocked::add);
         value(node, "blockedUnderBytes", limits.blockedUnderBytes());
         if (limits.state() == null) {
-            node.putNull("state");
+            node.putNull(STATE);
         } else {
-            LimitsController.host(node.putObject("state"), limits.state());
+            LimitsController.host(node.putObject(STATE), limits.state());
         }
     }
 
@@ -144,12 +145,16 @@ final class DryRunAnswer {
     private static void stored(ObjectNode node, DryRun.Stored stored) {
         node.put("key", stored.key());
         // a record dc writes itself, a crawl's, has no content type
-        node.put("resourceType", stored.entry() ? "entry" : stored.contentType() == null ? "record" : "document");
+        if (stored.entry()) {
+            node.put("resourceType", "entry");
+        } else {
+            node.put("resourceType", stored.contentType() == null ? "record" : "document");
+        }
         node.put("contentType", stored.contentType());
         node.put("size", stored.size());
         node.put("sha256", stored.sha256());
         node.put("text", stored.text());
-        values(node.putObject("state"), stored.state());
+        values(node.putObject(STATE), stored.state());
     }
 
     private static void calls(ArrayNode array, List<DryRun.ReportedCall> calls) {

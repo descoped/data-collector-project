@@ -236,8 +236,8 @@ class SiteCrawlGoldenRunTest {
             run(store, threads, null);
             assertGolden(store);
             List<String> records = contents(store, "site", "crawl").stream()
-                    .map(record -> record.get("url").asText() + " " + record.get("outcome").asText()
-                            + (record.has("code") ? " " + record.get("code").asText() : "")).toList();
+                    .map(crawlRecord -> crawlRecord.get("url").asText() + " " + crawlRecord.get("outcome").asText()
+                            + (crawlRecord.has("code") ? " " + crawlRecord.get("code").asText() : "")).toList();
             assertEquals(List.of(
                     WWW + "/ stored", WWW + "/about stored", WWW + "/report.pdf stored", WWW + "/gone gone",
                     WWW + "/forbidden refused", WWW + "/old stored", WWW + "/away redirect crawl.left-scope",
@@ -248,12 +248,13 @@ class SiteCrawlGoldenRunTest {
                     WWW + "/contact stored", WWW + "/docs/guide stored", WWW + "/quiet noindex",
                     WWW + "/team stored", WWW + "/quiet-child stored"), records);
             Map<String, List<String>> links = new LinkedHashMap<>();
-            for (JsonNode record : contents(store, "site", "crawl")) {
-                if (record.has("links")) {
+            for (JsonNode crawlRecord : contents(store, "site", "crawl")) {
+                if (crawlRecord.has("links")) {
                     List<String> fates = new ArrayList<>();
-                    record.get("links").get("listed").forEach(link -> fates.add((link.has("url")
+                    crawlRecord.get("links").get("listed").forEach(link -> fates.add((link.has("url")
                             ? link.get("url").asText().replace(WWW, "") + " " : "") + link.get("fate").asText()));
-                    links.put(record.get("url").asText().replace(WWW, "") + " " + record.get("depth").asInt(), fates);
+                    links.put(crawlRecord.get("url").asText().replace(WWW, "") + " "
+                            + crawlRecord.get("depth").asInt(), fates);
                 }
             }
             assertEquals(List.of("/about seen", "/contact followed", "/ seen", "https://elsewhere.test/x out-of-scope",

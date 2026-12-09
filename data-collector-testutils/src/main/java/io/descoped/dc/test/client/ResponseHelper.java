@@ -4,7 +4,7 @@ import java.net.HttpURLConnection;
 import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * A response of the test client, with assertions on its status code.
@@ -57,7 +57,7 @@ public class ResponseHelper<T> {
                 matchingStatusCode = statusCode;
             }
         }
-        assertTrue(matchingStatusCode != -1, "Actual statusCode was " + response.statusCode() + " message: " + body);
+        assertNotEquals(-1, matchingStatusCode, "Actual statusCode was " + response.statusCode() + " message: " + body);
         return this;
     }
 
@@ -67,7 +67,7 @@ public class ResponseHelper<T> {
      * @return this helper
      */
     public ResponseHelper<T> expect400BadRequest() {
-        assertEquals(response.statusCode(), HttpURLConnection.HTTP_BAD_REQUEST, String.valueOf(body));
+        assertEquals(HttpURLConnection.HTTP_BAD_REQUEST, response.statusCode(), String.valueOf(body));
         return this;
     }
 
@@ -77,7 +77,7 @@ public class ResponseHelper<T> {
      * @return this helper
      */
     public ResponseHelper<T> expect404NotFound() {
-        assertEquals(response.statusCode(), HttpURLConnection.HTTP_NOT_FOUND, String.valueOf(body));
+        assertEquals(HttpURLConnection.HTTP_NOT_FOUND, response.statusCode(), String.valueOf(body));
         return this;
     }
 
@@ -87,7 +87,7 @@ public class ResponseHelper<T> {
      * @return this helper
      */
     public ResponseHelper<T> expect200Ok() {
-        assertEquals(response.statusCode(), HttpURLConnection.HTTP_OK, String.valueOf(body));
+        assertEquals(HttpURLConnection.HTTP_OK, response.statusCode(), String.valueOf(body));
         return this;
     }
 
@@ -97,7 +97,7 @@ public class ResponseHelper<T> {
      * @return this helper
      */
     public ResponseHelper<T> expect201Created() {
-        assertEquals(response.statusCode(), HttpURLConnection.HTTP_CREATED, String.valueOf(body));
+        assertEquals(HttpURLConnection.HTTP_CREATED, response.statusCode(), String.valueOf(body));
         return this;
     }
 
@@ -107,7 +107,7 @@ public class ResponseHelper<T> {
      * @return this helper
      */
     public ResponseHelper<T> expect204NoContent() {
-        assertEquals(response.statusCode(), HttpURLConnection.HTTP_NO_CONTENT, String.valueOf(body));
+        assertEquals(HttpURLConnection.HTTP_NO_CONTENT, response.statusCode(), String.valueOf(body));
         return this;
     }
 }

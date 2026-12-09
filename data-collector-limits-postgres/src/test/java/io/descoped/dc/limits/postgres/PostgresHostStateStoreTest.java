@@ -189,8 +189,8 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
     // a missing required setting is named by the configurator, by its key
     @Test
     void thatAMissingSettingIsNamedByItsKey() {
-        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class,
-                () -> open(Map.of("data.collector.limits.postgres.host", "db.test")));
+        Map<String, String> hostOnly = Map.of("data.collector.limits.postgres.host", "db.test");
+        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class, () -> open(hostOnly));
         assertTrue(missing.getMessage().contains("data.collector.limits.postgres.database"), missing.getMessage());
         assertTrue(missing.getMessage().contains("data.collector.limits.postgres.user"), missing.getMessage());
         assertFalse(missing.getMessage().contains("db.test"), "a value is not repeated");

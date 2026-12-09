@@ -24,7 +24,7 @@ poms=(data-collector-project data-collector-bom)
 listing="$(unzip -Z1 "$bundle" | command grep -v '/$' | sort)"
 signed=false
 command grep -q '\.asc$' <<< "$listing" && signed=true
-if [ "$required" = signed ] && [ "$signed" != true ]; then
+if [[ "$required" = signed ]] && [[ "$signed" != true ]]; then
   echo "::error::The bundle is not signed"
   exit 1
 fi
@@ -43,17 +43,17 @@ expected="$(
 expected="$(
   while read -r file; do
     echo "$file"; echo "$file.md5"; echo "$file.sha1"
-    if [ "$signed" = true ]; then
+    if [[ "$signed" = true ]]; then
       echo "$file.asc"
     fi
   done <<< "$expected" | sort
 )"
 
-if [ "$listing" != "$expected" ]; then
+if [[ "$listing" != "$expected" ]]; then
   echo "::error::The bundle does not hold the SDK's modules at $version and nothing else:"
   diff <(echo "$expected") <(echo "$listing") || true
   exit 1
 fi
 
 files="$(wc -l <<< "$listing" | tr -d ' ')"
-echo "The bundle holds $((${#jars[@]} + ${#poms[@]})) modules (${#jars[@]} jar, ${#poms[@]} pom) in $files files,$([ "$signed" = true ] || echo ' not') signed"
+echo "The bundle holds $((${#jars[@]} + ${#poms[@]})) modules (${#jars[@]} jar, ${#poms[@]} pom) in $files files,$([[ "$signed" = true ]] || echo ' not') signed"

@@ -106,11 +106,8 @@ public final class LmdbHostStateStore implements HostStateStore {
         int kept = hostsKept(configuration);
         Path directory = location.resolve(DIRECTORY).toAbsolutePath().normalize();
         synchronized (OPEN) {
-            LmdbHostStateStore store = OPEN.get(directory);
-            if (store == null) {
-                store = new LmdbHostStateStore(configuration, location, directory, kept);
-                OPEN.put(directory, store);
-            }
+            LmdbHostStateStore store = OPEN.computeIfAbsent(directory,
+                    opened -> new LmdbHostStateStore(configuration, location, opened, kept));
             store.users++;
             return store;
         }

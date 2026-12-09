@@ -154,6 +154,10 @@ final class Logins {
     private static final String AUTHORIZATION_CODE_GRANT = "authorization_code";
     private static final String TOKEN_ENDPOINT = "token endpoint";
     private static final String PAR_ENDPOINT = "pushed authorization request endpoint";
+    // the names of OAuth's parameters and of the metadata's fields
+    private static final String REFRESH_TOKEN = "refresh_token";
+    private static final String ERROR = "error";
+    private static final String TOKEN_ENDPOINT_FIELD = "token_endpoint";
     private static final SecureRandom RANDOM = new SecureRandom();
     // the versions of TLS FAPI 2.0 takes
     private static final Set<String> FAPI_TLS = Set.of("TLSv1.2", "TLSv1.3");
@@ -486,7 +490,7 @@ final class Logins {
                 if (refresh != null) {
                     // first of all: the issuer has taken the refresh token, and a new one it gives is the only one
                     // that works now, whatever else of the answer fails the login
-                    rotated(id, login.refreshToken(), refresh, text(token, "refresh_token"));
+                    rotated(id, login.refreshToken(), refresh, text(token, REFRESH_TOKEN));
                 }
                 return session(call, token, answer.started(), generation);
             } finally {
@@ -682,7 +686,7 @@ final class Logins {
             throw new ExecutionException("The redirect of the login '" + id + "' " + (iss == null ? "has no iss,"
                     + " which its issuer sends (RFC 9207)" : "is of another issuer (iss, RFC 9207)"));
         }
-        List<String> errors = answer.get("error");
+        List<String> errors = answer.get(ERROR);
         if (errors != null) {
             String error = errors.size() == 1 && OAUTH_ERROR.matcher(errors.getFirst()).matches() ? errors.getFirst()
                     : "(not an OAuth error code)";
@@ -715,7 +719,7 @@ final class Logins {
                             asked.level(), text(token, "access_token"), call.endpoints().idTokenAlgorithms(),
                             call.fapi()), idToken, again -> jwks(call, holder, sender, again), Instant.now());
                 }
-                String refreshToken = text(token, "refresh_token");
+                String refreshToken = text(token, REFRESH_TOKEN);
                 if (refreshToken != null && !refreshToken.isEmpty()) {
                     holder.refresh = credentials.hold(refreshToken);
                 }
@@ -730,27 +734,27 @@ final class Logins {
     // by a person again; a refresh token the issuer rotates replaces the one held
     private Session renewCode(OAuthLogin login, Holder holder, RequestSender sender, long generation,
                               Session current) {
-        HeldToken held = holder.refresh;
-        if (held == null) {
+        HeldToken heldToken = holder.refresh;
+        if (heldToken == null) {
             throw codeEnded(login, current);
         }
         String id = login.id();
         OAuthCall call = call(login, holder, sender);
         Map<String, String> grant = new LinkedHashMap<>();
-        grant.put(GRANT_TYPE, "refresh_token");
-        grant.put("refresh_token", null);
+        grant.put(GRANT_TYPE, REFRESH_TOKEN);
+        grant.put(REFRESH_TOKEN, null);
         RequestSender.Refreshing once = new RequestSender.Refreshing("the refresh token of the login '" + id + "'",
                 null);
         try (Sent sent = new Sent()) {
-            sent.borrow(held.secret());
-            Answer posted = post(call, holder, sender, tokenUrl(call), grant, held.secret(), once, sent);
+            sent.borrow(heldToken.secret());
+            Answer posted = post(call, holder, sender, tokenUrl(call), grant, heldToken.secret(), once, sent);
             try {
                 JsonNode token = tokenAnswer(id, posted.fetched(), sent);
-                String rotated = text(token, "refresh_token");
+                String rotated = text(token, REFRESH_TOKEN);
                 if (rotated != null && !rotated.isEmpty()
-                        && !held.secret().withChars(chars -> rotated.contentEquals(CharBuffer.wrap(chars)))) {
+                        && !heldToken.secret().withChars(chars -> rotated.contentEquals(CharBuffer.wrap(chars)))) {
                     holder.refresh = credentials.hold(rotated);
-                    held.close();
+                    heldToken.close();
                 }
                 return session(call, token, posted.started(), generation);
             } finally {
@@ -1039,8 +1043,10 @@ final class Logins {
                     + " access_token");
         }
         JsonNode expiresIn = answer.get("expires_in");
-        Instant expires = expiresIn == null || expiresIn.isNull() ? null
-                : at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
+        Instant expires = null;
+        if (expiresIn != null && !expiresIn.isNull()) {
+            expires = at(started, seconds(expiresIn.isValueNode() ? expiresIn.asText() : null, id));
+        }
         // the header holds the token; of a DPoP login the session keeps its hash, which a proof binds, and no second
         // copy of the token
         return Session.of(generation, Map.of(AUTHORIZATION, List.of((dpop != null ? "DPoP " : "Bearer ")
@@ -1202,7 +1208,7 @@ final class Logins {
     private static String errorCode(byte[] body) {
         try {
             JsonNode answer = JSON.readTree(body);
-            return answer != null && answer.isObject() ? text(answer, "error") : null;
+            return answer != null && answer.isObject() ? text(answer, ERROR) : null;
         } catch (IOException _) {
             return null;
         }
@@ -1225,8 +1231,8 @@ final class Logins {
         if (grant != null) {
             form.putAll(grant);
         } else if (login.grant() == OAuthGrant.REFRESH_TOKEN) {
-            form.put(GRANT_TYPE, "refresh_token");
-            form.put("refresh_token", null);
+            form.put(GRANT_TYPE, REFRESH_TOKEN);
+            form.put(REFRESH_TOKEN, null);
         } else {
             form.put(GRANT_TYPE, "client_credentials");
         }
@@ -1323,7 +1329,7 @@ final class Logins {
                         + " its refresh token '" + name + "'. A refresh token that rotates is renewed by one task at a"
                         + " time");
             }
-            try (Renewals.Held _ = renewal(oauth.id(), name)) {
+            try (var _ = renewal(oauth.id(), name)) {
                 credentials.requireWritable(name);
             } catch (EvaluationException e) {
                 throw new ExecutionException("The login '" + oauth.id() + "' is refused: its refresh token '" + name
@@ -1382,7 +1388,7 @@ final class Logins {
         try {
             JsonNode answer = JSON.readTree(body);
             if (answer != null && answer.isObject()) {
-                error = text(answer, "error");
+                error = text(answer, ERROR);
                 description = text(answer, "error_description");
             }
         } catch (IOException _) {
@@ -1413,7 +1419,7 @@ final class Logins {
         String masked = text;
         List<? extends CharSequence> longestFirst = values.stream()
                 .filter(value -> value != null && value.length() >= 4)
-                .sorted(Comparator.comparingInt((CharSequence value) -> value.length()).reversed()).toList();
+                .sorted(Comparator.comparingInt(CharSequence::length).reversed()).toList();
         for (CharSequence value : longestFirst) {
             masked = replaced(masked, value);
         }
@@ -1518,10 +1524,10 @@ final class Logins {
                 throw new ExecutionException("The metadata of the issuer of the login '" + id + "' names another"
                         + " issuer: it must name the login's exactly");
             }
-            String token = https(id, text(metadata, "token_endpoint"), "token_endpoint");
+            String token = https(id, text(metadata, TOKEN_ENDPOINT_FIELD), TOKEN_ENDPOINT_FIELD);
             JsonNode aliases = metadata.get("mtls_endpoint_aliases");
-            String mtls = aliases != null && aliases.isObject() && aliases.get("token_endpoint") != null
-                    ? https(id, text(aliases, "token_endpoint"), "mtls_endpoint_aliases.token_endpoint") : null;
+            String mtls = aliases != null && aliases.isObject() && aliases.get(TOKEN_ENDPOINT_FIELD) != null
+                    ? https(id, text(aliases, TOKEN_ENDPOINT_FIELD), "mtls_endpoint_aliases.token_endpoint") : null;
             JsonNode bound = metadata.get("tls_client_certificate_bound_access_tokens");
             String par = "pushed_authorization_request_endpoint";
             String mtlsPar = aliases != null && aliases.isObject() && aliases.get(par) != null

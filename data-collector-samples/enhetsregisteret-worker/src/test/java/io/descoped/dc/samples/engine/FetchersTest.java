@@ -165,7 +165,7 @@ class FetchersTest {
     // FetchFailedException, which the fetcher wrote itself; no other message, which may hold a URL's query
     @Test
     @Timeout(60)
-    void thatAFailedAttemptIsLoggedWithItsClassAndTheFetchersReason() throws Exception {
+    void thatAFailedAttemptIsLoggedWithItsClassAndTheFetchersReason() {
         String journal = java.util.UUID.randomUUID().toString();
         String text = """
                 specification RETRIED "retried" {
@@ -283,7 +283,7 @@ class FetchersTest {
     // a dry run calls no fetcher: the saved response is the answer, and the URL is masked as for http
     @Test
     @Timeout(60)
-    void thatADryRunOfARequestThroughAFetcherMasksAsForHttp(@TempDir Path folder) throws Exception {
+    void thatADryRunOfARequestThroughAFetcherMasksAsForHttp(@TempDir Path folder) {
         String text = text("""
                 specification FILES "fetched from files" {
                   uses api 1, jq 1, files 1

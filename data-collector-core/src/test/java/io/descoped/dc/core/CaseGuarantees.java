@@ -198,7 +198,7 @@ final class CaseGuarantees {
     private static void commits(List<String> broken, String run, CrawlRun result) {
         List<CrawlMark> marks = result.commits().stream().map(commit -> CrawlMark.parse(commit.position())).toList();
         boolean atMarks = marks.stream().noneMatch(Objects::isNull) && result.commits().stream()
-                .noneMatch(commit -> commit.record() == null);
+                .noneMatch(commit -> commit.commitRecord() == null);
         check(broken, atMarks, run + " keeps each commit record at a mark of the crawl: " + result.commits());
         if (!atMarks) {
             return;
@@ -206,7 +206,7 @@ final class CaseGuarantees {
         check(broken, IntStream.range(0, marks.size()).allMatch(i -> marks.get(i).commit() == i + 1
                         && marks.get(i).crawl().equals("site")
                         && marks.get(i).fingerprint().equals(marks.getFirst().fingerprint())
-                        && result.commits().get(i).record().path("commit").asLong() == i + 1),
+                        && result.commits().get(i).commitRecord().path("commit").asLong() == i + 1),
                 run + " keeps each commit once, in order, at its mark: " + marks);
         int committed = committedEnd(result);
         check(broken, marks.isEmpty() ? result.stream().isEmpty()
@@ -218,16 +218,16 @@ final class CaseGuarantees {
     // where the last batch the page topic committed ends: 0 when it committed none
     private static int committedEnd(CrawlRun run) {
         for (int i = run.commits().size() - 1; i >= 0; i--) {
-            JsonNode record = run.commits().get(i).record();
-            if (record != null && record.has("batch")) {
-                return record.get("batch").get(1).asInt();
+            JsonNode commitRecord = run.commits().get(i).commitRecord();
+            if (commitRecord != null && commitRecord.has("batch")) {
+                return commitRecord.get("batch").get(1).asInt();
             }
         }
         return 0;
     }
 
     private static List<JsonNode> records(CrawlRun run) {
-        return run.commits().stream().map(Commit::record).toList();
+        return run.commits().stream().map(Commit::commitRecord).toList();
     }
 
     private static boolean isPrefix(List<?> list, List<?> of) {
@@ -251,7 +251,7 @@ final class CaseGuarantees {
     }
 
     private static String detail(Object item) {
-        return item instanceof CrawlOracle.Message message ? message.position() + " " + message.record()
+        return item instanceof CrawlOracle.Message message ? message.position() + " " + message.crawlRecord()
                 + (message.document() == null ? "" : " +document of " + message.document().length + " bytes")
                 : String.valueOf(item);
     }

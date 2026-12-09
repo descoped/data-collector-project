@@ -177,10 +177,10 @@ final class ModelTexts {
                     query(target, step.part("target"), true);
                     table.value(step, "option", option);
                 }
-                case WaitFor(WaitFor.Url(var url), var _) -> table.value(step, "until", url);
-                case WaitFor(WaitFor.Text(var text), var _) -> table.value(step, "until", text);
-                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), true);
-                case WaitFor(WaitFor.Redirect _, var _) -> {
+                case WaitFor(WaitFor.Url(var url), _) -> table.value(step, "until", url);
+                case WaitFor(WaitFor.Text(var text), _) -> table.value(step, "until", text);
+                case WaitFor(WaitFor.Element(var selector), _) -> query(selector, step.part("until"), true);
+                case WaitFor(WaitFor.Redirect(), _) -> {
                     // the issuer's redirect has no value
                 }
             }

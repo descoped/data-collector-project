@@ -398,9 +398,15 @@ final class Gate {
             Duration pause = Duration.ofNanos(Math.max(0, decision.pauseUntilNanos() - now));
             int ended = (int) runs.values().stream().filter(RunOnHost::ended).count();
             int ceiling = controller.ceiling();
+            Integer shared;
+            if (share == Share.WHOLE) {
+                shared = null;
+            } else {
+                shared = share.hold() ? Integer.valueOf(0) : share.atOnce();
+            }
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
                     blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
-                    share == Share.WHOLE ? null : share.hold() ? Integer.valueOf(0) : share.atOnce(),
+                    shared,
                     share.instances(), share.fallback());
         } finally {
             lock.unlock();
@@ -513,13 +519,13 @@ final class Gate {
             writtenBlocks = Math.max(writtenBlocks, reported);
             Instant wall = clocks.wall().instant();
             if (budget != null && budget.blockedAt(wall)) {
-                StoredHost.Block kept = budget.block();
-                Outcome why = Outcome.REFUSED.name().equals(kept.why()) ? Outcome.REFUSED : Outcome.BLOCKED;
+                StoredHost.Block stored = budget.block();
+                Outcome why = Outcome.REFUSED.name().equals(stored.why()) ? Outcome.REFUSED : Outcome.BLOCKED;
                 Controller.Adopted adopted = controller.onBlockedElsewhere(now,
-                        new Block(kept.count(), clocks.nanosOf(kept.until()), why));
+                        new Block(stored.count(), clocks.nanosOf(stored.until()), why));
                 if (adopted.adopted()) {
-                    writtenBlocks = Math.max(writtenBlocks, kept.count());
-                    blockWhy = kept.reason() + ", met by another instance";
+                    writtenBlocks = Math.max(writtenBlocks, stored.count());
+                    blockWhy = stored.reason() + ", met by another instance";
                     apply(adopted.decision(), blockWhy, now, null, false, tell);
                 }
             } else if (controller.blocked(now) && controller.learned().blocks() <= writtenBlocks) {

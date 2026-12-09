@@ -220,7 +220,7 @@ public enum DocumentKind {
         while (start < length && " \t\r\n\f".indexOf(body[start]) >= 0) {
             start++;
         }
-        String first = new String(body, start, Math.max(0, Math.min(length - start, 16)), StandardCharsets.ISO_8859_1)
+        String first = new String(body, start, Math.clamp(length - start, 0, 16), StandardCharsets.ISO_8859_1)
                 .toLowerCase(Locale.ROOT);
         if (first.startsWith("<?xml")) {
             return XML;

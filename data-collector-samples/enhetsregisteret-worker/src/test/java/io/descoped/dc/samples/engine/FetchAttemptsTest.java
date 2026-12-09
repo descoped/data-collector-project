@@ -25,6 +25,7 @@ import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -209,7 +210,7 @@ class FetchAttemptsTest {
         String journal = journalName();
         Outcome outcome = run(page("status = '500', " + ITEMS, "", ""), journal, Map.of());
 
-        assertTrue(outcome.failure() != null, "the run fails");
+        assertNotNull(outcome.failure(), "the run fails");
         assertEquals(List.of(), outcome.positions());
         assertEquals(List.of(1, 2, 3), ScriptedFetcher.journal(journal).calls().stream().map(Call::attempt).toList());
     }

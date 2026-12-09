@@ -76,6 +76,9 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
     private static final String URL = "url";
     private static final String DEPTH = "depth";
     private static final String STATUS = "status";
+    private static final String FOUND = "found";
+    private static final String LASTMOD = "lastmod";
+    private static final String ENTRIES = "entries";
 
     /**
      * Copies the lists.
@@ -163,10 +166,10 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
         for (CrawlEntry entry : appended) {
             ObjectNode written = entries.addObject();
             written.put(URL, entry.url());
-            written.put("found", entry.found().label());
+            written.put(FOUND, entry.found().label());
             written.put(DEPTH, entry.depth());
             if (entry.lastmod() != null) {
-                written.put("lastmod", entry.lastmod());
+                written.put(LASTMOD, entry.lastmod());
             }
             if (entry.overridden()) {
                 written.put("robots", "overridden");
@@ -196,7 +199,7 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
                     written.put(STATUS, report.status());
                 }
                 if (report.entries() != null) {
-                    written.put("entries", report.entries());
+                    written.put(ENTRIES, report.entries());
                 }
                 if (report.code() != null) {
                     written.put("code", report.code());
@@ -236,11 +239,11 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
             }
             List<CrawlEntry> appended = new ArrayList<>();
             for (JsonNode entry : node.get(APPENDED)) {
-                if (CrawlEntry.Found.LINK.label().equals(entry.path("found").asText()) && !entry.hasNonNull(FROM)) {
+                if (CrawlEntry.Found.LINK.label().equals(entry.path(FOUND).asText()) && !entry.hasNonNull(FROM)) {
                     throw unreadable();
                 }
-                appended.add(new CrawlEntry(text(entry, URL), CrawlEntry.Found.of(text(entry, "found")),
-                        entry.path(DEPTH).asInt(), entry.hasNonNull("lastmod") ? entry.get("lastmod").asText() : null,
+                appended.add(new CrawlEntry(text(entry, URL), CrawlEntry.Found.of(text(entry, FOUND)),
+                        entry.path(DEPTH).asInt(), entry.hasNonNull(LASTMOD) ? entry.get(LASTMOD).asText() : null,
                         "overridden".equals(entry.path("robots").asText(null)),
                         entry.hasNonNull(FROM) ? text(entry, FROM) : null));
             }
@@ -256,7 +259,7 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
                 sitemaps.add(new SitemapReport(text(report, URL), report.path(DEPTH).asInt(),
                         SitemapReport.Outcome.of(text(report, "outcome")),
                         report.hasNonNull(STATUS) ? report.get(STATUS).intValue() : null,
-                        report.hasNonNull("entries") ? report.get("entries").intValue() : null,
+                        report.hasNonNull(ENTRIES) ? report.get(ENTRIES).intValue() : null,
                         report.hasNonNull("code") ? report.get("code").asText() : null));
             }
             Boolean seeded = node.has(SEEDED) ? node.get(SEEDED).booleanValue() : null;

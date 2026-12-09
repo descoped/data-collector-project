@@ -250,17 +250,19 @@ final class JourneyRun {
         Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());
         String through = logins.throughJourney(journey.id());
         // the issuer's authorization endpoint is checked before the login's request is pushed to it
-        Logins.Authorization authorization = through == null ? null : logins.authorize(through, sender,
-                endpoint -> {
-                    Origin origin = Origin.of(endpoint.toString());
-                    if (origin == null || !allowed.contains(origin)) {
-                        throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
-                                + " the authorization endpoint of the issuer of the login '" + through + "', whose"
-                                + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
-                                ? " is not set" : " does not list it"));
-                    }
-                    reach.accept(endpoint.toString());
-                });
+        Logins.Authorization authorization = null;
+        if (through != null) {
+            authorization = logins.authorize(through, sender, endpoint -> {
+                Origin origin = Origin.of(endpoint.toString());
+                if (origin == null || !allowed.contains(origin)) {
+                    throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
+                            + " the authorization endpoint of the issuer of the login '" + through + "', whose"
+                            + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
+                            ? " is not set" : " does not list it"));
+                }
+                reach.accept(endpoint.toString());
+            });
+        }
         URI opens = authorization == null ? url : authorization.url();
         Map<String, Object> options = options(opens);
         ExecutorService thread = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("dc-journey-"
@@ -302,7 +304,7 @@ final class JourneyRun {
                             + " may not have logged in, or the steps end before the login does");
                 }
             }
-            return fetched(fetcher, page, System.nanoTime() - started);
+            return fetched(page, System.nanoTime() - started);
         } finally {
             end(thread, held);
         }
@@ -444,7 +446,7 @@ final class JourneyRun {
                 }
                 return null;
             }, step.upTo(), what);
-            case WaitFor(var _, var upTo) -> {
+            case WaitFor(_, var upTo) -> {
                 boolean matched = call(thread, () -> session.waitFor(step.until(), upTo), step.upTo(), what);
                 if (!matched) {
                     throw new ExecutionException(TIMEOUT + ": The page of the journey " + journey.id() + " did not"
@@ -504,7 +506,7 @@ final class JourneyRun {
     }
 
     // the page as a function's response: in memory, within the most of a body, its kind from its type or its bytes
-    private Fetched fetched(Fetcher fetcher, io.descoped.dc.api.fetch.Fetched page, long nanos) {
+    private Fetched fetched(io.descoped.dc.api.fetch.Fetched page, long nanos) {
         byte[] body = body(page);
         String contentType = page.contentType().orElse(TEXT_HTML);
         Headers headers = new Headers(page.headers());
@@ -607,7 +609,7 @@ final class JourneyRun {
 
     // a selector: the text of a query of css, which the checks made it
     private static String selector(Query query) {
-        if (query instanceof LanguageQuery(var _, var text, var _, var _)) {
+        if (query instanceof LanguageQuery(_, var text, _, _)) {
             return text;
         }
         throw new IllegalStateException("A checked journey's selector is a query of css");

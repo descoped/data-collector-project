@@ -225,7 +225,7 @@ final class CrawlChecks {
         if (reads(model, value, new HashSet<>())) {
             return true;
         }
-        return value instanceof Template template && template.text().startsWith("/") && model.source() != null
+        return value instanceof Template(var text) && text.startsWith("/") && model.source() != null
                 && reads(model, model.source().url(), new HashSet<>());
     }
 

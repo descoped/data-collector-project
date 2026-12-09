@@ -290,7 +290,7 @@ final class TypingConnection implements AutoCloseable {
         String[] status = lines[0].split(" ", 3);
         if (status.length < 2 || !status[0].startsWith("HTTP/1.1") || !"101".equals(status[1])) {
             throw new FetchFailedException("The browser answered the typing connection with "
-                    + (status.length < 2 ? "no status" : status[1].replaceAll("[^0-9]", "")));
+                    + (status.length < 2 ? "no status" : status[1].replaceAll("\\D", "")));
         }
         String accept = null;
         for (int i = 1; i < lines.length; i++) {
@@ -305,6 +305,8 @@ final class TypingConnection implements AutoCloseable {
         }
     }
 
+    // the Sec-WebSocket-Accept of RFC 6455 (4.2.2): the SHA-1 of the key and the protocol's GUID, as the protocol
+    // fixes it; it shows the answer is a WebSocket's and protects nothing
     private static String expected(String key) {
         try {
             return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1")
@@ -405,7 +407,7 @@ final class TypingConnection implements AutoCloseable {
         if (left <= 0) {
             throw new SocketTimeoutException();
         }
-        return (int) Math.max(1, Math.min(Integer.MAX_VALUE, TimeUnit.NANOSECONDS.toMillis(left)));
+        return Math.clamp(TimeUnit.NANOSECONDS.toMillis(left), 1, Integer.MAX_VALUE);
     }
 
     // a channel closed by an interrupt fails as the interrupt

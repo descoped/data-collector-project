@@ -5,7 +5,6 @@ import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
-import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
@@ -39,6 +38,7 @@ import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -223,7 +223,7 @@ class ChromiumTest {
     void thatALoginByAChoiceAndAClickEndsWithItsPageAndItsCookies() throws Exception {
         Session session = open(site.url("/login"));
         String before = browserWebSocket();
-        assertTrue(before != null, "the session's browser");
+        assertNotNull(before, "the session's browser");
 
         session.select("#account", "b");
         session.click("#go");
@@ -332,7 +332,7 @@ class ChromiumTest {
                 new SessionWait.Url(URI.create("http://refused.test/")), Duration.ofSeconds(20)));
         assertTrue(refused.reason().contains("403"), refused::reason);
         assertFalse(refused.reason().contains("refused.test"));
-        assertThrows(FetchFailedException.class, () -> session.page(), "the session has stopped");
+        assertThrows(FetchFailedException.class, session::page, "the session has stopped");
     }
 
     // dc's guard refuses the URL before a browser is asked; and were it to let it through, the proxy refuses it
@@ -488,7 +488,7 @@ class ChromiumTest {
                     : null;
         } catch (IOException _) {
             return null;
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return null;
         }

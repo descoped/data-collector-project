@@ -45,21 +45,21 @@ public final class CrawlReplay {
     /**
      * Replays the next record.
      *
-     * @param record the record
+     * @param next the record
      * @throws IllegalStateException when it does not follow the records before it
      */
-    public void add(CommitRecord record) {
+    public void add(CommitRecord next) {
         if (ended) {
             throw notReplayed("a record follows the record that ended the crawl");
         }
-        if (record.commit() != commit + 1) {
+        if (next.commit() != commit + 1) {
             throw notReplayed("the commits are not numbered in order");
         }
-        if (record.isSeeding() == seeded) {
+        if (next.isSeeding() == seeded) {
             throw notReplayed(seeded ? "a record of the seeding follows its end" : "a batch comes before the"
                     + " seeding has ended");
         }
-        for (CrawlEntry entry : record.appended()) {
+        for (CrawlEntry entry : next.appended()) {
             if (frontier.offer(entry) != Frontier.Fate.APPENDED) {
                 throw notReplayed("an entry is appended twice, or past the most entries");
             }
@@ -67,29 +67,29 @@ public final class CrawlReplay {
                 lastEntryIndex = frontier.size() - 1;
             }
         }
-        for (String position : record.seen()) {
+        for (String position : next.seen()) {
             try {
                 frontier.seePosition(position);
             } catch (IllegalArgumentException _) {
                 throw notReplayed("a position seen is not one of a crawl");
             }
         }
-        record.sitemaps().forEach(report -> reported.merge(report.url(), 1, Integer::sum));
-        if (record.isSeeding()) {
-            seeded = record.seeded();
+        next.sitemaps().forEach(report -> reported.merge(report.url(), 1, Integer::sum));
+        if (next.isSeeding()) {
+            seeded = next.seeded();
         } else {
-            int[] batch = record.batch();
+            int[] batch = next.batch();
             if (batch[0] != batchEnd || batch[1] <= batch[0] || batch[1] > frontier.size()) {
                 throw notReplayed("a batch does not start where the batch before it ended");
             }
             batchEnd = batch[1];
         }
-        if (record.commit() == 1) {
-            started = record.started();
+        if (next.commit() == 1) {
+            started = next.started();
         }
-        failing = record.failing();
-        ended = record.ended();
-        commit = record.commit();
+        failing = next.failing();
+        ended = next.ended();
+        commit = next.commit();
     }
 
     /**

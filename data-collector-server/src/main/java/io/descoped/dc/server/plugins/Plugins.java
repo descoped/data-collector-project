@@ -28,6 +28,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -197,7 +198,7 @@ public final class Plugins {
     private static final class Installation {
 
         private final ModuleLayer dc;
-        private final Map<Namespace, Map<String, String>> taken = new HashMap<>();
+        private final Map<Namespace, Map<String, String>> taken = new EnumMap<>(Namespace.class);
         private final List<QueryLanguage> languages = new ArrayList<>();
         private final List<FunctionProvider> functions = new ArrayList<>();
         private final List<SignerProvider> signers = new ArrayList<>();

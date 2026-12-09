@@ -77,7 +77,10 @@ public record SessionRedirect(URI uri, String state) {
         if (url.getPort() >= 0) {
             return url.getPort();
         }
-        return "https".equalsIgnoreCase(url.getScheme()) ? 443 : "http".equalsIgnoreCase(url.getScheme()) ? 80 : -1;
+        if ("https".equalsIgnoreCase(url.getScheme())) {
+            return 443;
+        }
+        return "http".equalsIgnoreCase(url.getScheme()) ? 80 : -1;
     }
 
     private static String path(URI url) {

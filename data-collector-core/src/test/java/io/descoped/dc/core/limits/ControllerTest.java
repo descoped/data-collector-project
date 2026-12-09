@@ -9,6 +9,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -144,9 +145,9 @@ class ControllerTest {
         List<Controller.WindowEnded> windows = c.windowsEnded();
         assertEquals(1, windows.size());
         assertEquals(ended.spacing().toNanos(), windows.getFirst().spacingNanos());
-        assertEquals(100 * MS / 4, ended.spacing().toNanos(), 100 * MS / 4 / 10 + 1,
+        assertEquals((double) (100 * MS / 4), (double) ended.spacing().toNanos(), (double) (100 * MS / 4 / 10 + 1),
                 "the median of the window over L, within the jitter");
-        assertTrue(windows.getFirst().spacingNanos() != c.onIdle(now).spacing().toNanos(),
+        assertNotEquals(windows.getFirst().spacingNanos(), c.onIdle(now).spacing().toNanos(),
                 "a later decision draws another jitter");
     }
 

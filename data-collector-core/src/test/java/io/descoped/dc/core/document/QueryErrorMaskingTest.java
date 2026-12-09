@@ -31,7 +31,8 @@ class QueryErrorMaskingTest {
 
     @Test
     void thatAFailedJsonTokenParseGivesTheDocumentBySizeOnly() {
-        RuntimeException e = assertThrows(RuntimeException.class, () -> new JsonTokenParser().deserialize(BARE));
+        JsonTokenParser parser = new JsonTokenParser();
+        RuntimeException e = assertThrows(RuntimeException.class, () -> parser.deserialize(BARE));
         assertFalse(String.valueOf(e.getMessage()).contains(TOKEN.substring(0, 20)), e.getMessage());
         assertTrue(String.valueOf(e.getMessage()).contains(String.valueOf(BARE.length)), e.getMessage());
         assertNull(e.getCause(), "Jackson's failure, whose message shows the token, is not the cause");
@@ -41,8 +42,9 @@ class QueryErrorMaskingTest {
     void thatAFailedXmlTokenStreamShowsNoNameOfTheDocument() {
         // an end tag that does not match: the parser's message names the element
         byte[] mismatched = "<root><secretname>1</other></root>".getBytes(StandardCharsets.UTF_8);
-        RuntimeException e = assertThrows(RuntimeException.class, () -> new XmlTokenParser()
-                .tokenDeserializer(new ByteArrayInputStream(mismatched), _ -> { }));
+        XmlTokenParser parser = new XmlTokenParser();
+        ByteArrayInputStream document = new ByteArrayInputStream(mismatched);
+        RuntimeException e = assertThrows(RuntimeException.class, () -> parser.tokenDeserializer(document, _ -> { }));
         assertFalse(String.valueOf(e.getMessage()).contains("secretname"), e.getMessage());
         assertNull(e.getCause(), "the parser's failure, whose message may show a name of the document, is not the cause");
     }
@@ -54,7 +56,8 @@ class QueryErrorMaskingTest {
         ByteArrayOutputStream printed = new ByteArrayOutputStream();
         System.setErr(new PrintStream(printed, true, StandardCharsets.UTF_8));
         try {
-            assertThrows(RuntimeException.class, () -> new XPathParser().deserialize(mismatched));
+            XPathParser parser = new XPathParser();
+            assertThrows(RuntimeException.class, () -> parser.deserialize(mismatched));
         } finally {
             System.setErr(stderr);
         }

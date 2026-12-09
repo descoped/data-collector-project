@@ -125,7 +125,7 @@ class GeneratedCasesTest {
             recrawled++;
             resumed += recrawls.resumed() == null ? 0 : 1;
             notModified += (int) recrawls.again().stream().stream()
-                    .filter(message -> message.record().path("status").asInt() == 304).count();
+                    .filter(message -> message.crawlRecord().path("status").asInt() == 304).count();
             List<String> wrong = recrawls.broken();
             if (!wrong.isEmpty() && broken.add(generated + " " + wrong.getFirst()) && broken.size() == 1) {
                 broken.add(generated.describe() + "\n" + recrawls);

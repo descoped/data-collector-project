@@ -158,7 +158,7 @@ class SecretsWipedTest {
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             // the source got both bodies, the login's token and the secret header as they are
             assertEquals(List.of("password=pa55word", "key=pa55word&other=1", ""), engineCase.source().requests()
-                    .stream().map(request -> request.bodyText()).toList());
+                    .stream().map(ScriptedSource.Received::bodyText).toList());
             assertEquals("Bearer token-1", engineCase.source().requests().getLast().header("Authorization"));
             assertEquals("the-key-value", engineCase.source().requests().getLast().header("X-Key"));
             Exchange login = recording.exchange("/login");
@@ -287,7 +287,7 @@ class SecretsWipedTest {
                     .orElseThrow(() -> new AssertionError("no request to " + path));
         }
 
-        private Response record(Request request, Response response) {
+        private Response remember(Request request, Response response) {
             exchanges.add(new Exchange(request, response));
             return response;
         }
@@ -301,22 +301,22 @@ class SecretsWipedTest {
 
                 @Override
                 public Response send(Request request) {
-                    return record(request, client.send(request));
+                    return remember(request, client.send(request));
                 }
 
                 @Override
                 public <R> Response send(Request request, BodyHandler<R> bodyHandler) {
-                    return record(request, client.send(request, bodyHandler));
+                    return remember(request, client.send(request, bodyHandler));
                 }
 
                 @Override
                 public CompletableFuture<Response> sendAsync(Request request) {
-                    return client.sendAsync(request).thenApply(response -> record(request, response));
+                    return client.sendAsync(request).thenApply(response -> remember(request, response));
                 }
 
                 @Override
                 public <R> CompletableFuture<Response> sendAsync(Request request, BodyHandler<R> bodyHandler) {
-                    return client.sendAsync(request, bodyHandler).thenApply(response -> record(request, response));
+                    return client.sendAsync(request, bodyHandler).thenApply(response -> remember(request, response));
                 }
 
                 @Override

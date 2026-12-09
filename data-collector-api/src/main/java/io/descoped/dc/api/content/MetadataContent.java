@@ -105,7 +105,7 @@ public class MetadataContent {
         // the fetch info of a fetch through another fetcher than http, or null for http
         private ObjectNode fetchInfoNode;
         // a record dc writes itself has neither HTTP info nor fetch info
-        private boolean record;
+        private boolean ofRecord;
 
         /**
          * Creates an empty builder.
@@ -166,7 +166,7 @@ public class MetadataContent {
          */
         public Builder resourceType(ResourceType resourceType) {
             metadataNode.put("resource-type", resourceType.name().toLowerCase(Locale.ROOT));
-            record = resourceType == ResourceType.RECORD;
+            ofRecord = resourceType == ResourceType.RECORD;
             return this;
         }
 
@@ -350,7 +350,7 @@ public class MetadataContent {
             elementNode.set("metadata", metadataNode);
             if (fetchInfoNode != null) {
                 elementNode.set("fetch-info", fetchInfoNode);
-            } else if (!record) {
+            } else if (!ofRecord) {
                 httpInfoNode.set("request-headers", requestHeaderNode);
                 httpInfoNode.set("response-headers", responseHeaderNode);
                 elementNode.set("http-info", httpInfoNode);

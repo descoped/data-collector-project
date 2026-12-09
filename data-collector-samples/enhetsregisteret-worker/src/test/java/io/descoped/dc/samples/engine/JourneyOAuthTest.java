@@ -54,6 +54,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -197,7 +198,7 @@ class JourneyOAuthTest {
         assertEquals("S256", asked.get("code_challenge_method"));
         assertEquals("level-high", asked.get("acr_values"));
         assertEquals(43, asked.get("state").length());
-        assertTrue(pushed.get(1).header("DPoP") != null);
+        assertNotNull(pushed.get(1).header("DPoP"));
 
         // the code exchanged once, with the verifier and the redirect URI, and no scope
         List<Received> tokens = requests("POST /token");
@@ -302,7 +303,7 @@ class JourneyOAuthTest {
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         AtomicReference<WorkerSeams.Recording> recorded = new AtomicReference<>();
         try (SpecificationCase records = records()) {
-            records.worker(builder -> recorded.set(WorkerSeams.record(builder)));
+            records.worker(builder -> recorded.set(WorkerSeams.recording(builder)));
             records.run(RECORDS).assertCompleted();
             assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }

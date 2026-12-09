@@ -48,16 +48,19 @@ import java.util.Set;
  */
 final class IdTokens {
 
+    private static final String ES256 = "ES256";
+    private static final String EDDSA = "EdDSA";
+
     /**
      * The algorithms of an ID token dc takes: those of a public key.
      */
-    static final Set<String> ALGORITHMS = Set.of("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256",
-            "ES384", "ES512", "EdDSA");
+    static final Set<String> ALGORITHMS = Set.of("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", ES256,
+            "ES384", "ES512", EDDSA);
 
     /**
      * The algorithms of an ID token under FAPI 2.0.
      */
-    static final Set<String> FAPI_ALGORITHMS = Set.of("PS256", "ES256", "EdDSA");
+    static final Set<String> FAPI_ALGORITHMS = Set.of("PS256", ES256, EDDSA);
 
     // the DER of an Ed25519 public key in X.509, before its 32 bytes
     private static final byte[] ED25519_PREFIX = {0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21,
@@ -179,10 +182,10 @@ final class IdTokens {
         String name = algorithm.getName();
         return switch (key) {
             case RSAKey _ -> name.startsWith("RS") || name.startsWith("PS");
-            case ECKey ec -> name.equals("ES256") && Curve.P_256.equals(ec.getCurve())
+            case ECKey ec -> name.equals(ES256) && Curve.P_256.equals(ec.getCurve())
                     || name.equals("ES384") && Curve.P_384.equals(ec.getCurve())
                     || name.equals("ES512") && Curve.P_521.equals(ec.getCurve());
-            case OctetKeyPair okp -> name.equals("EdDSA") && Curve.Ed25519.equals(okp.getCurve());
+            case OctetKeyPair okp -> name.equals(EDDSA) && Curve.Ed25519.equals(okp.getCurve());
             default -> false;
         };
     }
@@ -254,8 +257,12 @@ final class IdTokens {
 
     // the left half of the hash of the access token, by the hash of the token's algorithm, base64url
     static String atHash(String algorithm, String accessToken) {
-        String hash = algorithm.equals("EdDSA") || algorithm.endsWith("512") ? "SHA-512"
-                : algorithm.endsWith("384") ? "SHA-384" : "SHA-256";
+        String hash;
+        if (algorithm.equals(EDDSA) || algorithm.endsWith("512")) {
+            hash = "SHA-512";
+        } else {
+            hash = algorithm.endsWith("384") ? "SHA-384" : "SHA-256";
+        }
         try {
             byte[] digest = MessageDigest.getInstance(hash).digest(accessToken.getBytes(StandardCharsets.US_ASCII));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, digest.length / 2));

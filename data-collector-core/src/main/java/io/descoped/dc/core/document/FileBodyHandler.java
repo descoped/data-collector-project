@@ -69,12 +69,12 @@ public class FileBodyHandler extends DecodingBodyHandler<Path> {
      * @throws IllegalStateException if the file is not writable
      */
     public FileBodyHandler(Path file, long maxBytes, String bound) {
-        super(maxBytes, bound);
         Objects.requireNonNull(file);
-        this.file = file;
         if (!Files.isWritable(file)) {
             throw new IllegalStateException("The file '" + file.toString() + "' is NOT readable!");
         }
+        super(maxBytes, bound);
+        this.file = file;
     }
 
     @Override

@@ -25,7 +25,7 @@ public final class WorkerSeams {
      * @param builder the builder
      * @return what is recorded, as the run goes
      */
-    public static Recording record(Worker.WorkerBuilder builder) {
+    public static Recording recording(Worker.WorkerBuilder builder) {
         Recording recording = new Recording();
         builder.httpClient(recording::wrap);
         return recording;
@@ -59,7 +59,7 @@ public final class WorkerSeams {
             return exchanges.stream().filter(exchange -> exchange.request().url().endsWith(path)).toList();
         }
 
-        private Response record(Request request, Response response) {
+        private Response kept(Request request, Response response) {
             exchanges.add(new Exchange(request, response));
             return response;
         }
@@ -73,22 +73,22 @@ public final class WorkerSeams {
 
                 @Override
                 public Response send(Request request) {
-                    return record(request, client.send(request));
+                    return kept(request, client.send(request));
                 }
 
                 @Override
                 public <R> Response send(Request request, BodyHandler<R> bodyHandler) {
-                    return record(request, client.send(request, bodyHandler));
+                    return kept(request, client.send(request, bodyHandler));
                 }
 
                 @Override
                 public CompletableFuture<Response> sendAsync(Request request) {
-                    return client.sendAsync(request).thenApply(response -> record(request, response));
+                    return client.sendAsync(request).thenApply(response -> kept(request, response));
                 }
 
                 @Override
                 public <R> CompletableFuture<Response> sendAsync(Request request, BodyHandler<R> bodyHandler) {
-                    return client.sendAsync(request, bodyHandler).thenApply(response -> record(request, response));
+                    return client.sendAsync(request, bodyHandler).thenApply(response -> kept(request, response));
                 }
 
                 @Override

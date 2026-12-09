@@ -3,6 +3,7 @@ package io.descoped.dc.test.contract;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.function.ValueFunction;
 import io.descoped.dc.test.log.CapturedLog;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -182,7 +183,9 @@ public abstract class FunctionProviderContract {
                 assertOfType(name, function.arguments().get(i), call.arguments().get(i));
             }
             if (call.fails()) {
-                assertThrows(RuntimeException.class, () -> function.code().apply(call.arguments()),
+                ValueFunction code = function.code();
+                List<Object> arguments = call.arguments();
+                assertThrows(RuntimeException.class, () -> code.apply(arguments),
                         () -> "the call of " + name + " fails");
                 return;
             }
@@ -260,7 +263,9 @@ public abstract class FunctionProviderContract {
                     String name = function.getKey();
                     Call call = call(name, secret);
                     if (call.fails()) {
-                        assertThrows(RuntimeException.class, () -> function.getValue().code().apply(call.arguments()));
+                        ValueFunction code = function.getValue().code();
+                        List<Object> arguments = call.arguments();
+                        assertThrows(RuntimeException.class, () -> code.apply(arguments));
                         continue;
                     }
                     Object value = apply(name, function.getValue(), call);

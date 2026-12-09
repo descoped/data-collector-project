@@ -72,7 +72,7 @@ final class ChromiumBrowser {
                 } catch (IOException e) {
                     // the browser is starting, after the one before it ended
                     last = e;
-                    Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
+                    Thread.sleep(Duration.ofNanos(Math.clamp(deadline - System.nanoTime(), 0L, RETRY)));
                     continue;
                 }
                 ChromiumBrowser browser = new ChromiumBrowser(slot, cdp, webSocket);
@@ -84,7 +84,7 @@ final class ChromiumBrowser {
                     // a browser on its way out can take the connection and drop it before it answers
                     cdp.close();
                     last = e;
-                    Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
+                    Thread.sleep(Duration.ofNanos(Math.clamp(deadline - System.nanoTime(), 0L, RETRY)));
                     continue;
                 }
                 // used before: it ends, and the orchestrator starts a fresh one

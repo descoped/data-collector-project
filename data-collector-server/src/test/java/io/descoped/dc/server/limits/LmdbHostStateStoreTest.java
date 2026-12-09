@@ -82,8 +82,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
 
     @Test
     void thatABadSettingIsRefusedNamingItsKey() {
+        DynamicConfiguration zero = configuration(Map.of(LmdbHostStateStore.HOSTS_KEPT_KEY, "0"));
         IllegalArgumentException kept = assertThrows(IllegalArgumentException.class,
-                () -> LmdbHostStateStore.open(configuration(Map.of(LmdbHostStateStore.HOSTS_KEPT_KEY, "0"))));
+                () -> LmdbHostStateStore.open(zero));
         assertEquals("data.collector.limits.hosts-kept is not a whole number of 1 or more", kept.getMessage());
         for (String value : List.of("a week", "PT0S", "-P1D")) {
             HostStateComponent component = new HostStateComponent(configuration(Map.of(HostLimits.FORGET, value)));
@@ -93,8 +94,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
                     forget.getMessage(), value);
             assertFalse(component.isOpen(), "no store is opened");
         }
+        DynamicConfiguration words = configuration(Map.of(HostStateComponent.LEASE, "ten seconds"));
         IllegalArgumentException lease = assertThrows(IllegalArgumentException.class,
-                () -> HostStateComponent.lease(configuration(Map.of(HostStateComponent.LEASE, "ten seconds"))));
+                () -> HostStateComponent.lease(words));
         assertEquals("data.collector.limits.lease is not an ISO-8601 duration, such as PT10S", lease.getMessage());
         assertEquals(Duration.ofSeconds(10), HostStateComponent.lease(configuration(Map.of())));
     }
@@ -106,8 +108,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
             assertEquals("local", local.name());
             assertFalse(local.shared(), "one instance's store: no leases are divided");
         }
+        DynamicConfiguration nowhere = configuration(Map.of(HostStateComponent.STORE, "nowhere"));
         IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
-                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "nowhere"))));
+                () -> HostStateComponent.open(nowhere));
         assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no store of host state"),
                 unknown.getMessage());
         assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
@@ -118,8 +121,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
     // two providers give the name: the start fails and says so, without repeating the configured value
     @Test
     void thatANameTwoProvidersGiveFailsTheStartSayingSo() {
+        DynamicConfiguration shared = configuration(Map.of(HostStateComponent.STORE, "shared-store"));
         IllegalArgumentException twice = assertThrows(IllegalArgumentException.class,
-                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "shared-store")),
+                () -> HostStateComponent.open(shared,
                         () -> Set.of("shared-store"), (name, _) -> {
                             throw new ServiceConfigurationError("More than one provider of "
                                     + HostStateStoreInitializer.class.getName() + " is named '" + name + "': [a, b]");
@@ -133,8 +137,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
     void thatAProviderThatCannotBeLoadedFailsTheStartNamingItsClass() {
         String loading = "The provider com.example.BrokenStoreInitializer of " + HostStateStoreInitializer.class.getName()
                 + " cannot be loaded: it failed with java.lang.IllegalStateException";
+        DynamicConfiguration shared = configuration(Map.of(HostStateComponent.STORE, "shared-store"));
         IllegalStateException broken = assertThrows(IllegalStateException.class,
-                () -> HostStateComponent.open(configuration(Map.of(HostStateComponent.STORE, "shared-store")),
+                () -> HostStateComponent.open(shared,
                         () -> {
                             throw new ServiceConfigurationError(loading);
                         }, (_, _) -> {

@@ -69,16 +69,18 @@ class CrawlRecordsTest {
                 + "\"ended\":false}", new String(failing.json(), StandardCharsets.UTF_8));
         assertThrows(IllegalArgumentException.class, () -> new CommitRecord(1, null, List.of(), List.of(), 1, true,
                 List.of(), false), "the seeding fetches no entry");
-        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(("{\"rule\":1,\"commit\":2,"
-                + "\"batch\":[0,1],\"appended\":[],\"failing\":-1,\"ended\":false}").getBytes(StandardCharsets.UTF_8)),
-                "a count below 0");
-        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(("{\"rule\":1,\"commit\":1,"
-                + "\"batch\":[0,1],\"appended\":[{\"url\":\"" + ORIGIN + "/b\",\"found\":\"link\",\"depth\":1}],"
-                + "\"ended\":false}").getBytes(StandardCharsets.UTF_8)), "a link without the page it is from");
-        assertThrows(IllegalStateException.class, () -> CommitRecord.parse("{\"commit\":1}".getBytes(
-                StandardCharsets.UTF_8)), "a record of another rule, or none");
-        assertThrows(IllegalStateException.class, () -> CommitRecord.parse("not json".getBytes(
-                StandardCharsets.UTF_8)));
+        byte[] belowZero = ("{\"rule\":1,\"commit\":2,\"batch\":[0,1],\"appended\":[],\"failing\":-1,"
+                + "\"ended\":false}").getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(belowZero), "a count below 0");
+        byte[] fromNowhere = ("{\"rule\":1,\"commit\":1,\"batch\":[0,1],\"appended\":[{\"url\":\"" + ORIGIN
+                + "/b\",\"found\":\"link\",\"depth\":1}],\"ended\":false}").getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(fromNowhere),
+                "a link without the page it is from");
+        byte[] noRule = "{\"commit\":1}".getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(noRule),
+                "a record of another rule, or none");
+        byte[] notJson = "not json".getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalStateException.class, () -> CommitRecord.parse(notJson));
     }
 
     @Test
@@ -125,8 +127,9 @@ class CrawlRecordsTest {
                 null, false, link.position())));
         CrawlReplay broken = new CrawlReplay(new Frontier(100), null);
         broken.add(new CommitRecord(1, null, List.of(entry("/")), List.of(), 0, true, List.of(), false));
-        assertThrows(IllegalStateException.class, () -> broken.add(new CommitRecord(2, new int[]{0, 1}, List.of(),
-                List.of("not a position"), 0, null, List.of(), false)));
+        CommitRecord notAPosition = new CommitRecord(2, new int[]{0, 1}, List.of(), List.of("not a position"), 0,
+                null, List.of(), false);
+        assertThrows(IllegalStateException.class, () -> broken.add(notAPosition));
     }
 
     @Test
@@ -136,13 +139,13 @@ class CrawlRecordsTest {
         Links.Listing listing = new Links.Listing();
         listing.add(ORIGIN + "/c", Links.Fate.FOLLOWED);
         listing.add(null, Links.Fate.NOT_A_URL);
-        CrawlRecord record = new CrawlRecord(entry, CrawlRecord.Outcome.NOINDEX, 200, "html", null, true,
+        CrawlRecord crawlRecord = new CrawlRecord(entry, CrawlRecord.Outcome.NOINDEX, 200, "html", null, true,
                 listing.links(), null, null);
         assertEquals("{\"rule\":1,\"url\":\"" + ORIGIN + "/b\",\"found\":\"link\",\"depth\":1,\"from\":\""
                 + CrawlEntry.position(ORIGIN + "/") + "\",\"outcome\":\"noindex\",\"status\":200,\"kind\":\"html\","
                 + "\"robots\":\"overridden\",\"links\":{\"total\":2,\"listed\":[{\"url\":\"" + ORIGIN
                 + "/c\",\"fate\":\"followed\"},{\"fate\":\"not-a-url\"}]}}",
-                new String(record.json(), StandardCharsets.UTF_8));
+                new String(crawlRecord.json(), StandardCharsets.UTF_8));
         Links.Listing many = new Links.Listing();
         for (int i = 0; i < Links.MOST_LISTED + 5; i++) {
             many.add(ORIGIN + "/" + i, Links.Fate.CUT);
@@ -154,20 +157,22 @@ class CrawlRecordsTest {
     @Test
     void recordsOutOfOrderDoNotReplay() {
         CrawlReplay gap = new CrawlReplay(new Frontier(100), null);
-        assertThrows(IllegalStateException.class, () -> gap.add(new CommitRecord(2, null, List.of(), List.of(), 0,
-                true, List.of(), false)), "a commit missing");
+        CommitRecord second = new CommitRecord(2, null, List.of(), List.of(), 0, true, List.of(), false);
+        assertThrows(IllegalStateException.class, () -> gap.add(second), "a commit missing");
         CrawlReplay early = new CrawlReplay(new Frontier(100), null);
         early.add(new CommitRecord(1, null, List.of(entry("/a")), List.of(), 0, false, List.of(), false));
-        assertThrows(IllegalStateException.class, () -> early.add(new CommitRecord(2, new int[]{0, 1}, List.of(),
-                List.of(), 0, null, List.of(), false)), "a batch before the seeding ended");
+        CommitRecord batch = new CommitRecord(2, new int[]{0, 1}, List.of(), List.of(), 0, null, List.of(), false);
+        assertThrows(IllegalStateException.class, () -> early.add(batch), "a batch before the seeding ended");
         CrawlReplay twice = new CrawlReplay(new Frontier(100), null);
-        assertThrows(IllegalStateException.class, () -> twice.add(new CommitRecord(1, null, List.of(entry("/a"),
-                entry("/a")), List.of(), 0, true, List.of(), false)), "an entry appended twice");
+        CommitRecord doubled = new CommitRecord(1, null, List.of(entry("/a"), entry("/a")), List.of(), 0, true,
+                List.of(), false);
+        assertThrows(IllegalStateException.class, () -> twice.add(doubled), "an entry appended twice");
         CrawlReplay skipped = new CrawlReplay(new Frontier(100), null);
         skipped.add(new CommitRecord(1, null, List.of(entry("/a"), entry("/b")), List.of(), 0, true, List.of(),
                 false));
-        assertThrows(IllegalStateException.class, () -> skipped.add(new CommitRecord(2, new int[]{1, 2}, List.of(),
-                List.of(), 0, null, List.of(), true)), "a batch that does not start where the last ended");
+        CommitRecord elsewhere = new CommitRecord(2, new int[]{1, 2}, List.of(), List.of(), 0, null, List.of(), true);
+        assertThrows(IllegalStateException.class, () -> skipped.add(elsewhere),
+                "a batch that does not start where the last ended");
     }
 
     @Test

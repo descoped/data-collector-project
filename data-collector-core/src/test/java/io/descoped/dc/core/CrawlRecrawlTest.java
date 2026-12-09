@@ -123,14 +123,14 @@ class CrawlRecrawlTest {
     private static List<String> stream(EngineCase crawl, String topic) throws InterruptedException {
         List<String> lines = new ArrayList<>();
         for (Message message : crawl.messages(topic)) {
-            JsonNode record = json(message.text("crawl"));
-            if (record.has("document")) {
-                assertEquals(message.position(), record.get("document").get("position").asText());
+            JsonNode crawlRecord = json(message.text("crawl"));
+            if (crawlRecord.has("document")) {
+                assertEquals(message.position(), crawlRecord.get("document").get("position").asText());
             }
-            lines.add(record.get("url").asText().replace(SITE, "") + " " + record.get("outcome").asText()
-                    + (record.has("status") ? " " + record.get("status").asInt() : "")
+            lines.add(crawlRecord.get("url").asText().replace(SITE, "") + " " + crawlRecord.get("outcome").asText()
+                    + (crawlRecord.has("status") ? " " + crawlRecord.get("status").asInt() : "")
                     + (message.contents().containsKey("document") ? " +document" : "")
-                    + (record.has("document") ? " in " + record.get("document").get("topic").asText() : ""));
+                    + (crawlRecord.has("document") ? " in " + crawlRecord.get("document").get("topic").asText() : ""));
         }
         return lines;
     }
@@ -260,8 +260,8 @@ class CrawlRecrawlTest {
     // the records without what says where the document came from
     private static List<String> frontier(EngineCase crawl, String topic) throws InterruptedException {
         List<String> entries = new ArrayList<>();
-        for (JsonNode record : records(crawl, topic).values()) {
-            ObjectNode entry = ((ObjectNode) record).deepCopy();
+        for (JsonNode crawlRecord : records(crawl, topic).values()) {
+            ObjectNode entry = ((ObjectNode) crawlRecord).deepCopy();
             entry.remove(List.of("outcome", "status", "document", "etag", "last-modified", "sha-256", "final-url"));
             entries.add(entry.toString());
         }
@@ -545,8 +545,8 @@ class CrawlRecrawlTest {
     private static void copy(EngineCase crawl, String from, String to, String requested)
             throws InterruptedException {
         for (Message message : crawl.messages(from)) {
-            String record = message.text("crawl");
-            crawl.store().bufferDocument(to, message.position(), "crawl", record.replaceFirst(
+            String crawlRecord = message.text("crawl");
+            crawl.store().bufferDocument(to, message.position(), "crawl", crawlRecord.replaceFirst(
                     "\"requested\":\"[^\"]*\"", "\"requested\":\"" + requested + "\"")
                     .getBytes(StandardCharsets.UTF_8), null);
             crawl.store().publish(to, message.position());
@@ -586,10 +586,11 @@ class CrawlRecrawlTest {
     @Test
     void aSettingPreviousThatCannotBeIsRefusedWhenTheWorkerIsBuilt() {
         try (EngineCase crawl = crawlCase()) {
+            String following = text(FOLLOWING);
             crawl.settings().topic("one").previous("one");
-            assertThrows(ParameterException.class, () -> crawl.build(text(FOLLOWING)));
+            assertThrows(ParameterException.class, () -> crawl.build(following));
             crawl.settings().previous("not a topic");
-            assertThrows(ParameterException.class, () -> crawl.build(text(FOLLOWING)));
+            assertThrows(ParameterException.class, () -> crawl.build(following));
             crawl.settings().previous("two");
             assertThrows(ParameterException.class, () -> crawl.build("""
                     specification S "s" {
@@ -610,11 +611,11 @@ class CrawlRecrawlTest {
             completes(crawl, text(FROM_SITEMAP), "one", null);
             completes(crawl, text(FROM_SITEMAP), "two", "one");
             String position = CrawlEntry.position(SITE + "/");
-            String record = crawl.messages("two").getFirst().text("crawl");
-            assertTrue(record.matches("\\{\"rule\":1,\"url\":\"" + SITE + "/\",\"found\":\"start\",\"depth\":0,"
+            String crawlRecord = crawl.messages("two").getFirst().text("crawl");
+            assertTrue(crawlRecord.matches("\\{\"rule\":1,\"url\":\"" + SITE + "/\",\"found\":\"start\",\"depth\":0,"
                     + "\"outcome\":\"unchanged\",\"status\":304,\"kind\":\"html\",\"document\":\\{\"topic\":\"one\","
                     + "\"position\":\"" + position + "\"},\"etag\":\"\\\\\"s1\\\\\"\",\"sha-256\":\"[0-9a-f]{64}\"}"),
-                    record);
+                    crawlRecord);
             assertNull(crawl.messages("two").getFirst().contents().get("document"));
         }
     }

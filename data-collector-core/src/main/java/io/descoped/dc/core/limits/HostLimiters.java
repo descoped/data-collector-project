@@ -196,8 +196,12 @@ public final class HostLimiters {
                 handed = pending.get(host);
                 seen = written;
             }
-            Optional<StoredHost> kept = existing != null ? Optional.empty()
-                    : handed != null ? fresh(handed.state()) : read(host, true);
+            Optional<StoredHost> kept;
+            if (existing != null) {
+                kept = Optional.empty();
+            } else {
+                kept = handed != null ? fresh(handed.state()) : read(host, true);
+            }
             Gate gate;
             List<Runnable> dropped;
             boolean sweep;
@@ -461,11 +465,9 @@ public final class HostLimiters {
                 gate = gates.get(host);
                 handed = pending.get(host);
                 seen = written;
-                if (gate != null) {
-                    // under the registry's monitor, so a drop of the gate hands its state before or after the clear
-                    if (!gate.clearBlock()) {
-                        return false;
-                    }
+                // under the registry's monitor, so a drop of the gate hands its state before or after the clear
+                if (gate != null && !gate.clearBlock()) {
+                    return false;
                 }
             }
             if (gate != null) {
@@ -707,7 +709,7 @@ public final class HostLimiters {
                 failure = e.getClass().getSimpleName();
             }
         }
-        if (kept > 0) {
+        if (kept > 0 && LOG.isWarnEnabled()) {
             LOG.warn("{} leases on the store of host state {} were not given back: they expire ({})", kept,
                     into.name(), failure);
         }
@@ -866,7 +868,7 @@ public final class HostLimiters {
             }
             return null;
         }
-        if (unreachable.compareAndSet(true, false)) {
+        if (unreachable.compareAndSet(true, false) && LOG.isInfoEnabled()) {
             LOG.info("The shared store of host state {} is reached again: the leases are renewed", into.name());
         }
         return renewed.get();
@@ -876,8 +878,8 @@ public final class HostLimiters {
     private static void logged(String host, List<Gate.Change> changes) {
         for (Gate.Change change : changes) {
             switch (change) {
-                case Gate.Change.Limit limit -> LOG.debug("The limit of {} is {} at once, was {}: {}", host,
-                        limit.to(), limit.from(), limit.why());
+                case Gate.Change.Limit(var from, var to, var why, _) -> LOG.debug("The limit of {} is {} at once,"
+                        + " was {}: {}", host, to, from, why);
                 case Gate.Change.Pause pause -> LOG.info("The host {} is paused for {} ms: {}", host,
                         pause.lasts().toMillis(), pause.why());
                 case Gate.Change.Blocked blocked -> LOG.info("The host {} blocked dc: {}", host, blocked.why());

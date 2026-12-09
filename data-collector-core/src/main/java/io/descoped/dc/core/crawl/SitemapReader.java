@@ -142,7 +142,7 @@ public final class SitemapReader {
                 if (c == '\n' || c == '\r') {
                     listed(line);
                     line = new Value();
-                } else if (!first || c != '﻿') {
+                } else if (!first || c != '\uFEFF') {
                     line.append(c);
                 }
                 first = false;

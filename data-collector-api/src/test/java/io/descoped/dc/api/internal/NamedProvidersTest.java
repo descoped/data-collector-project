@@ -77,26 +77,29 @@ class NamedProvidersTest {
 
     @Test
     void thatANameNoProviderHasOrAMissingKeyIsRefused() {
+        List<ServiceLoader.Provider<Store>> memory = found(new Memory("memory"));
         IllegalArgumentException none = assertThrows(IllegalArgumentException.class,
-                () -> open("disk", Map.of(), found(new Memory("memory"))));
+                () -> open("disk", Map.of(), memory));
         assertEquals("No provider named 'disk'; available: [memory]", none.getMessage());
 
+        List<ServiceLoader.Provider<Store>> remote = found(new Remote("remote"));
         IllegalArgumentException missing = assertThrows(IllegalArgumentException.class,
-                () -> open("remote", Map.of(), found(new Remote("remote"))));
+                () -> open("remote", Map.of(), remote));
         assertEquals("Provider 'remote' is missing configuration: [remote.url]", missing.getMessage());
 
         IllegalArgumentException blank = assertThrows(IllegalArgumentException.class,
-                () -> open(" ", Map.of(), found(new Memory("memory"))));
+                () -> open(" ", Map.of(), memory));
         assertEquals("name is blank", blank.getMessage());
         NullPointerException absent = assertThrows(NullPointerException.class,
-                () -> open(null, Map.of(), found(new Memory("memory"))));
+                () -> open(null, Map.of(), memory));
         assertEquals("name", absent.getMessage());
     }
 
     @Test
     void thatTwoProvidersOfOneNameAreRefusedWithTheirClasses() {
+        List<ServiceLoader.Provider<Store>> found = found(new Memory("memory"), new Remote("memory"));
         ServiceConfigurationError twice = assertThrows(ServiceConfigurationError.class,
-                () -> open("memory", Map.of(), found(new Memory("memory"), new Remote("memory"))));
+                () -> open("memory", Map.of(), found));
         assertEquals("More than one provider of " + Store.class.getName() + " is named 'memory': ["
                 + Memory.class.getName() + ", " + Remote.class.getName() + "]", twice.getMessage());
     }
@@ -118,14 +121,12 @@ class NamedProvidersTest {
 
     @Test
     void thatAProviderWhoseNameFailsIsNamedByItsClass() {
-        ServiceLoader.Provider<Store> failingName = new Found<>(Broken.class, () -> new Store() {
-            @Override
-            public String name() {
-                throw new UnsupportedOperationException("no name");
-            }
-        });
+        Store nameless = () -> {
+            throw new UnsupportedOperationException("no name");
+        };
+        List<ServiceLoader.Provider<Store>> failingName = List.of(new Found<>(Broken.class, () -> nameless));
         ServiceConfigurationError error = assertThrows(ServiceConfigurationError.class,
-                () -> open("memory", Map.of(), List.of(failingName)));
+                () -> open("memory", Map.of(), failingName));
         assertEquals("The provider " + Broken.class.getName() + " of " + Store.class.getName()
                 + " cannot be loaded: it failed with java.lang.UnsupportedOperationException", error.getMessage());
     }

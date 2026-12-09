@@ -121,13 +121,18 @@ class CrawlDryRunTest {
 
     @Test
     void aCrawlTakesUrlAndDepthOnly() {
-        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(html(PAGE), Map.of("page", "1")))
+        DryRun.SavedResponse page = html(PAGE);
+        Map<String, Object> pageArgument = Map.of("page", "1");
+        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(page, pageArgument))
                 .getMessage().contains("takes no argument page"));
-        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(html(PAGE), Map.of("url", 1L)))
+        Map<String, Object> numberUrl = Map.of("url", 1L);
+        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(page, numberUrl))
                 .getMessage().contains("url"));
-        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(html(PAGE), Map.of("depth", -1L)))
+        Map<String, Object> negativeDepth = Map.of("depth", -1L);
+        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(page, negativeDepth))
                 .getMessage().contains("depth"));
-        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(html(PAGE), Map.of("depth", "2")))
+        Map<String, Object> textDepth = Map.of("depth", "2");
+        assertTrue(assertThrows(DryRunRefusedException.class, () -> run(page, textDepth))
                 .getMessage().contains("depth"));
     }
 }

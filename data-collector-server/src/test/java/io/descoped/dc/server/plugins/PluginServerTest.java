@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -256,7 +257,7 @@ class PluginServerTest {
         Process server = java("java.args", configuration(Map.of()), output);
 
         assertTrue(server.waitFor(60, TimeUnit.SECONDS), () -> read(output));
-        assertFalse(server.exitValue() == 0);
+        assertNotEquals(0, server.exitValue());
         String printed = read(output);
         assertTrue(printed.contains("Plug-in 'wrong': the provider of functions wrong.Functions cannot be made"),
                 printed);

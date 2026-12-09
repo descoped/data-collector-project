@@ -114,6 +114,8 @@ final class ChromiumSession implements Session {
     private static final long POLL = TimeUnit.MILLISECONDS.toNanos(100);
     // what is left out of an error the browser names: all but letters, digits, '_', ':', '.' and '-'
     private static final String NOT_A_NAME = "[^A-Za-z0-9_:.-]";
+    private static final String BROWSER_CONTEXT_ID = "browserContextId";
+    private static final String VALUE = "value";
 
     // the functions of the steps, each run in the session's own world with its arguments as values
     private static final String STATE = """
@@ -123,8 +125,8 @@ final class ChromiumSession implements Session {
                 location.protocol === 'chrome-error:', performance.timeOrigin];
             }""";
     private static final String AT_URL = "function (prefix) { return location.href.startsWith(prefix); }";
-    private static final String HAS_TEXT = """
-            function (text) { return document.body !== null && document.body.textContent.includes(text); }""";
+    private static final String HAS_TEXT =
+            "function (text) { return document.body !== null && document.body.textContent.includes(text); }";
     private static final String HAS_ELEMENT = """
             function (selector) {
               try { return document.querySelector(selector) !== null; } catch (e) { return 'selector'; }
@@ -260,12 +262,12 @@ final class ChromiumSession implements Session {
             // every request of the context goes through the proxy, the loopback address's too
             String browserContext = browser.command("Target.createBrowserContext", Cdp.params()
                     .put("disposeOnDetach", true).put("proxyServer", "http://" + egress.getRawAuthority())
-                    .put("proxyBypassList", "<-loopback>"), null, deadline).path("browserContextId").asText();
+                    .put("proxyBypassList", "<-loopback>"), null, deadline).path(BROWSER_CONTEXT_ID).asText();
             // a click that downloads a file saves nothing
             browser.command("Browser.setDownloadBehavior", Cdp.params().put("behavior", "deny")
-                    .put("browserContextId", browserContext), null, deadline);
+                    .put(BROWSER_CONTEXT_ID, browserContext), null, deadline);
             String target = browser.command("Target.createTarget", Cdp.params().put("url", "about:blank")
-                    .put("browserContextId", browserContext), null, deadline).path("targetId").asText();
+                    .put(BROWSER_CONTEXT_ID, browserContext), null, deadline).path("targetId").asText();
             String session = browser.command("Target.attachToTarget", Cdp.params().put("targetId", target)
                     .put("flatten", true), null, deadline).path("sessionId").asText();
             // the browser says it is Chromium, and dc says it is dc: never one posing as the other
@@ -419,7 +421,7 @@ final class ChromiumSession implements Session {
                 if (System.nanoTime() - deadline >= 0) {
                     return;
                 }
-                Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(POLL, deadline - System.nanoTime()))));
+                Thread.sleep(Duration.ofNanos(Math.clamp(deadline - System.nanoTime(), 0L, POLL)));
             }
         });
         return matched[0];
@@ -501,7 +503,7 @@ final class ChromiumSession implements Session {
             if (!typedInto.isEmpty() && run(TYPED_INTO, stepDeadline(), typedInto.toArray()).asBoolean(true)) {
                 throw typedInto();
             }
-            JsonNode held = browser.command("Storage.getCookies", Cdp.params().put("browserContextId",
+            JsonNode held = browser.command("Storage.getCookies", Cdp.params().put(BROWSER_CONTEXT_ID,
                     browserContext), null, stepDeadline()).path("cookies");
             long now = System.currentTimeMillis() / 1000;
             for (JsonNode cookie : held) {
@@ -601,9 +603,9 @@ final class ChromiumSession implements Session {
     private JsonNode condition(SessionWait until, long deadline) throws IOException, InterruptedException {
         try {
             return switch (until) {
-                case SessionWait.Url url -> run(AT_URL, deadline, url.prefix().toString());
-                case SessionWait.Text text -> run(HAS_TEXT, deadline, text.text());
-                case SessionWait.Element element -> run(HAS_ELEMENT, deadline, element.selector());
+                case SessionWait.Url(URI prefix) -> run(AT_URL, deadline, prefix.toString());
+                case SessionWait.Text(String text) -> run(HAS_TEXT, deadline, text);
+                case SessionWait.Element(String selector) -> run(HAS_ELEMENT, deadline, selector);
             };
         } catch (Cdp.Refused _) {
             // between two documents
@@ -660,8 +662,8 @@ final class ChromiumSession implements Session {
             ArrayNode values = call.putArray("arguments");
             for (Object argument : arguments) {
                 switch (argument) {
-                    case Double number -> values.addObject().put("value", number);
-                    default -> values.addObject().put("value", argument.toString());
+                    case Double number -> values.addObject().put(VALUE, number);
+                    default -> values.addObject().put(VALUE, argument.toString());
                 }
             }
             JsonNode answer;
@@ -678,7 +680,7 @@ final class ChromiumSession implements Session {
             if (answer.has("exceptionDetails")) {
                 throw new FetchFailedException("A step of the journey failed in the browser");
             }
-            return answer.path("result").path("value");
+            return answer.path("result").path(VALUE);
         }
     }
 
@@ -723,7 +725,7 @@ final class ChromiumSession implements Session {
     private static HttpCookie cookie(JsonNode held, long now) {
         HttpCookie cookie;
         try {
-            cookie = new HttpCookie(held.path("name").asText(), held.path("value").asText(""));
+            cookie = new HttpCookie(held.path("name").asText(), held.path(VALUE).asText(""));
         } catch (IllegalArgumentException _) {
             return null;
         }

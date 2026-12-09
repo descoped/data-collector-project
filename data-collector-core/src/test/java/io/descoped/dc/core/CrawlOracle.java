@@ -83,28 +83,28 @@ final class CrawlOracle {
     /**
      * A message of a crawl's stream.
      *
-     * @param position the position: the first 128 bits of the SHA-256 of the entry's URL, as hex
-     * @param record   the entry's record, content key {@code crawl}
-     * @param document the document it stores, content key {@code document}, or {@code null}
+     * @param position    the position: the first 128 bits of the SHA-256 of the entry's URL, as hex
+     * @param crawlRecord the entry's record, content key {@code crawl}
+     * @param document    the document it stores, content key {@code document}, or {@code null}
      */
-    record Message(String position, ObjectNode record, byte[] document) {
+    record Message(String position, ObjectNode crawlRecord, byte[] document) {
 
         @Override
         public boolean equals(Object other) {
             return other instanceof Message(String otherPosition, ObjectNode otherRecord, byte[] otherDocument)
-                    && position.equals(otherPosition) && record.equals(otherRecord)
+                    && position.equals(otherPosition) && crawlRecord.equals(otherRecord)
                     && Arrays.equals(document, otherDocument);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(position, record, Arrays.hashCode(document));
+            return Objects.hash(position, crawlRecord, Arrays.hashCode(document));
         }
 
         @Override
         public String toString() {
-            return record.get("url").asText() + " " + record.get("outcome").asText()
-                    + (record.has("code") ? " " + record.get("code").asText() : "")
+            return crawlRecord.get("url").asText() + " " + crawlRecord.get("outcome").asText()
+                    + (crawlRecord.has("code") ? " " + crawlRecord.get("code").asText() : "")
                     + (document == null ? "" : " +document");
         }
     }
@@ -286,9 +286,9 @@ final class CrawlOracle {
                     if (failed >= CrawlShape.FAILURES_IN_A_ROW) {
                         return end(Stop.FAILURES, index);
                     }
-                    ObjectNode record = decide(entry, fetch, waiting, finals);
+                    ObjectNode crawlRecord = decide(entry, fetch, waiting, finals);
                     stream.add(index < written.size() ? written.get(index)
-                            : new Message(position(entry.url()), record, fetch.document()));
+                            : new Message(position(entry.url()), crawlRecord, fetch.document()));
                 }
                 frontier.addAll(waiting);
                 ObjectNode commit = commit();
@@ -526,36 +526,36 @@ final class CrawlOracle {
             if (fetch.finalUrl() != null && seen.add(fetch.finalUrl())) {
                 finals.add(position(fetch.finalUrl()));
             }
-            ObjectNode record = JSON.objectNode();
-            record.put("rule", 1);
-            record.put("url", entry.url());
-            record.put("found", entry.found());
-            record.put("depth", entry.depth());
+            ObjectNode crawlRecord = JSON.objectNode();
+            crawlRecord.put("rule", 1);
+            crawlRecord.put("url", entry.url());
+            crawlRecord.put("found", entry.found());
+            crawlRecord.put("depth", entry.depth());
             if (entry.lastmod() != null) {
-                record.put("lastmod", entry.lastmod());
+                crawlRecord.put("lastmod", entry.lastmod());
             }
             if (entry.from() != null) {
-                record.put("from", entry.from());
+                crawlRecord.put("from", entry.from());
             }
-            record.put("outcome", fetch.outcome());
+            crawlRecord.put("outcome", fetch.outcome());
             if (fetch.status() != null) {
-                record.put("status", fetch.status());
+                crawlRecord.put("status", fetch.status());
             }
             if (fetch.kind() != null) {
-                record.put("kind", fetch.kind());
+                crawlRecord.put("kind", fetch.kind());
             }
             if (fetch.code() != null) {
-                record.put("code", fetch.code());
+                crawlRecord.put("code", fetch.code());
             }
             if (entry.overridden() || fetch.overridden()) {
-                record.put("robots", "overridden");
+                crawlRecord.put("robots", "overridden");
             }
             if (fetch.candidates() == null) {
-                return record;
+                return crawlRecord;
             }
             int depth = entry.depth() + 1;
             int appended = 0;
-            ObjectNode links = record.putObject("links");
+            ObjectNode links = crawlRecord.putObject("links");
             links.put("total", fetch.candidates().size());
             ArrayNode listed = links.putArray("listed");
             for (Candidate candidate : fetch.candidates()) {
@@ -580,7 +580,7 @@ final class CrawlOracle {
                 }
                 link.put("fate", fate);
             }
-            return record;
+            return crawlRecord;
         }
 
         private boolean inScope(String url) {

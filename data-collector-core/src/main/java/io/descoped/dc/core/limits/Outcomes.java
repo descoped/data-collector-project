@@ -83,8 +83,7 @@ public final class Outcomes {
                     : Answer.of(Outcome.REFUSED, "status 401");
             case 403 -> Answer.of(Outcome.REFUSED, "status 403");
             case 404, 410 -> Answer.of(Outcome.OK, "status " + code);
-            default -> code >= 200 && code < 400 ? Answer.of(Outcome.OK, "status " + code)
-                    : Answer.of(Outcome.OTHER, "status " + code);
+            default -> Answer.of(code >= 200 && code < 400 ? Outcome.OK : Outcome.OTHER, "status " + code);
         };
     }
 

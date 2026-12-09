@@ -32,7 +32,7 @@ public final class HtmlLinks {
     // the bytes a charset is looked for in, as the HTML standard's prescan does
     private static final int PRESCAN = 1024;
     // white space follows white space only past a quote, so a long run of it, in a site's Content-Type, is read once
-    private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*(?:[\"']\\s*)?([A-Za-z0-9._:-]+)",
+    private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*(?:[\"']\\s*)?([\\w.:-]+)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern META = Pattern.compile("<meta[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final String HREF = "href";
