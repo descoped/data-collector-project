@@ -7,6 +7,7 @@ import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.language.LanguageWords;
+import io.descoped.dc.core.language.ProviderReader;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -96,36 +97,12 @@ public final class FetcherProviders {
      */
     public static FetcherProviders of(List<FetcherProvider> providers) {
         Map<String, Provider> byName = new TreeMap<>();
+        ProviderReader reader = new ProviderReader("fetcher", FetchInfo.HTTP);
         for (FetcherProvider provider : providers) {
-            String name;
-            FeatureVersion version;
-            String meaning;
-            List<FetcherOption> options;
-            try {
-                name = provider.name();
-                version = provider.version();
-                meaning = provider.meaning();
-                options = provider.options();
-            } catch (RuntimeException e) {
-                // the provider's message is not shown: the class of the failure says what went wrong
-                throw new IllegalStateException("A fetcher provider cannot be read: " + provider.getClass().getName()
-                        + " failed with " + e.getClass().getName(), e);
-            }
-            if (!Template.isName(name)) {
-                throw new IllegalStateException("A fetcher provider's name is not a name: "
-                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-            }
-            if (FetchInfo.HTTP.equals(name) || LanguageWords.taken(name)) {
-                throw new IllegalStateException("A fetcher provider's name is http, dc's own fetcher, a word of the"
-                        + " language or the name of one of its features, which no feature may take: '" + name
-                        + "' (" + provider.getClass().getName() + ")");
-            }
-            if (version == null || meaning == null) {
-                throw new IllegalStateException("The fetcher provider '" + name + "' gives no version or no meaning");
-            }
-            if (byName.containsKey(name)) {
-                throw new IllegalStateException("Two fetcher providers give the name '" + name + "'");
-            }
+            ProviderReader.Read<List<FetcherOption>> read = reader.read(provider, provider::name, provider::version,
+                    provider::meaning, provider::options);
+            String name = read.name();
+            List<FetcherOption> options = read.gives();
             List<FetcherOption> copy = List.copyOf(options == null ? List.of() : options);
             Set<String> seen = new HashSet<>();
             for (FetcherOption option : copy) {
@@ -134,7 +111,7 @@ public final class FetcherProviders {
                             + " is not a name, or gives one twice: '" + option.name() + "'");
                 }
             }
-            byName.put(name, new Provider(provider, version, meaning, copy));
+            byName.put(name, new Provider(provider, read.version(), read.meaning(), copy));
         }
         return new FetcherProviders(byName);
     }

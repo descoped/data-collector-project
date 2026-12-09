@@ -50,8 +50,8 @@ class CORSHandlerTest {
                 Pattern.compile("http://foo"),
                 Pattern.compile("https://bar"),
                 Pattern.compile("https?://(regexp|pxeger)"));
-        CORSHandler corsHandler = new CORSHandler(httpHandler, patterns, true, 444,
-                123456, Set.of("GET", "PUT"), Set.of("x-foo", "y-bar"));
+        CORSHandler corsHandler = new CORSHandler(httpHandler, new CorsPolicy(patterns, true, 444,
+                123456, Set.of("GET", "PUT"), Set.of("x-foo", "y-bar")));
 
         server = Undertow.builder().addHttpListener(0, "localhost").setHandler(corsHandler).build();
         client = HttpClient.newHttpClient();

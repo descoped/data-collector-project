@@ -175,6 +175,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   key's own certificate and then its issuers', and refuses a bundle whose file has no certificate of its key.
 - JVM and process metrics have the names of Prometheus client_java 1.x (`jvm_memory_used_bytes`, `jvm_runtime_info`).
   dc's client and content store metrics keep their names.
+- server-base's `CORSHandler` takes what it allows (origins, credentials, the preflight status, max age, methods and
+  headers) as one `CorsPolicy`, whose `CorsPolicy.of(origins)` gives the defaults.
 
 ### Removed
 

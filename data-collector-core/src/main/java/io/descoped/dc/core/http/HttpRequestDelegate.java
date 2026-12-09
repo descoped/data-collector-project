@@ -162,6 +162,17 @@ public class HttpRequestDelegate implements Request {
             }
         }
 
+        // the body of a PUT or POST: its bytes, else its body publisher
+        private HttpRequest.BodyPublisher body() {
+            if (payloadBytes != null) {
+                return HttpRequest.BodyPublishers.ofByteArray(payloadBytes);
+            }
+            if (bodyPublisher != null) {
+                return (HttpRequest.BodyPublisher) bodyPublisher;
+            }
+            throw new IllegalStateException(method + ": either payloadBytes OR bodyPublisher must be set!");
+        }
+
         @Override
         public Request build() {
             validate(url, method);
@@ -169,49 +180,13 @@ public class HttpRequestDelegate implements Request {
             HttpRequest.Builder httpRequestBuilder = newBuilder(url);
 
             switch (method) {
-                case PUT:
-                    if (payloadBytes != null) {
-                        httpRequestBuilder.PUT(HttpRequest.BodyPublishers.ofByteArray(payloadBytes));
-
-                    } else if (bodyPublisher != null) {
-                        httpRequestBuilder.PUT((HttpRequest.BodyPublisher) bodyPublisher);
-
-                    } else {
-                        throw new IllegalStateException("PUT: either payloadBytes OR boydPublisher must be set!");
-                    }
-
-                    break;
-
-                case POST:
-                    if (payloadBytes != null) {
-                        httpRequestBuilder.POST(HttpRequest.BodyPublishers.ofByteArray(payloadBytes));
-
-                    } else if (bodyPublisher != null) {
-                        httpRequestBuilder.POST((HttpRequest.BodyPublisher) bodyPublisher);
-
-                    } else {
-                        throw new IllegalStateException("POST: either payloadBytes OR boydPublisher must be set!");
-                    }
-                    break;
-
-                case GET:
-                    httpRequestBuilder.GET();
-                    break;
-
-                case DELETE:
-                    httpRequestBuilder.DELETE();
-                    break;
-
-                case OPTIONS:
-                    httpRequestBuilder.method("OPTIONS", HttpRequest.BodyPublishers.noBody());
-                    break;
-
-                case HEAD:
-                    httpRequestBuilder.HEAD();
-                    break;
-
-                default:
-                    throw new IllegalStateException("Unsupported method: " + method);
+                case PUT -> httpRequestBuilder.PUT(body());
+                case POST -> httpRequestBuilder.POST(body());
+                case GET -> httpRequestBuilder.GET();
+                case DELETE -> httpRequestBuilder.DELETE();
+                case OPTIONS -> httpRequestBuilder.method("OPTIONS", HttpRequest.BodyPublishers.noBody());
+                case HEAD -> httpRequestBuilder.HEAD();
+                default -> throw new IllegalStateException("Unsupported method: " + method);
             }
 
             // copy request-headers to HttpRequest; the JDK's refusal quotes the value, which may be a secret, so it is
