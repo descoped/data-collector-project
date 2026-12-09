@@ -39,9 +39,9 @@ class SpecificationDumpTest {
     }
 
     @Test
-    void altinn3TestSpec() {
-        String dump = SpecificationDump.dump(Models.altinn3Test());
-        assertEquals(golden("altinn3-test-spec.txt", dump), dump);
+    void tokenExchangeSpec() {
+        String dump = SpecificationDump.dump(Models.tokenExchange());
+        assertEquals(golden("token-exchange-spec.txt", dump), dump);
     }
 
     @Test

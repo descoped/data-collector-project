@@ -127,8 +127,8 @@ sequence is `3`:
 </feed>
 ```
 
-[`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) of the examples reads a
-feed of the same form.
+[`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc) of the FREG
+collector reads a feed of the same form.
 
 ## Words
 

@@ -28,7 +28,7 @@
          dependencies, and only the execution data of the test ones. Every module whose main code SonarCloud analyses
          as sources is provided, so a class is covered by the tests of any module that runs it (core's and the
          samples' tests run the API, the language and the plug-ins). The test harness (testutils, testkit,
-         simulators), which SonarCloud analyses as tests, and the samples that are tests only, add the execution data
+         simulators), which SonarCloud analyses as tests, and the samples and the collectors, which are tests only, add the execution data
          of their tests. A module added to the reactor is added here too, or its coverage drops out of the report. -->
     <dependencies>
         <dependency>
@@ -128,26 +128,32 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.dc.samples</groupId>
-            <artifactId>data-collector-altinn3-test-worker</artifactId>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collector-freg</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.dc.samples</groupId>
-            <artifactId>data-collector-moveit-test-worker</artifactId>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collector-sirius</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.dc.samples</groupId>
-            <artifactId>data-collector-ske-sirius-worker</artifactId>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collector-toll-tvinn</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.dc.samples</groupId>
-            <artifactId>data-collector-toll-tvinn-worker</artifactId>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collector-altinn3</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collector-moveit</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

@@ -123,59 +123,16 @@ against a recording, and the server checks that each is valid.
 | `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`just run examples/specs/enhetsregisteret-test-spec.dc limit=499`); without it the task fails after 10 000 organisations, where the API stops paging |
 | `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
 | `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
-| `ske-freg-playground-spec.dc` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
-| `ske-freg-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret consumer test | Business SSL (`ske-test-certs`) |
-| `ske-freg-bulk-uttrekk-spec.dc` | Skatteetaten, Folkeregisteret bulk extract | Business SSL (`ske-p12-certs`) |
-| `ske-freg-brsv-bulk-uttrekk-spec.dc`, `ske-freg-brsv-konsument-test-spec.dc` | Skatteetaten, Folkeregisteret (Svalbard) | Maskinporten, an `oauth` login whose grant a business certificate signs (`ske-p12-certs`, `ssb-test-certs`) |
-| `ske-sirius-person-spec.dc` | Skatteetaten, Sirius: the event `utkast` by default, `fastsatt` with `PUT /tasks?event=fastsatt` | Business SSL (`ske-test-certs`) |
-| `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
-| `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
-| `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
-| `moveit-test-spec.dc` | A MoveIt Automation server | The settings below, and the password as the file `local/secrets/specs/moveIt.server.password` |
 | `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
 | `extract-job-spec.dc` | The customer register of Acme at `api.acme.example.com`, a made-up host: read through an extract job | A register of your own in its place |
 | `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
-These APIs require an agreement with their owners, except the Enhetsregisteret ones. A specification with an `oauth`
-login also needs the settings it reads, each as `spec.<name>` in the configuration, and the operator's binding of its
-certificate bundle to the issuer (`data.collector.credentials.<bundle>.issuers`).
-
-Their configuration goes in `data-collector-server/local/conf/application.properties`, which the stack mounts on
-`/conf` (`just restart` reads it again), and their client certificates in `data-collector-server/local/certs`, one
-folder for each bundle (`ske-test-certs/` with its `secret.properties` and PEM files, and so on), mounted on `/certs`.
-A specification with an `oauth` login and a bundle from Google Secret Manager, its certificate chain and key in PEM
-(a `.p12` is converted once, as [Security](../docs/user/security.md#a-pkcs12-archive) shows):
-
-```properties
-spec.maskinporten.clientId=
-spec.ssb.altinn.appId=
-
-# The bundle, read with your own login: the file `gcloud auth application-default login` writes, copied to
-# local/certs. On Google Cloud, the metadata server instead (data.collector.sslBundle.secrets.credentials=metadata).
-# A service-account key file is refused.
-data.collector.sslBundle.secrets.provider=google-secret-manager
-data.collector.sslBundle.secrets.project-id=
-data.collector.sslBundle.secrets.credentials-path=/certs/application_default_credentials.json
-data.collector.sslBundle.name=ssb-test-certs
-data.collector.sslBundle.publicCertificate=ssb-test-certificate
-data.collector.sslBundle.privateCertificate=ssb-test-private-key
-
-# The issuers the bundle may go to; without this line it goes to none
-data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
-```
-
-The MoveIt specification reads its user name as a setting and its password as a secret, from the files of
-`local/secrets/specs`, which the stack mounts on `/secrets`; the file holds the password exactly, without a final line break
-(`printf '%s' "$password" > data-collector-server/local/secrets/specs/moveIt.server.password`):
-
-```properties
-spec.moveIt.server.url=https://moveitapitest.ssb.no
-spec.moveIt.server.username=
-data.collector.secrets.provider=mounted
-data.collector.secrets.mounted.directory=/secrets
-# The password goes only to the MoveIt server
-data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
-```
+The specifications of one domain each, with a simulator of the source, are [the collectors](../collectors/README.md);
+each collector's README says what its source needs: the agreement with its owner, the client certificate or login,
+and the settings. Their configuration goes in `data-collector-server/local/conf/application.properties`, which the
+stack mounts on `/conf` (`just restart` reads it again), their client certificates in
+`data-collector-server/local/certs`, one folder for each bundle, mounted on `/certs`, and their secrets in
+`local/secrets/specs`, mounted on `/secrets`.
 
 The content written to rawdata topics can be read with
 [rawdata-client](https://github.com/descoped/rawdata-client-project) and the provider settings of the stack.

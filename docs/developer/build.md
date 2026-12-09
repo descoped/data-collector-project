@@ -78,6 +78,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-testkit` | none (class path) | yes | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
+| `collectors` | none (class path) | no | no |
 | `data-collector-coverage` | none (packaging `pom`) | no | no |
 
 The root POM, `data-collector-project`, goes to Central with them, as the parent of their POMs. Every module that is
@@ -85,13 +86,19 @@ not on Central sets `skipPublishing`.
 
 What each module holds and how they depend on each other is in [the architecture](architecture.md).
 
-`data-collector-samples` is an aggregator of six submodules (group `io.descoped.dc.samples`): `embedding`,
-`moveit-test-worker`, `altinn3-test-worker`, `ske-sirius-worker`, `toll-tvinn-worker` and `enhetsregisteret-worker`.
+`data-collector-samples` is an aggregator of two submodules (group `io.descoped.dc.samples`): `embedding` and
+`enhetsregisteret-worker`.
 The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
 nothing more. The samples and the simulators are neither installed nor deployed (`maven.install.skip`,
 `maven.deploy.skip`, and `skipPublishing` for Central), and the samples have no Javadoc (`maven.javadoc.skip`).
-`enhetsregisteret-worker` is built last and has every module on its class path, which is why `SdkBoundaryTest` runs
-there.
+`enhetsregisteret-worker` is built after every module of dc and has each on its class path, which is why
+`SdkBoundaryTest` runs there.
+
+`collectors` is an aggregator of the collectors (group `io.descoped.dc.collectors`), one submodule each: `freg`,
+`sirius`, `toll-tvinn`, `altinn3` and `moveit`. A collector is the specifications of one domain, in its `specs`
+folder, with their tests, the simulator of the source and its golden runs
+([the collectors](../../collectors/README.md)).
+The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
 
 ### One reactor, one version
 
@@ -311,7 +318,7 @@ hangs outside a test is ended after 900 seconds (`forkedProcessTimeoutInSeconds`
 that needs longer says so with `@Timeout`, as `GeneratedCasesTest` does.
 
 Most tests run against an embedded server on localhost. A test that needs something it does not have is disabled with
-its reason in `@Disabled("...")`: what it needs (a business certificate, a closed source of the samples) or the root
+its reason in `@Disabled("...")`: what it needs (a business certificate, a closed source of the collectors) or the root
 cause. A disabled test is never a way to make the build pass. When a change switches on tests that never ran, the
 suite is run about ten times before it is pushed:
 
@@ -327,7 +334,8 @@ services and components the test class path lists in `META-INF/services`. A test
 the system chooses. Tests without a configuration profile or override share one server, and a test method with one
 gets a server of its own. The servers also serve the sources a test runs against: the scripted source
 (`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the scripted OAuth issuer
-(`Simulator.oauth()`), the recorded sources (`RecordedSource`) and the closed sources of the simulators module. What
+(`Simulator.oauth()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of the simulators module, and
+each collector's simulator, which its own tests register. What
 each of them does is in [the test kit](testkit.md).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state
@@ -370,7 +378,10 @@ publish what one run does.
 | `ExtractJobGoldenRunTest` | `extract-job-spec.dc`, an extract job, against a recorded register of a made-up company |
 | `SiteCrawlGoldenRunTest` | `site-crawl-spec.dc`, a crawl |
 | `PageTestGoldenRunTest` | the server's `page-test.dc` |
-| `AltinnGoldenRunTest`, `FregGoldenRunTest`, `SiriusGoldenRunTest`, `TollGoldenRunTest`, `MoveItGoldenRunTest` | the examples of closed sources, against the simulators |
+
+Each collector has golden runs of its own specifications, against its simulator, in the same form
+(`collectors/<collector>/src/test/resources/golden`). They run on the class path, where dc's `User-Agent` names no
+version, so their files have `data-collector` where core's have `data-collector/*`.
 
 `-Dgolden.update=true` rewrites every golden file a run compares, after a deliberate change. A pull request that moves
 a golden file shows the difference and says why. The answers of Enhetsregisteret are recorded again with

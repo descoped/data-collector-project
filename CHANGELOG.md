@@ -104,6 +104,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DryRun`, with an optional check that refuses destinations of its own choosing.
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
   contract test for each kind of plug-in.
+- The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
+  sources (MOVEit, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
+  with a simulator of its source and its golden runs ([collectors]).
 
 **Operating**
 
@@ -254,6 +257,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [crawl]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/crawl.md
 [crawl guide]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/crawling.md
 [journey]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/journey.md
+[collectors]: https://github.com/descoped/data-collector-project/blob/v4.0.0/collectors/README.md
 [SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md

@@ -165,10 +165,10 @@ Without an `accept` line a request accepts a `200` only. Any other answer fails 
 - **`accept 200, 410`** accepts each status it lists, and `accept 200..299` a range. In the example a unit that was
   removed from the register answers `410 Gone`, and its answer is stored as any other.
 - **`accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"`** accepts a status only when a query of the body gives
-  one of the values. `examples/specs/ske-sirius-person-spec.dc` uses it.
+  one of the values. The Sirius collector's `collectors/sirius/specs/ske-sirius-person-spec.dc` uses it.
 - **`retry while 202 every 10s`**, in a `get`, sends the request again after the wait for as long as the answer has
-  that status. It is for a source that answers "not ready yet". `examples/specs/ske-freg-bulk-uttrekk-spec.dc` waits
-  so for a batch to be made.
+  that status. It is for a source that answers "not ready yet". `examples/specs/extract-job-spec.dc` waits so,
+  with `retry while 404 every 1s`, for a batch to be made.
 
 A request that fails is tried again by dc. An attempt fails when no answer comes within
 `data.collector.http.request.timeout.seconds`, when the connection is refused, or when `accept` does not take the
@@ -205,12 +205,12 @@ the usual ways:
 | the number of the page | `start page = 0` | `next page = jq '.page.number' + 1` |
 | the position after the last item | `start sequence = 1` | `next sequence = xpath '/hendelser/hendelse[last()]/sekvensnummer' + 1` |
 | a link to the next page, used whole (the URL is `"${page}"`) | `start page = "/books?page=1"` | `next page = css 'a[rel=next]::attr(href)'` |
-| a value inside the link to the next page | `start sequence = 1` | `next sequence = xpath '/feed/link[@rel="next"]/@href' \| regex '(?<=[?&]seq=)[^&]*'` |
+| a value inside the link to the next page | `start position = 1` | `next position = xpath '/feed/link[@rel="next"]/@href' \| regex '(?<=[?&]position=)[^&]*'` |
 | a counter of its own | `start batch = 0` | `next batch = batch + 1` |
 | a value the source gives first | `start id = get "/..." jq '...'` | `next id = jq '...' + 1` |
 
-The rows come from `ske-sirius-person-spec.dc`, `html-list-spec.dc`, `ske-freg-playground-spec.dc` and
-`ske-freg-bulk-uttrekk-spec.dc` in `examples/specs`.
+The rows come from `html-list-spec.dc`, `extract-job-spec.dc` and `enhetsregisteret-updates-spec.dc` in
+`examples/specs`, the server's `page-test.dc`, and the Sirius collector's `ske-sirius-person-spec.dc`.
 
 The updates of Enhetsregisteret page by the id of an update. The first id is not known. It is the id of the first
 update since a date, and **`start id = get "url" query`** asks the source for it, once, before the first page:
@@ -286,8 +286,9 @@ It is for a list inside an item, as the documents of a case in the made-up archi
 
 A content key is a template, so each document of a case is stored under a key of its own. A `store` must be inside
 an `items` on every path from the start function, since a stored content needs the position of an item. The check
-says so when it is not ([Check a specification](#check-a-specification)). `examples/specs/altinn3-test-spec.dc`
-uses `each`. [Steps](../language/api.md#steps) has the rules of `call` and `each`.
+says so when it is not ([Check a specification](#check-a-specification)). The Altinn 3 collector's
+`collectors/altinn3/specs/altinn3-test-spec.dc` uses `each`. [Steps](../language/api.md#steps) has the rules of `call`
+and `each`.
 
 A **`process "name"`** step gives the answer to a processor, code that a plug-in adds to the server.
 [Steps](../language/api.md#steps) tells what it is given and what it gives back.
@@ -464,7 +465,7 @@ the page, so the page's items are stored.
     stop when jq '.remaining' = 0
 ```
 
-`examples/specs/moveit-test-spec.dc` compares two values of the page:
+The MOVEit collector's `collectors/moveit/specs/moveit-test-spec.dc` compares two values of the page:
 
 ```dc
     next page = jq '.paging.page' + 1
@@ -988,12 +989,17 @@ Each file of `examples/specs` is a specification the build of dc checks and runs
 | `enhetsregisteret-updates-spec.dc` | a feed whose start is a request, and a call for each item |
 | `enhetsregisteret-download-spec.dc` | one large JSON array split as it is read, with `json-items` |
 | `html-list-spec.dc` | an HTML list read with CSS, `var` lines and the state of a `store`, and limits |
-| `ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
-| `ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
 | `extract-job-spec.dc` | a request that starts a job and calls a feed with its id, `retry while`, a feed with a counter of its own, and an item's key given to a call |
-| `ske-freg-bulk-uttrekk-spec.dc` | `retry while`, and a feed with a counter of its own |
-| `moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |
-| `altinn3-test-spec.dc` | `oauth` logins, `each`, and a content key made of a value |
+
+The [collectors](../../collectors/README.md) hold the specifications of one domain each, with a simulator of its
+source:
+
+| File | Shows |
+|---|---|
+| `freg/specs/ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
+| `sirius/specs/ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
+| `moveit/specs/moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |
+| `altinn3/specs/altinn3-test-spec.dc` | `oauth` logins, `each`, and a content key made of a value |
 
 The specifications with a login are told in [Logins](logins.md), and `site-crawl-spec.dc` in
 [Crawling](crawling.md).

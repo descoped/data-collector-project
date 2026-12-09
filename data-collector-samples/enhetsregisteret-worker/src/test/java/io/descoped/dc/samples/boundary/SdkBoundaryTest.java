@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * The boundary between dc's SDK and its plug-ins (docs/developer/sdk.md, "What is the SDK's and what is a plug-in's"), read from
  * the built modules: the module descriptor, the classes and the resources of each module of the reactor, as the test's
- * class path has them (its own module's target/classes or jar). It runs here, in the samples, which are built last and
+ * class path has them (its own module's target/classes or jar). It runs here, in the samples, which are built after every module of dc and
  * have every module of the reactor on their class path; it checks that every module of the repository with a
  * module-info.java is there, so a module added later is read too, and one that is not on the path fails the test.
  *
@@ -43,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - The plug-in API, the language and core require no plug-in, and no class or resource of theirs names a plug-in's
  *   module or package.
  * - The plug-in API, the language and core name no domain: no class or resource of theirs holds the name of a closed
- *   source of the samples (DOMAINS). Their tests and test resources may.
+ *   source of the collectors or the samples (DOMAINS). Their tests and test resources may.
  */
 class SdkBoundaryTest {
 
@@ -62,7 +62,7 @@ class SdkBoundaryTest {
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
             "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetcher.browser");
 
-    // the agencies and vendors of the closed sources the samples simulate, in lower case
+    // the agencies and vendors of the sources the collectors and the samples simulate, in lower case
     static final List<String> DOMAINS = List.of("altinn", "maskinporten", "digdir", "moveit", "skatteetaten",
             "sirius", "tvinn", "tolletaten", "brreg", "enhetsregister", "folkeregister", "helseid");
 

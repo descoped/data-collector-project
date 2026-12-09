@@ -142,7 +142,8 @@ specification FOLDERS "The files of one folder" {
 ```
 
 The first is [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) of the examples,
-and the binding is the one of [`moveit-test-spec.dc`](../../examples/specs/moveit-test-spec.dc).
+and the binding is the one of [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc), the MOVEit
+collector's.
 
 ## Words
 

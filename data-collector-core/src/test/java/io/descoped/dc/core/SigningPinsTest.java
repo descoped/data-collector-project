@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.core.security.TestCertificates;
+import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;

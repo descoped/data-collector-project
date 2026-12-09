@@ -41,8 +41,9 @@ with a login names the feature on its [`uses` line](../glossary.md#uses-line): `
 
 ## An example
 
-The Altinn 3 example of `examples/specs`, `altinn3-test-spec.dc`. Maskinporten gives a token by the JWT bearer grant,
-Altinn exchanges it for a token of its own, and every request to Altinn carries that one.
+The Altinn 3 collector's specification,
+[`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc). Maskinporten gives a token by the JWT
+bearer grant, Altinn exchanges it for a token of its own, and every request to Altinn carries that one.
 
 ```dc
 specification ALTINN-TEST "Altinn 3" {

@@ -31,7 +31,7 @@ hs_err_pid*
 **/.DS_Store
 
 # Never commit certificates, keys, secrets or local configuration. Business certificates, service-account keys and
-# local overrides are read from these paths by the server, the samples and the tests.
+# local overrides are read from these paths by the server, the samples, the collectors and the tests.
 **/*certs
 **/*certs.zip
 **/*certs.tgz
@@ -40,7 +40,7 @@ hs_err_pid*
 **/application-override.properties
 **/application-ignore.properties
 
-# Local data written by the server and the samples (rawdata filesystem provider, LMDB, dumps)
+# Local data written by the server, the samples and the collectors (rawdata filesystem provider, LMDB, dumps)
 **/storage/
 data-collector-server/lmdb/
 

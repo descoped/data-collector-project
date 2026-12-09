@@ -168,8 +168,13 @@ public final class MaskinportenSimulator implements SimulatedSource {
         return List.copyOf(assertionIds);
     }
 
-    // a token as if this endpoint had issued it with the scope (for tests of a source alone)
-    void issue(String token, String scope) {
+    /**
+     * Takes a token as if this endpoint had issued it with the scope, for the tests of a source alone.
+     *
+     * @param token the token
+     * @param scope its scope
+     */
+    public void issue(String token, String scope) {
         scopeByToken.put(token, scope);
     }
 

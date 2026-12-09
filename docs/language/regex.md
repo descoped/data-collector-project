@@ -130,8 +130,8 @@ specification HTML-LIST "Collect the books of an HTML list" {
 
 For `<span class="year">Published 1998</span>` the year is `1998`. The second specification is
 [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) of the examples, and
-[`ske-freg-konsument-test-spec.dc`](../../examples/specs/ske-freg-konsument-test-spec.dc) takes a sequence number
-out of a link as the first does.
+[`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc), of the FREG
+collector, takes a sequence number out of a link as the first does.
 
 ## Words
 

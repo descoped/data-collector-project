@@ -13,14 +13,15 @@ import java.util.stream.Stream;
 
 import static java.util.Map.entry;
 
-// models built by hand: two follow their example specifications in examples/specs line by line, the third has every
-// kind and every optional part
+// models built by hand: one follows its example specification in examples/specs line by line, one the text of a token
+// exchange in data-collector-dsl-model's tests (page-model/token-exchange-spec.dc), the third has every kind and
+// every optional part
 final class Models {
 
     static final String JQ = "jq";
     static final String XPATH = "xpath";
     private static final String AUTHORIZATION = "Authorization";
-    private static final String ALTINN = "altinn";
+    private static final String PLATFORM = "platform";
     private static final String TOKEN = "token";
     private static final String ENTRY = "entry";
 
@@ -41,26 +42,26 @@ final class Models {
                 functions(enheter), "enheter");
     }
 
-    // altinn3-test-spec.dc
-    static Specification altinn3Test() {
+    // token-exchange-spec.dc of data-collector-dsl-model's tests
+    static Specification tokenExchange() {
         Map<String, Value> parameters = new LinkedHashMap<>();
-        parameters.put("appId", new Setting("ssb.altinn.appId"));
+        parameters.put("appId", new Setting("acme.appId"));
 
-        OAuthLogin maskinporten = new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
-                new Setting("maskinporten.clientId"), new ClientProof(ClientProof.Kind.CERTIFICATE, "ssb-test-certs"), OAuthGrant.JWT_BEARER, null, null, null,
-                new Template("altinn:serviceowner/instances.read altinn:serviceowner/instances.write"), null,
-                List.of(new Template("https://tt02.altinn.no/maskinporten-api/")), Map.of(), null, null, List.of());
+        OAuthLogin idp = new OAuthLogin("idp", new Template("https://login.acme.example.com/"),
+                new Setting("acme.clientId"), new ClientProof(ClientProof.Kind.CERTIFICATE, "acme-certs"), OAuthGrant.JWT_BEARER, null, null, null,
+                new Template("instances.read instances.write"), null,
+                List.of(new Template("https://platform.acme.example.com/api/")), Map.of(), null, null, List.of());
 
-        RequestLogin altinn = new RequestLogin(ALTINN, List.of(
+        RequestLogin platform = new RequestLogin(PLATFORM, List.of(
                 new LoginRequest(Method.GET,
-                        new Template("/authentication/api/v1/exchange/maskinporten"), "maskinporten",
-                        ordered(entry("Content-Type", List.of(new Template("plain/text")))),
-                        null, null, null, List.of(), List.of(new Next("altinnToken", new ResponseBody())), null)),
-                ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${altinnToken}")))), List.of());
+                        new Template("/authentication/api/v1/exchange"), "idp",
+                        ordered(entry("Content-Type", List.of(new Template("text/plain")))),
+                        null, null, null, List.of(), List.of(new Next("platformToken", new ResponseBody())), null)),
+                ordered(entry(AUTHORIZATION, List.of(new Template("Bearer ${platformToken}")))), List.of());
 
         Request page = new Request("page", List.of(), Method.GET,
-                new Template("/storage/api/v1/instances?org=ssb&appId=${appId}"),
-                ALTINN, null, null, Map.of(), null, null, List.of(),
+                new Template("/storage/api/v1/instances?org=acme&appId=${appId}"),
+                PLATFORM, null, null, Map.of(), null, null, List.of(),
                 List.of(new Items(jq(".instances[]"),
                         new LanguageQuery("regex", "([^\\/]+$)", jq(".id"), Map.of()),
                         ordered(entry("ownerPartyId", jq(".instanceOwner.partyId"))),
@@ -68,7 +69,7 @@ final class Models {
                                 new Store(new Template(ENTRY), ordered(
                                         entry("ownerPartyId", new Template("${ownerPartyId}")),
                                         entry("instanceGuid", new Template("${key}")),
-                                        entry("ackURL", new Template("https://platform.tt02.altinn.no/storage/api/v1/sbl/"
+                                        entry("ackURL", new Template("https://platform.acme.example.com/storage/api/v1/sbl/"
                                                 + "instances/${ownerPartyId}/${key}")))),
                                 new Each(jq(".data[]"), List.of(new Call("download", ordered(
                                         entry("ownerPartyId", new Reference("ownerPartyId")),
@@ -77,14 +78,14 @@ final class Models {
 
         Request downloadFile = new Request("download", List.of("ownerPartyId", "instanceGuid", "dataId"), Method.GET,
                 new Template("/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}"),
-                ALTINN, null, null, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
+                PLATFORM, null, null, ordered(entry("Accept", List.of(new Template("application/xml")))), null, null,
                 List.of(new Accept(List.of(code(200), code(404), code(500)), null)),
                 List.of(store("file-${dataId}")));
 
-        return new Specification("ALTINN-TEST", "Altinn 3", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "auth", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
-                new Template("altinn-test"), parameters,
-                Source.unlimited(new Template("https://platform.tt02.altinn.no"), Map.of(), null),
-                List.of(maskinporten, altinn), functions(page, downloadFile), "page");
+        return new Specification("TOKEN-EXCHANGE", "Acme's documents behind a token exchange", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "auth", FeatureVersion.of(1), "jq", FeatureVersion.of(1), "regex", FeatureVersion.of(1))),
+                new Template("acme-documents"), parameters,
+                Source.unlimited(new Template("https://platform.acme.example.com"), Map.of(), null),
+                List.of(idp, platform), functions(page, downloadFile), "page");
     }
 
     // every kind and every optional part, at least once

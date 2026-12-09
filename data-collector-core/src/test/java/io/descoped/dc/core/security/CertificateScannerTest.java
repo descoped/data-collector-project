@@ -5,6 +5,7 @@ import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.http.Client;
+import io.descoped.dc.test.closed.TestCertificates;
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;

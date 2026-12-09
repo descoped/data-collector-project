@@ -2,10 +2,10 @@ name: CodeQL
 
 # Code scanning, set up here instead of GitHub's default setup. The default setup extracts Java without a build
 # (build-mode none) on the runner's JDK 25: it guesses part of the class path from package names and scans every
-# source file at once, so the modules' module-info.java files and the samples' two ExampleSpecifications clash and only
-# one of each is scanned. Here the Java is built as CI builds it, with ./mvnw on JDK 27 (the baseline, preview features
-# on), so the class path is Maven's and each module is extracted as it compiles; CodeQL extracts JDK 27's class files
-# and preview features without warnings. The default setup is off, or GitHub would refuse the upload. A change of
+# source file at once, so the modules' module-info.java files clash and only one of them is scanned. Here the Java
+# is built as CI builds it, with ./mvnw on JDK 27 (the baseline, preview features on), so the class path is
+# Maven's and each module is extracted as it compiles; CodeQL extracts JDK 27's class files and preview features
+# without warnings. The default setup is off, or GitHub would refuse the upload. A change of
 # documentation or of the documentation site only is not analysed (CI's paths-ignore, the workflows kept, which the
 # actions analysis reads); the weekly run analyses everything.
 on:

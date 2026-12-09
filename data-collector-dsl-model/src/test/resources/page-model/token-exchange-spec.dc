@@ -1,0 +1,51 @@
+specification TOKEN-EXCHANGE "Acme's documents behind a token exchange" {
+  uses api 1, auth 1, jq 1, regex 1
+  topic "acme-documents"
+  parameter appId = setting 'acme.appId'
+
+  source "https://platform.acme.example.com"
+
+  auth idp oauth {
+    issuer "https://login.acme.example.com/"
+    client id setting 'acme.clientId'
+    client certificate "acme-certs"
+    grant jwt bearer
+    scope "instances.read instances.write"
+    resource "https://platform.acme.example.com/api/"
+  }
+
+  auth platform {
+    get "/authentication/api/v1/exchange" {
+      auth idp
+      header Content-Type = "text/plain"
+      next platformToken = body
+    }
+    header Authorization = "Bearer ${platformToken}"
+  }
+
+  get page "/storage/api/v1/instances?org=acme&appId=${appId}" {
+    auth platform
+    items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
+      var ownerPartyId = jq '.instanceOwner.partyId'
+      store entry with {
+        ownerPartyId = "${ownerPartyId}"
+        instanceGuid = "${key}"
+        ackURL = "https://platform.acme.example.com/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
+      }
+      each jq '.data[]' {
+        call download(
+          ownerPartyId,
+          instanceGuid = jq '.instanceGuid',
+          dataId = jq '.id'
+        )
+      }
+    }
+  }
+
+  get download(ownerPartyId, instanceGuid, dataId) "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
+    auth platform
+    header Accept = "application/xml"
+    accept 200, 404, 500
+    store "file-${dataId}"
+  }
+}
