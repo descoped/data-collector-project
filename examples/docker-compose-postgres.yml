@@ -32,14 +32,14 @@ services:
     - $WORKDIR/profile/$PROFILE/init-db-and-user.sql:/docker-entrypoint-initdb.d/init.sql
 
   dc-adminer:
-    image: adminer:6.3.0
+    image: adminer:6.3.2
     ports:
     - 127.0.0.1:8980:8080
     depends_on:
     - dc-postgres-db
 
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.4.0
     ports:
     - 127.0.0.1:3000:3000
     depends_on:
