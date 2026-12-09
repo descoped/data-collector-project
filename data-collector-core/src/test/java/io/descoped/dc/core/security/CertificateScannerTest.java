@@ -16,20 +16,16 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
-import java.security.KeyStore;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,7 +40,6 @@ class CertificateScannerTest {
     static KeyPair keyPair;
     static String privateKeyPem;
     static String publicCertPem;
-    static byte[] archive;
     static TestCertificates.Material material;
 
     @BeforeAll
@@ -53,7 +48,6 @@ class CertificateScannerTest {
         keyPair = material.keyPair();
         privateKeyPem = material.privateKeyPem();
         publicCertPem = material.certificatePem();
-        archive = material.archive();
     }
 
     static Path bundle(Path scanDir, String bundleName, Map<String, String> secrets, Map<String, byte[]> files) throws IOException {
@@ -62,10 +56,6 @@ class CertificateScannerTest {
 
     static Path pemBundle(Path scanDir, String bundleName) throws IOException {
         return TestCertificates.pemBundle(scanDir, bundleName, material);
-    }
-
-    static Path p12Bundle(Path scanDir, String bundleName) throws IOException {
-        return TestCertificates.p12Bundle(scanDir, bundleName, material);
     }
 
     static Map<String, CertificateBundle> scan(Path scanDir) {
@@ -82,28 +72,25 @@ class CertificateScannerTest {
 
         CertificateBundle bundle = bundles.get("pem-bundle");
         assertNotNull(bundle);
-        assertFalse(bundle.isArchive());
         assertEquals(bundleDir.resolve("secret.properties").toAbsolutePath(), bundle.secretPropertiesPath().orElseThrow());
         assertArrayEquals(PASSPHRASE.toCharArray(), bundle.passphrase);
         assertEquals(privateKeyPem, new String(bundle.privateKey));
         assertEquals(publicCertPem, new String(bundle.publicCert));
     }
 
+    // a PKCS#12 archive is not read: the bundle is not added, and the scan ends as for an incomplete bundle
     @Test
-    void thatP12BundleIsLoaded(@TempDir Path scanDir) throws IOException {
-        p12Bundle(scanDir, "p12-bundle");
+    void thatAnArchiveBundleIsNotLoaded(@TempDir Path scanDir) throws IOException {
+        bundle(scanDir, "p12-bundle", Map.of("secret.passphrase", PASSPHRASE, "archive.certificate", "cert.p12"),
+                Map.of("cert.p12", new byte[]{0x30, (byte) 0x82}));
 
-        CertificateBundle bundle = scan(scanDir).get("p12-bundle");
-
-        assertNotNull(bundle);
-        assertTrue(bundle.isArchive());
-        assertArrayEquals(archive, bundle.archiveCert);
+        assertTrue(scan(scanDir).isEmpty());
     }
 
     @Test
     void thatFactoryBuildsSslContextsFromScannedBundles(@TempDir Path scanDir) throws IOException {
-        pemBundle(scanDir, "pem-bundle");
-        p12Bundle(scanDir, "p12-bundle");
+        pemBundle(scanDir.resolve("a"), "pem-bundle");
+        pemBundle(scanDir.resolve("b"), "other-bundle");
 
         CertificateFactory factory = CertificateFactory.scanAndCreate(scanDir);
 
@@ -146,29 +133,16 @@ class CertificateScannerTest {
         assertEquals(keyPair.getPrivate(), context.keyPair().getPrivate());
     }
 
-    // an archive without a private key gives no key pair
+    // a key that is not encrypted needs no passphrase
     @Test
-    void thatArchiveWithoutPrivateKeyIsRefused(@TempDir Path scanDir) throws Exception {
-        KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        keyStore.load(null, null);
-        keyStore.setEntry("secret", new KeyStore.SecretKeyEntry(new SecretKeySpec(new byte[16], "AES")),
-                new KeyStore.PasswordProtection(PASSPHRASE.toCharArray()));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        keyStore.store(out, PASSPHRASE.toCharArray());
-        bundle(scanDir, "p12-bundle", Map.of("secret.passphrase", PASSPHRASE, "archive.certificate", "cert.p12"),
-                Map.of("cert.p12", out.toByteArray()));
-
-        assertThrows(RuntimeException.class, () -> CertificateFactory.scanAndCreate(scanDir));
-    }
-
-    @Test
-    void thatMissingPassphraseSkipsTheBundle(@TempDir Path scanDir) throws IOException {
+    void thatABundleWithoutPassphraseIsLoaded(@TempDir Path scanDir) throws IOException {
         bundle(scanDir, "pem-bundle",
                 Map.of("private.key", "key.pem", "public.certificate", "cert.pem"),
                 Map.of("key.pem", privateKeyPem.getBytes(StandardCharsets.UTF_8), "cert.pem", publicCertPem.getBytes(StandardCharsets.UTF_8)));
-        bundle(scanDir, "p12-bundle", Map.of("archive.certificate", "cert.p12"), Map.of("cert.p12", archive));
 
-        assertTrue(scan(scanDir).isEmpty());
+        CertificateContext context = CertificateFactory.scanAndCreate(scanDir).getCertificateContext("pem-bundle");
+
+        assertEquals(keyPair.getPrivate(), context.keyPair().getPrivate());
     }
 
     @Test
@@ -190,17 +164,10 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatMissingArchiveFileSkipsTheBundle(@TempDir Path scanDir) throws IOException {
-        bundle(scanDir, "p12-bundle", Map.of("secret.passphrase", PASSPHRASE, "archive.certificate", "cert.p12"), Map.of());
-
-        assertTrue(scan(scanDir).isEmpty());
-    }
-
-    @Test
     void thatBundleWithoutCertificatesSkipsTheBundle(@TempDir Path scanDir) throws IOException {
         bundle(scanDir, "empty-bundle", Map.of("secret.passphrase", PASSPHRASE), Map.of());
 
-        assertTrue(scan(scanDir).isEmpty(), "a bundle that is neither PEM nor an archive is not added");
+        assertTrue(scan(scanDir).isEmpty(), "a bundle that is not PEM is not added");
     }
 
     @Test
@@ -246,27 +213,17 @@ class CertificateScannerTest {
         BusinessSSLResource resource = new BusinessSSLResource() {
             @Override
             public String bundleName() {
-                return "p12-bundle";
-            }
-
-            @Override
-            public String getType() {
-                return "p12";
+                return "supplied-bundle";
             }
 
             @Override
             public char[] publicCertificate() {
-                return new char[0];
+                return publicCertPem.toCharArray();
             }
 
             @Override
             public char[] privateCertificate() {
-                return new char[0];
-            }
-
-            @Override
-            public byte[] archiveCertificate() {
-                return archive.clone();
+                return privateKeyPem.toCharArray();
             }
 
             @Override
@@ -280,9 +237,9 @@ class CertificateScannerTest {
             }
         };
 
-        Worker worker = workerWithBundle("p12-bundle").useBusinessSSLResourceSupplier(() -> resource).build();
+        Worker worker = workerWithBundle("supplied-bundle").useBusinessSSLResourceSupplier(() -> resource).build();
 
         CertificateFactory factory = WorkerInternals.service(worker, CertificateFactory.class);
-        assertEquals(Set.of("p12-bundle"), factory.getBundleNames());
+        assertEquals(Set.of("supplied-bundle"), factory.getBundleNames());
     }
 }

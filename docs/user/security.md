@@ -471,17 +471,19 @@ named after the folder:
 │   └── testauth-public.pem
 └── ssb-test-certs
     ├── secret.properties
-    └── ssb-test.p12
+    ├── ssb-test-chain.pem
+    └── ssb-test-key.pem
 ```
 
 `secret.properties` is read with the `safe-configuration` store, into guarded memory: one `key=value` on each line,
 the value as written. The file names it gives are relative to the bundle's folder.
 
-| Bundle | Keys |
+| Key | Value |
 |---|---|
-| PEM | `private.key` (the key's file), `public.certificate` (the certificate's file), `secret.passphrase` |
-| PKCS#12 | `archive.certificate` (the archive's file), `secret.passphrase` |
-| either, optional | `trust.certificates`: a PEM file of CA certificates, added to Java's own to verify the servers the bundle is used with |
+| `private.key` | the file of the private key, in PEM |
+| `public.certificate` | the file of the certificate, in PEM, with the chain the server is to be shown after it |
+| `secret.passphrase`, optional | the passphrase of an encrypted key; a key that is not encrypted has none |
+| `trust.certificates`, optional | a PEM file of CA certificates, added to Java's own to verify the servers the bundle is used with |
 
 ```properties
 secret.passphrase=changeit
@@ -489,10 +491,23 @@ private.key=testauth-key.pem
 public.certificate=testauth-public.pem
 ```
 
-The image declares `/certs` as a volume; set `data.collector.certs.directory=/certs`. A bundle that lacks
-`secret.passphrase` or one of its files, a `secret.properties` that names neither a PEM key and certificate nor an
-archive, or a second bundle of the same name is logged as a warning and skipped, and the search stops there: bundles it
-had not reached are not loaded either.
+The image declares `/certs` as a volume; set `data.collector.certs.directory=/certs`. A bundle that lacks one of its
+files, a `secret.properties` that names no PEM key and certificate, or a second bundle of the same name is logged as a
+warning and skipped, and the search stops there: bundles it had not reached are not loaded either.
+
+### A PKCS#12 archive
+
+dc reads no PKCS#12 archive (`.p12`, `.pfx`), the form an enterprise certificate is often delivered in. It is converted
+once, with OpenSSL, into the key and the certificate chain in PEM, which a bundle names:
+
+```sh
+openssl pkcs12 -in bundle.p12 -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -out key.pem
+openssl pkcs12 -in bundle.p12 -nokeys -out chain.pem
+```
+
+`key.pem` is then the private key, not encrypted, and is kept as a secret: in a secret store, or in a bundle's folder
+that only the server can read. A key in the older `RSA PRIVATE KEY` or `EC PRIVATE KEY` form is written as PKCS#8 the
+same way: `openssl pkcs8 -topk8 -nocrypt -in old.pem -out key.pem`.
 
 ### From a secret store
 
@@ -501,11 +516,10 @@ keys under `data.collector.sslBundle.secrets.` are given to the store with `data
 `data.collector.sslBundle.safe.*` configures its guarded memory. The bundle is described by these keys:
 
 - `data.collector.sslBundle.name` is the bundle's name, by which a specification names it.
-- `data.collector.sslBundle.type` is `pem` (in any case) for a PEM bundle; any other value means a PKCS#12 archive.
-- `data.collector.sslBundle.publicCertificate` and `data.collector.sslBundle.privateCertificate` name the secrets of a
-  PEM bundle's certificate and key.
-- `data.collector.sslBundle.archiveCertificate` names the secret of a PKCS#12 archive.
-- `data.collector.sslBundle.passphrase` names the secret of the passphrase.
+- `data.collector.sslBundle.publicCertificate` and `data.collector.sslBundle.privateCertificate` name the secrets of
+  the bundle's certificate and key, in PEM.
+- `data.collector.sslBundle.passphrase` names the secret of the passphrase of an encrypted key; a key that is not
+  encrypted needs none.
 - `data.collector.sslBundle.trustCertificates` names the secret of the bundle's CA certificates in PEM. Once the key is
   set, a missing or empty secret stops the bundle from being made.
 
@@ -513,13 +527,12 @@ keys under `data.collector.sslBundle.secrets.` are given to the store with `data
 data.collector.sslBundle.secrets.provider=google-secret-manager
 data.collector.sslBundle.secrets.project-id=my-project
 data.collector.sslBundle.secrets.credentials=metadata
-data.collector.sslBundle.type=p12
 data.collector.sslBundle.name=ssb-test-certs
-data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
-data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
+data.collector.sslBundle.publicCertificate=ssb-test-certificate
+data.collector.sslBundle.privateCertificate=ssb-test-private-key
 ```
 
-With `mounted`, each secret is a file in the folder, PEM files and a PKCS#12 archive as they are.
+With `mounted`, each secret is a file in the folder, the PEM files as they are.
 
 Java's TLS takes a bundle's secrets only as arrays on the heap. dc copies them there from guarded memory and wipes the
 copies once the bundle's TLS context is made; the private key then lives on the heap inside that context, as Java's TLS

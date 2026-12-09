@@ -22,7 +22,7 @@ class GoogleSecretManagerIntegrationTest {
         );
 
         try (SecretManagerClient client = SecretManagerClient.create(providerConfiguration)) {
-            for (String name : List.of("ssb-prod-p12-certificate", "ssb-prod-p12-passphrase",
+            for (String name : List.of("ssb-prod-certificate", "ssb-prod-private-key",
                     "rawdata-prod-freg-encryption-key")) {
                 try (Secret secret = client.read(name)) {
                     assertTrue(secret.length() > 0, name);

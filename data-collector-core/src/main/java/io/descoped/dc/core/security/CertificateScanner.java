@@ -22,7 +22,6 @@ class CertificateScanner {
     private static final Logger LOG = LoggerFactory.getLogger(CertificateScanner.class);
     private static final String PRIVATE_KEY = "private.key";
     private static final String PUBLIC_CERTIFICATE = "public.certificate";
-    private static final String ARCHIVE_CERTIFICATE = "archive.certificate";
     private static final String SECRET_PASSPHRASE = "secret.passphrase";
     private static final String TRUST_CERTIFICATES = "trust.certificates";
 
@@ -82,21 +81,13 @@ class CertificateScanner {
         }
 
         boolean isPEMBundle = hasSecret(secretsClient, PRIVATE_KEY) && hasSecret(secretsClient, PUBLIC_CERTIFICATE);
-        boolean isP12Bundle = hasSecret(secretsClient, ARCHIVE_CERTIFICATE);
 
-        if (isPEMBundle) {
-            if (!readPemBundle(file, secretsClient, bundleName, builder)) {
-                return FileVisitResult.TERMINATE;
-            }
-
-        } else if (isP12Bundle) {
-            if (!readP12Bundle(file, secretsClient, bundleName, builder)) {
-                return FileVisitResult.TERMINATE;
-            }
-
-        } else {
-            // neither a PEM bundle nor an archive: not added, and as for an incomplete bundle the scan ends
-            LOG.warn("Skipping bundle '{}'. Error with configuration!", bundleName);
+        if (!isPEMBundle) {
+            // not a PEM bundle (a PKCS#12 archive is not read): not added, and as for an incomplete bundle the scan ends
+            LOG.warn("Skipping bundle '{}'. It names no {} and {}", bundleName, PRIVATE_KEY, PUBLIC_CERTIFICATE);
+            return FileVisitResult.TERMINATE;
+        }
+        if (!readPemBundle(file, secretsClient, bundleName, builder)) {
             return FileVisitResult.TERMINATE;
         }
 
@@ -119,7 +110,7 @@ class CertificateScanner {
 
     // false when the bundle is incomplete, which ends the scan
     private boolean readPemBundle(Path file, SecretManagerClient secretsClient, String bundleName, CertificateBundle.Builder builder) throws IOException {
-        if (validateSecretProperties(secretsClient, file, SECRET_PASSPHRASE, PRIVATE_KEY, PUBLIC_CERTIFICATE)) {
+        if (validateSecretProperties(secretsClient, file, PRIVATE_KEY, PUBLIC_CERTIFICATE)) {
             return false;
         }
 
@@ -139,25 +130,10 @@ class CertificateScanner {
         return true;
     }
 
-    // false when the bundle is incomplete, which ends the scan
-    private boolean readP12Bundle(Path file, SecretManagerClient secretsClient, String bundleName, CertificateBundle.Builder builder) throws IOException {
-        if (validateSecretProperties(secretsClient, file, SECRET_PASSPHRASE, ARCHIVE_CERTIFICATE)) {
-            return false;
-        }
-
-        Path archiveCertFile = file.getParent().resolve(fileName(secretsClient, ARCHIVE_CERTIFICATE));
-        if (!archiveCertFile.toFile().exists()) {
-            LOG.warn("Skipping bundle '{}'. Could not find archiveCertFile: {}", bundleName, archiveCertFile.toAbsolutePath());
-            return false;
-        }
-        builder.archiveCert(Files.readAllBytes(archiveCertFile));
-        return true;
-    }
-
     private boolean validateSecretProperties(SecretManagerClient secretsClient, Path file, String... secretProperties) {
         for (String secretProperty : secretProperties) {
             if (!hasSecret(secretsClient, secretProperty)) {
-                LOG.warn("Undefined property '{}' in 'secret.passphrase'. Skip loading certificate bundle for: {}", secretProperty, file.toAbsolutePath());
+                LOG.warn("Undefined property '{}' in 'secret.properties'. Skip loading certificate bundle for: {}", secretProperty, file.toAbsolutePath());
                 return true;
             }
         }
@@ -218,7 +194,7 @@ class CertificateScanner {
     // A copy of the passphrase, which the bundle owns: the JDK's KeyStore and KeyManagerFactory and BouncyCastle's PEM
     // decryptor take it as a char[], so it leaves the callback, and the certificate factory wipes it once the bundle's
     // SSLContext is built (CertificateBundle.dispose). The library wipes its own copy when the callback returns. A
-    // bundle without one has an empty passphrase.
+    // bundle without one, whose key is not encrypted, has an empty passphrase.
     private static char[] passphrase(SecretManagerClient secretsClient) {
         try (Secret passphrase = secretsClient.read(SECRET_PASSPHRASE)) {
             return passphrase.withChars(char[]::clone);

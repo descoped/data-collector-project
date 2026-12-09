@@ -469,10 +469,8 @@ A specification that names a certificate bundle gets it from one of two places.
 | `data.collector.sslBundle.secrets.*` | none | The store's own keys, with `data.collector.sslBundle.` taken off. | `data.collector.sslBundle.secrets.project-id=my-project` |
 | `data.collector.sslBundle.safe.*` | none | The guarded memory of the bundle. | `data.collector.sslBundle.safe.memory.lock=preferred` |
 | `data.collector.sslBundle.name` | none | The name of the bundle, as the specification names it. | `client-certs` |
-| `data.collector.sslBundle.type` | none | `pem`, or another value for an archive (`p12`). | `p12` |
-| `data.collector.sslBundle.archiveCertificate` | none | The name of the secret that holds the archive. | `client-certs-archive` |
-| `data.collector.sslBundle.publicCertificate`, `.privateCertificate` | none | For `pem`: the names of the secrets that hold the certificate and its key. | `client-cert` |
-| `data.collector.sslBundle.passphrase` | none | The name of the secret that holds the passphrase. | `client-certs-passphrase` |
+| `data.collector.sslBundle.publicCertificate`, `.privateCertificate` | none | The names of the secrets that hold the certificate and its key, in PEM. | `client-cert` |
+| `data.collector.sslBundle.passphrase` | none | The name of the secret that holds the passphrase of an encrypted key. | `client-certs-passphrase` |
 | `data.collector.sslBundle.trustCertificates` | none: the JVM's trust store | The name of the secret that holds the CA certificates of the servers, in PEM. Once set, the secret must be there. | `client-certs-ca` |
 
 A specification that names a bundle when neither `data.collector.certs.directory` nor
