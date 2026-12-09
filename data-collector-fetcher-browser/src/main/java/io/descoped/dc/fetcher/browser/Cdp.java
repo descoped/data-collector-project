@@ -39,10 +39,12 @@ final class Cdp implements AutoCloseable {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int FORBIDDEN = 403;
+    private static final String METHOD = "method";
     // what an event that wakes the thread when the connection ends holds
-    private static final JsonNode ENDED = JSON.createObjectNode().put("method", "dc.ended");
+    private static final JsonNode ENDED = JSON.createObjectNode().put(METHOD, "dc.ended");
 
     private final Map<Long, CompletableFuture<JsonNode>> waiting = new ConcurrentHashMap<>();
+    // unbounded: adding to it never fails
     private final BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
     private final AtomicLong ids = new AtomicLong();
     private final long mostChars;
@@ -144,7 +146,7 @@ final class Cdp implements AutoCloseable {
      */
     CompletableFuture<JsonNode> send(String method, ObjectNode params, String session) {
         long id = ids.incrementAndGet();
-        ObjectNode message = JSON.createObjectNode().put("id", id).put("method", method);
+        ObjectNode message = JSON.createObjectNode().put("id", id).put(METHOD, method);
         message.set("params", params);
         if (session != null) {
             message.put("sessionId", session);
@@ -234,10 +236,12 @@ final class Cdp implements AutoCloseable {
     JsonNode event(long deadline) throws IOException, InterruptedException {
         JsonNode event = events.poll(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
         if (event == ENDED || event == null && failure != null) {
-            events.offer(ENDED);
+            events.add(ENDED);
             IOException failed = failure;
-            throw failed instanceof BodyTooLargeException ? new BodyTooLargeException(failed.getMessage())
-                    : new FetchFailedException(failed == null ? "The connection to the browser ended" : failed.getMessage());
+            if (failed instanceof BodyTooLargeException) {
+                throw new BodyTooLargeException(failed.getMessage());
+            }
+            throw new FetchFailedException(failed == null ? "The connection to the browser ended" : failed.getMessage());
         }
         return event;
     }
@@ -253,7 +257,7 @@ final class Cdp implements AutoCloseable {
         // an answer put before the failure was set is here; one put after it sees the failure in send
         waiting.values().forEach(answer -> answer.completeExceptionally(first));
         waiting.clear();
-        events.offer(ENDED);
+        events.add(ENDED);
         ended.complete(null);
     }
 
@@ -331,8 +335,8 @@ final class Cdp implements AutoCloseable {
                 if (answer != null) {
                     answer.complete(node);
                 }
-            } else if (node.hasNonNull("method") && keepsEvents.test(node.get("method").asText())) {
-                events.offer(node);
+            } else if (node.hasNonNull(METHOD) && keepsEvents.test(node.get(METHOD).asText())) {
+                events.add(node);
             }
         }
 

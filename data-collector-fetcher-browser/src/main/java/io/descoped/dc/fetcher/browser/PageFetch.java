@@ -63,6 +63,10 @@ final class PageFetch {
     private static final String REQUEST_ID = "requestId";
     private static final String HEADERS = "headers";
     private static final String CONTENT_TYPE = "content-type";
+    private static final String RESPONSE_ERROR_REASON = "responseErrorReason";
+    private static final String FRAME_ID = "frameId";
+    private static final String NODE_ID = "nodeId";
+    private static final String VALUE = "value";
     private static final long POLL = TimeUnit.MILLISECONDS.toNanos(100);
     // what is left out of an error the browser names: all but letters, digits, '_', ':', '.' and '-'
     private static final String NOT_A_NAME = "[^A-Za-z0-9_:.-]";
@@ -178,7 +182,7 @@ final class PageFetch {
         JsonNode params = event.path("params");
         switch (event.path("method").asText()) {
             case "Fetch.requestPaused" -> {
-                if (params.has("responseStatusCode") || params.has("responseErrorReason")) {
+                if (params.has("responseStatusCode") || params.has(RESPONSE_ERROR_REASON)) {
                     answered(params);
                 } else {
                     asked(params);
@@ -193,7 +197,7 @@ final class PageFetch {
 
     // a lifecycle event of the main frame's new document, once its answer was let through: its first is init
     private void lifecycle(JsonNode params) throws IOException, InterruptedException {
-        if (!committed || loaded || !frame.equals(params.path("frameId").asText())) {
+        if (!committed || loaded || !frame.equals(params.path(FRAME_ID).asText())) {
             return;
         }
         String name = params.path("name").asText();
@@ -211,12 +215,12 @@ final class PageFetch {
     // a request the page makes, paused before it is sent
     private void asked(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
-        JsonNode asked = params.path("request");
+        JsonNode requested = params.path("request");
         boolean document = "Document".equals(params.path("resourceType").asText());
-        boolean mainFrame = frame.equals(params.path("frameId").asText());
+        boolean mainFrame = frame.equals(params.path(FRAME_ID).asText());
         if (document && mainFrame && !this.asked) {
             this.asked = true;
-            proceed(id, headers(asked.path(HEADERS), request.headers()));
+            proceed(id, headers(requested.path(HEADERS), request.headers()));
             return;
         }
         if (document && mainFrame) {
@@ -231,14 +235,14 @@ final class PageFetch {
             }
             return;
         }
-        if (document || requests >= pageRequests || !reachable(asked.path("url").asText(""))) {
+        if (document || requests >= pageRequests || !reachable(requested.path("url").asText(""))) {
             // a frame's or a window's document, one too many, or where dc does not go
             refused++;
             refuse(id);
             return;
         }
         requests++;
-        proceed(id, headers(asked.path(HEADERS), Map.of(USER_AGENT, List.of(context.userAgent()))));
+        proceed(id, headers(requested.path(HEADERS), Map.of(USER_AGENT, List.of(context.userAgent()))));
     }
 
     // a URL of the page's own origin, which dc reached for its document, or one dc's guard lets through
@@ -255,13 +259,13 @@ final class PageFetch {
     // the document's answer, paused before the browser reads it
     private void answered(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
-        if (!asked || committed || !frame.equals(params.path("frameId").asText())) {
+        if (!asked || committed || !frame.equals(params.path(FRAME_ID).asText())) {
             refuse(id);
             return;
         }
-        if (params.has("responseErrorReason")) {
+        if (params.has(RESPONSE_ERROR_REASON)) {
             throw new FetchFailedException("The browser could not load the page: "
-                    + printable(params.path("responseErrorReason").asText(), NOT_A_NAME));
+                    + printable(params.path(RESPONSE_ERROR_REASON).asText(), NOT_A_NAME));
         }
         status = params.path("responseStatusCode").asInt();
         headers = answerHeaders(params.path("responseHeaders"));
@@ -312,8 +316,8 @@ final class PageFetch {
         } catch (Cdp.Refused _) {
             // a browser without Lightpanda's dump: the standard protocol's
             int root = cdp.call("DOM.getDocument", Cdp.params().put("depth", 0), session, deadline).path("root")
-                    .path("nodeId").asInt();
-            html = cdp.call("DOM.getOuterHTML", Cdp.params().put("nodeId", root), session, deadline)
+                    .path(NODE_ID).asInt();
+            html = cdp.call("DOM.getOuterHTML", Cdp.params().put(NODE_ID, root), session, deadline)
                     .path("outerHTML").asText();
         }
         byte[] page = html.getBytes(StandardCharsets.UTF_8);
@@ -342,11 +346,11 @@ final class PageFetch {
     // the selector of the fetch, looked for in the page until it matches, then the page is taken
     private void lookForTheSelector() throws IOException, InterruptedException {
         int root = cdp.call("DOM.getDocument", Cdp.params().put("depth", 0), session, deadline).path("root")
-                .path("nodeId").asInt();
+                .path(NODE_ID).asInt();
         int found;
         try {
-            found = cdp.call("DOM.querySelector", Cdp.params().put("nodeId", root).put("selector", selector), session,
-                    deadline).path("nodeId").asInt(0);
+            found = cdp.call("DOM.querySelector", Cdp.params().put(NODE_ID, root).put("selector", selector), session,
+                    deadline).path(NODE_ID).asInt(0);
         } catch (Cdp.Refused _) {
             throw new FetchFailedException("The browser does not read the selector of the fetch");
         }
@@ -403,11 +407,11 @@ final class PageFetch {
         given.keySet().forEach(name -> replaced.add(name.toLowerCase(Locale.ROOT)));
         browsers.properties().forEach(header -> {
             if (!replaced.contains(header.getKey().toLowerCase(Locale.ROOT))) {
-                headers.addObject().put("name", header.getKey()).put("value", header.getValue().asText());
+                headers.addObject().put("name", header.getKey()).put(VALUE, header.getValue().asText());
             }
         });
         given.forEach((name, values) -> values.forEach(value -> headers.addObject().put("name", name)
-                .put("value", value)));
+                .put(VALUE, value)));
         return headers;
     }
 
@@ -418,7 +422,7 @@ final class PageFetch {
             String name = entry.path("name").asText("");
             if (!name.isEmpty()) {
                 headers.computeIfAbsent(name.toLowerCase(Locale.ROOT), _ -> new ArrayList<>())
-                        .add(entry.path("value").asText(""));
+                        .add(entry.path(VALUE).asText(""));
             }
         }
         return headers;

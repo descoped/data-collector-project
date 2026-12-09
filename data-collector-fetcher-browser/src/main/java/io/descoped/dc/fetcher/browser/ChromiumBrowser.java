@@ -63,32 +63,16 @@ final class ChromiumBrowser {
         try {
             IOException last = null;
             while (System.nanoTime() - deadline < 0) {
-                Cdp cdp;
-                URI webSocket;
                 try {
-                    webSocket = webSocket(client, slot.endpoint(), deadline);
-                    cdp = Cdp.connect(client, webSocket, deadline, mostBytes, ChromiumSession.EVENTS::contains,
-                            heard);
-                } catch (IOException e) {
-                    // the browser is starting, after the one before it ended
-                    last = e;
-                    Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
-                    continue;
-                }
-                ChromiumBrowser browser = new ChromiumBrowser(slot, cdp, webSocket);
-                try {
-                    if (browser.fresh(deadline)) {
+                    ChromiumBrowser browser = attempt(slot, client, deadline, mostBytes, heard);
+                    if (browser != null) {
                         return browser;
                     }
                 } catch (IOException e) {
-                    // a browser on its way out can take the connection and drop it before it answers
-                    cdp.close();
+                    // the browser is starting, after the one before it ended, or on its way out
                     last = e;
-                    Thread.sleep(Duration.ofNanos(Math.max(0, Math.min(RETRY, deadline - System.nanoTime()))));
-                    continue;
+                    Thread.sleep(Duration.ofNanos(Math.clamp(deadline - System.nanoTime(), 0L, RETRY)));
                 }
-                // used before: it ends, and the orchestrator starts a fresh one
-                browser.end();
             }
             slot.failed();
             throw last instanceof FetchFailedException failed ? failed : new FetchFailedException("No fresh Chromium"
@@ -97,6 +81,26 @@ final class ChromiumBrowser {
             slot.close();
             throw e;
         }
+    }
+
+    // one attempt at the slot's browser: the browser when it is fresh, or null when it was used before and ends
+    private static ChromiumBrowser attempt(SlotPool.Slot slot, HttpClient client, long deadline, long mostBytes,
+                                           Consumer<String> heard) throws IOException, InterruptedException {
+        URI webSocket = webSocket(client, slot.endpoint(), deadline);
+        Cdp cdp = Cdp.connect(client, webSocket, deadline, mostBytes, ChromiumSession.EVENTS::contains, heard);
+        ChromiumBrowser browser = new ChromiumBrowser(slot, cdp, webSocket);
+        try {
+            if (browser.fresh(deadline)) {
+                return browser;
+            }
+        } catch (IOException e) {
+            // a browser on its way out can take the connection and drop it before it answers
+            cdp.close();
+            throw e;
+        }
+        // used before: it ends, and the orchestrator starts a fresh one
+        browser.end();
+        return null;
     }
 
     // the browser's WebSocket, as its DevTools server names it, at the address of the endpoint

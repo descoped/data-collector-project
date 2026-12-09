@@ -298,11 +298,12 @@ class BrowserFetcherTest {
     @Test
     void thatAFetcherIsNotOpenedWithoutAnEndpointAndOptionsAreChecked() {
         BrowserFetcherProvider provider = new BrowserFetcherProvider();
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> provider.open(
-                new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, Map.of())));
+        FetcherContext none = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, Map.of());
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> provider.open(none));
         assertTrue(refused.getMessage().contains(BrowserSettings.ENDPOINTS));
-        assertThrows(IllegalArgumentException.class, () -> provider.open(new FetcherContext(Duration.ofSeconds(1),
-                USER_AGENT, 1024, url -> false, Map.of(BrowserSettings.ENDPOINTS, "http://browser:9222"))));
+        FetcherContext notWebSocket = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
+                Map.of(BrowserSettings.ENDPOINTS, "http://browser:9222"));
+        assertThrows(IllegalArgumentException.class, () -> provider.open(notWebSocket));
         assertEquals(1, provider.check(Map.of("wait", "never")).size());
         assertEquals(1, provider.check(Map.of("selector", " ")).size());
         assertEquals(List.of(), provider.check(Map.of("wait", "load", "selector", "main a")));
@@ -344,9 +345,10 @@ class BrowserFetcherTest {
         BrowserFetcherProvider provider = new BrowserFetcherProvider();
         for (String wrong : List.of("ws://chromium:9222/", "http://chromium", "http://chromium:9222/json",
                 "http://user@chromium:9222")) {
-            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> provider.open(
-                    new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
-                            Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, wrong))), wrong);
+            FetcherContext context = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
+                    Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, wrong));
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> provider.open(context), wrong);
             assertTrue(refused.getMessage().contains(BrowserSettings.CHROMIUM_ENDPOINTS));
             assertFalse(refused.getMessage().contains("chromium:"), "the value is not shown");
         }
@@ -394,14 +396,16 @@ class BrowserFetcherTest {
         FetchFailedException refused = assertThrows(FetchFailedException.class, () -> guarded.session(
                 new SessionRequest(site.url("/"), Map.of("engine", "chromium"))));
         assertTrue(refused.reason().contains("guard"), refused::reason);
-        assertThrows(IllegalArgumentException.class, () -> new BrowserFetcherProvider().open(new FetcherContext(
-                Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS,
-                "http://127.0.0.1:9", BrowserSettings.CHROMIUM_EGRESS, "egress:3128"))));
+        BrowserFetcherProvider provider = new BrowserFetcherProvider();
+        FetcherContext noScheme = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
+                Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9", BrowserSettings.CHROMIUM_EGRESS,
+                        "egress:3128"));
+        assertThrows(IllegalArgumentException.class, () -> provider.open(noScheme));
     }
 
     // a Chromium that cannot be reached fails the opening within its time, and its endpoint is free again
     @Test
-    void thatAChromiumThatCannotBeReachedFailsTheOpening() throws Exception {
+    void thatAChromiumThatCannotBeReachedFailsTheOpening() {
         int closedPort;
         try (Site gone = Site.start()) {
             closedPort = gone.url("/").getPort();
