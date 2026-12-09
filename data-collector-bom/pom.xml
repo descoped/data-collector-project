@@ -15,7 +15,7 @@
     <name>Data Collector BOM</name>
     <description>Import this to align the versions of the modules of the data collector SDK.</description>
 
-    <!-- Manages the modules of the SDK, the ones a release puts on Maven Central, and only those: the parent keeps
+    <!-- Manages the modules of the SDK, and only those: the parent keeps
          its dependency versions in properties, so nothing else is inherited into this dependencyManagement. -->
     <dependencyManagement>
         <dependencies>

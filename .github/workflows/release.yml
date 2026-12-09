@@ -1,44 +1,36 @@
 name: Release
 
-# Publishes a release of dc: the SDK's jars on Maven Central (io.descoped.dc), the images of the server on Docker Hub
-# (descoped/data-collector), and a release on GitHub with its notes. It runs only on the owner's word, from master
-# only, for a version whose tag v<version> exists (release:prepare made it; see docs/releasing.md), in two runs, so
-# that no runner waits while Central publishes (10 to 60 minutes):
+# Publishes a release of dc: the images of the server on Docker Hub (descoped/data-collector) and a release on GitHub
+# with its notes. No jar is released: the libraries are published only as SNAPSHOTs, by CI, to maven.descoped.io. It
+# runs only on the owner's word, from master only, for a version whose tag v<version> exists (release:prepare made it;
+# see docs/releasing.md):
 #
-#   gh workflow run release.yml -f version=4.0.0                          # 1. Maven Central, then Docker Hub
-#   gh workflow run release.yml -f version=4.0.0 -f step=github-release   # 2. once it is on Maven Central
+#   gh workflow run release.yml -f version=4.0.0
 #
-# 1. Maven Central, then Docker Hub. Everything that can be found wrong is found before anything is published: the
-#    tag is in master's history and differs from its parent only in the POMs (release:prepare's commit), CI passed on
-#    that parent (on JDK 27; the release builds again, but does not test again: release:prepare ran the tests), the
-#    POMs of the tag have the version, CHANGELOG.md has a section for it with its date (## [4.0.0] - 2026-12-01) that
-#    fits GitHub's release notes, and no dependency is a SNAPSHOT. The job `central` builds the tag once, signs every
-#    artifact with the release signing subkey (GPG_SIGNING_KEY and GPG_PASSPHRASE), checks that the bundle holds the
-#    SDK's modules and nothing else, uploads that very bundle with the Portal's publisher API and the Central Portal
-#    token (CENTRAL_TOKEN_USER, CENTRAL_TOKEN_PASSWORD), and waits until the Portal has validated it; the Portal then
-#    publishes it by itself (publishingType AUTOMATIC). A version already on Central is not uploaded again. Then the job `images` builds the three images
-#    from the same tag, each for linux/amd64 and linux/arm64, with an SBOM and the provenance of the build, pushes them
-#    and signs them with cosign (keyless, by this workflow's identity on GitHub):
+# Everything that can be found wrong is found before anything is pushed (job check): the tag is in master's history
+# and differs from its parent only in the POMs (release:prepare's commit), CI passed on that parent (on JDK 27; the
+# release builds again, but does not test again: release:prepare ran the tests), the POMs of the tag have the version,
+# CHANGELOG.md has a section for it with its date (## [4.0.0] - 2026-12-01) that fits GitHub's release notes, and no
+# dependency is a SNAPSHOT. Then the job images builds the three images from the tag, each for linux/amd64 and
+# linux/arm64, with an SBOM and the provenance of the build, pushes them and signs them with cosign (keyless, by this
+# workflow's identity on GitHub):
 #
-#      descoped/data-collector:4.0.0, 4.0, 4, latest                  the regular image, with a shell (busybox)
-#      descoped/data-collector:4.0.0-distroless, ..., distroless      no shell, no program but java
-#      descoped/data-collector:4.0.0-debug, ..., debug                with the tools of the JDK for diagnostics
+#   descoped/data-collector:4.0.0, 4.0, 4, latest                  the regular image, with a shell (busybox)
+#   descoped/data-collector:4.0.0-distroless, ..., distroless      no shell, no program but java
+#   descoped/data-collector:4.0.0-debug, ..., debug                with the tools of the JDK for diagnostics
 #
-#    The job `images` is safe to run again (gh run rerun <run> --failed): it builds the same commit, from the same base
-#    images (by digest), with the time of the commit in every jar (project.build.outputTimestamp) and every file and
-#    layer of the images (SOURCE_DATE_EPOCH), and moves the tags to the images it pushes and signs.
-# 2. The GitHub release: only if the version is on repo1.maven.org and its three images are on Docker Hub (it fails at
-#    once if not; run it again later), it publishes the release of the tag with the version's section of CHANGELOG.md
-#    as its notes.
+# The job images is safe to run again (gh run rerun <run> --failed): it builds the same commit, from the same base
+# images (by digest), with the time of the commit in every jar (project.build.outputTimestamp) and every file and layer
+# of the images (SOURCE_DATE_EPOCH), and moves the tags to the images it pushes and signs. Last, the job github-release
+# checks that the three images are on Docker Hub and publishes the release of the tag with the version's section of
+# CHANGELOG.md as its notes.
 #
-# dry_run builds and signs the Central bundle and builds the images from master at the given version, checks the
-# bundle and a signature against the public key on keys.openpgp.org, and uploads, pushes and publishes nothing. It
-# gets no Central token and does not log in to Docker Hub. While a Descoped library dc needs is still a SNAPSHOT, it
-# warns of it and goes on; a release stops.
+# dry_run runs the checks on master's commit and builds the images at the given version, and pushes and publishes
+# nothing. It does not log in to Docker Hub.
 #
-# The jobs that publish run in the environment `release`, which allows master only. The secrets are the organisation
-# descoped's, given to this repository: GPG_SIGNING_KEY, GPG_PASSPHRASE, CENTRAL_TOKEN_USER, CENTRAL_TOKEN_PASSWORD
-# (job central), DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to descoped/data-collector; job images).
+# The jobs that publish run in the environment release, which allows master only. The secrets are the organisation
+# descoped's, given to this repository: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to
+# descoped/data-collector; job images).
 on:
   workflow_dispatch:
     inputs:
@@ -46,13 +38,8 @@ on:
         description: The version, for example 4.0.0 (the tag is v4.0.0)
         required: true
         type: string
-      step:
-        description: central uploads to Maven Central and pushes the images; github-release, once the version is on Central, makes the GitHub release
-        type: choice
-        options: [central, github-release]
-        default: central
       dry_run:
-        description: Build and sign the Central bundle and build the images from master only; upload, push and publish nothing
+        description: Check master and build the images only; push and publish nothing
         type: boolean
         default: false
 
@@ -64,13 +51,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  central:
-    name: Maven Central
-    if: inputs.step == 'central'
+  check:
+    name: Checks
     runs-on: ubuntu-latest
-    # Two builds without tests, the upload and the Portal's validation
-    timeout-minutes: 60
-    environment: release
+    timeout-minutes: 15
     permissions:
       contents: read
       checks: read  # that CI passed
@@ -89,15 +73,6 @@ jobs:
             exit 1
           fi
 
-      - name: Is it on Maven Central already
-        id: published
-        run: |
-          pom="https://repo1.maven.org/maven2/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.pom"
-          if [ "$DRY_RUN" != true ] && curl --silent --fail --head --output /dev/null "$pom"; then
-            echo "$VERSION is on Maven Central already: nothing to upload"
-            echo "yes=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
@@ -109,13 +84,12 @@ jobs:
         with:
           java-version: '27'
           distribution: temurin
-          # No Maven cache: the signing key and the Portal token are in this job, so its plugins come fresh from
-          # Maven Central, never from a cache another workflow wrote
+          # No Maven cache: this job decides what is released, so its plugins come fresh from Maven Central,
+          # never from a cache another workflow wrote
 
-      # Before anything is signed, uploaded or pushed, also when the version is on Central already and only the images
-      # are made. Only what is on master is released: the tag's commit must be in master's
-      # history, and be release:prepare's commit, which changes the versions in the POMs and nothing else, on a commit
-      # CI passed on. A dry run checks master's commit itself.
+      # Before anything is pushed. Only what is on master is released: the tag's commit must be in master's history,
+      # and be release:prepare's commit, which changes the versions in the POMs and nothing else, on a commit CI
+      # passed on. A dry run checks master's commit itself.
       - name: Check what is released
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,94 +116,23 @@ jobs:
           command grep -qE "^## \[${VERSION//./\\.}\] - $date$" CHANGELOG.md \
             || { echo "::error::CHANGELOG.md has no section ## [$VERSION] - <date>"; exit 1; }
           # GitHub takes at most 125000 characters of a release's notes: a longer section would fail the GitHub
-          # release after the jars and the images were published.
+          # release after the images were pushed.
           awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           length="$(wc -m < "$RUNNER_TEMP/notes.md")"
           [ "$length" -le 125000 ] \
             || { echo "::error::The section of $VERSION is $((length)) characters; GitHub takes at most 125000"; exit 1; }
           # A SNAPSHOT dependency (from maven.descoped.io) would make the release whatever that SNAPSHOT was that day.
-          if ! ./mvnw --batch-mode --quiet enforcer:enforce -Denforcer.rules=requireReleaseDeps; then
-            if [ "$DRY_RUN" = true ]; then
-              echo "::warning::A dependency is a SNAPSHOT: a release would stop here"
-            else
-              echo "::error::A release has no SNAPSHOT dependency"
-              exit 1
-            fi
+          # A dry run first gives master's modules the version, so that only a dependency from outside counts.
+          if [ "$DRY_RUN" = true ]; then
+            ./mvnw --batch-mode --quiet versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
           fi
+          ./mvnw --batch-mode --quiet enforcer:enforce -Denforcer.rules=requireReleaseDeps \
+            || { echo "::error::A release has no SNAPSHOT dependency"; exit 1; }
 
-      - name: The version (dry run)
-        if: inputs.dry_run
-        run: ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
-
-      # The tag was built and tested by release:prepare; nothing tests it again. The signing key exists only in this
-      # step, in a keyring under RUNNER_TEMP. The bundle is built once, without an upload (skipUpload), and checked: the
-      # SDK's modules and nothing else, every file signed, and a signature against the owner's public key. The next
-      # step uploads that very file, so what is checked is what reaches Central. Maven never gets the Portal token.
-      - name: Sign and check the bundle
-        if: steps.published.outputs.yes != 'true'
-        env:
-          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: |
-          export GNUPGHOME="$RUNNER_TEMP/gnupg"
-          mkdir -m 700 "$GNUPGHOME"
-          printf '%s\n' "$GPG_SIGNING_KEY" | gpg --batch --import
-          unset GPG_SIGNING_KEY
-          snapshots=()
-          [ "$DRY_RUN" = true ] && snapshots=(-Dcentral.allowSnapshotDependencies=true)
-          ./mvnw --batch-mode --no-transfer-progress -P central,sign -DskipTests -DskipUpload=true "${snapshots[@]}" deploy
-          bundle=target/central-publishing/central-bundle.zip
-          .github/scripts/check-central-bundle.sh "$bundle" "$VERSION" signed
-          # A signature checks against the owner's public key on keys.openpgp.org, in a keyring of its own
-          (
-            export GNUPGHOME="$RUNNER_TEMP/verify"
-            mkdir -m 700 "$GNUPGHOME"
-            curl --silent --fail https://keys.openpgp.org/vks/v1/by-fingerprint/91AC8EF67A3C2615B47B68C7D25CC8C8B6DAF1D4 \
-              | gpg --batch --import
-            unzip -q "$bundle" -d "$RUNNER_TEMP/bundle"
-            jar="$RUNNER_TEMP/bundle/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.jar"
-            gpg --batch --verify "$jar.asc" "$jar"
-          )
-          cp "$bundle" "$RUNNER_TEMP/central-bundle.zip"
-          rm -rf "$RUNNER_TEMP/gnupg"
-
-      # The bundle checked above, uploaded as it is with the Portal's publisher API, published by the Portal once it is
-      # validated (publishingType AUTOMATIC). The step waits until the Portal has validated it, so a rejected bundle
-      # fails the release before the images are pushed, but not the 10 to 60 minutes Central takes to publish. The token
-      # is read from a file with mode 600, never from the command line. A dry run never runs this step.
-      - name: Upload to Maven Central
-        if: steps.published.outputs.yes != 'true' && !inputs.dry_run
-        env:
-          CENTRAL_TOKEN_USER: ${{ secrets.CENTRAL_TOKEN_USER }}
-          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
-        run: |
-          headers="$RUNNER_TEMP/central-headers"
-          ( umask 077; printf 'Authorization: Bearer %s\n' "$(printf '%s:%s' "$CENTRAL_TOKEN_USER" "$CENTRAL_TOKEN_PASSWORD" | base64 -w0)" > "$headers" )
-          unset CENTRAL_TOKEN_USER CENTRAL_TOKEN_PASSWORD
-          trap 'rm -f "$headers"' EXIT
-          api=https://central.sonatype.com/api/v1/publisher
-          id="$(curl --silent --show-error --fail-with-body --header @"$headers" \
-            --form "bundle=@$RUNNER_TEMP/central-bundle.zip;type=application/octet-stream" \
-            "$api/upload?publishingType=AUTOMATIC&name=data-collector-$VERSION")"
-          [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::The Portal answered the upload with no deployment id"; exit 1; }
-          echo "Deployment $id"
-          for _ in $(seq 1 180); do
-            status="$(curl --silent --show-error --fail-with-body --request POST --header @"$headers" "$api/status?id=$id")"
-            state="$(jq -r .deploymentState <<< "$status")"
-            case "$state" in
-              PUBLISHING|PUBLISHED) echo "Validated: $state; Central publishes it by itself"; exit 0 ;;
-              FAILED) echo "::error::The Portal refused deployment $id"; jq .errors <<< "$status"; exit 1 ;;
-              PENDING|VALIDATING|VALIDATED) sleep 10 ;;
-              *) echo "::error::The Portal gave deployment $id the state '$state'"; exit 1 ;;
-            esac
-          done
-          echo "::error::Deployment $id was not validated in 30 minutes: look at it in the Central Portal"
-          exit 1
-
-  # After the jars: the images are pushed only once Central has validated the bundle (or has the version already).
+  # Once the checks pass: the images, built from the tag.
   images:
     name: Docker Hub
-    needs: central
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: release
@@ -372,43 +275,10 @@ jobs:
             echo "| \`$IMAGE:$VERSION-debug\` | \`$DEBUG\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Step github-release: checked first, so that nothing is built while the version is not on Maven Central
-  on-central:
-    name: On Maven Central and Docker Hub
-    if: inputs.step == 'github-release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      VERSION: ${{ inputs.version }}
-      DRY_RUN: ${{ inputs.dry_run }}
-    steps:
-      - name: Is the version on repo1.maven.org and Docker Hub
-        run: |
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::version must be like 1.2.3, was '$VERSION'"
-            exit 1
-          fi
-          if [ "$DRY_RUN" = true ]; then
-            echo "::error::a dry run is only for the step central"
-            exit 1
-          fi
-          if [ "$GITHUB_REF" != refs/heads/master ]; then
-            echo "::error::a release runs from master only: run it with --ref master, not $GITHUB_REF"
-            exit 1
-          fi
-          pom="https://repo1.maven.org/maven2/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.pom"
-          if ! curl --silent --fail --head --output /dev/null "$pom"; then
-            echo "::error::$VERSION is not on repo1.maven.org yet: Central publishes in 10 to 60 minutes after the step central, and the sync to repo1 takes minutes more. Run this again later; if it is still missing after an hour, look at the deployment in the Central Portal"
-            exit 1
-          fi
-          for tag in "$VERSION" "$VERSION-distroless" "$VERSION-debug"; do
-            docker buildx imagetools inspect "descoped/data-collector:$tag" > /dev/null \
-              || { echo "::error::descoped/data-collector:$tag is not on Docker Hub: run the job images of the step central again"; exit 1; }
-          done
-
   github-release:
     name: GitHub release
-    needs: on-central
+    if: ${{ !inputs.dry_run }}
+    needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -419,6 +289,14 @@ jobs:
     steps:
       - name: The tag
         run: echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+
+      # The images the job images pushed, each variant under the version's tag
+      - name: Are the images on Docker Hub
+        run: |
+          for tag in "$VERSION" "$VERSION-distroless" "$VERSION-debug"; do
+            docker buildx imagetools inspect "descoped/data-collector:$tag" > /dev/null \
+              || { echo "::error::descoped/data-collector:$tag is not on Docker Hub: run the job images again"; exit 1; }
+          done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

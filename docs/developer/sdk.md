@@ -52,20 +52,20 @@ flowchart BT
 Every artifact has the group `io.descoped.dc`. Every module of the reactor is built and released with one version, so
 a plug-in or an application is built against one version of dc, and all the artifacts it uses have that version.
 
-The SDK's artifacts are on Maven Central from 4.0.0 on, the first release. Central is Maven's default repository, so
-a build needs nothing but the dependency. A release puts there the BOM and the artifacts it manages:
-`data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`, `data-collector-core`,
-`data-collector-testkit`, `data-collector-testutils`, and what their POMs need: the parent POM
-`data-collector-project`, `data-collector-server-base` (testutils depends on it) and
-`data-collector-connector-content-stream-rawdata` (the test kit's content store). Nothing else is on Central. The
-server and the plug-ins it ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
+The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
+repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
+decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
+`data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testutils`, and what
+their POMs need: the parent POM `data-collector-project`, `data-collector-server-base` (testutils depends on it) and
+`data-collector-connector-content-stream-rawdata` (the test kit's content store). The server and the plug-ins it
+ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
 `descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
 `discarding` and the store of host state `postgres` are built from the tag of the version, for example
 `./mvnw package -pl data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|
-| `data-collector-bom` | one version for every artifact on Maven Central | not applicable |
+| `data-collector-bom` | one version for every artifact of the SDK | not applicable |
 | `data-collector-api` | every plug-in | every package it exports to all modules ([The plug-in API](#the-plug-in-api)) |
 | `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
@@ -87,25 +87,20 @@ those of the plug-in API and the embedding API. The contracts of `io.descoped.dc
 
 ## Depending on the SDK
 
-A project that builds on a release of dc imports the BOM and then names each artifact without a version. Maven
-Central is Maven's default repository, so it names no repository.
-
-dc is not released yet: 4.0.0 is to be the first release on Central. Until then, and for development across
-repositories between releases, CI publishes SNAPSHOTs of every module but the samples and the simulators to
-Descoped's Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
+A project that builds on dc imports the BOM and then names each artifact without a version. No jar of dc is
+released: CI publishes SNAPSHOTs of every module but the samples, the collectors and the simulators to Descoped's
+Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
 `X.Y.Z-SNAPSHOT` on every push to `master`, and `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch
-([The build](build.md#snapshots)). A SNAPSHOT also has the modules that are not on Central. A project that builds
-on a SNAPSHOT adds the repository. dc's own POM reads it under the id `descoped-snapshots-public`; use the same id,
+([The build](build.md#snapshots)). How released versions will be distributed is not decided yet. A project adds the
+repository. dc's own POM reads it under the id `descoped-snapshots-public`; use the same id,
 never `descoped-snapshots`, which in CI holds the publishing token, so that Maven sends the repository no credentials
 that a `settings.xml` keeps for another id.
 
 ```xml
 <properties>
-    <!-- the version of dc to build against: a release, or a SNAPSHOT from maven.descoped.io -->
+    <!-- the version of dc to build against: a SNAPSHOT from maven.descoped.io -->
     <dc.version>...</dc.version>
 </properties>
-
-<!-- only for a SNAPSHOT -->
 
 <repositories>
     <repository>

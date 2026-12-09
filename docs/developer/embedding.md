@@ -95,8 +95,7 @@ The code in the sections below is from `Collect.java`, unless a section says oth
 ## Dependencies
 
 An application imports the BOM, `io.descoped.dc:data-collector-bom`, which manages the versions of the SDK's modules,
-and depends on the modules it uses. The SDK's modules are on Maven Central from 4.0.0 on, the first release, and a
-build needs nothing but the dependency. A SNAPSHOT is in Descoped's repository, which
+and depends on the modules it uses. The SDK's modules are SNAPSHOTs in Descoped's repository, which
 [the SDK](sdk.md#depending-on-the-sdk) tells how to add.
 
 ```xml

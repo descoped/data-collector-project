@@ -12,7 +12,7 @@ source's order, as a message on a content stream. 4.0.0 is a rebuild of 2.x arou
 - A specification is a text in a language of its own, checked before it runs. It cannot run code of its own.
 - dc crawls web sites, logs in with standard OAuth 2.0 or in a real browser, and holds back on its own for each host.
 - The server requires authentication, and credentials go only where the specification and the operator say.
-- It runs on JDK 27 and is released as a server image, and as an SDK on Maven Central.
+- It runs on JDK 27 and is released as a server image.
 - A fetcher, a query language, a signer or a content store can be added as a plug-in, without building dc.
 
 A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2.x wrote. Start with
@@ -130,10 +130,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The secrets client and the content store lock memory, so a container may need a higher limit
   (`--ulimit memlock=...`), or `safe.memory.lock=preferred` under the prefix of the secrets
   (`rawdata.encryption.safe.memory.lock`, for example).
-- A release is the image on Docker Hub and the SDK's jars on Maven Central, `io.descoped.dc`: the BOM
-  `data-collector-bom`, the plug-in API, the language and its model, the engine, the test kit and what they need
-  ([sdk]). The server and its plug-ins are in the image only. The tag is `v4.0.0`. SNAPSHOT jars are at
-  `https://maven.descoped.io/`.
+- A release is the image on Docker Hub. The server and its plug-ins are in the image only. The tag is `v4.0.0`.
+  The SDK's jars, `io.descoped.dc` (the BOM `data-collector-bom`, the plug-in API, the language and its model, the
+  engine, the test kit and what they need, [sdk]), are SNAPSHOTs at `https://maven.descoped.io/`.
 - All modules are in one repository with one version.
 - A `justfile` at the root replaces the `Makefile` and the scripts of the server and the examples: `just up` builds the
   image from the checkout and starts it with a browser for crawls, the topics written as Avro files to

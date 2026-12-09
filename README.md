@@ -18,8 +18,8 @@ You can use dc in two ways:
   duplicate positions (the integrity check), and copies an indexed topic to a new topic (recovery). It ships as a
   Docker image, `descoped/data-collector` on Docker Hub.
 - **As a library:** you read the text of a specification into its model and run it with a `Worker` in your own
-  application. The SDK's jars (the plug-in API, the language, the engine and the test kit) are on Maven Central under
-  `io.descoped.dc` from 4.0.0 on, the first release.
+  application. The SDK's jars (the plug-in API, the language, the engine and the test kit) are published as SNAPSHOTs
+  under `io.descoped.dc` to <https://maven.descoped.io/>; how released versions are distributed is not decided yet.
 
 ## Quick start
 
@@ -67,9 +67,9 @@ metrics, buckets), and the requests to the server.
 
 ## Modules
 
-Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image on Docker Hub and
-the SDK's jars on Maven Central ([The SDK: the artifacts](docs/developer/sdk.md#the-artifacts)); the server and its plug-ins are
-in the image only. Import `data-collector-bom` to align their versions:
+Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image on Docker Hub; the
+SDK's jars are SNAPSHOTs on maven.descoped.io ([The SDK: the artifacts](docs/developer/sdk.md#the-artifacts)), and the
+server and its plug-ins are in the image only. Import `data-collector-bom` to align their versions:
 
 ```xml
 <dependency>

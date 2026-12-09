@@ -48,8 +48,7 @@ The kit is a library for a test's class path. Add it with test scope:
 ```
 
 The version comes from the BOM, `data-collector-bom`, which manages the kit and testutils with the other modules of
-the SDK, all on Maven Central. [The SDK](sdk.md#the-artifacts) tells where the artifacts are published and how to
-import the BOM.
+the SDK. [The SDK](sdk.md#the-artifacts) tells where the artifacts are published and how to import the BOM.
 
 The kit's POM brings, with compile scope, `data-collector-api`, `data-collector-core`, `data-collector-dsl-model` (the
 reader of a text), `data-collector-testutils`, Jackson's databind, SLF4J and JUnit Jupiter. It brings the content store

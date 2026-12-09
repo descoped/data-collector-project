@@ -19,7 +19,6 @@
 
     <properties>
         <!-- build only: never deployed, installed or published (docs/releasing.md) -->
-        <skipPublishing>true</skipPublishing>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.install.skip>true</maven.install.skip>
     </properties>
