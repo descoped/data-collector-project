@@ -37,7 +37,7 @@ services:
 
   # The site to crawl, at a fixed address, which is the one the browsers may reach.
   site:
-    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     volumes:
       - ./site:/usr/share/nginx/html:ro
     networks:
@@ -77,7 +77,7 @@ services:
   # Runs once: submits crawl.dc to dc, waits until its task has ended, and shows what was collected. It runs the site's
   # image, which has a shell and curl.
   crawl:
-    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     entrypoint: [sh, /crawl/crawl.sh]
     volumes:
       - ./crawl.sh:/crawl/crawl.sh:ro
