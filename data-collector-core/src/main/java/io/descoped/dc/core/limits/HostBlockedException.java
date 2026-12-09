@@ -24,17 +24,15 @@ public final class HostBlockedException extends RuntimeException {
      * @param until when the block's cool-down ends, or {@code null} when it ends the run's work on the host
      */
     public HostBlockedException(String host, String why, boolean last, Instant until) {
-        super("The host " + host + " blocked dc (" + why + "): its requests are not sent while the block holds"
-                + holds(last, until));
-        this.host = host;
-    }
-
-    // how long the block holds, as the message says it
-    private static String holds(boolean last, Instant until) {
+        String holds;
         if (last) {
-            return ", and it holds for the rest of the run";
+            holds = ", and it holds for the rest of the run";
+        } else {
+            holds = until == null ? "" : ", until " + until.truncatedTo(ChronoUnit.SECONDS);
         }
-        return until == null ? "" : ", until " + until.truncatedTo(ChronoUnit.SECONDS);
+        super("The host " + host + " blocked dc (" + why + "): its requests are not sent while the block holds"
+                + holds);
+        this.host = host;
     }
 
     /**

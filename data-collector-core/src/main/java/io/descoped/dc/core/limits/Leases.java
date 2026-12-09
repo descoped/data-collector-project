@@ -259,40 +259,33 @@ final class Leases {
         int n = demands.length;
         int[] given = new int[n];
         int left = parts;
-        List<Integer> open = open(given, demands);
-        while (left > 0 && !open.isEmpty()) {
+        while (left > 0) {
+            List<Integer> open = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                if (given[i] < demands[i]) {
+                    open.add(i);
+                }
+            }
+            if (open.isEmpty()) {
+                break;
+            }
             int each = left / open.size();
             if (each == 0) {
-                // fewer parts are left than want more: one each, to those that had the least before, then the
-                // renewer, then by id
                 open.sort(Comparator.<Integer>comparingDouble(i -> before[i])
                         .thenComparing(i -> i == renewer ? 0 : 1)
                         .thenComparing(i -> ids[i]));
                 for (int k = 0; k < left; k++) {
                     given[open.get(k)]++;
                 }
-                left = 0;
-            } else {
-                for (int i : open) {
-                    int add = (int) Math.min(each, demands[i] - given[i]);
-                    given[i] += add;
-                    left -= add;
-                }
-                open = open(given, demands);
+                break;
+            }
+            for (int i : open) {
+                int add = (int) Math.min(each, demands[i] - given[i]);
+                given[i] += add;
+                left -= add;
             }
         }
         return given;
-    }
-
-    // the indexes of those given less than they want
-    private static List<Integer> open(int[] given, long[] demands) {
-        List<Integer> open = new ArrayList<>();
-        for (int i = 0; i < demands.length; i++) {
-            if (given[i] < demands[i]) {
-                open.add(i);
-            }
-        }
-        return open;
     }
 
     // the leases of the other instances that still count

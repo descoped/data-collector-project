@@ -198,8 +198,7 @@ public final class RobotsTxt {
     private static String normalize(String octets, boolean pattern) {
         StringBuilder normalized = new StringBuilder(octets.length());
         boolean query = false;
-        int i = 0;
-        while (i < octets.length()) {
+        for (int i = 0; i < octets.length(); i++) {
             char c = octets.charAt(i);
             if (c == '%' && i + 2 < octets.length() && HexFormat.isHexDigit(octets.charAt(i + 1))
                     && HexFormat.isHexDigit(octets.charAt(i + 2))) {
@@ -216,7 +215,6 @@ public final class RobotsTxt {
                 query |= c == '?';
                 normalized.append(c);
             }
-            i++;
         }
         return normalized.toString();
     }

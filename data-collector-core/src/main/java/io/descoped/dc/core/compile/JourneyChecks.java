@@ -80,13 +80,6 @@ final class JourneyChecks {
         if (journey.url() != null) {
             secret(journey.url(), at, "url", "the URL" + of);
         }
-        browserSteps(journey, at, of, code);
-        if (code) {
-            pageSteps(journey, at, of);
-        }
-    }
-
-    private void browserSteps(Journey journey, StepAddress at, String of, boolean code) {
         int last = journey.browserSteps().size() - 1;
         for (int i = 0; i <= last; i++) {
             JourneyStep step = journey.browserSteps().get(i);
@@ -103,15 +96,13 @@ final class JourneyChecks {
                     + " steps in the browser with wait for redirect: a login of the authorization code grant goes"
                     + " through it, and the person's login ends at the issuer's redirect");
         }
-    }
-
-    // a journey of the authorization code grant ends at the issuer's redirect, so its steps on the page read nothing
-    private void pageSteps(Journey journey, StepAddress at, String of) {
-        for (int i = 0; i < journey.steps().size(); i++) {
-            if (!(journey.steps().get(i) instanceof Call(_, var arguments) && arguments.isEmpty())) {
-                error(JourneyCodes.NO_PAGE, at.step("steps", i), null, "The step " + (i + 1) + " on the page" + of
-                        + " is not a call without arguments: the journey ends at the issuer's redirect, which dc"
-                        + " catches, and has no page to read");
+        if (code) {
+            for (int i = 0; i < journey.steps().size(); i++) {
+                if (!(journey.steps().get(i) instanceof Call(_, var arguments) && arguments.isEmpty())) {
+                    error(JourneyCodes.NO_PAGE, at.step("steps", i), null, "The step " + (i + 1) + " on the page" + of
+                            + " is not a call without arguments: the journey ends at the issuer's redirect, which dc"
+                            + " catches, and has no page to read");
+                }
             }
         }
     }

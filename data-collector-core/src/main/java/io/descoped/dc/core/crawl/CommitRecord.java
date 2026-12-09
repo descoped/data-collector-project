@@ -163,7 +163,21 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
             node.putArray(BATCH).add(batch[0]).add(batch[1]);
         }
         ArrayNode entries = node.putArray(APPENDED);
-        appended.forEach(entry -> written(entry, entries.addObject()));
+        for (CrawlEntry entry : appended) {
+            ObjectNode written = entries.addObject();
+            written.put(URL, entry.url());
+            written.put(FOUND, entry.found().label());
+            written.put(DEPTH, entry.depth());
+            if (entry.lastmod() != null) {
+                written.put(LASTMOD, entry.lastmod());
+            }
+            if (entry.overridden()) {
+                written.put("robots", "overridden");
+            }
+            if (entry.from() != null) {
+                written.put(FROM, entry.from());
+            }
+        }
         if (!seen.isEmpty()) {
             ArrayNode positions = node.putArray(SEEN);
             seen.forEach(positions::add);
@@ -176,43 +190,27 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
         }
         if (!sitemaps.isEmpty()) {
             ArrayNode reports = node.putArray(SITEMAPS);
-            sitemaps.forEach(report -> written(report, reports.addObject()));
+            for (SitemapReport report : sitemaps) {
+                ObjectNode written = reports.addObject();
+                written.put(URL, report.url());
+                written.put(DEPTH, report.depth());
+                written.put("outcome", report.outcome().label());
+                if (report.status() != null) {
+                    written.put(STATUS, report.status());
+                }
+                if (report.entries() != null) {
+                    written.put(ENTRIES, report.entries());
+                }
+                if (report.code() != null) {
+                    written.put("code", report.code());
+                }
+            }
         }
         node.put(ENDED, ended);
         try {
             return JSON.writeValueAsBytes(node);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("A commit record is plain JSON", e);
-        }
-    }
-
-    private static void written(CrawlEntry entry, ObjectNode written) {
-        written.put(URL, entry.url());
-        written.put(FOUND, entry.found().label());
-        written.put(DEPTH, entry.depth());
-        if (entry.lastmod() != null) {
-            written.put(LASTMOD, entry.lastmod());
-        }
-        if (entry.overridden()) {
-            written.put("robots", "overridden");
-        }
-        if (entry.from() != null) {
-            written.put(FROM, entry.from());
-        }
-    }
-
-    private static void written(SitemapReport report, ObjectNode written) {
-        written.put(URL, report.url());
-        written.put(DEPTH, report.depth());
-        written.put("outcome", report.outcome().label());
-        if (report.status() != null) {
-            written.put(STATUS, report.status());
-        }
-        if (report.entries() != null) {
-            written.put(ENTRIES, report.entries());
-        }
-        if (report.code() != null) {
-            written.put("code", report.code());
         }
     }
 
@@ -231,10 +229,23 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
                     || !node.path(ENDED).isBoolean()) {
                 throw unreadable();
             }
-            int[] batch = batch(node);
+            int[] batch = null;
+            if (node.has(BATCH)) {
+                JsonNode written = node.get(BATCH);
+                if (!written.isArray() || written.size() != 2 || !written.get(0).isInt() || !written.get(1).isInt()) {
+                    throw unreadable();
+                }
+                batch = new int[]{written.get(0).intValue(), written.get(1).intValue()};
+            }
             List<CrawlEntry> appended = new ArrayList<>();
             for (JsonNode entry : node.get(APPENDED)) {
-                appended.add(entry(entry));
+                if (CrawlEntry.Found.LINK.label().equals(entry.path(FOUND).asText()) && !entry.hasNonNull(FROM)) {
+                    throw unreadable();
+                }
+                appended.add(new CrawlEntry(text(entry, URL), CrawlEntry.Found.of(text(entry, FOUND)),
+                        entry.path(DEPTH).asInt(), entry.hasNonNull(LASTMOD) ? entry.get(LASTMOD).asText() : null,
+                        "overridden".equals(entry.path("robots").asText(null)),
+                        entry.hasNonNull(FROM) ? text(entry, FROM) : null));
             }
             List<String> seen = new ArrayList<>();
             for (JsonNode position : node.path(SEEN)) {
@@ -245,7 +256,11 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
             }
             List<SitemapReport> sitemaps = new ArrayList<>();
             for (JsonNode report : node.path(SITEMAPS)) {
-                sitemaps.add(report(report));
+                sitemaps.add(new SitemapReport(text(report, URL), report.path(DEPTH).asInt(),
+                        SitemapReport.Outcome.of(text(report, "outcome")),
+                        report.hasNonNull(STATUS) ? report.get(STATUS).intValue() : null,
+                        report.hasNonNull(ENTRIES) ? report.get(ENTRIES).intValue() : null,
+                        report.hasNonNull("code") ? report.get("code").asText() : null));
             }
             Boolean seeded = node.has(SEEDED) ? node.get(SEEDED).booleanValue() : null;
             if (batch == null && seeded == null || batch != null && seeded != null) {
@@ -260,36 +275,6 @@ public record CommitRecord(long commit, int[] batch, List<CrawlEntry> appended, 
         } catch (IOException | IllegalArgumentException | NullPointerException _) {
             throw unreadable();
         }
-    }
-
-    // the batch of a batch's record, or null for a record of the seeding
-    private static int[] batch(JsonNode node) {
-        if (!node.has(BATCH)) {
-            return null;
-        }
-        JsonNode written = node.get(BATCH);
-        if (!written.isArray() || written.size() != 2 || !written.get(0).isInt() || !written.get(1).isInt()) {
-            throw unreadable();
-        }
-        return new int[]{written.get(0).intValue(), written.get(1).intValue()};
-    }
-
-    private static CrawlEntry entry(JsonNode entry) {
-        if (CrawlEntry.Found.LINK.label().equals(entry.path(FOUND).asText()) && !entry.hasNonNull(FROM)) {
-            throw unreadable();
-        }
-        return new CrawlEntry(text(entry, URL), CrawlEntry.Found.of(text(entry, FOUND)),
-                entry.path(DEPTH).asInt(), entry.hasNonNull(LASTMOD) ? entry.get(LASTMOD).asText() : null,
-                "overridden".equals(entry.path("robots").asText(null)),
-                entry.hasNonNull(FROM) ? text(entry, FROM) : null);
-    }
-
-    private static SitemapReport report(JsonNode report) {
-        return new SitemapReport(text(report, URL), report.path(DEPTH).asInt(),
-                SitemapReport.Outcome.of(text(report, "outcome")),
-                report.hasNonNull(STATUS) ? report.get(STATUS).intValue() : null,
-                report.hasNonNull(ENTRIES) ? report.get(ENTRIES).intValue() : null,
-                report.hasNonNull("code") ? report.get("code").asText() : null);
     }
 
     private static String text(JsonNode node, String field) {

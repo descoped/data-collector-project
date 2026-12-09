@@ -214,18 +214,8 @@ public class HttpRequestDelegate implements Request {
                     throw new IllegalStateException("Unsupported method: " + method);
             }
 
-            copyHeaders(httpRequestBuilder);
-
-            httpRequestBuilder.expectContinue(enableExpectContinue);
-
-            if (timeoutDuration != null) httpRequestBuilder.timeout(timeoutDuration);
-
-            return new HttpRequestDelegate(httpRequestBuilder.build());
-        }
-
-        // copy request-headers to HttpRequest; the JDK's refusal quotes the value, which may be a secret, so it is
-        // replaced by one that names the header only, without the JDK's exception as its cause
-        private void copyHeaders(HttpRequest.Builder httpRequestBuilder) {
+            // copy request-headers to HttpRequest; the JDK's refusal quotes the value, which may be a secret, so it is
+            // replaced by one that names the header only, without the JDK's exception as its cause
             for (Map.Entry<String, List<String>> entry : headers.asMap().entrySet()) {
                 for (String value : entry.getValue()) {
                     try {
@@ -237,6 +227,12 @@ public class HttpRequestDelegate implements Request {
                     }
                 }
             }
+
+            httpRequestBuilder.expectContinue(enableExpectContinue);
+
+            if (timeoutDuration != null) httpRequestBuilder.timeout(timeoutDuration);
+
+            return new HttpRequestDelegate(httpRequestBuilder.build());
         }
 
     }

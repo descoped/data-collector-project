@@ -59,23 +59,6 @@ public final class CrawlReplay {
             throw notReplayed(seeded ? "a record of the seeding follows its end" : "a batch comes before the"
                     + " seeding has ended");
         }
-        appended(next);
-        seen(next);
-        next.sitemaps().forEach(report -> reported.merge(report.url(), 1, Integer::sum));
-        if (next.isSeeding()) {
-            seeded = next.seeded();
-        } else {
-            batch(next);
-        }
-        if (next.commit() == 1) {
-            started = next.started();
-        }
-        failing = next.failing();
-        ended = next.ended();
-        commit = next.commit();
-    }
-
-    private void appended(CommitRecord next) {
         for (CrawlEntry entry : next.appended()) {
             if (frontier.offer(entry) != Frontier.Fate.APPENDED) {
                 throw notReplayed("an entry is appended twice, or past the most entries");
@@ -84,9 +67,6 @@ public final class CrawlReplay {
                 lastEntryIndex = frontier.size() - 1;
             }
         }
-    }
-
-    private void seen(CommitRecord next) {
         for (String position : next.seen()) {
             try {
                 frontier.seePosition(position);
@@ -94,14 +74,22 @@ public final class CrawlReplay {
                 throw notReplayed("a position seen is not one of a crawl");
             }
         }
-    }
-
-    private void batch(CommitRecord next) {
-        int[] batch = next.batch();
-        if (batch[0] != batchEnd || batch[1] <= batch[0] || batch[1] > frontier.size()) {
-            throw notReplayed("a batch does not start where the batch before it ended");
+        next.sitemaps().forEach(report -> reported.merge(report.url(), 1, Integer::sum));
+        if (next.isSeeding()) {
+            seeded = next.seeded();
+        } else {
+            int[] batch = next.batch();
+            if (batch[0] != batchEnd || batch[1] <= batch[0] || batch[1] > frontier.size()) {
+                throw notReplayed("a batch does not start where the batch before it ended");
+            }
+            batchEnd = batch[1];
         }
-        batchEnd = batch[1];
+        if (next.commit() == 1) {
+            started = next.started();
+        }
+        failing = next.failing();
+        ended = next.ended();
+        commit = next.commit();
     }
 
     /**

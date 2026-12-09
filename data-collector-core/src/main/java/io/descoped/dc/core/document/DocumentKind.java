@@ -262,8 +262,11 @@ public enum DocumentKind {
         boolean contentTypes = false;
         DocumentKind office = null;
         for (int i = 0; i < entries; i++) {
-            int nameLength = nameLength(zip, at);
-            if (nameLength < 0) {
+            if (at < 0 || at > zip.length - DIRECTORY_ENTRY_BYTES || !starts(zip, at, "PK\u0001\u0002")) {
+                break;
+            }
+            int nameLength = number(zip, at + 28, 2);
+            if (nameLength > zip.length - at - DIRECTORY_ENTRY_BYTES) {
                 break;
             }
             String name = new String(zip, at + DIRECTORY_ENTRY_BYTES, nameLength, StandardCharsets.UTF_8);
@@ -274,15 +277,6 @@ public enum DocumentKind {
             at += DIRECTORY_ENTRY_BYTES + nameLength + number(zip, at + 30, 2) + number(zip, at + 32, 2);
         }
         return contentTypes && office != null ? office : ZIP;
-    }
-
-    // the length of the name of the directory's entry at a place; -1 when no whole entry is there
-    private static int nameLength(byte[] zip, int at) {
-        if (at < 0 || at > zip.length - DIRECTORY_ENTRY_BYTES || !starts(zip, at, "PK\u0001\u0002")) {
-            return -1;
-        }
-        int nameLength = number(zip, at + 28, 2);
-        return nameLength > zip.length - at - DIRECTORY_ENTRY_BYTES ? -1 : nameLength;
     }
 
     private static DocumentKind application(String name) {

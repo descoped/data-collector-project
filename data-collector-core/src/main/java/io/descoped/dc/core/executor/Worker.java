@@ -342,7 +342,13 @@ public class Worker {
         boolean observersFinished = false;
         try {
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally update WorkerStatus", workerId);
-            workerStatus = status(failure.get());
+            if (failure.get() == null) {
+                workerStatus = WorkerStatus.COMPLETED;
+            } else if (failure.get() instanceof TerminationException || failure.get().getCause() instanceof TerminationException) {
+                workerStatus = WorkerStatus.CANCELED;
+            } else {
+                workerStatus = WorkerStatus.FAILED;
+            }
 
             // before the topics are closed, so that the health monitor has the outcome before the worker
             // observers
@@ -356,7 +362,31 @@ public class Worker {
                 close(credentials::close, failure);
             }
 
-            closeContentStore(failure);
+            ContentStore contentStore = engine.contentStore();
+            // content this run buffered and did not publish is never published by a later run (#72): after the
+            // run of the engine, so no entry of this run buffers more, and before onFinish, so a run the
+            // observers start next is not touched
+            String topic = engine.topic();
+            if (topic != null && contentStore != null && !contentStore.isClosed()) {
+                close(() -> contentStore.discard(topic), failure);
+            }
+            // the topics are closed once, after the run and the discard; a store the worker made is closed too, so
+            // a later worker on the same topic is not refused as a second writer (C1, C2)
+            if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
+                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
+                // each close runs even when the one before it fails, so a store the worker made always releases
+                // its writer lock; a close that fails is added to the run's failure
+                if (topic != null) {
+                    close(() -> contentStore.closeTopic(topic), failure);
+                }
+                if (pageTopic != null) {
+                    close(() -> contentStore.closeTopic(pageTopic), failure);
+                }
+                if (closeContentStoreOnWorkerCompletion) {
+                    if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
+                    close(contentStore::close, failure);
+                }
+            }
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally fire observer onFinish", workerId);
             observersFinished = true;
@@ -368,46 +398,6 @@ public class Worker {
 
             if (!observersFinished) {
                 finishObservers(startedObservers, workerStatus, failure);
-            }
-        }
-    }
-
-    // how a run ended: completed, canceled by a termination, or failed
-    private static WorkerStatus status(Throwable failure) {
-        if (failure == null) {
-            return WorkerStatus.COMPLETED;
-        }
-        if (failure instanceof TerminationException || failure.getCause() instanceof TerminationException) {
-            return WorkerStatus.CANCELED;
-        }
-        return WorkerStatus.FAILED;
-    }
-
-    // the discard of what the run buffered, and the close of its topics and of a store the worker made
-    private void closeContentStore(AtomicReference<Throwable> failure) {
-        ContentStore contentStore = engine.contentStore();
-        // content this run buffered and did not publish is never published by a later run (#72): after the
-        // run of the engine, so no entry of this run buffers more, and before onFinish, so a run the
-        // observers start next is not touched
-        String topic = engine.topic();
-        if (topic != null && contentStore != null && !contentStore.isClosed()) {
-            close(() -> contentStore.discard(topic), failure);
-        }
-        // the topics are closed once, after the run and the discard; a store the worker made is closed too, so
-        // a later worker on the same topic is not refused as a second writer (C1, C2)
-        if (!keepContentStoreOpenOnWorkerCompletion && contentStore != null && !contentStore.isClosed()) {
-            if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close topics", workerId);
-            // each close runs even when the one before it fails, so a store the worker made always releases
-            // its writer lock; a close that fails is added to the run's failure
-            if (topic != null) {
-                close(() -> contentStore.closeTopic(topic), failure);
-            }
-            if (pageTopic != null) {
-                close(() -> contentStore.closeTopic(pageTopic), failure);
-            }
-            if (closeContentStoreOnWorkerCompletion) {
-                if (LOG.isDebugEnabled()) LOG.debug("[{}] Finally close the content store the worker made", workerId);
-                close(contentStore::close, failure);
             }
         }
     }
@@ -796,13 +786,23 @@ public class Worker {
             CommittedPositions committed = new CommittedPositions();
             services.register(CommittedPositions.class, committed);
 
-            CompiledModel compiled = compiled();
+            // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can
+            // run without a worker; one that does not pass every step does not run
+            SpecificationCheck check = SpecificationCheck.of(model, parameters);
+            if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
+                LOG.info("Execute specification:\n{}", MaskedModel.dump(model,
+                        ModelEngine.masking(configurationMap, model)));
+            }
+            if (check.hasErrors()) {
+                throw new PlanException(check.diagnostics());
+            }
+            CompiledModel compiled = check.compiledModel();
             services.register(CompiledQueries.class, compiled.queries());
 
             services.register(ProcessorRegistry.class,
                     ProcessorRegistry.resolve(ModelEngineRun.processorNames(model), processors));
 
-            if (sslFactoryBundleName == null && (sslFactoryScanDirectory != null || businessSSLResourceSupplier != null)) {
+            if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
                 // a model that names no certificate has no bundle, and a client without one
                 sslFactoryBundleName = model.certificate();
             }
@@ -831,7 +831,12 @@ public class Worker {
 
             // the task's settings, or the configuration's defaults. A process step gets a new processor of its name,
             // created with the worker's services; the events are given when the run starts
-            requireTaskSettings();
+            if (numberOfIterations != null && numberOfIterations < 1) {
+                throw new IllegalArgumentException("The limit is less than 1");
+            }
+            if (readAhead != null && readAhead < 0) {
+                throw new IllegalArgumentException("The read-ahead is less than 0");
+            }
             Map<String, String> configured = configurationMap.asMap();
             Integer limit = numberOfIterations != null ? numberOfIterations : taskNumber(configured, TASK_LIMIT, 1);
             Integer ahead = readAhead != null ? readAhead : taskNumber(configured, TASK_READ_AHEAD, 0);
@@ -843,29 +848,6 @@ public class Worker {
                     committed, processors(services), EngineEvents.NONE, limiters(), guard, previous, clock);
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
-        }
-
-        // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can run
-        // without a worker; one that does not pass every step does not run
-        private CompiledModel compiled() {
-            SpecificationCheck check = SpecificationCheck.of(model, parameters);
-            if (printConfiguration && !check.hasErrors() && LOG.isInfoEnabled()) {
-                LOG.info("Execute specification:\n{}", MaskedModel.dump(model,
-                        ModelEngine.masking(configurationMap, model)));
-            }
-            if (check.hasErrors()) {
-                throw new PlanException(check.diagnostics());
-            }
-            return check.compiledModel();
-        }
-
-        private void requireTaskSettings() {
-            if (numberOfIterations != null && numberOfIterations < 1) {
-                throw new IllegalArgumentException("The limit is less than 1");
-            }
-            if (readAhead != null && readAhead < 0) {
-                throw new IllegalArgumentException("The read-ahead is less than 0");
-            }
         }
 
         // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name

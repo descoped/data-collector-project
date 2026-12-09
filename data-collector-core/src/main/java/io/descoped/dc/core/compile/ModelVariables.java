@@ -250,12 +250,6 @@ final class ModelVariables {
                         "the source's header " + name);
             }
         });
-        defaults();
-        notSeen = IN_A_FUNCTION;
-    }
-
-    // a default reads the parameters written before it; one a task gives is not read
-    private void defaults() {
         Set<String> before = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
             if (!given.containsKey(name)) {
@@ -269,6 +263,7 @@ final class ModelVariables {
             }
             before.add(name);
         });
+        notSeen = IN_A_FUNCTION;
     }
 
     // a request reads its names; its steps then read its response

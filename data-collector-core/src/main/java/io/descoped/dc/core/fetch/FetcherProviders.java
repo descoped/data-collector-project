@@ -111,42 +111,32 @@ public final class FetcherProviders {
                 throw new IllegalStateException("A fetcher provider cannot be read: " + provider.getClass().getName()
                         + " failed with " + e.getClass().getName(), e);
             }
-            requireName(provider, name);
+            if (!Template.isName(name)) {
+                throw new IllegalStateException("A fetcher provider's name is not a name: "
+                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
+            }
+            if (FetchInfo.HTTP.equals(name) || LanguageWords.taken(name)) {
+                throw new IllegalStateException("A fetcher provider's name is http, dc's own fetcher, a word of the"
+                        + " language or the name of one of its features, which no feature may take: '" + name
+                        + "' (" + provider.getClass().getName() + ")");
+            }
             if (version == null || meaning == null) {
                 throw new IllegalStateException("The fetcher provider '" + name + "' gives no version or no meaning");
             }
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("Two fetcher providers give the name '" + name + "'");
             }
-            byName.put(name, new Provider(provider, version, meaning, options(name, options)));
+            List<FetcherOption> copy = List.copyOf(options == null ? List.of() : options);
+            Set<String> seen = new HashSet<>();
+            for (FetcherOption option : copy) {
+                if (!Template.isName(option.name()) || !seen.add(option.name())) {
+                    throw new IllegalStateException("The fetcher provider '" + name + "' gives an option whose name"
+                            + " is not a name, or gives one twice: '" + option.name() + "'");
+                }
+            }
+            byName.put(name, new Provider(provider, version, meaning, copy));
         }
         return new FetcherProviders(byName);
-    }
-
-    // a provider's name is a name, and none dc or the language has
-    private static void requireName(FetcherProvider provider, String name) {
-        if (!Template.isName(name)) {
-            throw new IllegalStateException("A fetcher provider's name is not a name: "
-                    + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-        }
-        if (FetchInfo.HTTP.equals(name) || LanguageWords.taken(name)) {
-            throw new IllegalStateException("A fetcher provider's name is http, dc's own fetcher, a word of the"
-                    + " language or the name of one of its features, which no feature may take: '" + name
-                    + "' (" + provider.getClass().getName() + ")");
-        }
-    }
-
-    // a copy of a provider's options, each with a name of its own
-    private static List<FetcherOption> options(String name, List<FetcherOption> options) {
-        List<FetcherOption> copy = List.copyOf(options == null ? List.of() : options);
-        Set<String> seen = new HashSet<>();
-        for (FetcherOption option : copy) {
-            if (!Template.isName(option.name()) || !seen.add(option.name())) {
-                throw new IllegalStateException("The fetcher provider '" + name + "' gives an option whose name"
-                        + " is not a name, or gives one twice: '" + option.name() + "'");
-            }
-        }
-        return copy;
     }
 
     /**

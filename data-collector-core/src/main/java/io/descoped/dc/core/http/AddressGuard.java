@@ -174,29 +174,25 @@ public final class AddressGuard {
             String[] entries = list.strip().split("[,\\s]+");
             for (int i = 0; i < entries.length; i++) {
                 String entry = entries[i].strip();
-                if (!entry.isEmpty()) {
-                    allow(entry, i, allowed, names);
+                if (entry.isEmpty()) {
+                    continue;
+                }
+                try {
+                    if (entry.contains("/") || isLiteral(entry)) {
+                        allowed.add(Block.of(entry.contains("/") ? entry : entry + "/" + width(entry)));
+                    } else if (entry.matches("[A-Za-z0-9.-]+") && !isNumber(name(entry))) {
+                        names.add(name(entry));
+                    } else {
+                        throw new IllegalArgumentException();
+                    }
+                } catch (IllegalArgumentException _) {
+                    throw new IllegalArgumentException(ALLOWED_KEY + ": entry " + (i + 1) + " is not a CIDR, an"
+                            + " address or a host name");
                 }
             }
         }
         Set<String> mapped = HostMappingClient.parse(configuration.get(HostMappingClient.SETTING)).keySet();
         return new AddressGuard(resolver, List.copyOf(allowed), Set.copyOf(names), Set.copyOf(mapped), NOTHING_MORE);
-    }
-
-    // an entry of the allow list: a CIDR or an address is a block, else a host name; the message never shows it
-    private static void allow(String entry, int i, List<Block> allowed, Set<String> names) {
-        try {
-            if (entry.contains("/") || isLiteral(entry)) {
-                allowed.add(Block.of(entry.contains("/") ? entry : entry + "/" + width(entry)));
-            } else if (entry.matches("[A-Za-z0-9.-]+") && !isNumber(name(entry))) {
-                names.add(name(entry));
-            } else {
-                throw new IllegalArgumentException();
-            }
-        } catch (IllegalArgumentException _) {
-            throw new IllegalArgumentException(ALLOWED_KEY + ": entry " + (i + 1) + " is not a CIDR, an"
-                    + " address or a host name");
-        }
     }
 
     /**
@@ -249,12 +245,23 @@ public final class AddressGuard {
         if (uri.getScheme() == null) {
             return;
         }
-        Target target = target(uri);
-        if (target == null) {
-            return;
+        String origin;
+        String host = uri.getHost();
+        if (host != null) {
+            origin = HostMappingClient.origin(uri);
+            if (mapped.contains(origin)) {
+                return;
+            }
+        } else {
+            // a host java.net.URI does not read as one, such as a number of an old form of IPv4: from the authority
+            String authority = authority(uri.getRawAuthority());
+            if (authority == null) {
+                return;
+            }
+            host = hostOf(authority);
+            origin = uri.getScheme().toLowerCase(Locale.ROOT) + "://" + authority.toLowerCase(Locale.ROOT);
         }
-        String origin = target.origin();
-        String name = name(target.host());
+        String name = name(host);
         if (isNumber(name) && !isQuad(name)) {
             throw refused(origin, "a number that is not an IPv4 address in its canonical form");
         }
@@ -267,11 +274,26 @@ public final class AddressGuard {
         }
         List<InetAddress> addresses;
         if (isLiteral(name)) {
-            addresses = List.of(literal(origin, name));
+            try {
+                addresses = List.of(InetAddress.ofLiteral(name));
+            } catch (IllegalArgumentException _) {
+                throw refused(origin, "an address dc cannot read");
+            }
         } else if (!resolve) {
             return;
         } else {
-            addresses = resolved(origin, name, named);
+            try {
+                addresses = resolver.resolve(name);
+            } catch (UnknownHostException | RuntimeException _) {
+                addresses = List.of();
+            }
+            if (addresses.isEmpty()) {
+                if (named) {
+                    return;
+                }
+                throw new AddressRefusedException(UNRESOLVED + ": the host of " + origin + " cannot be resolved,"
+                        + " so its address cannot be checked", false);
+            }
         }
         for (InetAddress address : addresses) {
             String kind = kind(address, named);
@@ -279,50 +301,6 @@ public final class AddressGuard {
                 throw refused(origin, kind);
             }
         }
-    }
-
-    // the origin of a URL and its host as written; null when it has no host, or the host mapping sends it elsewhere
-    private Target target(URI uri) {
-        String host = uri.getHost();
-        if (host != null) {
-            String origin = HostMappingClient.origin(uri);
-            return mapped.contains(origin) ? null : new Target(origin, host);
-        }
-        // a host java.net.URI does not read as one, such as a number of an old form of IPv4: from the authority
-        String authority = authority(uri.getRawAuthority());
-        if (authority == null) {
-            return null;
-        }
-        return new Target(uri.getScheme().toLowerCase(Locale.ROOT) + "://" + authority.toLowerCase(Locale.ROOT),
-                hostOf(authority));
-    }
-
-    private static InetAddress literal(String origin, String name) {
-        try {
-            return InetAddress.ofLiteral(name);
-        } catch (IllegalArgumentException _) {
-            throw refused(origin, "an address dc cannot read");
-        }
-    }
-
-    // the addresses of a host's name; none when the text names a host that cannot be resolved, which is left to the
-    // client, and refused when it does not
-    private List<InetAddress> resolved(String origin, String name, boolean named) {
-        List<InetAddress> addresses;
-        try {
-            addresses = resolver.resolve(name);
-        } catch (UnknownHostException | RuntimeException _) {
-            addresses = List.of();
-        }
-        if (addresses.isEmpty() && !named) {
-            throw new AddressRefusedException(UNRESOLVED + ": the host of " + origin + " cannot be resolved,"
-                    + " so its address cannot be checked", false);
-        }
-        return addresses;
-    }
-
-    // where a URL goes: its origin, and its host as written
-    private record Target(String origin, String host) {
     }
 
     private void askApplication(String origin) {

@@ -196,7 +196,12 @@ public final class HostLimiters {
                 handed = pending.get(host);
                 seen = written;
             }
-            Optional<StoredHost> kept = existing != null ? Optional.empty() : handedOrRead(host, handed, true);
+            Optional<StoredHost> kept;
+            if (existing != null) {
+                kept = Optional.empty();
+            } else {
+                kept = handed != null ? fresh(handed.state()) : read(host, true);
+            }
             Gate gate;
             List<Runnable> dropped;
             boolean sweep;
@@ -470,7 +475,7 @@ public final class HostLimiters {
                 return true;
             }
             Instant now = clocks.wall().instant();
-            Optional<StoredHost> kept = handedOrRead(host, handed, false);
+            Optional<StoredHost> kept = handed != null ? fresh(handed.state()) : read(host, false);
             if (kept.isEmpty() || !kept.get().blockedAt(now)) {
                 return false;
             }
@@ -1019,11 +1024,6 @@ public final class HostLimiters {
 
     // a state kept, fresh: a block past its time dropped (its count kept), a ceiling past the forget time dropped; a
     // host not written for twice the forget time, with no block in force, is nothing
-    // what was handed to be written of a host and is not yet, or else what the store keeps of it
-    private Optional<StoredHost> handedOrRead(String host, Pending handed, boolean forgetStale) {
-        return handed != null ? fresh(handed.state()) : read(host, forgetStale);
-    }
-
     private Optional<StoredHost> fresh(StoredHost state) {
         Instant now = clocks.wall().instant();
         boolean blocked = state.blockedAt(now);

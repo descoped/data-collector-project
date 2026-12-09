@@ -56,8 +56,6 @@ public final class JqLanguage implements QueryLanguage {
     // where jq's parser and lexer say they found a problem
     private static final Pattern JQ_POSITION = Pattern.compile("at line (\\d+), column (\\d+)");
     private static final String JQ_END = "Encountered \"<EOF>\"";
-    // what a failure says a document is when there is none
-    private static final String NOTHING = "nothing";
 
     static {
         BuiltinFunctionLoader.getInstance().loadFunctions(JQ_VERSION, JQ_ROOT);
@@ -145,7 +143,7 @@ public final class JqLanguage implements QueryLanguage {
         }
         if (!(document instanceof ObjectNode object)) {
             throw new QueryException("A jq query reads a JSON object at the top of a document: "
-                    + Masking.body(bytes, contentType()) + " is " + (document == null ? NOTHING
+                    + Masking.body(bytes, contentType()) + " is " + (document == null ? "nothing"
                     : document.getNodeType().name().toLowerCase(Locale.ROOT)));
         }
         return object;
@@ -168,7 +166,7 @@ public final class JqLanguage implements QueryLanguage {
         public List<?> split(Object document, List<QueryBinding> bindings) {
             if (!(document instanceof ObjectNode json)) {
                 throw new QueryException("A jq query splits a JSON object, not "
-                        + (document == null ? NOTHING : document.getClass().getSimpleName()));
+                        + (document == null ? "nothing" : document.getClass().getSimpleName()));
             }
             if (json.isEmpty()) {
                 return List.of();
@@ -186,7 +184,7 @@ public final class JqLanguage implements QueryLanguage {
         public Object value(Object document, List<QueryBinding> bindings) {
             if (!(document instanceof JsonNode json)) {
                 throw new QueryException("A jq query reads JSON, not "
-                        + (document == null ? NOTHING : document.getClass().getSimpleName()));
+                        + (document == null ? "nothing" : document.getClass().getSimpleName()));
             }
             try {
                 List<JsonNode> result = new ArrayList<>();
