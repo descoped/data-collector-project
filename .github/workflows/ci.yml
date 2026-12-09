@@ -287,8 +287,11 @@ jobs:
 
       # A pull request waits for SonarCloud's quality gate and fails when the gate fails, so nothing reaches master that
       # the analysis refuses. On master the analysis only records: a SonarCloud outage must not fail master's build.
+      # A pull request from a fork gets no secrets, so it has no token: it is built and tested, and not analysed.
       - name: SonarCloud
-        if: env.ANALYSE == 'true'
+        if: >-
+          env.ANALYSE == 'true'
+          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
