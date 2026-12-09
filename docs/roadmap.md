@@ -13,8 +13,9 @@ gives is in [What's new](whats-new.md).
 ## Next
 
 - **The first release.** dc is built from this repository and runs, but no release is out: there is no image on
-  Docker Hub, and you build it yourself ([Getting started](user/getting-started.md)). A release is the server image,
-  in three variants for amd64 and arm64 ([The build](developer/build.md)).
+  Docker Hub, and you build it yourself ([Getting started](user/getting-started.md)). A release is the server image
+  on Docker Hub, in three variants for amd64 and arm64, and the SDK's jars on Maven Central
+  ([Releasing](releasing.md)).
 - **Work in processes of its own.** Today every step of a run, a `process` step's processor included, runs in the
   server's own process ([The engine](developer/engine.md)). The work on the entries of a page is to be able to run in
   processes or containers that dc starts, with the same stream: the same positions, in the same order, each once.

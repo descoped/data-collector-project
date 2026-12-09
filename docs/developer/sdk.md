@@ -52,18 +52,31 @@ flowchart BT
 Every artifact has the group `io.descoped.dc`. Every module of the reactor is built and released with one version, so
 a plug-in or an application is built against one version of dc, and all the artifacts it uses have that version.
 
+The SDK's artifacts are on Maven Central from 4.0.0 on, the first release. Central is Maven's default repository, so
+a build needs nothing but the dependency. A release puts there the BOM and the artifacts it manages:
+`data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`, `data-collector-core`,
+`data-collector-testkit`, `data-collector-testutils`, and what their POMs need: the parent POM
+`data-collector-project`, `data-collector-server-base` (testutils depends on it) and
+`data-collector-connector-content-stream-rawdata` (the test kit's content store). Nothing else is on Central. The
+server and the plug-ins it ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
+`descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
+`discarding` and the store of host state `postgres` are built from the tag of the version, for example
+`./mvnw package -pl data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
+
 | Artifact | For | What is stable in it |
 |---|---|---|
-| `data-collector-bom` | one version for every artifact below | not applicable |
+| `data-collector-bom` | one version for every artifact on Maven Central | not applicable |
 | `data-collector-api` | every plug-in | every package it exports to all modules ([The plug-in API](#the-plug-in-api)) |
 | `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
 | `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
 | `data-collector-testutils` | the tests of a plug-in: the contracts | the classes whose Javadoc says they are stable as part of the test kit (`ScriptedSource`, `RecordedSource`, `RefusingContentStore`, `TestServer`, `TestServerExtension`, `TestUriResolver`); the rest is what dc's own tests need |
-| `data-collector-connector-content-stream-rawdata`, `-discarding` | the content stores an application opens by name | they export nothing; they are found as providers |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres` | they export nothing; they are found as providers |
-| `data-collector-server-base`, `data-collector-server` | the server | no part of the SDK |
+| `data-collector-connector-content-stream-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
+| `data-collector-server-base` | the Undertow application that the test server of testutils runs on | no part of the SDK; not stable in 4.x |
+| `data-collector-connector-content-stream-discarding` | the content store `discarding`, the default of a `Worker` built without a connector setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
+| `data-collector-server` | the server; in the image only | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
 the language and their versions ([The specification language](../language/README.md)).
@@ -74,20 +87,25 @@ those of the plug-in API and the embedding API. The contracts of `io.descoped.dc
 
 ## Depending on the SDK
 
-dc is not released yet, and no artifact of dc is published to Maven Central. CI publishes SNAPSHOTs of every module
-but the samples and the simulators to Descoped's Maven repository, which anyone can read without credentials at
-<https://maven.descoped.io/>. It publishes on every push to `master`, and on a run started by hand on a branch, under
-the version `X.Y.Z-<branch>-SNAPSHOT`.
+A project that builds on a release of dc imports the BOM and then names each artifact without a version. Maven
+Central is Maven's default repository, so it names no repository.
 
-A project that builds on dc names the repository, imports the BOM, and then names each artifact without a version.
-dc's own POM reads the repository under the id `descoped-snapshots-public`; use the same id, so that Maven sends the
-repository no credentials that a `settings.xml` keeps for another id.
+dc is not released yet: 4.0.0 is to be the first release on Central. Until then, and for development across
+repositories between releases, CI publishes SNAPSHOTs of every module but the samples and the simulators to
+Descoped's Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
+`X.Y.Z-SNAPSHOT` on every push to `master`, and `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch
+([The build](build.md#snapshots)). A SNAPSHOT also has the modules that are not on Central. A project that builds
+on a SNAPSHOT adds the repository. dc's own POM reads it under the id `descoped-snapshots-public`; use the same id,
+never `descoped-snapshots`, which in CI holds the publishing token, so that Maven sends the repository no credentials
+that a `settings.xml` keeps for another id.
 
 ```xml
 <properties>
-    <!-- the version of dc to build against: a SNAPSHOT until dc is released -->
+    <!-- the version of dc to build against: a release, or a SNAPSHOT from maven.descoped.io -->
     <dc.version>...</dc.version>
 </properties>
+
+<!-- only for a SNAPSHOT -->
 
 <repositories>
     <repository>
@@ -129,7 +147,8 @@ repository no credentials that a `settings.xml` keeps for another id.
 
 That is what a plug-in depends on. An application that embeds dc depends on `data-collector-core`,
 `data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
-dc's own modules and nothing else: a plug-in names the versions of the libraries it brings itself.
+the SDK's modules, the ones on Central, and nothing else: a plug-in names the versions of the libraries it brings
+itself.
 
 dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,
 a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embedding.md) gives the flags).

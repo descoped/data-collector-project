@@ -80,9 +80,24 @@ docker build -t data-collector:debug --target debug data-collector-server
 `make build-data-collector-dev-image` in `examples/` does the Maven build and builds the debug image as
 `data-collector:dev`, which the `-dev` targets of the [Makefile](#the-compose-setups) use.
 
-dc is not released yet. It is to be published on Docker Hub as `descoped/data-collector`: the regular image as
-`latest` and its version, the others with `-distroless` and `-debug` after the version, and as `distroless` and
-`debug`. Each published image is to have an SBOM and the provenance of its build, and to be signed with cosign.
+A release publishes the three variants on Docker Hub as `descoped/data-collector`, each for amd64 and arm64, with an
+SBOM and the provenance of its build, and signed with cosign ([Releasing](../releasing.md)). dc is not released yet:
+4.0.0 is to be the first release, and until then you build the image yourself, as above.
+
+| Tags | Variant |
+|---|---|
+| `X.Y.Z`, `X.Y`, `X`, `latest` | regular |
+| `X.Y.Z-distroless`, `X.Y-distroless`, `X-distroless`, `distroless` | distroless |
+| `X.Y.Z-debug`, `X.Y-debug`, `X-debug`, `debug` | debug |
+
+The tags `X.Y`, `X` and `latest` move to every release. Each image is signed by its digest, keylessly, by the
+identity of the release workflow on GitHub, so every tag of it carries the signature. To check one:
+
+```sh
+cosign verify descoped/data-collector:X.Y.Z \
+  --certificate-identity-regexp '^https://github.com/descoped/data-collector-project/.github/workflows/release.yml@refs/heads/master$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 What is in each image:
 
@@ -498,8 +513,8 @@ than one instance would. They do when they share one store, `postgres`, in Postg
 budget, and each instance holds a lease on a share of it, renewed every `data.collector.limits.lease` (10 seconds by
 default).
 
-The store `postgres` is a plug-in, which the image does not ship. Build its jar from the repository, at the version of
-the image, and add it as a [plug-in](#adding-plug-ins):
+The store `postgres` is a plug-in, which the image does not ship, and it is not on Maven Central (only the SDK is).
+Build its jar from the tag of the image's version (`v<version>`), and add it as a [plug-in](#adding-plug-ins):
 
 ```sh
 ./mvnw package -pl data-collector-limits-postgres -am -DskipTests

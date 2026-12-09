@@ -23,6 +23,7 @@ released yet; [What's new](whats-new.md) says what its first release gives.
 |---|---|
 | [What's new](whats-new.md) | What the coming release gives you, and what to do when moving to it. |
 | [Roadmap](roadmap.md) | What dc is to do next, and what is being considered. |
+| [Releasing](releasing.md) | How a release is made: the SDK's jars on Maven Central, the image on Docker Hub, the GitHub release, and the SNAPSHOTs between releases. |
 | [Glossary](glossary.md) | The terms of this documentation, each with one meaning. |
 
 ## For those who use dc

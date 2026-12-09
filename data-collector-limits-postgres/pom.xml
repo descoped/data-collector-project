@@ -15,6 +15,11 @@
     <name>Data Collector Limits Postgres</name>
     <description>Store of host state `postgres`: the host limiter's budgets and the leases of the instances of dc that share them, in PostgreSQL.</description>
 
+    <properties>
+        <!-- not the SDK's: never on Maven Central (docs/releasing.md) -->
+        <skipPublishing>true</skipPublishing>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.descoped.dc</groupId>

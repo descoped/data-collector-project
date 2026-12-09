@@ -1,92 +1,265 @@
 name: Release
 
-# Publishes a release of dc: the images of the server on Docker Hub (descoped/data-collector), a tag of the version and
-# a release on GitHub with its notes. No jar is released: dc is an application, and its jars reach users only inside
-# the image (SNAPSHOT jars go to maven.descoped.io from ci.yml, nothing goes to Maven Central). It runs only when the
-# owner starts it by hand, with the owner's go-ahead for the release (see .claude/CLAUDE.md):
+# Publishes a release of dc: the SDK's jars on Maven Central (io.descoped.dc), the images of the server on Docker Hub
+# (descoped/data-collector), and a release on GitHub with its notes. It runs only on the owner's word, from master
+# only, for a version whose tag v<version> exists (release:prepare made it; see docs/releasing.md), in two runs, so
+# that no runner waits while Central publishes (10 to 60 minutes):
 #
-#   gh workflow run release.yml -f version=3.0.0
+#   gh workflow run release.yml -f version=4.0.0                          # 1. Maven Central, then Docker Hub
+#   gh workflow run release.yml -f version=4.0.0 -f step=github-release   # 2. once it is on Maven Central
 #
-# A run is safe to repeat until the tag is made: it builds the same commit again, from the same base images (by digest),
-# with the time of the commit in every jar (project.build.outputTimestamp) and every file and layer of the images
-# (SOURCE_DATE_EPOCH), and moves the tags to the images it pushes and signs. Their digests differ from the run before:
-# the SBOM and the provenance are made anew on every run.
+# 1. Maven Central, then Docker Hub. Everything that can be found wrong is found before anything is published: the
+#    tag is in master's history and differs from its parent only in the POMs (release:prepare's commit), CI passed on
+#    that parent (on JDK 27; the release builds again, but does not test again: release:prepare ran the tests), the
+#    POMs of the tag have the version, CHANGELOG.md has a section for it with its date (## [4.0.0] - 2026-12-01) that
+#    fits GitHub's release notes, and no dependency is a SNAPSHOT. The job `central` builds the tag once, signs every
+#    artifact with the release signing subkey (GPG_SIGNING_KEY and GPG_PASSPHRASE), checks that the bundle holds the
+#    SDK's modules and nothing else, uploads that very bundle with the Portal's publisher API and the Central Portal
+#    token (CENTRAL_TOKEN_USER, CENTRAL_TOKEN_PASSWORD), and waits until the Portal has validated it; the Portal then
+#    publishes it by itself (publishingType AUTOMATIC). A version already on Central is not uploaded again. Then the job `images` builds the three images
+#    from the same tag, each for linux/amd64 and linux/arm64, with an SBOM and the provenance of the build, pushes them
+#    and signs them with cosign (keyless, by this workflow's identity on GitHub):
 #
-# What is released is master as it is: its POMs must already have the version, CHANGELOG.md a section for it with its
-# date (## [3.0.0] - 2026-12-01), and CI must have passed on the commit (on JDK 27) (the release builds the jars
-# again, but does not test them again). The tag must not exist, and no dependency may be a SNAPSHOT. Three images,
-# each for linux/amd64 and linux/arm64, with an SBOM and the provenance of the build, and signed with cosign (keyless,
-# by this workflow's identity on GitHub):
+#      descoped/data-collector:4.0.0, 4.0, 4, latest                  the regular image, with a shell (busybox)
+#      descoped/data-collector:4.0.0-distroless, ..., distroless      no shell, no program but java
+#      descoped/data-collector:4.0.0-debug, ..., debug                with the tools of the JDK for diagnostics
 #
-#   descoped/data-collector:3.0.0, 3.0, 3, latest                  the regular image, with a shell (busybox)
-#   descoped/data-collector:3.0.0-distroless, ..., distroless      no shell, no program but java
-#   descoped/data-collector:3.0.0-debug, ..., debug                with the tools of the JDK for diagnostics
+#    The job `images` is safe to run again (gh run rerun <run> --failed): it builds the same commit, from the same base
+#    images (by digest), with the time of the commit in every jar (project.build.outputTimestamp) and every file and
+#    layer of the images (SOURCE_DATE_EPOCH), and moves the tags to the images it pushes and signs.
+# 2. The GitHub release: only if the version is on repo1.maven.org and its three images are on Docker Hub (it fails at
+#    once if not; run it again later), it publishes the release of the tag with the version's section of CHANGELOG.md
+#    as its notes.
 #
-# The job runs in the environment `release`, which waits for the owner's approval and allows master only. It logs in
-# to Docker Hub with the secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to
-# descoped/data-collector), which are secrets of the organisation descoped, given to this repository.
+# dry_run builds and signs the Central bundle and builds the images from master at the given version, checks the
+# bundle and a signature against the public key on keys.openpgp.org, and uploads, pushes and publishes nothing. It
+# gets no Central token and does not log in to Docker Hub. While a Descoped library dc needs is still a SNAPSHOT, it
+# warns of it and goes on; a release stops.
+#
+# The jobs that publish run in the environment `release`, which allows master only. The secrets are the organisation
+# descoped's, given to this repository: GPG_SIGNING_KEY, GPG_PASSPHRASE, CENTRAL_TOKEN_USER, CENTRAL_TOKEN_PASSWORD
+# (job central), DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to descoped/data-collector; job images).
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'The version to release, of the form 1.2.3; the POMs on master must have it.'
+        description: The version, for example 4.0.0 (the tag is v4.0.0)
         required: true
         type: string
+      step:
+        description: central uploads to Maven Central and pushes the images; github-release, once the version is on Central, makes the GitHub release
+        type: choice
+        options: [central, github-release]
+        default: central
+      dry_run:
+        description: Build and sign the Central bundle and build the images from master only; upload, push and publish nothing
+        type: boolean
+        default: false
 
 permissions:
-  contents: write  # the tag and the release on GitHub
-  id-token: write  # cosign's keyless signature
-  checks: read     # that CI passed on the commit
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release ${{ inputs.version }}
-    # Only from master: it is started on master (gh workflow run starts it on the default branch).
-    if: github.ref == 'refs/heads/master'
+  central:
+    name: Maven Central
+    if: inputs.step == 'central'
     runs-on: ubuntu-latest
+    # Two builds without tests, the upload and the Portal's validation
     timeout-minutes: 60
     environment: release
+    permissions:
+      contents: read
+      checks: read  # that CI passed
     env:
       VERSION: ${{ inputs.version }}
-      IMAGE: descoped/data-collector
+      DRY_RUN: ${{ inputs.dry_run }}
     steps:
+      - name: Check the version and the branch
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be like 1.2.3, was '$VERSION'"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::a release runs from master only: run it with --ref master, not $GITHUB_REF"
+            exit 1
+          fi
+
+      - name: Is it on Maven Central already
+        id: published
+        run: |
+          pom="https://repo1.maven.org/maven2/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.pom"
+          if [ "$DRY_RUN" != true ] && curl --silent --fail --head --output /dev/null "$pom"; then
+            echo "$VERSION is on Maven Central already: nothing to upload"
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
+          # The whole history, for the checks below that the tag is on master
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: temurin
           java-version: '27'
-          cache: maven
+          distribution: temurin
+          # No Maven cache: the signing key and the Portal token are in this job, so its plugins come fresh from
+          # Maven Central, never from a cache another workflow wrote
 
-      # Everything that can be found wrong is found before anything is published.
+      # Before anything is signed, uploaded or pushed, also when the version is on Central already and only the images
+      # are made. Only what is on master is released: the tag's commit must be in master's
+      # history, and be release:prepare's commit, which changes the versions in the POMs and nothing else, on a commit
+      # CI passed on. A dry run checks master's commit itself.
       - name: Check what is released
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$VERSION is not of the form 1.2.3"; exit 1; }
-          pom="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
-          [ "$pom" = "$VERSION" ] || { echo "::error::The POMs on master have $pom, not $VERSION"; exit 1; }
-          ! git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "::error::The tag $VERSION exists"; exit 1; }
-          grep -qE "^## \[${VERSION//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md \
+          if [ "$DRY_RUN" = true ]; then
+            tested="$(git rev-parse HEAD)"
+          else
+            git merge-base --is-ancestor "refs/tags/v$VERSION" refs/remotes/origin/master \
+              || { echo "::error::The tag v$VERSION is not in master's history: only what is on master is released"; exit 1; }
+            tested="$(git rev-parse "refs/tags/v$VERSION^")"
+            other="$(git diff --name-only "$tested" "refs/tags/v$VERSION" | command grep -v -E '(^|/)pom\.xml$' || true)"
+            [ -z "$other" ] \
+              || { echo "::error::The tag v$VERSION changes more than the POMs of $tested: $other"; exit 1; }
+            pom="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
+            [ "$pom" = "$VERSION" ] || { echo "::error::The POMs of the tag v$VERSION have $pom, not $VERSION"; exit 1; }
+          fi
+          ci="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tested/check-runs?check_name=Build%20(JDK%2027)" \
+              --jq '.check_runs[0].conclusion')"
+          [ "$ci" = "success" ] \
+            || { echo "::error::CI (JDK 27) on $tested is '$ci', not success: run it with gh workflow run ci.yml --ref master"; exit 1; }
+          # The section becomes the release's notes. A release needs its date; a dry run takes Unreleased too.
+          date='[0-9]{4}-[0-9]{2}-[0-9]{2}'
+          [ "$DRY_RUN" = true ] && date="($date|Unreleased)"
+          command grep -qE "^## \[${VERSION//./\\.}\] - $date$" CHANGELOG.md \
             || { echo "::error::CHANGELOG.md has no section ## [$VERSION] - <date>"; exit 1; }
-          # The section becomes the release's notes, and GitHub takes at most 125000 characters of them: a longer one
-          # would fail gh release create after the images were pushed.
+          # GitHub takes at most 125000 characters of a release's notes: a longer section would fail the GitHub
+          # release after the jars and the images were published.
           awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           length="$(wc -m < "$RUNNER_TEMP/notes.md")"
           [ "$length" -le 125000 ] \
             || { echo "::error::The section of $VERSION is $((length)) characters; GitHub takes at most 125000"; exit 1; }
           # A SNAPSHOT dependency (from maven.descoped.io) would make the release whatever that SNAPSHOT was that day.
-          ./mvnw --batch-mode --quiet enforcer:enforce -Denforcer.rules=requireReleaseDeps \
-            || { echo "::error::A release has no SNAPSHOT dependency"; exit 1; }
-          ci="$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git rev-parse HEAD)/check-runs?check_name=Build%20(JDK%2027)" \
-              --jq '.check_runs[0].conclusion')"
-          [ "$ci" = "success" ] || { echo "::error::CI (JDK 27) on $(git rev-parse HEAD) is '$ci', not success"; exit 1; }
+          if ! ./mvnw --batch-mode --quiet enforcer:enforce -Denforcer.rules=requireReleaseDeps; then
+            if [ "$DRY_RUN" = true ]; then
+              echo "::warning::A dependency is a SNAPSHOT: a release would stop here"
+            else
+              echo "::error::A release has no SNAPSHOT dependency"
+              exit 1
+            fi
+          fi
+
+      - name: The version (dry run)
+        if: inputs.dry_run
+        run: ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+
+      # The tag was built and tested by release:prepare; nothing tests it again. The signing key exists only in this
+      # step, in a keyring under RUNNER_TEMP. The bundle is built once, without an upload (skipUpload), and checked: the
+      # SDK's modules and nothing else, every file signed, and a signature against the owner's public key. The next
+      # step uploads that very file, so what is checked is what reaches Central. Maven never gets the Portal token.
+      - name: Sign and check the bundle
+        if: steps.published.outputs.yes != 'true'
+        env:
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_SIGNING_KEY" | gpg --batch --import
+          unset GPG_SIGNING_KEY
+          snapshots=()
+          [ "$DRY_RUN" = true ] && snapshots=(-Dcentral.allowSnapshotDependencies=true)
+          ./mvnw --batch-mode --no-transfer-progress -P central,sign -DskipTests -DskipUpload=true "${snapshots[@]}" deploy
+          bundle=target/central-publishing/central-bundle.zip
+          .github/scripts/check-central-bundle.sh "$bundle" "$VERSION" signed
+          # A signature checks against the owner's public key on keys.openpgp.org, in a keyring of its own
+          (
+            export GNUPGHOME="$RUNNER_TEMP/verify"
+            mkdir -m 700 "$GNUPGHOME"
+            curl --silent --fail https://keys.openpgp.org/vks/v1/by-fingerprint/91AC8EF67A3C2615B47B68C7D25CC8C8B6DAF1D4 \
+              | gpg --batch --import
+            unzip -q "$bundle" -d "$RUNNER_TEMP/bundle"
+            jar="$RUNNER_TEMP/bundle/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.jar"
+            gpg --batch --verify "$jar.asc" "$jar"
+          )
+          cp "$bundle" "$RUNNER_TEMP/central-bundle.zip"
+          rm -rf "$RUNNER_TEMP/gnupg"
+
+      # The bundle checked above, uploaded as it is with the Portal's publisher API, published by the Portal once it is
+      # validated (publishingType AUTOMATIC). The step waits until the Portal has validated it, so a rejected bundle
+      # fails the release before the images are pushed, but not the 10 to 60 minutes Central takes to publish. The token
+      # is read from a file with mode 600, never from the command line. A dry run never runs this step.
+      - name: Upload to Maven Central
+        if: steps.published.outputs.yes != 'true' && !inputs.dry_run
+        env:
+          CENTRAL_TOKEN_USER: ${{ secrets.CENTRAL_TOKEN_USER }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+        run: |
+          headers="$RUNNER_TEMP/central-headers"
+          ( umask 077; printf 'Authorization: Bearer %s\n' "$(printf '%s:%s' "$CENTRAL_TOKEN_USER" "$CENTRAL_TOKEN_PASSWORD" | base64 -w0)" > "$headers" )
+          unset CENTRAL_TOKEN_USER CENTRAL_TOKEN_PASSWORD
+          trap 'rm -f "$headers"' EXIT
+          api=https://central.sonatype.com/api/v1/publisher
+          id="$(curl --silent --show-error --fail-with-body --header @"$headers" \
+            --form "bundle=@$RUNNER_TEMP/central-bundle.zip;type=application/octet-stream" \
+            "$api/upload?publishingType=AUTOMATIC&name=data-collector-$VERSION")"
+          [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::The Portal answered the upload with no deployment id"; exit 1; }
+          echo "Deployment $id"
+          for _ in $(seq 1 180); do
+            status="$(curl --silent --show-error --fail-with-body --request POST --header @"$headers" "$api/status?id=$id")"
+            state="$(jq -r .deploymentState <<< "$status")"
+            case "$state" in
+              PUBLISHING|PUBLISHED) echo "Validated: $state; Central publishes it by itself"; exit 0 ;;
+              FAILED) echo "::error::The Portal refused deployment $id"; jq .errors <<< "$status"; exit 1 ;;
+              PENDING|VALIDATING|VALIDATED) sleep 10 ;;
+              *) echo "::error::The Portal gave deployment $id the state '$state'"; exit 1 ;;
+            esac
+          done
+          echo "::error::Deployment $id was not validated in 30 minutes: look at it in the Central Portal"
+          exit 1
+
+  # After the jars: the images are pushed only once Central has validated the bundle (or has the version already).
+  images:
+    name: Docker Hub
+    needs: central
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write  # cosign's keyless signature
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      IMAGE: descoped/data-collector
+      PUSH: ${{ !inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          java-version: '27'
+          distribution: temurin
+          # No Maven cache: what this job builds is pushed with Docker Hub's token, so its plugins and libraries come
+          # fresh from Maven Central, never from a cache another workflow wrote
+
+      - name: The version (dry run)
+        if: inputs.dry_run
+        run: ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+
+      - name: The times and tags
+        run: |
           {
             echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
             echo "MINOR=${VERSION%.*}"
@@ -101,11 +274,13 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        if: ${{ !inputs.dry_run }}
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # The three images share every stage but their last, so the builder builds the runtimes once.
+      # The three images share every stage but their last, so the builder builds the runtimes once. Each is pushed with
+      # the time of every file and layer set to the time of the commit (SOURCE_DATE_EPOCH); a dry run pushes none.
       - name: The regular image
         id: regular
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -113,8 +288,7 @@ jobs:
           context: data-collector-server
           target: regular
           platforms: linux/amd64,linux/arm64
-          # Pushed with the time of every file and layer set to the time of the commit (SOURCE_DATE_EPOCH).
-          outputs: type=image,push=true,rewrite-timestamp=true
+          outputs: type=image,push=${{ env.PUSH }},rewrite-timestamp=true
           sbom: true
           provenance: mode=max
           tags: |
@@ -140,8 +314,7 @@ jobs:
           context: data-collector-server
           target: distroless
           platforms: linux/amd64,linux/arm64
-          # Pushed with the time of every file and layer set to the time of the commit (SOURCE_DATE_EPOCH).
-          outputs: type=image,push=true,rewrite-timestamp=true
+          outputs: type=image,push=${{ env.PUSH }},rewrite-timestamp=true
           sbom: true
           provenance: mode=max
           tags: |
@@ -158,8 +331,7 @@ jobs:
           context: data-collector-server
           target: debug
           platforms: linux/amd64,linux/arm64
-          # Pushed with the time of every file and layer set to the time of the commit (SOURCE_DATE_EPOCH).
-          outputs: type=image,push=true,rewrite-timestamp=true
+          outputs: type=image,push=${{ env.PUSH }},rewrite-timestamp=true
           sbom: true
           provenance: mode=max
           tags: |
@@ -170,9 +342,11 @@ jobs:
           labels: *labels
 
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+        if: ${{ !inputs.dry_run }}
 
       # Signed by digest, so every tag of an image carries the signature.
       - name: Sign
+        if: ${{ !inputs.dry_run }}
         env:
           REGULAR: ${{ steps.regular.outputs.digest }}
           DISTROLESS: ${{ steps.distroless.outputs.digest }}
@@ -182,16 +356,6 @@ jobs:
             cosign sign --yes "$IMAGE@$digest"
           done
 
-      - name: Tag and release on GitHub
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$VERSION" -m "$VERSION"
-          git push origin "$VERSION"
-          gh release create "$VERSION" --title "Data Collector $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
-
       - name: Summary
         env:
           REGULAR: ${{ steps.regular.outputs.digest }}
@@ -199,7 +363,7 @@ jobs:
           DEBUG: ${{ steps.debug.outputs.digest }}
         run: |
           {
-            echo "## Data Collector $VERSION"
+            echo "## Data Collector $VERSION$([ "$DRY_RUN" = true ] && echo ' (dry run, nothing pushed)')"
             echo
             echo "| Image | Digest |"
             echo "|---|---|"
@@ -207,3 +371,76 @@ jobs:
             echo "| \`$IMAGE:$VERSION-distroless\` | \`$DISTROLESS\` |"
             echo "| \`$IMAGE:$VERSION-debug\` | \`$DEBUG\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Step github-release: checked first, so that nothing is built while the version is not on Maven Central
+  on-central:
+    name: On Maven Central and Docker Hub
+    if: inputs.step == 'github-release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Is the version on repo1.maven.org and Docker Hub
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be like 1.2.3, was '$VERSION'"
+            exit 1
+          fi
+          if [ "$DRY_RUN" = true ]; then
+            echo "::error::a dry run is only for the step central"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::a release runs from master only: run it with --ref master, not $GITHUB_REF"
+            exit 1
+          fi
+          pom="https://repo1.maven.org/maven2/io/descoped/dc/data-collector-api/$VERSION/data-collector-api-$VERSION.pom"
+          if ! curl --silent --fail --head --output /dev/null "$pom"; then
+            echo "::error::$VERSION is not on repo1.maven.org yet: Central publishes in 10 to 60 minutes after the step central, and the sync to repo1 takes minutes more. Run this again later; if it is still missing after an hour, look at the deployment in the Central Portal"
+            exit 1
+          fi
+          for tag in "$VERSION" "$VERSION-distroless" "$VERSION-debug"; do
+            docker buildx imagetools inspect "descoped/data-collector:$tag" > /dev/null \
+              || { echo "::error::descoped/data-collector:$tag is not on Docker Hub: run the job images of the step central again"; exit 1; }
+          done
+
+  github-release:
+    name: GitHub release
+    needs: on-central
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: The tag
+        run: echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Release notes from the CHANGELOG
+        run: |
+          awk -v v="## [$VERSION] - " 'index($0, v) == 1 {f=1; next} /^## /{f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! command grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section ## [$VERSION] - <date>"
+            exit 1
+          fi
+
+      # Only this step uses the token to write: it creates or edits the release. A rerun after a partial failure
+      # updates the release that exists: the notes are replaced.
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "Data Collector $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --draft=false --latest
+          else
+            gh release create "$TAG" --verify-tag --title "Data Collector $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi

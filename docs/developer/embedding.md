@@ -94,9 +94,10 @@ The code in the sections below is from `Collect.java`, unless a section says oth
 
 ## Dependencies
 
-An application imports the BOM, `io.descoped.dc:data-collector-bom`, which manages the versions of dc's modules, and
-depends on the modules it uses. dc is not published to Maven Central. Its SNAPSHOTs are in Descoped's repository,
-which [the SDK](sdk.md) tells how to add.
+An application imports the BOM, `io.descoped.dc:data-collector-bom`, which manages the versions of the SDK's modules,
+and depends on the modules it uses. The SDK's modules are on Maven Central from 4.0.0 on, the first release, and a
+build needs nothing but the dependency. A SNAPSHOT is in Descoped's repository, which
+[the SDK](sdk.md#depending-on-the-sdk) tells how to add.
 
 ```xml
 <dependencyManagement>
@@ -132,8 +133,8 @@ which [the SDK](sdk.md) tells how to add.
 |---|---|
 | `data-collector-core` | the worker, the check and the dry run. It brings `data-collector-api` and `data-collector-dsl`, the [query languages](../glossary.md#query-language) `jq`, `xpath` and `regex`, the HTTP client, the Prometheus metrics, and the secrets provider `safe-configuration` (scope `runtime`). |
 | `data-collector-dsl-model` | reads a text into the model and prints a model as text. Core does not depend on it: an application that builds its models some other way can leave it out. |
-| a content store connector | `data-collector-connector-content-stream-rawdata` (provider `rawdata`), or `data-collector-connector-content-stream-discarding` (provider `discarding`, which drops what it is given). Core has neither. |
-| `data-collector-query-css` | the query language `css`, for a specification whose `uses` line names `css 1`. It can be a `runtime` dependency. |
+| a content store connector | `data-collector-connector-content-stream-rawdata` (provider `rawdata`), on Central, or `data-collector-connector-content-stream-discarding` (provider `discarding`, which drops what it is given), which is not on Central: build it from the tag of the version, or take it from a SNAPSHOT, and give its version yourself, since the BOM does not manage it. Core has neither. |
+| `data-collector-query-css` | the query language `css`, for a specification whose `uses` line names `css 1`. It can be a `runtime` dependency. It is not on Central and the BOM does not manage it: build it from the tag of the version, or take it from a SNAPSHOT. |
 | a rawdata-client provider | where `rawdata` writes. The provider `memory` is in `rawdata-client-api`, which the connector brings. Another one (`io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs`, `-s3`) is added with the version of the root POM's `rawdata-client.version`; the BOM does not manage it. |
 | a secrets provider | where a run reads its secrets, when it reads any: `safe-configuration` comes with core; another one of secrets-client (`mounted`, `google-secret-manager`, `aws-secrets-manager`) is added as a `runtime` dependency. |
 

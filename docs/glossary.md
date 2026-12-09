@@ -1,7 +1,7 @@
 ---
 title: "Glossary"
 description: "The terms of this documentation, each with one meaning."
-order: 3
+order: 4
 ---
 
 # Glossary

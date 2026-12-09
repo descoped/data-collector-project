@@ -13,10 +13,10 @@
     <packaging>pom</packaging>
 
     <name>Data Collector BOM</name>
-    <description>Import this to align the versions of every data collector module.</description>
+    <description>Import this to align the versions of the modules of the data collector SDK.</description>
 
-    <!-- Manages the data collector modules only: the parent keeps its dependency versions in properties, so
-         nothing else is inherited into this dependencyManagement. -->
+    <!-- Manages the modules of the SDK, the ones a release puts on Maven Central, and only those: the parent keeps
+         its dependency versions in properties, so nothing else is inherited into this dependencyManagement. -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -41,37 +41,12 @@
             </dependency>
             <dependency>
                 <groupId>io.descoped.dc</groupId>
-                <artifactId>data-collector-connector-content-stream-discarding</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.descoped.dc</groupId>
                 <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.descoped.dc</groupId>
-                <artifactId>data-collector-query-css</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.descoped.dc</groupId>
-                <artifactId>data-collector-limits-postgres</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.descoped.dc</groupId>
-                <artifactId>data-collector-fetcher-browser</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.descoped.dc</groupId>
                 <artifactId>data-collector-server-base</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.descoped.dc</groupId>
-                <artifactId>data-collector-server</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

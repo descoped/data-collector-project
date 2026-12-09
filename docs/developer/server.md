@@ -695,7 +695,7 @@ docker build -t data-collector:dev --target debug .
 
 The regular image is the last stage, built when no target is named (`docker build -t data-collector
 data-collector-server`); `--target distroless` and `--target debug` build the other two. Building and pushing the
-release images is in [the build](build.md), and running them in [operations](../user/operations.md).
+release images is in [Releasing](../releasing.md), and running them in [operations](../user/operations.md).
 
 ### What Maven prepares
 

@@ -15,7 +15,9 @@ do when you move up from the release before. Every change, item by item, is in t
 4.0.0 is the first release built from this repository, and a rebuild of dc 2.x around one job: collect from an API or
 a web site as a [specification](glossary.md#specification) says, and keep each entry once and in the source's order.
 It is not released yet. Until it is, you build the image yourself, as
-[Getting started](user/getting-started.md) shows.
+[Getting started](user/getting-started.md) shows. From 4.0.0 on, the server image is on Docker Hub as
+`descoped/data-collector`, and the SDK's jars are on Maven Central under `io.descoped.dc`
+([Releasing](releasing.md)).
 
 ### What you can do
 

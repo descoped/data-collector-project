@@ -1,5 +1,11 @@
 # Build output
 target/
+# What release:prepare leaves until release:clean
+release.properties
+pom.xml.releaseBackup
+pom.xml.next
+pom.xml.tag
+release-pom.xml
 dependency-reduced-pom.xml
 *.class
 *.jar
