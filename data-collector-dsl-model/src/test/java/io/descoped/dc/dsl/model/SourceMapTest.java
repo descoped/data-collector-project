@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The source map: one test for each kind of lookup, each checking the text at the place it gives, and a test over the
- * 16 documents that every function and every step of the model has a place that starts with its word.
+ * documents that every function and every step of the model has a place that starts with its word.
  */
 class SourceMapTest {
 

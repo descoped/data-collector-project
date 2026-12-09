@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The formatter: the 16 documents are in its layout, so each formats to itself, byte for byte; each of them and the
+ * The formatter: the documents are in its layout, so each formats to itself, byte for byte; each of them and the
  * file with a comment in every place formats to a text that reads back to the same tree, with every comment, and
  * formats to itself again ({@link FormatCheck}); each rule of the layout has a pair of golden files,
  * {@code src/test/resources/formatting/input/<rule>.dc} and its formatted text

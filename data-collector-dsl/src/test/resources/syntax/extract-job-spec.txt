@@ -1,0 +1,136 @@
+SpecificationFile 0-657 1:1
+  specification Specification 0-656 1:1
+    id Name 14-26 1:15 text="ACME-EXTRACT" written="ACME-EXTRACT"
+    name StringLiteral 27-84 1:28 written="\"Collect Acme's customer register through an extract job\""
+      parts
+        TextPart 28-83 1:29 written="Collect Acme's customer register through an extract job" text="Collect Acme's customer register through an extract job"
+    uses Uses 89-105 2:3
+      features
+        FeatureUse 94-99 2:8
+          feature Name 94-97 2:8 text="api" written="api"
+          version VersionLiteral 98-99 2:12 written="1" major=1 minor=0
+        FeatureUse 101-105 2:15
+          feature Name 101-103 2:15 text="jq" written="jq"
+          version VersionLiteral 104-105 2:18 written="1" major=1 minor=0
+    headers
+      Topic 108-130 3:3
+        topic StringLiteral 114-130 3:9 written="\"acme-customers\""
+          parts
+            TextPart 115-129 3:10 written="acme-customers" text="acme-customers"
+      Parameter 133-157 4:3
+        name Name 143-153 4:13 text="fromChange" written="fromChange"
+        value IntegerLiteral 156-157 4:26 written="0" value=0
+      Source 161-243 6:3
+        trivia blankLines=1
+        url StringLiteral 168-198 6:10 written="\"https://api.acme.example.com\""
+          parts
+            TextPart 169-197 6:11 written="https://api.acme.example.com" text="https://api.acme.example.com"
+        lines
+          HeaderLine 205-239 7:5
+            name Name 212-218 7:12 text="accept" written="accept"
+            value StringLiteral 221-239 7:21 written="\"application/json\""
+              parts
+                TextPart 222-238 7:22 written="application/json" text="application/json"
+    functions
+      Request 247-346 10:3 method=GET
+        trivia blankLines=1
+        name Name 251-261 10:7 text="create-job" written="create-job"
+        parameters []
+        url StringLiteral 262-302 10:18 written="\"/v1/extracts?from-change=${fromChange}\""
+          parts
+            TextPart 263-288 10:19 written="/v1/extracts?from-change=" text="/v1/extracts?from-change="
+            Placeholder 288-301 10:44 written="${fromChange}"
+              name Name 290-300 10:46 text="fromChange" written="fromChange"
+              call null
+        lines []
+        steps
+          Call 309-342 11:5
+            function Name 314-321 11:10 text="batches" written="batches"
+            arguments
+              Argument 322-341 11:18
+                name Name 322-327 11:18 text="jobId" written="jobId"
+                query Query 330-341 11:26
+                  terms
+                    LanguageTerm 330-341 11:26
+                      language Name 330-332 11:26 text="jq" written="jq"
+                      text RawLiteral 333-341 11:29 written="'.jobId'" text=".jobId"
+                      bindings []
+      Feed 350-587 14:3
+        trivia blankLines=1
+        name Name 355-362 14:8 text="batches" written="batches"
+        parameters
+          Name 363-368 14:16 text="jobId" written="jobId"
+        url StringLiteral 370-410 14:23 written="\"/v1/extracts/${jobId}/batches/${batch}\""
+          parts
+            TextPart 371-384 14:24 written="/v1/extracts/" text="/v1/extracts/"
+            Placeholder 384-392 14:37 written="${jobId}"
+              name Name 386-391 14:39 text="jobId" written="jobId"
+              call null
+            TextPart 392-401 14:45 written="/batches/" text="/batches/"
+            Placeholder 401-409 14:54 written="${batch}"
+              name Name 403-408 14:56 text="batch" written="batch"
+              call null
+        lines
+          Retry 417-441 15:5
+            status IntegerLiteral 429-432 15:17 written="404" value=404
+            every DurationLiteral 439-441 15:27 written="1s" amount=1 unit="s"
+        paging
+          Start 446-461 16:5
+            name Name 452-457 16:11 text="batch" written="batch"
+            value IntegerLiteral 460-461 16:19 written="0" value=0
+            url null
+            query null
+          Next 561-583 21:5
+            name Name 566-571 21:10 text="batch" written="batch"
+            query Query 574-579 21:18
+              terms
+                NameTerm 574-579 21:18
+                  name Name 574-579 21:18 text="batch" written="batch"
+            offset Offset 580-583 21:24 minus=false
+              amount IntegerLiteral 582-583 21:26 written="1" value=1
+        steps
+          Items 466-556 17:5
+            split Query 472-489 17:11
+              terms
+                LanguageTerm 472-489 17:11
+                  language Name 472-474 17:11 text="jq" written="jq"
+                  text RawLiteral 475-489 17:14 written="'.customers[]'" text=".customers[]"
+                  bindings []
+            key Query 494-500 17:33
+              terms
+                LanguageTerm 494-500 17:33
+                  language Name 494-496 17:33 text="jq" written="jq"
+                  text RawLiteral 497-500 17:36 written="'.'" text="."
+                  bindings []
+            variables []
+            steps
+              Store 509-520 18:7
+                name Name 515-520 18:13 text="entry" written="entry"
+                value null
+                state null
+              Call 527-550 19:7
+                function Name 532-540 19:12 text="customer" written="customer"
+                arguments
+                  Argument 541-549 19:21
+                    name Name 541-543 19:21 text="id" written="id"
+                    query Query 546-549 19:26
+                      terms
+                        NameTerm 546-549 19:26
+                          name Name 546-549 19:26 text="key" written="key"
+      Request 591-654 24:3 method=GET
+        trivia blankLines=1
+        name Name 595-603 24:7 text="customer" written="customer"
+        parameters
+          Name 604-606 24:16 text="id" written="id"
+        url StringLiteral 608-629 24:20 written="\"/v1/customers/${id}\""
+          parts
+            TextPart 609-623 24:21 written="/v1/customers/" text="/v1/customers/"
+            Placeholder 623-628 24:35 written="${id}"
+              name Name 625-627 24:37 text="id" written="id"
+              call null
+        lines []
+        steps
+          Store 636-650 25:5
+            name Name 642-650 25:11 text="customer" written="customer"
+            value null
+            state null

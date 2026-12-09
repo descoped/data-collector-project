@@ -1,0 +1,27 @@
+specification ACME-EXTRACT "Collect Acme's customer register through an extract job" {
+  uses api 1, jq 1
+  topic "acme-customers"
+  parameter fromChange = 0
+
+  source "https://api.acme.example.com" {
+    header accept = "application/json"
+  }
+
+  get create-job "/v1/extracts?from-change=${fromChange}" {
+    call batches(jobId = jq '.jobId')
+  }
+
+  feed batches(jobId) "/v1/extracts/${jobId}/batches/${batch}" {
+    retry while 404 every 1s
+    start batch = 0
+    items jq '.customers[]' key jq '.' {
+      store entry
+      call customer(id = key)
+    }
+    next batch = batch + 1
+  }
+
+  get customer(id) "/v1/customers/${id}" {
+    store customer
+  }
+}
