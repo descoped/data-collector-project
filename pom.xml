@@ -329,7 +329,7 @@
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
-                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e113,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172</sonar.issue.ignore.multicriteria>
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e113,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178</sonar.issue.ignore.multicriteria>
                 <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
                 <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
                 <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
@@ -733,6 +733,23 @@
                 <sonar.issue.ignore.multicriteria.e168.resourceKey>**/io/descoped/dc/core/crawl/SitemapReaderTest.java</sonar.issue.ignore.multicriteria.e168.resourceKey>
                 <sonar.issue.ignore.multicriteria.e169.ruleKey>java:S6126</sonar.issue.ignore.multicriteria.e169.ruleKey>
                 <sonar.issue.ignore.multicriteria.e169.resourceKey>**/io/descoped/dc/core/RedirectsTest.java</sonar.issue.ignore.multicriteria.e169.resourceKey>
+                <!-- The lexer's loop over a raw literal ends at the line's end and at its closing quote, each where it is found -->
+                <sonar.issue.ignore.multicriteria.e173.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e173.ruleKey>
+                <sonar.issue.ignore.multicriteria.e173.resourceKey>**/io/descoped/dc/dsl/Lexer.java</sonar.issue.ignore.multicriteria.e173.resourceKey>
+                <!-- The random wait of a back-off spreads retries in time (full jitter); it guards nothing, so it needs no secure generator -->
+                <sonar.issue.ignore.multicriteria.e174.ruleKey>java:S2245</sonar.issue.ignore.multicriteria.e174.ruleKey>
+                <sonar.issue.ignore.multicriteria.e174.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e174.resourceKey>
+                <!-- An equals of a record that holds an array names the other by one variable: a pattern of all its components would not read better -->
+                <sonar.issue.ignore.multicriteria.e175.ruleKey>java:S6878</sonar.issue.ignore.multicriteria.e175.ruleKey>
+                <sonar.issue.ignore.multicriteria.e175.resourceKey>**/io/descoped/dc/core/engine/CrawlLoop.java</sonar.issue.ignore.multicriteria.e175.resourceKey>
+                <sonar.issue.ignore.multicriteria.e176.ruleKey>java:S6878</sonar.issue.ignore.multicriteria.e176.ruleKey>
+                <sonar.issue.ignore.multicriteria.e176.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e176.resourceKey>
+                <!-- The method stays with the methods of the class that use it; moving it into a nested class would move code that works -->
+                <sonar.issue.ignore.multicriteria.e177.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e177.ruleKey>
+                <sonar.issue.ignore.multicriteria.e177.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e177.resourceKey>
+                <!-- The comment is prose that says what the test is about, not code -->
+                <sonar.issue.ignore.multicriteria.e178.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e178.ruleKey>
+                <sonar.issue.ignore.multicriteria.e178.resourceKey>**/io/descoped/dc/core/JwtGrantPinTest.java</sonar.issue.ignore.multicriteria.e178.resourceKey>
             </properties>
             <build>
                 <plugins>
