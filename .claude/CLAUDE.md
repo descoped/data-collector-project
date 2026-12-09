@@ -76,7 +76,9 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   `<topic>-pages`, under its page mark, only when it is complete) and the feature set, which the golden runs prove: what
   every specification in `examples/specs` and `page-test.dc` collects, it still collects (the `*GoldenRunTest` classes
   of data-collector-core and their files in `src/test/resources/golden`; each run starts from the example's text, read
-  into the model, with the task settings the example had, `ExampleSettings`). Not held: Java names, the names and the
+  into the model, with the task settings the example had, `ExampleSettings`), and what the collectors' specifications
+  collect, held by their golden runs in `collectors/<collector>` (some capabilities, an `oauth` login, a certificate
+  bundle, `xpath`, only there): removing a collector or its golden runs drops a capability. Not held: Java names, the names and the
   form of a specification, configuration keys, endpoints, health and metric names, the layout of the stream. They change
   where that makes dc simpler, never for its own sake. A pull request that moves a golden file or a pin shows the
   difference and says why. Dropping a capability needs the owner's decision first.
