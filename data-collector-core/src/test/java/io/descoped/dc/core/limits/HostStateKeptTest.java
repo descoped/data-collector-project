@@ -114,7 +114,7 @@ class HostStateKeptTest {
                 entered.countDown();
                 try {
                     go.await();
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }

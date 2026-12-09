@@ -289,8 +289,16 @@ class RobotsTxtTest {
         assertEquals(Optional.of(Duration.ofSeconds(5)),
                 read("User-agent: *\nCrawl-delay: 5\nDisallow: /a\n").crawlDelay());
         assertEquals(Optional.of(Duration.ofMillis(1500)),
-                read("User-agent: *\nCrawl-delay: 9\n\nUser-agent: data-collector\nCrawl-delay: 1.5\nDisallow:\n"
-                        + "User-agent: data-collector\nCrawl-delay: 1\n").crawlDelay());
+                read("""
+                        User-agent: *
+                        Crawl-delay: 9
+
+                        User-agent: data-collector
+                        Crawl-delay: 1.5
+                        Disallow:
+                        User-agent: data-collector
+                        Crawl-delay: 1
+                        """).crawlDelay());
         assertEquals(Optional.empty(),
                 read("User-agent: *\nCrawl-delay: 9\n\nUser-agent: data-collector\nDisallow: /a\n").crawlDelay());
         assertEquals(Optional.empty(), read("Crawl-delay: 9\nUser-agent: *\nDisallow: /a\n").crawlDelay());

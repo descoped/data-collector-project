@@ -96,9 +96,9 @@ class CrawlRunTest {
     static List<String> stream(EngineCase crawl) throws InterruptedException {
         List<String> lines = new ArrayList<>();
         for (Message message : crawl.messages("site")) {
-            JsonNode record = json(message.text("crawl"));
-            lines.add(record.get("url").asText().replace(SITE, "") + " " + record.get("outcome").asText()
-                    + (record.has("code") ? " " + record.get("code").asText() : "")
+            JsonNode crawlRecord = json(message.text("crawl"));
+            lines.add(crawlRecord.get("url").asText().replace(SITE, "") + " " + crawlRecord.get("outcome").asText()
+                    + (crawlRecord.has("code") ? " " + crawlRecord.get("code").asText() : "")
                     + (message.contents().containsKey("document") ? " +document" : ""));
         }
         return lines;
@@ -337,9 +337,9 @@ class CrawlRunTest {
                     robots allow "/private/\""""));
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(stream(crawl).contains("/private/x stored +document"));
-            JsonNode record = crawl.messages("site").stream().map(message -> json(message.text("crawl")))
+            JsonNode crawlRecord = crawl.messages("site").stream().map(message -> json(message.text("crawl")))
                     .filter(node -> node.get("url").asText().endsWith("/private/x")).findFirst().orElseThrow();
-            assertEquals("overridden", record.get("robots").asText(), "the record says it");
+            assertEquals("overridden", crawlRecord.get("robots").asText(), "the record says it");
             JsonNode allowed = json(crawl.messages("site").getFirst().text("crawl"));
             assertNull(allowed.get("robots"), "an entry robots allows says nothing");
         }
@@ -374,7 +374,7 @@ class CrawlRunTest {
                     robots allow "/\""""));
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(crawl.messages("site").stream().map(message -> json(message.text("crawl")))
-                    .allMatch(record -> "overridden".equals(record.path("robots").asText())));
+                    .allMatch(crawlRecord -> "overridden".equals(crawlRecord.path("robots").asText())));
         }
     }
 
@@ -530,7 +530,7 @@ class CrawlRunTest {
 
     private static String sitemaps(List<JsonNode> records) {
         List<String> urls = new ArrayList<>();
-        records.forEach(record -> record.path("sitemaps").forEach(report -> urls.add("\""
+        records.forEach(crawlRecord -> crawlRecord.path("sitemaps").forEach(report -> urls.add("\""
                 + report.get("url").asText() + "\"")));
         return urls.toString().replace(" ", "");
     }

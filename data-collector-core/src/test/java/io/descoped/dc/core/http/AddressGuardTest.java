@@ -132,8 +132,8 @@ class AddressGuardTest {
     @CsvSource(delimiter = '|', value = {"10.0.0.0/33", "999.1.1.1", "secret_value!", "10.0.0.0/x", "2852039166",
             "010.0.0.0/8", "0xa9.0xfe.0xa9.0xfe"})
     void thatAWrongEntryOfTheAllowListIsRefused(String entry) {
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> guard(Map.of(AddressGuard.ALLOWED_KEY, "10.0.0.0/8, " + entry)));
+        Map<String, String> configuration = Map.of(AddressGuard.ALLOWED_KEY, "10.0.0.0/8, " + entry);
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> guard(configuration));
         assertEquals(AddressGuard.ALLOWED_KEY + ": entry 2 is not a CIDR, an address or a host name",
                 refused.getMessage());
     }

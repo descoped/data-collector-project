@@ -106,7 +106,8 @@ class HtmlLinksTest {
     @Test
     void aCharsetIsNamedWithAQuoteOrNoneAndWithWhiteSpaceAroundIt() {
         // the charset parameter said as the plain pattern, with which made-up values are read the same
-        Pattern written = Pattern.compile("charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:-]+)", Pattern.CASE_INSENSITIVE);
+        Pattern written = Pattern.compile("charset\\s*+=\\s*+[\"']?+\\s*+([A-Za-z0-9._:-]+)",
+                Pattern.CASE_INSENSITIVE);
         String[] pieces = {"charset", "CharSet", "=", "=", " ", " ", "\t", "\"", "'", ";", "x", "text/html", "utf-8",
                 "iso-8859-1", "windows-1251", "bogus"};
         byte[] html = utf8("<a href=\"/å\">a</a>");

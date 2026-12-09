@@ -7,6 +7,7 @@ import org.junit.jupiter.api.TestFactory;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 import java.util.stream.Stream;
 
@@ -199,7 +200,7 @@ class CanonicalUrlTest {
         List<String> forms = new ArrayList<>();
         Stream.of(FORMS).map(row -> row[1]).forEach(forms::add);
         Stream.of(REFERENCES).map(row -> row[1]).forEach(forms::add);
-        return forms.stream().filter(form -> form != null).distinct().map(form -> DynamicTest.dynamicTest(form, () ->
+        return forms.stream().filter(Objects::nonNull).distinct().map(form -> DynamicTest.dynamicTest(form, () ->
                 assertEquals(form, CanonicalUrl.of(form))));
     }
 

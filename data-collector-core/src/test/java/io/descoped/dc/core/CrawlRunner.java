@@ -234,10 +234,10 @@ final class CrawlRunner {
         try (ContentStreamConsumer consumer = store.contentStream().consumer(topic)) {
             ContentStreamBuffer buffer;
             while ((buffer = consumer.receive(0, TimeUnit.MILLISECONDS)) != null) {
-                byte[] record = buffer.get("crawl");
+                byte[] crawlRecord = buffer.get("crawl");
                 messages.add(new CrawlOracle.Message(buffer.position(),
-                        record == null ? JSON.createObjectNode().put("missing", "crawl")
-                                : (ObjectNode) read(record),
+                        crawlRecord == null ? JSON.createObjectNode().put("missing", "crawl")
+                                : (ObjectNode) read(crawlRecord),
                         buffer.get("document")));
             }
         }
@@ -268,10 +268,10 @@ final class CrawlRunner {
     /**
      * A message of the page topic.
      *
-     * @param position its position, the crawl's mark
-     * @param record   its commit record, or {@code null} when it has none
+     * @param position     its position, the crawl's mark
+     * @param commitRecord its commit record, or {@code null} when it has none
      */
-    record Commit(String position, JsonNode record) {
+    record Commit(String position, JsonNode commitRecord) {
     }
 
     /**
@@ -291,7 +291,7 @@ final class CrawlRunner {
             for (int i = 0; i < stream.size(); i++) {
                 text.append("\n      ").append(i).append(" ").append(stream.get(i));
             }
-            commits.forEach(commit -> text.append("\n      commit ").append(commit.record()));
+            commits.forEach(commit -> text.append("\n      commit ").append(commit.commitRecord()));
             return text.toString();
         }
     }
@@ -326,47 +326,48 @@ final class CrawlRunner {
             for (int i = 0; i < expected.size(); i++) {
                 String wrong = wrong(expected.get(i), again.stream().get(i));
                 if (wrong != null) {
-                    broken.add("entry " + i + " of the recrawl " + wrong + ": " + again.stream().get(i).record()
-                            + " where the crawl has " + expected.get(i).record());
+                    broken.add("entry " + i + " of the recrawl " + wrong + ": "
+                            + again.stream().get(i).crawlRecord() + " where the crawl has "
+                            + expected.get(i).crawlRecord());
                 }
             }
             List<JsonNode> commits = again.commits().stream().map(commit -> {
-                ObjectNode record = commit.record().deepCopy();
-                record.remove("base");
-                return (JsonNode) record;
+                ObjectNode kept = commit.commitRecord().deepCopy();
+                kept.remove("base");
+                return (JsonNode) kept;
             }).toList();
-            if (!commits.equals(crawl.commits().stream().map(Commit::record).toList())) {
+            if (!commits.equals(crawl.commits().stream().map(Commit::commitRecord).toList())) {
                 broken.add("the recrawl's commits are not the crawl's");
             }
             if (resumed != null && (!resumed.stream().equals(again.stream())
-                    || !resumed.commits().stream().map(Commit::record).toList()
-                    .equals(again.commits().stream().map(Commit::record).toList()))) {
+                    || !resumed.commits().stream().map(Commit::commitRecord).toList()
+                    .equals(again.commits().stream().map(Commit::commitRecord).toList()))) {
                 broken.add("the resumed recrawl gives another stream or other commits: " + resumed);
             }
             return broken;
         }
 
         private static String wrong(CrawlOracle.Message crawled, CrawlOracle.Message recrawled) {
-            ObjectNode record = recrawled.record().deepCopy();
+            ObjectNode entry = recrawled.crawlRecord().deepCopy();
             if (!crawled.position().equals(recrawled.position())) {
                 return "is at another position";
             }
-            if (!"stored".equals(crawled.record().path("outcome").asText())) {
-                return recrawled.document() == null && record.equals(crawled.record()) ? null : "differs";
+            if (!"stored".equals(crawled.crawlRecord().path("outcome").asText())) {
+                return recrawled.document() == null && entry.equals(crawled.crawlRecord()) ? null : "differs";
             }
-            int status = record.path("status").asInt();
-            if (!"unchanged".equals(record.path("outcome").asText()) || recrawled.document() != null) {
+            int status = entry.path("status").asInt();
+            if (!"unchanged".equals(entry.path("outcome").asText()) || recrawled.document() != null) {
                 return "is not unchanged without a document";
             }
-            if (status != 200 && status != 304 || !CrawlShape.TOPIC.equals(record.path("document").path("topic")
-                    .asText()) || !recrawled.position().equals(record.path("document").path("position").asText())
-                    || !sha256(crawled.document()).equals(record.path("sha-256").asText())) {
+            if (status != 200 && status != 304 || !CrawlShape.TOPIC.equals(entry.path("document").path("topic")
+                    .asText()) || !recrawled.position().equals(entry.path("document").path("position").asText())
+                    || !sha256(crawled.document()).equals(entry.path("sha-256").asText())) {
                 return "does not say where its document is";
             }
-            record.remove(List.of("document", "sha-256", "etag", "last-modified", "final-url"));
-            record.put("outcome", "stored");
-            record.set("status", crawled.record().get("status"));
-            return record.equals(crawled.record()) ? null : "differs";
+            entry.remove(List.of("document", "sha-256", "etag", "last-modified", "final-url"));
+            entry.put("outcome", "stored");
+            entry.set("status", crawled.crawlRecord().get("status"));
+            return entry.equals(crawled.crawlRecord()) ? null : "differs";
         }
 
         private static String sha256(byte[] document) {

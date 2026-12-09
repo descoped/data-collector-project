@@ -6,6 +6,7 @@ import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -95,7 +96,7 @@ class UrlSecretsTest {
 
             assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/list", "/landing"),
-                    engineCase.source().requests().stream().map(received -> received.path()).toList());
+                    engineCase.source().requests().stream().map(Received::path).toList());
             String manifest = engineCase.messages(TOPIC).getFirst().text("manifest.json");
             assertFalse(manifest.contains(SECRET), manifest);
             assertTrue(manifest.contains(SOURCE + "/****"), manifest);

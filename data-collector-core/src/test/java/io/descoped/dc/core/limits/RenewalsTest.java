@@ -149,7 +149,7 @@ class RenewalsTest {
         String key = Renewals.key(NAME);
         store.update(key, _ -> new Budget(null, List.of(new Lease("crashed", 0, 0, 0, null,
                 null, null, Instant.now().minusSeconds(1)))));
-        try (Renewals.Held _ = new Renewals(() -> store, "instance-b").renewal(NAME)) {
+        try (var _ = new Renewals(() -> store, "instance-b").renewal(NAME)) {
             Budget kept = store.update(key, UnaryOperator.identity());
             assertEquals(1, kept.leases().size());
             assertTrue(kept.lease("instance-b").isPresent());
@@ -161,15 +161,15 @@ class RenewalsTest {
     @Test
     void aStoreThatFailsFailsTheRenewal() {
         HostStateStore failing = new FailingStore();
-        IllegalStateException failed = assertThrows(IllegalStateException.class,
-                () -> new Renewals(() -> failing, "a").renewal(NAME));
+        Renewals renewals = new Renewals(() -> failing, "a");
+        IllegalStateException failed = assertThrows(IllegalStateException.class, () -> renewals.renewal(NAME));
         assertTrue(failed.getMessage().contains("cannot take its lock"), failed::getMessage);
     }
 
     // a store that is not shared takes no lock
     @Test
     void aStoreThatIsNotSharedTakesNoLock() throws Exception {
-        try (Renewals.Held _ = new Renewals(() -> null, "a").renewal(NAME)) {
+        try (var _ = new Renewals(() -> null, "a").renewal(NAME)) {
             assertTrue(true);
         }
     }

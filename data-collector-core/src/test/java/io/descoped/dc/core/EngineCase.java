@@ -99,7 +99,7 @@ final class EngineCase extends SpecificationCase {
 
     @Override
     public Worker build(Specification model, ContentStore store) {
-        health = settings.health ? new AtomicReference<>() : null;
+        health = settings.withHealth ? new AtomicReference<>() : null;
         Worker worker = super.build(model, store);
         if (health != null) {
             healths.put(worker, health);
@@ -216,7 +216,7 @@ final class EngineCase extends SpecificationCase {
         private String topic;
         private Path certificates;
         private boolean closeTopics;
-        private boolean health;
+        private boolean withHealth;
         private Integer iterations;
         private Integer readAhead;
         private boolean debug;
@@ -448,7 +448,7 @@ final class EngineCase extends SpecificationCase {
          * @return these settings
          */
         Settings health() {
-            health = true;
+            withHealth = true;
             return this;
         }
 

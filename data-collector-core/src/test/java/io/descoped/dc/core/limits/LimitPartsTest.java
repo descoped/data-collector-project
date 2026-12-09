@@ -123,12 +123,17 @@ class LimitPartsTest {
         Defaults d = Defaults.STANDARD;
         Duration zero = Duration.ZERO;
         Duration second = Duration.ofSeconds(1);
+        Defaults.Windows windows = d.windows();
+        Defaults.Cuts cuts = d.cuts();
+        Defaults.Blocks blocks = d.blocks();
+        Defaults.Baselines baselines = d.baselines();
+        Defaults.Retries retries = d.retries();
         assertThrows(IllegalArgumentException.class,
-                () -> new Defaults(null, d.cuts(), d.blocks(), d.baselines(), d.retries(), 0.1));
+                () -> new Defaults(null, cuts, blocks, baselines, retries, 0.1));
         assertThrows(IllegalArgumentException.class,
-                () -> new Defaults(d.windows(), d.cuts(), d.blocks(), d.baselines(), d.retries(), 1));
+                () -> new Defaults(windows, cuts, blocks, baselines, retries, 1));
         assertThrows(IllegalArgumentException.class,
-                () -> new Defaults(d.windows(), d.cuts(), d.blocks(), d.baselines(), d.retries(), -0.1));
+                () -> new Defaults(windows, cuts, blocks, baselines, retries, -0.1));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(0, 50, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 4, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Windows(5, 50, zero));
@@ -139,8 +144,9 @@ class LimitPartsTest {
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0, 0.5, second, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, -0.5, second, zero));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, zero, zero));
+        Duration negative = Duration.ofMillis(-1);
         assertThrows(IllegalArgumentException.class,
-                () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, second, Duration.ofMillis(-1)));
+                () -> new Defaults.Cuts(1.5, 2, 0.9, 0.7, 0.5, second, negative));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(0, second, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, zero, second));
         assertThrows(IllegalArgumentException.class, () -> new Defaults.Blocks(3, second, zero));

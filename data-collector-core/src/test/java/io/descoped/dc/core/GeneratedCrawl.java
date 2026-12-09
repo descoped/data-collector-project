@@ -90,14 +90,15 @@ record GeneratedCrawl(long seed, int number, CrawlShape shape, CrawlFault fault)
         features.add("fault " + fault.kind().name().toLowerCase(Locale.ROOT).replace('_', ' '));
         Simulation plain = CrawlOracle.plain(shape);
         for (CrawlOracle.Message message : plain.stream()) {
-            JsonNode record = message.record();
-            features.add("outcome " + record.get("outcome").asText()
-                    + (record.has("code") ? " " + record.get("code").asText() : ""));
-            if (record.has("robots")) {
+            JsonNode crawlRecord = message.crawlRecord();
+            features.add("outcome " + crawlRecord.get("outcome").asText()
+                    + (crawlRecord.has("code") ? " " + crawlRecord.get("code").asText() : ""));
+            if (crawlRecord.has("robots")) {
                 features.add("robots overridden");
             }
-            if (record.has("links")) {
-                record.get("links").get("listed").forEach(link -> features.add("fate " + link.get("fate").asText()));
+            if (crawlRecord.has("links")) {
+                crawlRecord.get("links").get("listed")
+                        .forEach(link -> features.add("fate " + link.get("fate").asText()));
             }
         }
         JsonNode seeding = plain.commits().getFirst();

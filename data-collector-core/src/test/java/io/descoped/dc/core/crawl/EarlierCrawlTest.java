@@ -23,7 +23,7 @@ class EarlierCrawlTest {
 
     private static final String LINK = "{\"url\":\"https://www.site.test/a\",\"fate\":\"followed\"}";
 
-    private static byte[] record(String requested, String link) {
+    private static byte[] crawlRecord(String requested, String link) {
         return ("{\"rule\":1,\"url\":\"https://www.site.test/\",\"found\":\"start\",\"depth\":0,"
                 + "\"outcome\":\"unchanged\",\"status\":304,\"kind\":\"html\","
                 + "\"document\":{\"topic\":\"one\",\"position\":\"p\"},\"sha-256\":\"ab\","
@@ -34,14 +34,15 @@ class EarlierCrawlTest {
     @Test
     void whatTheRecrawlReadsLaterIsCheckedAsItIsAdded() {
         try (EarlierCrawl earlier = new EarlierCrawl("one")) {
-            earlier.add("p", record("\"2026-12-01T10:00:00Z\"", LINK), null);
+            earlier.add("p", crawlRecord("\"2026-12-01T10:00:00Z\"", LINK), null);
             assertEquals("2026-12-01T10:00:00Z", earlier.get("p").requested());
             assertEquals(List.of(new Links.Link("https://www.site.test/a", Links.Fate.FOLLOWED)),
                     earlier.links(earlier.get("p").links()));
-            for (byte[] wrong : List.of(record("\"yesterday\"", LINK), record("1764583200", LINK),
-                    record("null", LINK), record(null, "{\"url\":\"https://www.site.test/a\",\"fate\":\"liked\"}"),
-                    record(null, "{\"url\":\"https://www.site.test/a\"}"),
-                    record(null, "{\"url\":\"https://www.site.test/a\\nb\",\"fate\":\"followed\"}"))) {
+            for (byte[] wrong : List.of(crawlRecord("\"yesterday\"", LINK), crawlRecord("1764583200", LINK),
+                    crawlRecord("null", LINK),
+                    crawlRecord(null, "{\"url\":\"https://www.site.test/a\",\"fate\":\"liked\"}"),
+                    crawlRecord(null, "{\"url\":\"https://www.site.test/a\"}"),
+                    crawlRecord(null, "{\"url\":\"https://www.site.test/a\\nb\",\"fate\":\"followed\"}"))) {
                 IllegalStateException refused = assertThrows(IllegalStateException.class,
                         () -> earlier.add("q", wrong, null), () -> new String(wrong, StandardCharsets.UTF_8));
                 assertEquals("A message of the earlier crawl's topic is not an entry of a crawl of rule 1",
@@ -54,7 +55,7 @@ class EarlierCrawlTest {
     void theFileOfTheLinksIsItsOwnersAloneAndGoesAway() throws IOException {
         Path file;
         try (EarlierCrawl earlier = new EarlierCrawl("one")) {
-            earlier.add("p", record(null, LINK), null);
+            earlier.add("p", crawlRecord(null, LINK), null);
             file = earlier.file();
             if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
                 assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(file));
@@ -68,7 +69,7 @@ class EarlierCrawlTest {
     @Test
     void aFileThatCannotBeDeletedFailsNothing() throws IOException {
         EarlierCrawl earlier = new EarlierCrawl("one");
-        earlier.add("p", record(null, LINK), null);
+        earlier.add("p", crawlRecord(null, LINK), null);
         Path file = earlier.file();
         Files.delete(file);
         Files.createDirectory(file);

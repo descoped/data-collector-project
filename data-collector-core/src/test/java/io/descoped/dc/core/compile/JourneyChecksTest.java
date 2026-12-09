@@ -8,7 +8,9 @@ import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Fetch;
+import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.AuthCodes;
+import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
@@ -217,11 +219,14 @@ class JourneyChecksTest {
     @Test
     void aWholeCheckEndsAtTheFetcherAndADryRunIsRefused() {
         List<String> codes = SpecificationCheck.of(TextModels.read(BANK)).diagnostics().stream()
-                .map(diagnostic -> diagnostic.code()).toList();
+                .map(Diagnostic::code).toList();
         assertEquals(List.of(SpecCodes.UNKNOWN_FEATURE), codes);
+        Specification model = TextModels.read(BANK);
+        DryRun.SavedResponse page = new DryRun.SavedResponse(200, Map.of(),
+                "<html></html>".getBytes(StandardCharsets.UTF_8));
+        Map<String, String> none = Map.of();
         DryRunRefusedException refused = assertThrows(DryRunRefusedException.class, () -> DryRun.run(
-                TextModels.read(BANK), "login", new DryRun.SavedResponse(200, Map.of(),
-                        "<html></html>".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(), Map.of()));
+                model, "login", page, none, none, none));
         assertTrue(refused.getMessage().contains("journey"), refused.getMessage());
     }
 

@@ -284,15 +284,19 @@ class SitemapReaderTest {
 
     @Test
     void thatABillionLaughsIsRefused() {
-        StringBuilder document = new StringBuilder("<?xml version=\"1.0\"?>\n<!DOCTYPE urlset [\n"
-                + "<!ENTITY lol0 \"lol\">\n");
+        StringBuilder document = new StringBuilder("""
+                <?xml version="1.0"?>
+                <!DOCTYPE urlset [
+                <!ENTITY lol0 "lol">
+                """);
         for (int i = 1; i <= 9; i++) {
             document.append("<!ENTITY lol").append(i).append(" \"")
                     .append(("&lol" + (i - 1) + ";").repeat(10)).append("\">\n");
         }
         document.append("]>\n<urlset><url><loc>&lol9;</loc></url></urlset>");
 
-        SitemapException failure = assertThrows(SitemapException.class, () -> read(document.toString()));
+        String laughs = document.toString();
+        SitemapException failure = assertThrows(SitemapException.class, () -> read(laughs));
 
         assertTrue(failure.getMessage().startsWith("Not a readable XML sitemap: XMLStreamException at line 2"),
                 failure.getMessage());
@@ -362,10 +366,10 @@ class SitemapReaderTest {
     void thatAFailureOfTheReaderOfTheEntriesIsItsOwn() {
         IllegalStateException full = new IllegalStateException("full");
 
-        assertSame(full, assertThrows(IllegalStateException.class, () -> SitemapReader.read(
-                new ByteArrayInputStream(URLSET.getBytes(StandardCharsets.UTF_8)), entry -> {
-                    throw full;
-                }, sitemaps::add)));
+        InputStream document = new ByteArrayInputStream(URLSET.getBytes(StandardCharsets.UTF_8));
+        assertSame(full, assertThrows(IllegalStateException.class, () -> SitemapReader.read(document, entry -> {
+            throw full;
+        }, sitemaps::add)));
     }
 
     @Test
@@ -407,14 +411,14 @@ class SitemapReaderTest {
         assertEquals(0, read(padded(start, room, end)).entries());
 
         String tooLarge = "A sitemap is larger than 52428800 bytes uncompressed, the most the standard allows";
-        assertEquals(tooLarge, assertThrows(SitemapException.class,
-                () -> read(padded(start, room + 1, end))).getMessage());
+        InputStream oneMore = padded(start, room + 1, end);
+        assertEquals(tooLarge, assertThrows(SitemapException.class, () -> read(oneMore)).getMessage());
         // the byte too many after the root element, and of a list
-        assertEquals(tooLarge, assertThrows(SitemapException.class, () -> read(padded(
-                "<urlset></urlset>".getBytes(StandardCharsets.UTF_8), SitemapReader.MAX_BYTES, new byte[0])))
-                .getMessage());
-        assertEquals(tooLarge, assertThrows(SitemapException.class,
-                () -> read(padded(new byte[0], SitemapReader.MAX_BYTES + 1, new byte[0]))).getMessage());
+        InputStream afterTheRoot = padded("<urlset></urlset>".getBytes(StandardCharsets.UTF_8),
+                SitemapReader.MAX_BYTES, new byte[0]);
+        assertEquals(tooLarge, assertThrows(SitemapException.class, () -> read(afterTheRoot)).getMessage());
+        InputStream list = padded(new byte[0], SitemapReader.MAX_BYTES + 1, new byte[0]);
+        assertEquals(tooLarge, assertThrows(SitemapException.class, () -> read(list)).getMessage());
         // compressed to a few kilobytes
         byte[] bomb = gzip(padded(start, SitemapReader.MAX_BYTES, end).readAllBytes());
         assertTrue(bomb.length < 100_000);
@@ -477,8 +481,10 @@ class SitemapReaderTest {
 
     // 50,000 entries that together are just under 50 MB, each with entity references
     private static long writeLargest(Path file, boolean gzip) throws IOException {
-        String head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
+        String head = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                """;
         String tail = "</urlset>\n";
         int entry = (SitemapReader.MAX_BYTES - head.length() - tail.length()) / SitemapReader.MAX_ENTRIES;
         long bytes = head.length() + tail.length();
