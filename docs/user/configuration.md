@@ -38,9 +38,8 @@ The server collects the keys from these sources, in this order. A later source w
 
 The paths that start with `/conf` are absolute, inside the image and outside it. A file that is not there is passed
 over. `/conf` is a volume of the image, so a folder of the machine is mounted there. With three files, one file can
-hold what every deployment shares and another what one deployment adds. The profile `filesystem-secrets` of the
-examples keeps the service's keys in `application.properties` and a deployment's own in
-`application-override.properties`.
+hold what every deployment shares and another what one deployment adds: the service's keys in
+`application.properties`, say, and a deployment's own in `application-override.properties`.
 
 ### The properties files
 
@@ -202,24 +201,19 @@ The image also holds the logging configurations (`log4j2.xml` inside the server,
 and the arguments of `java` (`/opt/dc/java.args`, and `/opt/dc/check.args` for the check of specification files).
 They are not configuration keys. [Operations](operations.md) tells how logging is chosen and how the check is run.
 
-### The profiles of the examples
+### The stack of the repository
 
-`examples/profile` of the repository has one folder of configuration for each compose file of `examples/`. Each
-compose file mounts its profile's `conf` folder on `/conf`, and gives the server its token with the three variables of
-[In the image](#in-the-image). [Operations](operations.md) tells how to start them.
+The stack of `data-collector-server/compose.yaml` ([Operations](operations.md#the-stack)) sets its configuration as
+`DC_` variables in the compose file: the token with the three variables of [In the image](#in-the-image), the
+`filesystem` provider of rawdata-client under `/rawdata`, the certificate folder `/certs` and the browser. Each of its
+setups (`compose.postgres.yaml`, `compose.encrypted.yaml`, `compose.gcs.yaml`, `compose.s3.yaml`) sets the keys of its
+provider or of the encryption the same way. It mounts `data-collector-server/local/conf` on `/conf`, so keys of your
+own go in `local/conf/application.properties`; a `DC_` variable of the compose file wins over the file. The examples
+of `examples/compose` (a crawl and a journey) have a `conf/application.properties` of their own, with the keys of the
+browsers.
 
-| Profile | Compose file | What its `conf/application.properties` sets |
-|---|---|---|
-| `filesystem` | `docker-compose-filesystem.yml` | rawdata-client's `filesystem` provider under `/target/avro`, 20 items at once, connect and request timeouts of an hour, the certificate folder `/certs`. |
-| `filesystem-secrets` | `docker-compose-filesystem-secrets.yml` | As `filesystem`, and the topics encrypted with a key read from the folder `/secrets`. `application-override.properties.sample` shows a client certificate bundle and its issuer from Google Secret Manager. |
-| `postgres` | `docker-compose-postgres.yml` | rawdata-client's `postgres` provider against the compose file's PostgreSQL, 50 items at once, HTTP/1.1, each specification logged. `application-sample_moveit.properties` shows a `secret` bound to its origin. |
-| `gcs` | `docker-compose-gcs.yml` | Only `application.properties.sample`: rawdata-client's `gcs` provider and the CORS keys. |
-| `s3` | `docker-compose-s3.yml` | Only `application.properties.sample`: rawdata-client's `s3` provider. Credentials come from the AWS variables the compose file passes on. |
-
-The server reads only the three file names of [The sources and their order](#the-sources-and-their-order). A file
-that ends with `.sample`, or that has another name such as `application-sample_moveit.properties`, is a file to copy
-or rename. The compose setups of `examples/compose` (a crawl and a journey) have a `conf/application.properties` of
-their own, with the keys of the browsers.
+[Security](security.md) shows a client certificate bundle from Google Secret Manager and a `secret` bound to its
+origins.
 
 ## The keys
 

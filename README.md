@@ -23,29 +23,25 @@ You can use dc in two ways:
 
 ## Quick start
 
-You need JDK 27 and Docker with Compose v2.
+You need JDK 27, Docker with Compose v2, and [`just`](https://just.systems).
 
 ```sh
-# Build the server and its development image (data-collector:dev)
-cd data-collector-server && ./build-dev.sh
-
-# Start it with the filesystem profile; content is written under examples/target. Every endpoint requires the
-# bearer token, a secret file that make makes in examples/.dc-secrets. On Linux, make examples/target writable for
-# the container's user first: mkdir -p ../examples/target && sudo chown 10001 ../examples/target
-cd ../examples && make start-filesystem-dev
-export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
-
-# Wait until the server answers
-curl --silent --retry 30 --retry-delay 1 --retry-all-errors -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health/ready
+# Build the server and its image, and start it with a browser for crawls; the topics are written as Avro files to
+# data-collector-server/local/rawdata. Every endpoint requires the bearer token, which just makes once in
+# data-collector-server/local/secrets
+just up
 
 # Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
 # without it, the task fails after 10 000 organisations, where the API stops paging
-curl -H "Authorization: Bearer $DC_TOKEN" -X PUT -i 'localhost:9990/tasks?limit=499' -H 'content-type: text/plain; charset=utf-8' --data-binary @specs/enhetsregisteret-test-spec.dc
-curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/tasks
-curl -H "Authorization: Bearer $DC_TOKEN" localhost:9990/health
+just run examples/specs/enhetsregisteret-test-spec.dc limit=499
+just tasks
+just health
 
-make stop-filesystem-dev
+just down
 ```
+
+`just` lists every recipe: the build, the tests, the image, the stack and its setups (PostgreSQL, encryption,
+metrics, buckets), and the requests to the server.
 
 [Getting started](docs/user/getting-started.md) walks through this step by step, including the integrity check.
 

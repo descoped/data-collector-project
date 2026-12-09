@@ -1,0 +1,11 @@
+# The setup gcs: the topics in a bucket of Google Cloud Storage, with a service account's key file in local/certs.
+# With compose.yaml: GCS_BUCKET=my-bucket just up gcs. The key file is local/certs/gcs/service-account.json unless
+# GCS_KEY_FILE names another path in the container.
+services:
+
+  dc:
+    environment:
+      DC_rawdata.client.provider: gcs
+      DC_gcs.bucket-name: ${GCS_BUCKET:?the bucket of the setup gcs: GCS_BUCKET}
+      DC_gcs.service-account.key-file: ${GCS_KEY_FILE:-/certs/gcs/service-account.json}
+      DC_gcs.listing.min-interval-seconds: "30"

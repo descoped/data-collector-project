@@ -15,10 +15,13 @@ repository.
 | `docker/check.args` | The arguments of `java` for the image's check of specification files (`CheckSpecifications`) |
 | `docker/SplitModulePath.java` | Splits the jars into module path and class path at image build |
 | `docker/application-defaults.properties` | The image's own defaults: the folder of the plug-ins, `/opt/dc/plugins` ([Adding plug-ins](../docs/user/operations.md#adding-plug-ins)) |
-| `build-dev.sh` | Builds the server and the debug image as `data-collector:dev` |
-| `build-and-run.sh` | Builds the server and runs it locally, without Docker |
-| `run-dev.sh` | Runs `data-collector:dev` with JMX remote on port 9992, on this machine only, for VisualVM |
-| `docker-compose.yml`, `init-db-and-user.sql`, `docker-postgres-init-db.bash` | A PostgreSQL 18 database for running the server locally |
+| `compose.yaml` | The stack for a developer's machine: the server, built from this checkout, and a Lightpanda for crawls; the topics as Avro files in `local/rawdata` |
+| `compose.postgres.yaml`, `compose.encrypted.yaml`, `compose.metrics.yaml`, `compose.gcs.yaml`, `compose.s3.yaml` | The setups that change the stack: PostgreSQL 18 with Adminer, encrypted content, Prometheus and Grafana, a bucket of Google Cloud Storage or Amazon S3 |
+| `compose/` | The configuration of Prometheus and Grafana of the setup `metrics` |
+| `local/` | What the stack reads and writes on this machine: its token and content key, configuration, certificates and topics; made by `just token`, ignored by Git |
+
+The recipes of the root's `justfile` drive them: `just up [setup...]`, `just down`, `just dev` (the server without
+Docker), `just check` (specification files, in the image).
 
 ## Documentation
 

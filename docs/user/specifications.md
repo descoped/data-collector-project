@@ -31,7 +31,7 @@ against the image `data-collector:dev`, started as [Getting started](getting-sta
 server's bearer token from `DC_TOKEN` and reach the server at `DC_URL`:
 
 ```sh
-export DC_TOKEN="$(cat .dc-secrets/bearer-token)"
+export DC_TOKEN="$(cat data-collector-server/local/secrets/bearer-token)"
 export DC_URL=http://localhost:9990
 ```
 

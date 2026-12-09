@@ -242,8 +242,10 @@ jobs:
               --env DC_http.authentication.secrets.provider=mounted \
               --env DC_http.authentication.secrets.mounted.directory=/secrets \
               --env DC_http.authentication.bearer.secret=bearer-token --ulimit memlock=8388608 \
-              --volume "$PWD/examples/profile/filesystem-secrets/conf:/conf:ro" --volume "$PWD/secrets:/secrets:ro" \
-              --volume "$PWD/image-$target:/target" \
+              --env DC_rawdata.client.provider=filesystem --env DC_filesystem.storage-folder=/rawdata/store \
+              --env DC_local-temp-folder=/rawdata/temp --env DC_rawdata.encryption.secrets.provider=mounted \
+              --env DC_rawdata.encryption.secrets.mounted.directory=/secrets --env DC_rawdata.encryption.keys=content-key \
+              --volume "$PWD/secrets:/secrets:ro" --volume "$PWD/image-$target:/rawdata" \
               "data-collector:$target"
             ready=false
             for _ in $(seq 1 60); do
@@ -263,6 +265,24 @@ jobs:
             [ "$ready" = true ] || { cat "dc-$target.log"; echo "::error::The $target image did not get ready"; exit 1; }
             echo "The $target image is ready"
           done
+
+      # The stack of data-collector-server/compose.yaml, as a developer starts it (just up postgres encrypted): the
+      # server built from this build's jars, the browser, PostgreSQL, the content encrypted. It must get healthy and
+      # answer /health/ready with its token.
+      - name: Stack
+        run: |
+          local=data-collector-server/local
+          mkdir -p "$local/secrets" "$local/conf" "$local/certs" "$local/rawdata"
+          (umask 077 && openssl rand -hex 32 > "$local/secrets/bearer-token" && openssl rand 32 > "$local/secrets/content-key")
+          stack=(docker compose --project-directory data-collector-server -f data-collector-server/compose.yaml
+            -f data-collector-server/compose.postgres.yaml -f data-collector-server/compose.encrypted.yaml)
+          DC_USER="$(id -u):0"
+          export DC_USER
+          "${stack[@]}" up --build --detach --wait || { "${stack[@]}" logs; exit 1; }
+          curl --silent --fail --header "Authorization: Bearer $(cat "$local/secrets/bearer-token")" \
+            http://localhost:9990/health/ready || { "${stack[@]}" logs; exit 1; }
+          echo "The stack is ready"
+          "${stack[@]}" down --volumes
 
       # Analysis only: a SonarCloud outage or token problem must not fail the build, so this step does not gate.
       - name: SonarCloud

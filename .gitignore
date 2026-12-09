@@ -37,7 +37,6 @@ hs_err_pid*
 **/*certs.tgz
 **/certs/
 **/secret/
-examples/profile/filesystem-secrets/secrets/
 **/application-override.properties
 **/application-ignore.properties
 
@@ -45,6 +44,7 @@ examples/profile/filesystem-secrets/secrets/
 **/storage/
 data-collector-server/lmdb/
 
-# The bearer tokens of the examples (examples/Makefile, examples/compose/*)
-examples/.dc-secrets/
+# What the stack of data-collector-server/compose.yaml keeps on this machine: its token and key, configuration,
+# certificates, and what it collects (justfile)
+data-collector-server/local/
 examples/compose/*/secrets/

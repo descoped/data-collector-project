@@ -214,8 +214,8 @@ written in these places, and they change together:
 
 JDK 27's preview features are on everywhere, for the structured concurrency of the engine. The root POM gives
 `--enable-preview` to javac (`<enablePreview>true</enablePreview>`), to Javadoc (`additionalOption`), and to every test
-JVM through the property `preview.argLine`. The server's `docker/java.args` and `docker/check.args`, and
-`data-collector-server/build-and-run.sh`, give it to the server's `java`, and the profile `sonar` sets
+JVM through the property `preview.argLine`. The server's `docker/java.args` and `docker/check.args`, and the
+recipe `dev` of the root's `justfile`, give it to the server's `java`, and the profile `sonar` sets
 `sonar.java.enablePreview`. The code uses preview APIs only for `StructuredTaskScope` and its types, and only in
 `io.descoped.dc.core.engine.TaskGroup`, each use with `@SuppressWarnings("preview")`. `TaskGroup` names the API by its
 full name, because an import of a preview API cannot carry the suppression. The tests of core compile with
@@ -545,14 +545,18 @@ The step `Images` checks, for each of the three images, that:
 - its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc` and
   `data-collector-server/src/test/resources/check/browser.dc` valid and ends with 0, and prints the diagnostic
   `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each on one line;
-- it starts with the example `examples/profile/filesystem-secrets` (the content key and the bearer token as files in
-  `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`) and answers `/health/ready` within 60
-  seconds.
+- it starts with the topics on the filesystem provider and the content encrypted (the content key and the bearer token
+  as files in `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`), set by `DC_` variables, and
+  answers `/health/ready` within 60 seconds.
 
 For the regular image it also compiles a test plug-in, a function provider in
 `data-collector-server/src/test/resources/image-plugin`, against the jars of the build, and mounts it on
 `/opt/dc/plugins`: the check must find its feature, and the started server must list it in `GET /language`. What the
 image holds is in [operations](../user/operations.md) and [the server](server.md).
+
+The step `Stack` starts the stack of `data-collector-server/compose.yaml` with the setups `postgres` and `encrypted`,
+as `just up postgres encrypted` does, waits until every service is healthy, asks the server's `/health/ready` with the
+token, and removes the stack with its volumes.
 
 The job `snapshot` is described in [SNAPSHOTs](#snapshots).
 

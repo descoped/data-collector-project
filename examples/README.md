@@ -1,66 +1,15 @@
 # Examples
 
-Ready-made setups for running the Data Collector server with Docker Compose, and real-world specifications to run on
-it. The `Makefile` drives the setups of APIs: it starts a setup, submits a specification, and checks the server. The
-[crawl through a browser](#a-crawl-through-a-browser) and the [journey through a browser](#a-journey-through-a-browser)
-are run with Docker Compose alone.
+Real-world specifications, and two setups that show what runs beside dc: a crawl through a browser and a journey
+through a browser. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
+the root of the repository with [`just up`](../docs/user/operations.md#the-stack).
 
-- [Requirements](#requirements)
-- [Setups](#setups)
 - [A crawl through a browser](#a-crawl-through-a-browser)
 - [A journey through a browser](#a-journey-through-a-browser)
-- [Profiles](#profiles)
 - [Specifications](#specifications)
-- [Make targets](#make-targets)
 
 For how the server is configured, see [Configuration](../docs/user/configuration.md). For the text of a specification, see
 [Specification language](../docs/language/README.md).
-
-## Requirements
-
-- Docker with Compose v2.23 or later (Prometheus gets the server's token as a Compose secret from the environment,
-  which `make` sets).
-- An image of the server. Each setup has two sets of targets:
-  - targets ending in `-dev` use a local image, `data-collector:dev` (the debug image), built from this repository
-    with `make build-data-collector-dev-image` (JDK 27);
-  - the others use the released image, `descoped/data-collector:latest`, from Docker Hub.
-- Client certificates in `certs/`, for the specifications that use business SSL. Each bundle is a directory of its
-  own, and `certs/` is ignored by Git:
-
-  ```
-  certs/
-  ├── ske-test-certs/
-  │   ├── secret.properties
-  │   ├── testauth-key.pem
-  │   └── testauth-public.pem
-  └── toll-test-certs/
-      ├── secret.properties
-      ├── testauthcert-key.pem
-      └── testauthcert-public.pem
-  ```
-
-The server runs in the container as user 10001. On Linux, the folder a setup writes to, `target/`, must be writable for
-that user (or for group 0) before the setup starts: `mkdir -p target && sudo chown 10001 target`. On Docker Desktop,
-bind mounts are writable from the container.
-
-Run `make` to list every target. Run only one setup at a time: they all use port 9990. Every port is published on this
-machine's loopback address only.
-
-## Setups
-
-| Setup | Compose file | Content is written to | Notes |
-|---|---|---|---|
-| Filesystem | `docker-compose-filesystem.yml` | `target/avro/` in this folder | The simplest setup for trying dc. |
-| Filesystem with encryption | `docker-compose-filesystem-secrets.yml` | `target/avro/` | Content is encrypted. Its key is the file `profile/filesystem-secrets/secrets/content-key`, mounted read-only on `/secrets` and read with the secrets-client provider `mounted`; the start targets create it with 32 random bytes the first time (ignored by Git). For a client certificate bundle from Google Secret Manager, copy `profile/filesystem-secrets/conf/application-override.properties.sample` to `application-override.properties`, fill it in, and copy the file `gcloud auth application-default login` writes to `profile/filesystem-secrets/certs/application_default_credentials.json`. |
-| PostgreSQL | `docker-compose-postgres.yml` | PostgreSQL 18 (`rdc` database, port 15432) | Also starts adminer (port 8980), Prometheus (9090) and Grafana (3000). |
-| Google Cloud Storage | `docker-compose-gcs.yml` | A GCS bucket | Copy `profile/gcs/conf/application.properties.sample` to `application.properties`, set `gcs.bucket-name`, and put the service account key in `certs/gcs-secret/gcs_sa_test.json`. |
-| Amazon S3 | `docker-compose-s3.yml` | An S3 bucket | Copy `profile/s3/conf/application.properties.sample` to `application.properties` and set `s3.bucket-name` and `s3.region`. Start it from a shell with AWS credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, which the compose file passes on. |
-
-Each compose file mounts `profile/<profile>/conf` as `/conf` and `certs/` as `/certs`, except the setup with
-encryption, which mounts `profile/filesystem-secrets/certs` as `/certs` and `profile/filesystem-secrets/secrets` as
-`/secrets`, and raises the container's locked-memory limit (`ulimits: memlock`), as the secrets client locks the
-memory that holds the key. The two filesystem setups also
-pass `-Dlog4j2.configurationFile=/conf/log4j2.xml` in `JAVA_TOOL_OPTIONS`, which logs at `INFO`.
 
 ## A crawl through a browser
 
@@ -163,19 +112,6 @@ with its identity provider's, its origin to the journey's text, and both origins
 `acl site_address` line and `!site_address` out of [`egress/squid.conf`](compose/journey/egress/squid.conf), so no
 private address is let through. `docker compose down -v` stops it and deletes what was collected.
 
-## Profiles
-
-`profile/<name>/conf/application.properties` is the server's configuration for a setup. An
-`application-override.properties` next to it (ignored by Git) overrides single keys.
-
-| Profile | Rawdata provider | Notes |
-|---|---|---|
-| `filesystem` | `filesystem` | Avro segments under `/target/avro`. |
-| `filesystem-secrets` | `filesystem` | Content encrypted, with the key from a mounted file (`rawdata.encryption.*`); optionally a client certificate bundle from Google Secret Manager (`data.collector.sslBundle.*`, in `application-override.properties`). |
-| `postgres` | `postgres` | `init-db-and-user.sql` creates the `rdc` user and database the first time the database container starts. `docker-postgres-init-db.bash` runs it again by hand. `application-sample_moveit.properties` is a template for the MoveIt specification. |
-| `gcs` | `gcs` | A sample only; see the table above. |
-| `s3` | `s3` | A sample only; see the table above. |
-
 ## Specifications
 
 `specs/` holds specifications for real APIs, in the [specification language](../docs/language/README.md),
@@ -184,7 +120,7 @@ against a recording, and the server checks that each is valid.
 
 | Specification | Source | Needs |
 |---|---|---|
-| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`make collect-enheter-test` sets 499); without it the task fails after 10 000 organisations, where the API stops paging |
+| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`just run examples/specs/enhetsregisteret-test-spec.dc limit=499`); without it the task fails after 10 000 organisations, where the API stops paging |
 | `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
 | `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
 | `ske-freg-playground-spec.dc` | Skatteetaten, Folkeregisteret playground | Business SSL (`ske-test-certs`) |
@@ -195,46 +131,50 @@ against a recording, and the server checks that each is valid.
 | `toll-tvinn-test-spec.dc` | Tolletaten, Tvinn | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
 | `toll-tvinn-api-test-spec.dc` | Tolletaten, Tvinn | Business SSL (`toll-test-certs`) |
 | `altinn3-test-spec.dc` | Altinn 3 | Maskinporten, an `oauth` login whose grant a business certificate signs (`ssb-test-certs`) |
-| `moveit-test-spec.dc` | A MoveIt Automation server | The settings of `profile/postgres/conf/application-sample_moveit.properties` in `application-override.properties`, and the password as a file in a folder you mount on `/secrets/dc` |
+| `moveit-test-spec.dc` | A MoveIt Automation server | The settings below, and the password as the file `local/secrets/moveIt.server.password` |
 | `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
 | `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
 
 These APIs require an agreement with their owners, except the Enhetsregisteret ones. A specification with an `oauth`
 login also needs the settings it reads, each as `spec.<name>` in the configuration, and the operator's binding of its
-certificate bundle to the issuer (`data.collector.credentials.<bundle>.issuers`);
-`profile/filesystem-secrets/conf/application-override.properties.sample` shows both.
+certificate bundle to the issuer (`data.collector.credentials.<bundle>.issuers`).
 
-## Make targets
+Their configuration goes in `data-collector-server/local/conf/application.properties`, which the stack mounts on
+`/conf` (`just restart` reads it again), and their client certificates in `data-collector-server/local/certs`, one
+folder for each bundle (`ske-test-certs/` with its `secret.properties` and PEM files, and so on), mounted on `/certs`.
+A specification with an `oauth` login and a bundle from Google Secret Manager:
 
-**Lifecycle:** for a setup `<s>` (`filesystem`, `postgres`, `gcs`, `s3`):
+```properties
+spec.maskinporten.clientId=
+spec.ssb.altinn.appId=
 
-| Target | Description |
-|---|---|
-| `start-<s>` / `start-<s>-dev` | Start in the background |
-| `start-<s>-with-console` | Start in the foreground (`filesystem` and `postgres`) |
-| `start-filesystem-using-secrets-with-console` | Start the filesystem setup with encryption, in the foreground |
-| `tail-<s>` / `tail-<s>-dev` | Follow the logs |
-| `stop-<s>` / `stop-<s>-dev` | Stop. `stop-filesystem` also removes anonymous volumes. |
-| `stop-<s>-clean` | Stop and remove the volumes (`postgres`, `gcs`, `s3`); for `postgres` this deletes the database |
-| `remove-<s>` | Remove the stopped containers |
-| `pull-<s>` | Pull the images |
-| `open-postgres-adminer` | Open adminer in the browser |
-| `build-data-collector-dev-image` | Build the server and `data-collector:dev` |
-| `update-data-collector-dev-image` | Rebuild `data-collector:dev` without building the server again |
+# The bundle, read with your own login: the file `gcloud auth application-default login` writes, copied to
+# local/certs. On Google Cloud, the metadata server instead (data.collector.sslBundle.secrets.credentials=metadata).
+# A service-account key file is refused.
+data.collector.sslBundle.secrets.provider=google-secret-manager
+data.collector.sslBundle.secrets.project-id=
+data.collector.sslBundle.secrets.credentials-path=/certs/application_default_credentials.json
+data.collector.sslBundle.type=p12
+data.collector.sslBundle.name=ssb-test-certs
+data.collector.sslBundle.archiveCertificate=ssb-test-p12-certificate
+data.collector.sslBundle.passphrase=ssb-test-p12-passphrase
 
-**Specifications:** each one submits a specification with `PUT /tasks`. The targets are `collect-enheter-test`,
-`collect-enheter-download`, `collect-freg-playground`, `collect-freg-konsument-test`,
-`collect-freg-bulk-uttrekk-prod`, `collect-sirius-person-utkast` and `collect-sirius-person-fastsatt` (one text,
-the event given as a parameter),
-`collect-tvinn-test`, `collect-tvinn-api-test`, `collect-altinn-test` and `collect-moveit-test`.
+# The issuers the bundle may go to; without this line it goes to none
+data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
+```
 
-**Server:**
+The MoveIt specification reads its user name as a setting and its password as a secret, from the files of
+`local/secrets`, which the stack mounts on `/secrets`; the file holds the password exactly, without a final line break
+(`printf '%s' "$password" > data-collector-server/local/secrets/moveIt.server.password`):
 
-| Target | Description |
-|---|---|
-| `list-tasks` | `GET /tasks` |
-| `cancel-task` | Prints the `DELETE /tasks/<id>` command to run |
-| `health`, `health-all`, `health-alive`, `health-ready` | The health endpoints |
+```properties
+spec.moveIt.server.url=https://moveitapitest.ssb.no
+spec.moveIt.server.username=
+data.collector.secrets.provider=mounted
+data.collector.secrets.mounted.directory=/secrets
+# The password goes only to the MoveIt server
+data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
+```
 
 The content written to rawdata topics can be read with
-[rawdata-client](https://github.com/descoped/rawdata-client-project) and the provider settings in the profile.
+[rawdata-client](https://github.com/descoped/rawdata-client-project) and the provider settings of the stack.

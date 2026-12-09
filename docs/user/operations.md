@@ -1,6 +1,6 @@
 ---
 title: "Running dc"
-description: "The image, the compose setups, plug-ins, browsers, the store of host state, health, metrics and logs."
+description: "The image, the stack, plug-ins, browsers, the store of host state, health, metrics and logs."
 order: 8
 section: Operate
 ---
@@ -8,7 +8,7 @@ section: Operate
 # Running Data Collector
 
 This document is about running Data Collector (dc): the parts of a running dc, the container image and what is where
-in it, the compose setups of the repository, starting and stopping, adding plug-ins, the browsers that crawls and
+in it, the stack of the repository, starting and stopping, adding plug-ins, the browsers that crawls and
 journeys use, the store of host state, health, metrics, logs, the integrity check and recovery, and the check of a
 specification file in the image. It is for people who run dc, for themselves or for others. The configuration keys it
 names are described in [Configuration](configuration.md), and what dc protects and how in [Security](security.md).
@@ -77,8 +77,8 @@ docker build -t data-collector:distroless --target distroless data-collector-ser
 docker build -t data-collector:debug --target debug data-collector-server
 ```
 
-`make build-data-collector-dev-image` in `examples/` does the Maven build and builds the debug image as
-`data-collector:dev`, which the `-dev` targets of the [Makefile](#the-compose-setups) use.
+`just image` does the Maven build and builds the regular image as `data-collector:regular` (`just image debug`,
+`just image distroless` the others). [The stack](#the-stack) builds its own, `data-collector:dev`.
 
 A release publishes the three variants on Docker Hub as `descoped/data-collector`, each for amd64 and arm64, with an
 SBOM and the provenance of its build, and signed with cosign ([Releasing](../releasing.md)). dc is not released yet:
@@ -186,7 +186,7 @@ The image reads these environment variables besides the `DC_` ones:
 
 The secrets client keeps secret values in memory that it locks. A container whose limit of locked memory is too small
 for it fails with `Cannot lock`. Raise the limit (`docker run --ulimit memlock=8388608`, or `ulimits: memlock` in
-compose, as the setup with encryption does), or let the guarded memory be swapped with the value `preferred` of the
+compose, as the stack's setup `encrypted` does), or let the guarded memory be swapped with the value `preferred` of the
 key `safe.memory.lock` of the secret store in question, such as `rawdata.encryption.safe.memory.lock`
 ([Configuration](configuration.md)).
 
@@ -314,44 +314,48 @@ Not finished: the log of a stop ends with `stopping server`. The logging library
 told to stop, at the same time as the server, so what the server does after that line, such as `Cancel worker` and
 `Leaving.. Bye!`, is not written to the console or to the file.
 
-## The compose setups
+## The stack
 
-`examples/` holds compose files and a `Makefile` that starts them, for development and for trying dc. The setups are
-for one machine: their passwords are written in the files, and they are not for anything else.
+`data-collector-server/compose.yaml` is a whole dc on one machine, for development and for trying dc: the server,
+built from the repository, and a Lightpanda browser for the crawls that render their pages. The repository's
+`justfile` starts it (`just up`), and [Getting started](getting-started.md) walks through it. It is for one machine:
+the passwords of its setups are written in the files, and it is not for anything else.
 
-### The setups of the Makefile
+By default the topics are Avro files in `data-collector-server/local/rawdata`, on the machine, where they can be
+opened. A setup is a file next to `compose.yaml` that changes it, named after `just up`, and several go together
+(`just up postgres encrypted metrics`):
 
-Each setup is one compose file and one profile, `examples/profile/<profile>/conf`, which is mounted as `/conf`:
+| Setup | File | What it changes |
+|---|---|---|
+| `postgres` | `compose.postgres.yaml` | The topics in PostgreSQL 18 (rawdata's provider `postgres`, the database `rawdata`, user and password `dc`), kept in the volume `postgres`, and Adminer on port 8980 to look at them. |
+| `encrypted` | `compose.encrypted.yaml` | The content of every topic encrypted, its key the file `local/secrets/content-key`, 32 random bytes that `just` makes the first time, read with the secrets provider `mounted`. It raises the container's limit of locked memory. |
+| `metrics` | `compose.metrics.yaml` | Prometheus on port 9090, which reads dc's metrics with its token, and Grafana on port 3000, with that Prometheus as its data source. |
+| `gcs` | `compose.gcs.yaml` | The topics in a bucket of Google Cloud Storage: `GCS_BUCKET=<bucket> just up gcs`, with a service account's key in `local/certs/gcs/service-account.json` (or the path in the container `GCS_KEY_FILE` names). |
+| `s3` | `compose.s3.yaml` | The topics in a bucket of Amazon S3: `S3_BUCKET=<bucket> S3_REGION=<region> just up s3`, from a shell with AWS credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, which the file passes on by name. |
 
-| Setup | Compose file | Where the topics are written | Make targets |
-|---|---|---|---|
-| Files | `docker-compose-filesystem.yml` | Avro files in `examples/target/avro` | `start-filesystem`, `stop-filesystem` |
-| Files, encrypted | `docker-compose-filesystem-secrets.yml` | Avro files in `examples/target/avro`, the content encrypted with a key in `profile/filesystem-secrets/secrets/content-key` | `start-filesystem-using-secrets-with-console` |
-| PostgreSQL | `docker-compose-postgres.yml` | PostgreSQL 18, the database `rdc`, on port 15432 of the machine | `start-postgres`, `stop-postgres`, `stop-postgres-clean` |
-| Google Cloud Storage | `docker-compose-gcs.yml` | A bucket. Copy `profile/gcs/conf/application.properties.sample` to `application.properties` and fill it in. | `start-gcs`, `stop-gcs` |
-| Amazon S3 | `docker-compose-s3.yml` | A bucket. Copy `profile/s3/conf/application.properties.sample` to `application.properties`, and start it from a shell with AWS credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, which the compose file passes on by name. | `start-s3`, `stop-s3` |
+- **The image.** `just up` builds the jars and the image, `data-collector:dev` (the regular variant), each time.
+- **The user.** The server runs as the user who starts it, in group 0 (`DC_USER`, which `just` sets), so what it
+  writes in `local/` is that user's.
+- **The token.** `just` makes the bearer token once, as the file `data-collector-server/local/secrets/bearer-token`,
+  readable by its owner only, and the compose file gives it to the server as a compose secret in `/run/secrets`.
+  `just run`, `just tasks`, `just health` and `just stop` send it.
+- **Configuration of your own.** `local/conf` is mounted as `/conf`: keys in `local/conf/application.properties` are
+  added to those of the compose file, whose `DC_` variables win over the file. `just restart` restarts the server
+  after a change.
+- **Certificates.** `local/certs` is mounted as `/certs`, for the specifications that use business certificates.
+  [Security](security.md) tells how a bundle is laid out.
+- **Secrets of the specifications.** `local/secrets` is mounted as `/secrets`, read-only: a `secret '...'` of a
+  specification is a file there named by the secret, read with `data.collector.secrets.provider=mounted` and
+  `data.collector.secrets.mounted.directory=/secrets` in `local/conf/application.properties`.
+- **The ports.** Every port is published on 127.0.0.1 only, so dc and the services beside it are not reached from
+  other machines. `DC_PORT`, `DC_JMX_PORT`, `ADMINER_PORT`, `PROMETHEUS_PORT` and `GRAFANA_PORT` move one that is taken
+  (`DC_PORT=9991 just up`).
+- **JMX.** `just jmx` restarts the server with remote JMX on port 9992, for VisualVM: no authentication and no TLS, on
+  this machine only.
+- **Stopping.** `just down` stops the stack and keeps `local/` and the volumes; `just clean` removes the volumes and
+  `local/rawdata` too.
 
-- **The image.** A target without `-dev` runs the published image, `descoped/data-collector:latest`. The same target
-  with `-dev` after its name (`start-filesystem-dev`) runs `data-collector:dev`, built with
-  `make build-data-collector-dev-image`. `make update-data-collector-dev-image` builds the image again without the
-  Maven build.
-- **The token.** The Makefile makes the bearer token once, as the file `examples/.dc-secrets/bearer-token`, which git
-  ignores, and the compose files mount it on `/dc-secrets`. The targets that send requests (`collect-enheter-test`,
-  `list-tasks`, `health`, `health-ready` and the others) send it. The folder and the file are readable by every user
-  of the machine, as the container's user must read them; on a shared machine, write a token of your own elsewhere and
-  mount that.
-- **The ports.** These compose files publish every port on 127.0.0.1 only, so dc and the services beside it are not
-  reached from other machines. Run one setup at a time: they all use port 9990.
-- **PostgreSQL.** The PostgreSQL setup also starts Adminer on port 8980 (`make open-postgres-adminer`), Prometheus on
-  port 9090 and Grafana on port 3000. Prometheus reads the bearer token from the same file
-  (`examples/prometheus.yml`). `init-db-and-user.sql` makes the user and the database `rdc` the first time the
-  database's volume is empty. `make stop-postgres-clean` removes the volume, and the topics with it.
-- **Certificates.** `examples/certs` is mounted as `/certs`, for the specifications that use business certificates;
-  git ignores it. [Security](security.md) tells how a bundle is laid out.
-- **Logs.** The two setups with files give `JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/conf/log4j2.xml`, which logs
-  to the console only.
-
-`make` with no target lists every target.
+`just` with no recipe lists every recipe.
 
 ### A crawl through a browser
 
@@ -681,7 +685,8 @@ Content-Type: application/json
 ## Metrics
 
 `GET /metrics` answers the metrics in the text format of Prometheus. It needs the bearer token, as every endpoint
-does: give Prometheus the token in a file, as `examples/prometheus.yml` does with `authorization.credentials_file`.
+does: give Prometheus the token in a file, as the stack's setup `metrics` does with `authorization.credentials_file`
+(`data-collector-server/compose/prometheus.yml`).
 
 | Metric | Labels | What it counts |
 |---|---|---|
@@ -726,7 +731,7 @@ milliseconds and a field `timeZone` of `UTC`, and no file:
 docker run -e JAVA_TOOL_OPTIONS=-Dlog4j2.configurationFile=/opt/dc/log4j2-logstash.xml ... data-collector:dev
 ```
 
-A configuration of your own is mounted in `/conf` and named the same way, as the setups with files of `examples/` do.
+A configuration of your own is mounted in `/conf` and named the same way.
 
 What never appears in the log: a secret, a value of the configuration, the value of an `Authorization` header or of
 another secret header, and what a login gives. A URL is logged with what a secret, a setting or a call wrote in it

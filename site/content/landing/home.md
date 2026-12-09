@@ -127,23 +127,23 @@ against a source you script.
 
 ## Run it on your machine
 
-Build the image, start it with a token of its own, and send it the specification above. You need Docker, Compose
-and JDK 27.
+Build the image, start it with a token of its own, and send it the specification above. You need Docker, Compose,
+JDK 27 and [`just`](https://just.systems).
 [Getting started](/docs/user/getting-started/) goes further.
 
 <!-- label: Build the image and start it -->
 ```sh
 git clone https://github.com/descoped/data-collector-project.git
-cd data-collector-project/data-collector-server && ./build-dev.sh
-cd ../examples && make start-filesystem-dev
+cd data-collector-project
+just up
 ```
 
 <!-- label: Run the specification as a task -->
 ```sh
 curl -X PUT 'localhost:9990/tasks?limit=40' \
-  -H "Authorization: Bearer $(cat .dc-secrets/bearer-token)" \
+  -H "Authorization: Bearer $(cat data-collector-server/local/secrets/bearer-token)" \
   -H 'Content-Type: text/plain; charset=utf-8' \
-  --data-binary @specs/enhetsregisteret-test-spec.dc
+  --data-binary @examples/specs/enhetsregisteret-test-spec.dc
 ```
 
 ## When it fits

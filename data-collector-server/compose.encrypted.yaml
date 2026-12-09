@@ -1,0 +1,20 @@
+# The setup encrypted: the content of every topic encrypted, its key the file local/secrets/content-key (32 random
+# bytes, which just makes the first time), read with the secrets provider mounted. With compose.yaml: just up encrypted.
+# Each message's content is then encrypted in the Avro files (or in PostgreSQL, with the setup postgres too).
+services:
+
+  dc:
+    environment:
+      DC_rawdata.encryption.secrets.provider: mounted
+      DC_rawdata.encryption.secrets.mounted.directory: /run/secrets
+      DC_rawdata.encryption.keys: content-key
+    secrets:
+      - bearer-token
+      - content-key
+    # the secrets client locks the memory that holds the key: room for it
+    ulimits:
+      memlock: 8388608
+
+secrets:
+  content-key:
+    file: ./local/secrets/content-key

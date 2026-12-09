@@ -17,19 +17,18 @@ to start the server.
 
 ## About the examples
 
-Every request in this document was run against the server image built from this repository, started as the
-filesystem setup of `examples/` starts it (`make start-filesystem-dev` in `examples/`, see
-[Operations](operations.md)): the content store `rawdata` on the filesystem provider, the bearer token read from a
-mounted file, and nothing else changed. A section that needs another start says so. The specifications of the
-examples are those of `examples/specs`, and the tasks read Enhetsregisteret, the public register of Norwegian
-businesses at `data.brreg.no`.
+Every request in this document was run against the server image built from this repository, started as the stack of the
+repository starts it (`just up`, see [Operations](operations.md#the-stack)): the content store `rawdata` on the
+filesystem provider, the bearer token read from a mounted file, and nothing else changed. A section that needs another
+start says so. The specifications of the examples are those of `examples/specs`, and the tasks read Enhetsregisteret,
+the public register of Norwegian businesses at `data.brreg.no`.
 
 In the examples `$DC` is the address of the server and `$AUTH` is the header that carries the server's token. With the
-port of the image and the token of the filesystem setup:
+port and the token of the repository's stack (`just up`):
 
 ```sh
 DC=http://localhost:9990
-AUTH="Authorization: Bearer $(cat .dc-secrets/bearer-token)"
+AUTH="Authorization: Bearer $(cat data-collector-server/local/secrets/bearer-token)"
 ```
 
 An answer is shown as the server sent it: the status line, the headers, an empty line and the body. The headers
@@ -1227,9 +1226,9 @@ jvm_threads_current 44.0
 
 ```
 
-Prometheus needs the token too. `examples/prometheus.yml` sends it from a file, with
-`authorization.credentials_file`. The metrics of dc, and `prometheus.defaultExports.disabled`, which leaves out those
-of the JVM, are described in [Operations](operations.md).
+Prometheus needs the token too. The stack's setup `metrics` sends it from a file, with `authorization.credentials_file`
+(`data-collector-server/compose/prometheus.yml`). The metrics of dc, and `prometheus.defaultExports.disabled`, which
+leaves out those of the JVM, are described in [Operations](operations.md).
 
 ## Integrity check
 

@@ -1,0 +1,15 @@
+# The setup s3: the topics in a bucket of Amazon S3. The credentials come from AWS's default chain: the AWS_ variables
+# of the shell that starts it, passed on by name, none written here. With compose.yaml:
+# S3_BUCKET=my-bucket S3_REGION=eu-north-1 just up s3.
+services:
+
+  dc:
+    environment:
+      DC_rawdata.client.provider: s3
+      DC_s3.bucket-name: ${S3_BUCKET:?the bucket of the setup s3: S3_BUCKET}
+      DC_s3.region: ${S3_REGION:-eu-north-1}
+      DC_s3.prefix: rawdata/
+      DC_s3.listing.min-interval-seconds: "30"
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
