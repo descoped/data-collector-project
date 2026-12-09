@@ -46,6 +46,17 @@ public record Fingerprint(String crawl, String url, Scope scope, List<String> si
     }
 
     /**
+     * The crawl by its id and its base fingerprint only: its fetcher's options may name settings and secrets, which dc
+     * never shows.
+     *
+     * @return the id and the base fingerprint
+     */
+    @Override
+    public String toString() {
+        return "Fingerprint[crawl=" + crawl + ", base=" + base() + "]";
+    }
+
+    /**
      * The fingerprint of a run of the crawl, with the run's revisit and earlier topic.
      *
      * @param revisit  the days of its {@code revisit after}, or {@code null}
