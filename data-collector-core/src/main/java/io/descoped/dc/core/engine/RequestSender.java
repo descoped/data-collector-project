@@ -50,6 +50,7 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
@@ -62,6 +63,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -71,8 +73,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -220,6 +222,8 @@ final class RequestSender {
     private static final String ACCEPT_ENCODING = "Accept-Encoding";
     private static final String COOKIE = "Cookie";
     private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
+    // the code of a redirect that would carry a secret where it may not go
+    private static final String REDIRECT_SECRET = "redirect.secret";
     // the bytes of an answer the limiter reads to tell an HTML page
     private static final int FIRST_BYTES = 512;
     // the most of an answer to a request of a login: its tokens and metadata are small
@@ -358,6 +362,29 @@ final class RequestSender {
     record OAuthAttempt(Map<String, Object> variables, byte[] form) {
 
         /**
+         * Whether another attempt has the same variables and form; the form, which holds secrets, is compared in
+         * constant time.
+         *
+         * @param other the other
+         * @return {@code true} when it has
+         */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof OAuthAttempt that && Objects.equals(variables, that.variables)
+                    && (form == null ? that.form == null : that.form != null && MessageDigest.isEqual(form, that.form));
+        }
+
+        /**
+         * The hash of the variables alone, never of the form.
+         *
+         * @return the hash
+         */
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(variables);
+        }
+
+        /**
          * Shows that there is one, never a variable or the form.
          *
          * @return the text
@@ -383,10 +410,10 @@ final class RequestSender {
      *                  before it renders, whose answer has no body
      * @param conditions the headers a recrawl asks with, at the one URL they were given for, or {@code null}
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
+    record Crawling(UnaryOperator<String> hop, int redirects, boolean sized, boolean head,
                     Conditions conditions) {
 
-        Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
+        Crawling(UnaryOperator<String> hop, int redirects, boolean sized, boolean head) {
             this(hop, redirects, sized, head, null);
         }
 
@@ -638,19 +665,19 @@ final class RequestSender {
                              boolean ofALogin, Read read, RequestBodies.Body body) {
         List<Line> own = new ArrayList<>();
         function.headers().forEach((name, written) -> written.forEach(value -> {
-            Set<String> secrets = new LinkedHashSet<>();
-            String filled = values.fill(value, variables, "headers[" + name + "]", secrets::add);
-            own.add(new Line(name, filled, Set.copyOf(secrets)));
+            Set<String> lineSecrets = new LinkedHashSet<>();
+            String filled = values.fill(value, variables, "headers[" + name + "]", lineSecrets::add);
+            own.add(new Line(name, filled, Set.copyOf(lineSecrets)));
         }));
         Values.Filled filled = values.fillStored(function.url(), variables, "url", read.url::add);
         String url = url(filled.text());
         String stored = url(filled.stored());
-        Set<String> secrets = read.all(own);
+        Set<String> requestSecrets = read.all(own);
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
             throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
-            requireBound(secrets, url);
+            requireBound(requestSecrets, url);
             return new Prepared(function, accept, variables, body, List.of(), own, url, stored, function.signer(), null,
                     true, read);
         }
@@ -660,7 +687,7 @@ final class RequestSender {
         List<Map.Entry<String, String>> shared = new ArrayList<>();
         if ((toSource || source == null) && function.fetch() == null) {
             if (!sourceHeaders.isEmpty()) {
-                fill(shared, parameters, sourceHeaders, "the source's headers", secrets::add);
+                fill(shared, parameters, sourceHeaders, "the source's headers", requestSecrets::add);
             } else {
                 workerHeaders.forEach((name, written) -> written.forEach(value -> shared.add(header(name, value))));
             }
@@ -674,8 +701,8 @@ final class RequestSender {
             signer = sourceSigner;
         }
         Fetching fetching = fetchWith(function, signer, own, variables, read.options::add);
-        secrets.addAll(read.options);
-        requireBound(secrets, url);
+        requestSecrets.addAll(read.options);
+        requireBound(requestSecrets, url);
         return new Prepared(function, accept, variables, body, shared, own, url, stored, signer, fetching, false,
                 read);
     }
@@ -696,16 +723,6 @@ final class RequestSender {
             all.addAll(url);
             return all;
         }
-    }
-
-    // whether a header line of the request's own may go to another origin than the request's, where the secrets it
-    // read are bound: a line secret by its name never does, nor one secret by what it holds that read no secret (a
-    // setting or a call, which no binding of the operator says where it may go)
-    private boolean goesElsewhere(Line line) {
-        if (settings.names().isSecret(line.name())) {
-            return false;
-        }
-        return !settings.masking().isSecret(line.name()) || !line.secrets().isEmpty();
     }
 
     /**
@@ -1234,51 +1251,61 @@ final class RequestSender {
                 answered = -1;
                 try {
                     if (fresh != null && attempt > 1) {
-                        // a request dc makes for an oauth login is made anew: a grant is never sent twice
-                        Client via = prepared.via;
-                        prepared.wipe();
-                        OAuthAttempt next = fresh.get();
-                        prepared = prepare(function, prepared.accept, next.variables(), true, next.form());
-                        prepared.via = via;
-                        variables = prepared.variables;
-                        request = prepared.build(null, Map.of());
+                        prepareAgain();
                     }
                     return retry == null ? attempt(true) : whileTheRuleMatches();
                 } catch (RuntimeException e) {
-                    // an interrupted thread (the run is stopped or failed) does not try again, nor a request its
-                    // login could not make good, nor one a busy source asks to wait too long for
-                    if (Thread.currentThread().isInterrupted() || noMoreAttempts) {
-                        throw e;
-                    }
-                    if (refreshing != null && answered != TOO_MANY_REQUESTS && answered != UNAVAILABLE) {
-                        // the issuer may have taken the refresh token: never sent again
-                        throw mayHaveBeenUsed(e);
-                    }
-                    lastFailure = e;
-                    if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
-                        events.attemptFailed(kind(function), function.id(), attempt);
-                        throw new IllegalStateException("No response received. The retry budget of the host is spent,"
-                                + " or it blocked dc, so the request is not tried again: " + Masking.url(prepared.shown(request.url())),
-                                e);
-                    }
-                    failed(attempt, count);
-                    if (fresh != null && busy == null && attempt < count) {
-                        // dc's own request for an oauth login backs off after a failure without an answer too
-                        busy = backoff();
-                    }
-                    if (LOG.isErrorEnabled()) {
-                        LOG.error("Request error occurred - retrying {} of {}: {} ({})", attempt, count,
-                                Masking.url(prepared.shown(request.url())), failure(e));
-                    }
-                    // a busy source's wait is set only when another attempt follows; the nap follows every failure
-                    if (busy != null) {
-                        sleep(busy);
-                    } else {
-                        nap();
-                    }
+                    attemptFailed(e, count);
                 }
             }
             return null;
+        }
+
+        // a request dc makes for an oauth login is made anew for each attempt: a grant is never sent twice
+        private void prepareAgain() {
+            Client via = prepared.via;
+            prepared.wipe();
+            OAuthAttempt next = fresh.get();
+            prepared = prepare(function, prepared.accept, next.variables(), true, next.form());
+            prepared.via = via;
+            variables = prepared.variables;
+            request = prepared.build(null, Map.of());
+        }
+
+        // an attempt that failed: the failure is thrown when no attempt may follow it, else told, and the next
+        // attempt waits
+        private void attemptFailed(RuntimeException e, int count) {
+            // an interrupted thread (the run is stopped or failed) does not try again, nor a request its login could
+            // not make good, nor one a busy source asks to wait too long for
+            if (Thread.currentThread().isInterrupted() || noMoreAttempts) {
+                throw e;
+            }
+            if (refreshing != null && answered != TOO_MANY_REQUESTS && answered != UNAVAILABLE) {
+                // the issuer may have taken the refresh token: never sent again
+                throw mayHaveBeenUsed(e);
+            }
+            lastFailure = e;
+            if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
+                events.attemptFailed(kind(function), function.id(), attempt);
+                throw new IllegalStateException("No response received. The retry budget of the host is spent,"
+                        + " or it blocked dc, so the request is not tried again: " + Masking.url(prepared.shown(request.url())),
+                        e);
+            }
+            failed(attempt, count);
+            if (fresh != null && busy == null && attempt < count) {
+                // dc's own request for an oauth login backs off after a failure without an answer too
+                busy = backoff();
+            }
+            if (LOG.isErrorEnabled()) {
+                LOG.error("Request error occurred - retrying {} of {}: {} ({})", attempt, count,
+                        Masking.url(prepared.shown(request.url())), failure(e));
+            }
+            // a busy source's wait is set only when another attempt follows; the nap follows every failure
+            if (busy != null) {
+                sleep(busy);
+            } else {
+                nap();
+            }
         }
 
         // a token request of the refresh token grant that failed without an answer a server gives before it processes
@@ -1479,27 +1506,7 @@ final class RequestSender {
                 URI target = target(hop, location);
                 String from = origin(hop.url());
                 String to = origin(target.toString());
-                if (shown != null) {
-                    // a dry run sends nothing, and follows nothing: the redirect is told
-                    shown.rehearsal().redirected(to);
-                    throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
-                            + " to " + to + ", which a dry run does not follow");
-                }
-                if (hops >= redirects()) {
-                    throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
-                            + " more than the " + redirects() + " a request follows"
-                            + " (data.collector.http.redirects.max)");
-                }
-                if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
-                        && "http".equalsIgnoreCase(target.getScheme())) {
-                    throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
-                            + " leaves https for http, which dc never follows");
-                }
-                String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
-                if (refused != null) {
-                    throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
-                            refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
-                }
+                requireFollowed(hop, target, from, to);
                 if (prepared.cookies != null) {
                     // a login by requests keeps the cookies each hop of its request is given
                     prepared.cookies.take(hop.url(), values(response, "set-cookie"), Instant.now());
@@ -1518,6 +1525,32 @@ final class RequestSender {
                 hop = next;
             }
             return response;
+        }
+
+        // a redirect from a hop to a target is followed: not in a dry run, within the most hops, never from https to
+        // http, and of a crawl only where it allows
+        private void requireFollowed(Hop hop, URI target, String from, String to) {
+            if (shown != null) {
+                // a dry run sends nothing, and follows nothing: the redirect is told
+                shown.rehearsal().redirected(to);
+                throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
+                        + " to " + to + ", which a dry run does not follow");
+            }
+            if (hops >= redirects()) {
+                throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
+                        + " more than the " + redirects() + " a request follows"
+                        + " (data.collector.http.redirects.max)");
+            }
+            if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
+                    && "http".equalsIgnoreCase(target.getScheme())) {
+                throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
+                        + " leaves https for http, which dc never follows");
+            }
+            String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
+            if (refused != null) {
+                throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
+                        refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
+            }
         }
 
         // the most hops the request follows: a crawl's own, or the configuration's
@@ -1595,36 +1628,59 @@ final class RequestSender {
                     leftOut.add("the header " + line.name());
                 }
             }
-            if (from.shared() && !shared && !prepared.shared.isEmpty()) {
-                leftOut.add(0, (sourceHeaders.isEmpty() ? "the worker's headers " : "the source's headers ")
-                        + prepared.shared.stream().map(Map.Entry::getKey).distinct().toList());
-            }
-            if (from.session() && session != null && !withSession) {
-                leftOut.add("the login " + function.login());
-            }
-            if (from.signs() && !signs) {
-                leftOut.add("the signer " + prepared.signer.provider() + "." + prepared.signer.name());
-            }
             Hop next = new Hop(url, method, shared, withSession, signs, List.copyOf(own));
+            leftOut(from, next, leftOut);
             String to = origin(url);
-            if (next.carriesBody() && !credentials.secrets().mayGo(prepared.read.body, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect " + status + " to " + to + " keeps the body,"
-                        + " which reads a secret that may not go there");
-            }
-            if (!prepared.read.url.isEmpty() && target(url).equals(target(prepared.url))
-                    && !credentials.secrets().mayGo(prepared.read.url, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect to " + to + " repeats the request's path and"
-                        + " query, which read a secret that may not go there");
-            }
-            if (prepared.fetching != null && !credentials.secrets().mayGo(prepared.read.options, url)) {
-                throw refusedRedirect("redirect.secret", "The redirect to " + to + " is fetched with the options of"
-                        + " the fetcher " + prepared.fetching.fetcher() + ", which read a secret that may not go"
-                        + " there");
-            }
+            requireSecretsMayGo(next, status, to);
             if (!leftOut.isEmpty() && LOG.isInfoEnabled()) {
                 LOG.info("The redirect to {} leaves out what may not go there: {}", to, String.join(", ", leftOut));
             }
             return next;
+        }
+
+        // whether a header line of the request's own may go to another origin than the request's, where the secrets
+        // it read are bound: a line secret by its name never does, nor one secret by what it holds that read no secret
+        // (a setting or a call, which no binding of the operator says where it may go)
+        private boolean goesElsewhere(Line line) {
+            if (settings.names().isSecret(line.name())) {
+                return false;
+            }
+            return !settings.masking().isSecret(line.name()) || !line.secrets().isEmpty();
+        }
+
+        // what the hop before carried and the next does not, but for the lines of the request's own: the source's (or
+        // the worker's) headers first, then the login and the signer
+        private void leftOut(Hop from, Hop next, List<String> leftOut) {
+            if (from.shared() && !next.shared() && !prepared.shared.isEmpty()) {
+                leftOut.add(0, (sourceHeaders.isEmpty() ? "the worker's headers " : "the source's headers ")
+                        + prepared.shared.stream().map(Map.Entry::getKey).distinct().toList());
+            }
+            if (from.session() && session != null && !next.session()) {
+                leftOut.add("the login " + function.login());
+            }
+            if (from.signs() && !next.signs()) {
+                leftOut.add("the signer " + prepared.signer.provider() + "." + prepared.signer.name());
+            }
+        }
+
+        // a body, a URL or a fetcher's options that read a secret cannot be left out of the next hop: one the next
+        // hop's origin is not bound to fails the request
+        private void requireSecretsMayGo(Hop next, int status, String to) {
+            String url = next.url();
+            if (next.carriesBody() && !credentials.secrets().mayGo(prepared.read.body, url)) {
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect " + status + " to " + to + " keeps the body,"
+                        + " which reads a secret that may not go there");
+            }
+            if (!prepared.read.url.isEmpty() && target(url).equals(target(prepared.url))
+                    && !credentials.secrets().mayGo(prepared.read.url, url)) {
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect to " + to + " repeats the request's path and"
+                        + " query, which read a secret that may not go there");
+            }
+            if (prepared.fetching != null && !credentials.secrets().mayGo(prepared.read.options, url)) {
+                throw refusedRedirect(REDIRECT_SECRET, "The redirect to " + to + " is fetched with the options of"
+                        + " the fetcher " + prepared.fetching.fetcher() + ", which read a secret that may not go"
+                        + " there");
+            }
         }
 
         // the failure of a request whose redirect dc does not follow; no attempt follows it
@@ -1669,23 +1725,16 @@ final class RequestSender {
                 // before a place is taken: a host dc must not reach joins no gate
                 guarded(hop);
             }
-            RunLimits.Pass pass;
-            try {
-                pass = limits.enter(hop.url());
-                lastPass = pass;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
-            } catch (HostBlockedException e) {
-                noMoreAttempts = true;
-                throw e;
-            }
+            RunLimits.Pass pass = enter(hop);
             try (pass) {
                 if (refreshing != null && refreshing.lock() != null) {
                     requireLock();
                 }
                 boolean withSession = session != null && hop.session();
-                Request sending = first ? request : prepared.build(hop, withSession ? session : null, Map.of());
+                Request sending = request;
+                if (!first) {
+                    sending = prepared.build(hop, withSession ? session : null, Map.of());
+                }
                 signedNames = Set.of();
                 if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
                     sending = signed(hop, sending, withSession);
@@ -1709,12 +1758,7 @@ final class RequestSender {
                     return response;
                 }
                 if (!statusless && withSession && session.dpop() != null) {
-                    // a resource server may give a new DPoP nonce with any answer (RFC 9449 9)
-                    response.headers().asMap().forEach((name, given) -> {
-                        if (Dpop.NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
-                            session.dpop().nonce(hop.url(), given.getFirst());
-                        }
-                    });
+                    keepNonce(hop, response);
                 }
                 Answer answer = outcome(response, sending, hop);
                 pass.answered(answer);
@@ -1725,6 +1769,30 @@ final class RequestSender {
                 }
                 return response;
             }
+        }
+
+        // a place at the gate of the hop's host, which the host's retry budget reads; a blocked host fails the request
+        private RunLimits.Pass enter(Hop hop) {
+            try {
+                RunLimits.Pass pass = limits.enter(hop.url());
+                lastPass = pass;
+                return pass;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(e);
+            } catch (HostBlockedException e) {
+                noMoreAttempts = true;
+                throw e;
+            }
+        }
+
+        // a resource server may give a new DPoP nonce with any answer (RFC 9449 9)
+        private void keepNonce(Hop hop, Response response) {
+            response.headers().asMap().forEach((name, given) -> {
+                if (Dpop.NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
+                    session.dpop().nonce(hop.url(), given.getFirst());
+                }
+            });
         }
 
         // the address of each hop checked before it is sent, the first included: a host the text names is the

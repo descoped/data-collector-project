@@ -122,7 +122,7 @@ final class Origins {
     // the host a URL writes before its first placeholder, in lower case, or null
     private static String writtenHost(Value url) {
         String text = switch (url) {
-            case Template template -> template.text();
+            case Template(String written) -> written;
             case Literal(String literal) -> literal;
             default -> null;
         };

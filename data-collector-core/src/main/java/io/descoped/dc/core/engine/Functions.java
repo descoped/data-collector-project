@@ -191,8 +191,8 @@ final class Functions {
         switch (function) {
             case Request request -> request(request, variables, caller, null, null);
             case Feed feed -> feed(feed, variables, caller);
-            case Crawl crawl -> crawl(crawl);
-            case Journey journey -> journey(journey, variables, caller);
+            case Crawl crawlFunction -> crawl(crawlFunction);
+            case Journey journeyFunction -> journey(journeyFunction, variables, caller);
         }
     }
 
