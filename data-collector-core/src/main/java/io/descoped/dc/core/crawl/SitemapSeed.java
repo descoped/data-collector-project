@@ -180,19 +180,24 @@ public final class SitemapSeed {
      */
     public void seed(List<Source> sources) {
         for (Source source : sources) {
-            if (source.robots()) {
-                for (String origin : scope.origins()) {
-                    RobotsTxt file = robots.file(origin);
-                    for (URI listed : file == null ? List.<URI>of() : file.sitemaps()) {
-                        if (!read(listed.toString(), 0, true)) {
-                            return;
-                        }
-                    }
-                }
-            } else if (!read(source.url(), 0, false)) {
+            boolean open = source.robots() ? readListed() : read(source.url(), 0, false);
+            if (!open) {
                 return;
             }
         }
+    }
+
+    // the sitemaps the robots.txt of each origin of the scope lists; false when the frontier is full
+    private boolean readListed() {
+        for (String origin : scope.origins()) {
+            RobotsTxt file = robots.file(origin);
+            for (URI listed : file == null ? List.<URI>of() : file.sitemaps()) {
+                if (!read(listed.toString(), 0, true)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // one sitemap, and an index's sitemaps after it; false when the frontier is full
@@ -225,9 +230,11 @@ public final class SitemapSeed {
             throw new UncheckedIOException(e);
         }
         sink.reported(new SitemapReport(url, depth, reading.outcome, reading.status, reading.entries, reading.code));
-        if (reading.outcome == SitemapReport.Outcome.CUT) {
-            return false;
-        }
+        return reading.outcome != SitemapReport.Outcome.CUT && readIndexed(listedSitemaps, depth);
+    }
+
+    // the sitemaps an index at a depth lists; false when the frontier is full
+    private boolean readIndexed(List<String> listedSitemaps, int depth) {
         for (String sitemap : listedSitemaps) {
             if (depth >= DEEPEST_INDEX) {
                 String canonical = CanonicalUrl.of(sitemap);

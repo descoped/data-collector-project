@@ -171,31 +171,36 @@ public final class CanonicalUrl {
         if (authority.indexOf('@') >= 0) {
             return null;
         }
-        String host;
-        String port;
-        if (authority.startsWith("[")) {
-            int close = authority.indexOf(']');
-            if (close < 0) {
-                return null;
-            }
-            String address = ipv6(authority.substring(1, close));
-            if (address == null) {
-                return null;
-            }
-            host = "[" + address + "]";
-            String rest = authority.substring(close + 1);
-            if (!rest.isEmpty() && !rest.startsWith(":")) {
-                return null;
-            }
-            port = rest.isEmpty() ? "" : rest.substring(1);
-        } else {
-            int colon = authority.lastIndexOf(':');
-            port = colon < 0 ? "" : authority.substring(colon + 1);
-            host = name(colon < 0 ? authority : authority.substring(0, colon));
-            if (host == null) {
-                return null;
-            }
+        return authority.startsWith("[") ? bracketed(scheme, authority) : named(scheme, authority);
+    }
+
+    // an authority whose host is an IPv6 address in brackets
+    private static String bracketed(String scheme, String authority) {
+        int close = authority.indexOf(']');
+        if (close < 0) {
+            return null;
         }
+        String address = ipv6(authority.substring(1, close));
+        if (address == null) {
+            return null;
+        }
+        String rest = authority.substring(close + 1);
+        if (!rest.isEmpty() && !rest.startsWith(":")) {
+            return null;
+        }
+        return withPort(scheme, "[" + address + "]", rest.isEmpty() ? "" : rest.substring(1));
+    }
+
+    // an authority whose host is a name, or an IPv4 address
+    private static String named(String scheme, String authority) {
+        int colon = authority.lastIndexOf(':');
+        String port = colon < 0 ? "" : authority.substring(colon + 1);
+        String host = name(colon < 0 ? authority : authority.substring(0, colon));
+        return host == null ? null : withPort(scheme, host, port);
+    }
+
+    // the host with its port, which is left out when it is the scheme's own; null for a bad port
+    private static String withPort(String scheme, String host, String port) {
         if (port.isEmpty()) {
             return host;
         }
@@ -238,22 +243,24 @@ public final class CanonicalUrl {
             // a label of more than 1 000 characters, and a site writes what it likes
             return null;
         }
+        return wellFormed(host) ? host : null;
+    }
+
+    // a name of ASCII labels, none of them empty, or a canonical IPv4 address
+    private static boolean wellFormed(String host) {
         if (host.isEmpty() || host.startsWith(".") || host.endsWith(".") || host.contains("..")) {
-            return null;
+            return false;
         }
         for (int i = 0; i < host.length(); i++) {
             char c = host.charAt(i);
             if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == '_')) {
-                return null;
+                return false;
             }
         }
         // a host whose last label is a number is an IPv4 address: only its canonical dotted quad is one, as the
         // address guard takes only that form
         String last = host.substring(host.lastIndexOf('.') + 1);
-        if (number(last) && !dottedQuad(host)) {
-            return null;
-        }
-        return host;
+        return !number(last) || dottedQuad(host);
     }
 
     // a label that is a number as the WHATWG URL standard reads one: decimal digits, or 0x and hex digits
@@ -293,9 +300,15 @@ public final class CanonicalUrl {
             return "::ffff:" + (groups[6] >> 8) + "." + (groups[6] & 0xFF) + "." + (groups[7] >> 8) + "."
                     + (groups[7] & 0xFF);
         }
+        return compressed(groups);
+    }
+
+    // the groups in hex, the longest run of two or more zero groups (the first of equal ones) written ::
+    private static String compressed(int[] groups) {
         int bestStart = -1;
         int bestLength = 1;
-        for (int i = 0; i < IPV6_GROUPS; ) {
+        int i = 0;
+        while (i < IPV6_GROUPS) {
             int j = i;
             while (j < IPV6_GROUPS && groups[j] == 0) {
                 j++;
@@ -307,16 +320,18 @@ public final class CanonicalUrl {
             i = j == i ? i + 1 : j;
         }
         StringBuilder address = new StringBuilder();
-        for (int i = 0; i < IPV6_GROUPS; i++) {
+        i = 0;
+        while (i < IPV6_GROUPS) {
             if (i == bestStart) {
                 address.append("::");
-                i += bestLength - 1;
-                continue;
+                i += bestLength;
+            } else {
+                if (!address.isEmpty() && address.charAt(address.length() - 1) != ':') {
+                    address.append(':');
+                }
+                address.append(Integer.toHexString(groups[i]));
+                i++;
             }
-            if (!address.isEmpty() && address.charAt(address.length() - 1) != ':') {
-                address.append(':');
-            }
-            address.append(Integer.toHexString(groups[i]));
         }
         return address.toString();
     }
@@ -327,10 +342,15 @@ public final class CanonicalUrl {
         if (gap >= 0 && text.indexOf("::", gap + 1) >= 0) {
             return null;
         }
-        List<Integer> head = gap < 0 ? hexGroups(text, true)
-                : gap == 0 ? List.of() : hexGroups(text.substring(0, gap), false);
-        List<Integer> tail = gap < 0 ? List.of() : gap + 2 == text.length() ? List.of()
-                : hexGroups(text.substring(gap + 2), true);
+        List<Integer> head;
+        List<Integer> tail;
+        if (gap < 0) {
+            head = hexGroups(text, true);
+            tail = List.of();
+        } else {
+            head = gap == 0 ? List.of() : hexGroups(text.substring(0, gap), false);
+            tail = gap + 2 == text.length() ? List.of() : hexGroups(text.substring(gap + 2), true);
+        }
         if (head == null || tail == null) {
             return null;
         }
@@ -374,17 +394,19 @@ public final class CanonicalUrl {
 
     private static String decodedHost(String written) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        for (int i = 0; i < written.length(); i++) {
+        int i = 0;
+        while (i < written.length()) {
             char c = written.charAt(i);
             if (c == '%') {
                 if (!escape(written, i)) {
                     return null;
                 }
                 bytes.write(Integer.parseInt(written.substring(i + 1, i + 3), 16));
-                i += 2;
+                i += 3;
             } else {
                 byte[] encoded = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
                 bytes.write(encoded, 0, encoded.length);
+                i++;
             }
         }
         try {
@@ -416,18 +438,24 @@ public final class CanonicalUrl {
                 encoded.append(c);
                 i++;
             } else {
-                int codePoint = text.codePointAt(i);
-                int length = Character.charCount(codePoint);
-                // a lone surrogate is no character: it is written as U+FFFD, as UTF-8 does
-                String character = Character.isSurrogate(c) && length == 1 ? "�" : text.substring(i, i + length);
-                for (byte b : character.getBytes(StandardCharsets.UTF_8)) {
-                    int value = b & 0xFF;
-                    encoded.append('%').append(HEX.charAt(value >> 4)).append(HEX.charAt(value & 0xF));
-                }
-                i += length;
+                i += percentEncoded(text, i, encoded);
             }
         }
         return encoded.toString();
+    }
+
+    // the character at a place of a text, encoded as UTF-8 in escapes; the number of chars it takes in the text
+    private static int percentEncoded(String text, int at, StringBuilder encoded) {
+        int codePoint = text.codePointAt(at);
+        int length = Character.charCount(codePoint);
+        // a lone surrogate is no character: it is written as U+FFFD, as UTF-8 does
+        String character = Character.isSurrogate(text.charAt(at)) && length == 1 ? "\uFFFD"
+                : text.substring(at, at + length);
+        for (byte b : character.getBytes(StandardCharsets.UTF_8)) {
+            int value = b & 0xFF;
+            encoded.append('%').append(HEX.charAt(value >> 4)).append(HEX.charAt(value & 0xF));
+        }
+        return length;
     }
 
     private static boolean escape(String text, int at) {
@@ -468,16 +496,26 @@ public final class CanonicalUrl {
                 output.pollLast();
                 output.addLast("/");
                 at = length;
-            } else if (left == 1 && path.charAt(at) == '.' || left == 2 && path.startsWith("..", at)) {
+            } else if (onlyDots(path, at, left)) {
                 at = length;
             } else {
-                int next = path.indexOf('/', path.charAt(at) == '/' ? at + 1 : at);
-                int end = next < 0 ? length : next;
-                output.addLast(path.substring(at, end));
-                at = end;
+                at = segment(path, at, output);
             }
         }
         return String.join("", output);
+    }
+
+    // what is left of the path is . or ..
+    private static boolean onlyDots(String path, int at, int left) {
+        return left == 1 && path.charAt(at) == '.' || left == 2 && path.startsWith("..", at);
+    }
+
+    // moves the first segment of what is left of the path, with the / before it, to the output; where it ends
+    private static int segment(String path, int at, Deque<String> output) {
+        int next = path.indexOf('/', path.charAt(at) == '/' ? at + 1 : at);
+        int end = next < 0 ? path.length() : next;
+        output.addLast(path.substring(at, end));
+        return end;
     }
 
     /**

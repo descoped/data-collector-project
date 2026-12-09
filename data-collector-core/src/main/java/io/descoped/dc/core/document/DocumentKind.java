@@ -220,7 +220,7 @@ public enum DocumentKind {
         while (start < length && " \t\r\n\f".indexOf(body[start]) >= 0) {
             start++;
         }
-        String first = new String(body, start, Math.max(0, Math.min(length - start, 16)), StandardCharsets.ISO_8859_1)
+        String first = new String(body, start, Math.clamp(length - start, 0, 16), StandardCharsets.ISO_8859_1)
                 .toLowerCase(Locale.ROOT);
         if (first.startsWith("<?xml")) {
             return XML;
@@ -262,11 +262,8 @@ public enum DocumentKind {
         boolean contentTypes = false;
         DocumentKind office = null;
         for (int i = 0; i < entries; i++) {
-            if (at < 0 || at > zip.length - DIRECTORY_ENTRY_BYTES || !starts(zip, at, "PK\u0001\u0002")) {
-                break;
-            }
-            int nameLength = number(zip, at + 28, 2);
-            if (nameLength > zip.length - at - DIRECTORY_ENTRY_BYTES) {
+            int nameLength = nameLength(zip, at);
+            if (nameLength < 0) {
                 break;
             }
             String name = new String(zip, at + DIRECTORY_ENTRY_BYTES, nameLength, StandardCharsets.UTF_8);
@@ -277,6 +274,15 @@ public enum DocumentKind {
             at += DIRECTORY_ENTRY_BYTES + nameLength + number(zip, at + 30, 2) + number(zip, at + 32, 2);
         }
         return contentTypes && office != null ? office : ZIP;
+    }
+
+    // the length of the name of the directory's entry at a place; -1 when no whole entry is there
+    private static int nameLength(byte[] zip, int at) {
+        if (at < 0 || at > zip.length - DIRECTORY_ENTRY_BYTES || !starts(zip, at, "PK\u0001\u0002")) {
+            return -1;
+        }
+        int nameLength = number(zip, at + 28, 2);
+        return nameLength > zip.length - at - DIRECTORY_ENTRY_BYTES ? -1 : nameLength;
     }
 
     private static DocumentKind application(String name) {

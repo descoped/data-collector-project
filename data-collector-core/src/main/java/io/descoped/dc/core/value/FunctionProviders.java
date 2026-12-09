@@ -103,15 +103,7 @@ public final class FunctionProviders {
                 throw new IllegalStateException("A function provider cannot be read: "
                         + provider.getClass().getName() + " failed with " + e.getClass().getName(), e);
             }
-            if (!Template.isName(name)) {
-                throw new IllegalStateException("A function provider's name is not a name: "
-                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-            }
-            if (LanguageWords.taken(name)) {
-                throw new IllegalStateException("A function provider's name is a word of the language or the name of"
-                        + " one of its features, which no feature may take: '" + name + "' ("
-                        + provider.getClass().getName() + ")");
-            }
+            requireName(provider, name);
             if (version == null || meaning == null) {
                 throw new IllegalStateException("The function provider '" + name + "' gives no version or no"
                         + " meaning");
@@ -119,18 +111,36 @@ public final class FunctionProviders {
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("Two function providers give the name '" + name + "'");
             }
-            Map<String, ProvidedFunction> copy = new LinkedHashMap<>();
-            (functions == null ? Map.<String, ProvidedFunction>of() : functions).forEach((function, code) -> {
-                if (!Template.isName(function) || code == null) {
-                    throw new IllegalStateException("The function provider '" + name + "' gives a function whose"
-                            + " name is not a name, or no function: " + (function == null ? "none" : "'" + function
-                            + "'"));
-                }
-                copy.put(function, code);
-            });
-            byName.put(name, new Provider(version, meaning, Collections.unmodifiableMap(copy)));
+            byName.put(name, new Provider(version, meaning, functions(name, functions)));
         }
         return new FunctionProviders(byName);
+    }
+
+    // a provider's name is a name, and none the language has
+    private static void requireName(FunctionProvider provider, String name) {
+        if (!Template.isName(name)) {
+            throw new IllegalStateException("A function provider's name is not a name: "
+                    + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
+        }
+        if (LanguageWords.taken(name)) {
+            throw new IllegalStateException("A function provider's name is a word of the language or the name of"
+                    + " one of its features, which no feature may take: '" + name + "' ("
+                    + provider.getClass().getName() + ")");
+        }
+    }
+
+    // a copy of a provider's functions, in the provider's order
+    private static Map<String, ProvidedFunction> functions(String name, Map<String, ProvidedFunction> functions) {
+        Map<String, ProvidedFunction> copy = new LinkedHashMap<>();
+        (functions == null ? Map.<String, ProvidedFunction>of() : functions).forEach((function, code) -> {
+            if (!Template.isName(function) || code == null) {
+                throw new IllegalStateException("The function provider '" + name + "' gives a function whose"
+                        + " name is not a name, or no function: " + (function == null ? "none" : "'" + function
+                        + "'"));
+            }
+            copy.put(function, code);
+        });
+        return Collections.unmodifiableMap(copy);
     }
 
     /**

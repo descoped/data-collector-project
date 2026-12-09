@@ -237,39 +237,24 @@ final class Gate {
                 apply(controller.onIdle(now), "time passed: a window ended, or the baseline is measured again", now,
                         null, false, tell);
                 windows(tell);
-                if (mine != null && mine.ended()) {
-                    throw new HostBlockedException(host, blockWhy, true, null);
-                }
                 Block block = decision.block();
                 boolean blocked = block != null && block.inForce(now);
-                if (blocked && (mine == null || !mine.settings.waitForBlock())) {
-                    throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
-                }
-                if (waiting.peekFirst() != me || share.hold() || inFlight >= decision.limit()
-                        || (renewing && inFlight >= frozen)) {
+                refuseBlocked(mine, block, blocked);
+                if (heldBack(me)) {
                     if (waiting.peekFirst() == me && (share.hold() || inFlight >= decision.limit())) {
                         // busy: it could use more than it has, whatever holds it back
                         wanted = true;
                     }
                     me.condition.await();
-                    continue;
+                } else {
+                    long at = startAt(now, blocked ? block.untilNanos() : now);
+                    if (at - now <= 0) {
+                        return admit(now);
+                    }
+                    // woken before its start time (a new decision, a place given back), or its start time came: look
+                    // again, since the decision may have changed while it waited
+                    me.condition.awaitNanos(at - now);
                 }
-                long at = startAt(now, blocked ? block.untilNanos() : now);
-                if (at - now > 0 && me.condition.awaitNanos(at - now) > 0) {
-                    // woken before its start time (a new decision, a place given back): look again at once
-                    continue;
-                }
-                if (at - now > 0) {
-                    // its start time came: look again, since the decision may have changed while it waited
-                    continue;
-                }
-                waiting.removeFirst();
-                inFlight++;
-                peak = Math.max(peak, inFlight);
-                lastStartNanos = now;
-                started = true;
-                signalFirst();
-                return new Admission(now, inFlight, decision.generation());
             }
         } catch (InterruptedException | RuntimeException e) {
             if (waiting.remove(me)) {
@@ -279,6 +264,34 @@ final class Gate {
         } finally {
             lock.unlock();
         }
+    }
+
+    // an attempt of a run that met its last block of the host, or that does not wait out a block in force, is refused
+    private void refuseBlocked(RunOnHost mine, Block block, boolean blocked) {
+        if (mine != null && mine.ended()) {
+            throw new HostBlockedException(host, blockWhy, true, null);
+        }
+        if (blocked && (mine == null || !mine.settings.waitForBlock())) {
+            throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
+        }
+    }
+
+    // an attempt waits while it is not the first in line, the share holds it back, the places are taken, or a renewal
+    // of the lease froze them
+    private boolean heldBack(Waiter me) {
+        return waiting.peekFirst() != me || share.hold() || inFlight >= decision.limit()
+                || (renewing && inFlight >= frozen);
+    }
+
+    // the first in line takes a place now
+    private Admission admit(long now) {
+        waiting.removeFirst();
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        lastStartNanos = now;
+        started = true;
+        signalFirst();
+        return new Admission(now, inFlight, decision.generation());
     }
 
     // the earliest time the first in line may start: the last start plus the spacing, the end of a pause, the end of a
@@ -400,11 +413,19 @@ final class Gate {
             int ceiling = controller.ceiling();
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
                     blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
-                    share == Share.WHOLE ? null : share.hold() ? Integer.valueOf(0) : share.atOnce(),
+                    sharedAtOnce(),
                     share.instances(), share.fallback());
         } finally {
             lock.unlock();
         }
+    }
+
+    // the places this instance's share gives now: none when it holds every attempt back; null for the whole budget
+    private Integer sharedAtOnce() {
+        if (share == Share.WHOLE) {
+            return null;
+        }
+        return share.hold() ? Integer.valueOf(0) : share.atOnce();
     }
 
     // the caps of the runs registered now, combined, given to the controller, and the retries their places allow on
@@ -513,13 +534,13 @@ final class Gate {
             writtenBlocks = Math.max(writtenBlocks, reported);
             Instant wall = clocks.wall().instant();
             if (budget != null && budget.blockedAt(wall)) {
-                StoredHost.Block kept = budget.block();
-                Outcome why = Outcome.REFUSED.name().equals(kept.why()) ? Outcome.REFUSED : Outcome.BLOCKED;
+                StoredHost.Block stored = budget.block();
+                Outcome why = Outcome.REFUSED.name().equals(stored.why()) ? Outcome.REFUSED : Outcome.BLOCKED;
                 Controller.Adopted adopted = controller.onBlockedElsewhere(now,
-                        new Block(kept.count(), clocks.nanosOf(kept.until()), why));
+                        new Block(stored.count(), clocks.nanosOf(stored.until()), why));
                 if (adopted.adopted()) {
-                    writtenBlocks = Math.max(writtenBlocks, kept.count());
-                    blockWhy = kept.reason() + ", met by another instance";
+                    writtenBlocks = Math.max(writtenBlocks, stored.count());
+                    blockWhy = stored.reason() + ", met by another instance";
                     apply(adopted.decision(), blockWhy, now, null, false, tell);
                 }
             } else if (controller.blocked(now) && controller.learned().blocks() <= writtenBlocks) {

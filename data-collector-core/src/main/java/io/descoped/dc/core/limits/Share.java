@@ -46,11 +46,24 @@ record Share(boolean hold, Integer atOnce, Duration spacing, int instances, bool
         if (hold || (atOnce == null && spacing == null)) {
             return caps;
         }
-        Integer most = atOnce == null ? caps.atOnce() : caps.atOnce() == null ? atOnce
-                : Math.min(caps.atOnce(), atOnce);
-        Duration least = spacing == null ? caps.minSpacing() : caps.minSpacing() == null ? spacing
-                : caps.minSpacing().compareTo(spacing) >= 0 ? caps.minSpacing() : spacing;
-        return new Caps(most, least, caps.crawlDelay(), caps.ceiling());
+        return new Caps(lower(caps.atOnce(), atOnce), longer(caps.minSpacing(), spacing), caps.crawlDelay(),
+                caps.ceiling());
+    }
+
+    // the lower of two caps, either of them none
+    private static Integer lower(Integer one, Integer other) {
+        if (one == null || other == null) {
+            return one == null ? other : one;
+        }
+        return Math.min(one, other);
+    }
+
+    // the longer of two spacings, either of them none
+    private static Duration longer(Duration one, Duration other) {
+        if (one == null || other == null) {
+            return one == null ? other : one;
+        }
+        return one.compareTo(other) >= 0 ? one : other;
     }
 
     // a duration so many times over, at most about 100 years

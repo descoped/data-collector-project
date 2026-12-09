@@ -57,6 +57,14 @@ public final class SitemapReader {
     private boolean index;
     private int entries;
     private int skipped;
+    // where the reading of an XML sitemap is: the root's namespace and entry name, the entry, and its open value
+    private String namespace;
+    private String entryName;
+    private Value loc;
+    private Value lastmod;
+    private Value open;
+    private boolean inEntry;
+    private int depth;
 
     private SitemapReader(Consumer<SitemapEntry> pages, Consumer<SitemapEntry> sitemaps) {
         this.pages = pages;
@@ -94,24 +102,28 @@ public final class SitemapReader {
         try (Bounded content = new Bounded(gzip ? new GZIPInputStream(start) : start);
              InputStream buffered = new BufferedInputStream(content)) {
             SitemapReader reader = new SitemapReader(pages, sitemaps);
-            try {
-                if (isXml(buffered)) {
-                    reader.xml(buffered, content);
-                } else {
-                    reader.list(buffered);
-                }
-            } catch (IOException e) {
-                if (content.tooLarge) {
-                    throw tooLarge();
-                }
-                throw e;
-            }
+            reader.content(buffered, content);
             return new Summary(reader.index, reader.entries, reader.skipped);
         } catch (ZipException | EOFException e) {
             if (!gzip) {
                 throw e;
             }
             throw new SitemapException("A gzip sitemap cannot be uncompressed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void content(InputStream buffered, Bounded content) throws IOException {
+        try {
+            if (isXml(buffered)) {
+                xml(buffered, content);
+            } else {
+                list(buffered);
+            }
+        } catch (IOException e) {
+            if (content.tooLarge) {
+                throw tooLarge();
+            }
+            throw e;
         }
     }
 
@@ -142,7 +154,7 @@ public final class SitemapReader {
                 if (c == '\n' || c == '\r') {
                     listed(line);
                     line = new Value();
-                } else if (!first || c != '﻿') {
+                } else if (!first || c != '\uFEFF') {
                     line.append(c);
                 }
                 first = false;
@@ -176,59 +188,61 @@ public final class SitemapReader {
     }
 
     private void elements(XMLStreamReader reader) throws XMLStreamException {
-        String namespace = null;
-        String entryName = null;
-        Value loc = null;
-        Value lastmod = null;
-        Value open = null;
-        boolean inEntry = false;
-        int depth = 0;
         while (hasNext(reader)) {
             switch (next(reader)) {
-                case XMLStreamConstants.START_ELEMENT -> {
-                    depth++;
-                    if (depth == 1) {
-                        namespace = reader.getNamespaceURI();
-                        entryName = entryName(reader.getLocalName());
-                    } else if (depth == 2) {
-                        inEntry = is(reader, namespace, entryName);
-                        if (inEntry) {
-                            count();
-                            loc = null;
-                            lastmod = null;
-                        }
-                    } else if (depth == 3 && inEntry) {
-                        if (loc == null && is(reader, namespace, "loc")) {
-                            loc = new Value();
-                            open = loc;
-                        } else if (lastmod == null && is(reader, namespace, "lastmod")) {
-                            lastmod = new Value();
-                            open = lastmod;
-                        }
-                    }
-                }
-                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA, XMLStreamConstants.SPACE -> {
-                    if (open != null && depth == 3) {
-                        char[] chars = reader.getTextCharacters();
-                        for (int i = 0; i < reader.getTextLength(); i++) {
-                            open.append(chars[reader.getTextStart() + i]);
-                        }
-                    }
-                }
-                case XMLStreamConstants.END_ELEMENT -> {
-                    if (depth == 3) {
-                        open = null;
-                    } else if (depth == 2 && inEntry) {
-                        give(loc, lastmod, index ? sitemaps : pages);
-                        inEntry = false;
-                    }
-                    depth--;
-                }
+                case XMLStreamConstants.START_ELEMENT -> startElement(reader);
+                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA, XMLStreamConstants.SPACE ->
+                        characters(reader);
+                case XMLStreamConstants.END_ELEMENT -> endElement();
                 default -> {
                     // comments and processing instructions say nothing of an entry
                 }
             }
         }
+    }
+
+    private void startElement(XMLStreamReader reader) {
+        depth++;
+        if (depth == 1) {
+            namespace = reader.getNamespaceURI();
+            entryName = entryName(reader.getLocalName());
+        } else if (depth == 2) {
+            inEntry = is(reader, namespace, entryName);
+            if (inEntry) {
+                count();
+                loc = null;
+                lastmod = null;
+            }
+        } else if (depth == 3 && inEntry) {
+            // the first loc and the first lastmod of an entry count, a second is left out
+            if (loc == null && is(reader, namespace, "loc")) {
+                loc = new Value();
+                open = loc;
+            } else if (lastmod == null && is(reader, namespace, "lastmod")) {
+                lastmod = new Value();
+                open = lastmod;
+            }
+        }
+    }
+
+    // only the text of a loc or lastmod itself, none of an element inside it
+    private void characters(XMLStreamReader reader) {
+        if (open != null && depth == 3) {
+            char[] chars = reader.getTextCharacters();
+            for (int i = 0; i < reader.getTextLength(); i++) {
+                open.append(chars[reader.getTextStart() + i]);
+            }
+        }
+    }
+
+    private void endElement() {
+        if (depth == 3) {
+            open = null;
+        } else if (depth == 2 && inEntry) {
+            give(loc, lastmod, index ? sitemaps : pages);
+            inEntry = false;
+        }
+        depth--;
     }
 
     private String entryName(String root) {

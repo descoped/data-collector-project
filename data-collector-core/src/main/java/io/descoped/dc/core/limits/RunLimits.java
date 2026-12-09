@@ -224,24 +224,23 @@ public final class RunLimits implements AutoCloseable {
     private void tell(String host, List<Gate.Change> changes) {
         for (Gate.Change change : changes) {
             switch (change) {
-                case Gate.Change.Limit limit -> {
-                    LOG.debug("The limit of {} is {} at once, was {}: {}", host, limit.to(), limit.from(),
-                            limit.why());
+                case Gate.Change.Limit(var from, var to, var why, var answer) -> {
+                    LOG.debug("The limit of {} is {} at once, was {}: {}", host, to, from, why);
                     // only what an answer of the host made is told: the caps of the runs are no word of the host
-                    if (limit.answer()) {
-                        events.limitChanged(host, limit.from(), limit.to(), limit.why());
+                    if (answer) {
+                        events.limitChanged(host, from, to, why);
                     }
                 }
-                case Gate.Change.Pause pause -> {
-                    LOG.info("The host {} is paused for {} ms: {}", host, pause.lasts().toMillis(), pause.why());
-                    events.hostPaused(host, pause.lasts(), pause.why());
+                case Gate.Change.Pause(var lasts, var why) -> {
+                    LOG.info("The host {} is paused for {} ms: {}", host, lasts.toMillis(), why);
+                    events.hostPaused(host, lasts, why);
                 }
-                case Gate.Change.Blocked blocked -> {
-                    LOG.info("The host {} blocked dc: {}{}", host, blocked.why(),
-                            blocked.last() ? "; it ends the run's work on the host" : "");
-                    events.hostBlocked(host, blocked.why(), blocked.last());
+                case Gate.Change.Blocked(var why, var last) -> {
+                    LOG.info("The host {} blocked dc: {}{}", host, why,
+                            last ? "; it ends the run's work on the host" : "");
+                    events.hostBlocked(host, why, last);
                 }
-                case Gate.Change.Window window -> events.limitWindowEnded(host, window.window());
+                case Gate.Change.Window(var window) -> events.limitWindowEnded(host, window);
             }
         }
     }

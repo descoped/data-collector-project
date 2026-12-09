@@ -390,11 +390,11 @@ public final class DryRun {
         if (crawled == null) {
             return null;
         }
-        CrawlRecord record = crawled.record();
-        Links links = record.links();
-        return new CrawledEntry(record.entry().url(), record.entry().depth(), record.outcome().label(),
-                record.status(), record.kind(), record.code(), crawled.noindex(), crawled.nofollow(),
-                record.overridden(), links == null ? null : links.total(), links == null ? List.of()
+        CrawlRecord written = crawled.record();
+        Links links = written.links();
+        return new CrawledEntry(written.entry().url(), written.entry().depth(), written.outcome().label(),
+                written.status(), written.kind(), written.code(), crawled.noindex(), crawled.nofollow(),
+                written.overridden(), links == null ? null : links.total(), links == null ? List.of()
                 : links.listed().stream().map(link -> new CrawledLink(link.url(), link.fate().label())).toList(),
                 ROBOTS_NOT_READ);
     }
@@ -444,6 +444,19 @@ public final class DryRun {
             refuseCrawl(id, arguments);
             return;
         }
+        refuseArguments(function, id, given);
+        Request request = firstRequest(model, id);
+        refuseProcessors(request, id);
+        if (request.method() == Method.GET && request.retry() != null && request.retry().status() == response.status()) {
+            throw new DryRunRefusedException("The saved response has the status " + response.status()
+                    + ", which the retry while of the function '" + id + "' answers by sending the request again after "
+                    + request.retry().every() + ": a dry run has one answer; save the answer that ends the retry");
+        }
+    }
+
+    // a function takes its parameters, and a feed its paging value too, which a dry run of a feed that starts with a
+    // request needs
+    private static void refuseArguments(Function function, String id, Set<String> given) {
         List<String> takes = new ArrayList<>(function.parameters());
         if (function instanceof Feed feed) {
             takes.add(feed.start().name());
@@ -464,7 +477,9 @@ public final class DryRun {
             throw new DryRunRefusedException("The start of the feed '" + id + "' is a request, and a dry run has one"
                     + " answer, the page's: give the paging value as the argument " + feed.start().name());
         }
-        Request request = firstRequest(model, id);
+    }
+
+    private static void refuseProcessors(Request request, String id) {
         List<Step> steps = new ArrayList<>();
         walk(request.steps(), steps);
         for (Step step : steps) {
@@ -473,11 +488,6 @@ public final class DryRun {
                         + "'): a dry run runs no processor, which is code dc does not see into and could send or store;"
                         + " try a function it calls, with what the processor yields given as its arguments");
             }
-        }
-        if (request.method() == Method.GET && request.retry() != null && request.retry().status() == response.status()) {
-            throw new DryRunRefusedException("The saved response has the status " + response.status()
-                    + ", which the retry while of the function '" + id + "' answers by sending the request again after "
-                    + request.retry().every() + ": a dry run has one answer; save the answer that ends the retry");
         }
     }
 

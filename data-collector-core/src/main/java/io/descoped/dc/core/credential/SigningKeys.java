@@ -61,6 +61,9 @@ public final class SigningKeys {
 
     private static final List<String> RSA = List.of("PS256", "RS256", "RS384", "RS512");
     private static final int RSA_BITS = 2048;
+    // the JCA's name of the keys and signatures of Ed25519, and the JWS name of ECDSA on P-256 with SHA-256
+    private static final String ED25519 = "Ed25519";
+    private static final String ES256 = "ES256";
     private static final int ES256_LENGTH = 64;
     private static final X9ECParameters P256 = NISTNamedCurves.getByName("P-256");
 
@@ -139,7 +142,7 @@ public final class SigningKeys {
                 if (!Curve.Ed25519.equals(okp.getCurve())) {
                     throw new IllegalStateException(what + " is an OKP key on another curve than Ed25519");
                 }
-                KeyFactory factory = KeyFactory.getInstance("Ed25519");
+                KeyFactory factory = KeyFactory.getInstance(ED25519);
                 yield new Parsed(factory.generatePrivate(new EdECPrivateKeySpec(NamedParameterSpec.ED25519,
                         okp.getDecodedD())), ed25519(okp.getDecodedX()), alg, jwk.getKeyID());
             }
@@ -160,7 +163,7 @@ public final class SigningKeys {
 
     private static Parsed pkcs8(String what, byte[] der) throws GeneralSecurityException {
         PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(der);
-        for (String type : List.of("RSA", "EC", "Ed25519")) {
+        for (String type : List.of("RSA", "EC", ED25519)) {
             PrivateKey key;
             try {
                 key = KeyFactory.getInstance(type).generatePrivate(spec);
@@ -208,7 +211,7 @@ public final class SigningKeys {
             y[i] = y[j];
             y[j] = b;
         }
-        return KeyFactory.getInstance("Ed25519").generatePublic(new EdECPublicKeySpec(NamedParameterSpec.ED25519,
+        return KeyFactory.getInstance(ED25519).generatePublic(new EdECPublicKeySpec(NamedParameterSpec.ED25519,
                 new EdECPoint(xOdd, new BigInteger(1, y))));
     }
 
@@ -237,7 +240,7 @@ public final class SigningKeys {
                 if (!ec.getParams().getOrder().equals(P256.getN())) {
                     throw new IllegalStateException(what + " is an EC key on another curve than P-256");
                 }
-                yield List.of("ES256");
+                yield List.of(ES256);
             }
             case EdECPublicKey _ -> List.of("EdDSA");
             default -> throw new IllegalStateException(what + " is a key of a type dc does not sign with");
@@ -301,7 +304,7 @@ public final class SigningKeys {
                 signature.initSign(privateKey(algorithm));
                 signature.update(content);
                 byte[] signed = signature.sign();
-                return algorithm.equals("ES256") ? ECDSA.transcodeSignatureToConcat(signed, ES256_LENGTH) : signed;
+                return algorithm.equals(ES256) ? ECDSA.transcodeSignatureToConcat(signed, ES256_LENGTH) : signed;
             } catch (GeneralSecurityException | JOSEException e) {
                 throw new IllegalStateException(what + " could not sign with " + algorithm + ": "
                         + e.getClass().getSimpleName());
@@ -327,8 +330,8 @@ public final class SigningKeys {
                     pss.setParameter(new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1));
                     yield pss;
                 }
-                case "ES256" -> Signature.getInstance("SHA256withECDSA");
-                case "EdDSA" -> Signature.getInstance("Ed25519");
+                case ES256 -> Signature.getInstance("SHA256withECDSA");
+                case "EdDSA" -> Signature.getInstance(ED25519);
                 default -> throw new IllegalArgumentException("not an algorithm dc signs with");
             };
         }

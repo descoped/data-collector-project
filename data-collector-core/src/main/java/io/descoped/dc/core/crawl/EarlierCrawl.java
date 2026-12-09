@@ -95,13 +95,13 @@ public final class EarlierCrawl implements AutoCloseable {
      * Adds a message of the earlier crawl's topic.
      *
      * @param position the message's position
-     * @param record   its record ({@code crawl}), or {@code null} when it has none
+     * @param crawl    its record ({@code crawl}), or {@code null} when it has none
      * @param manifest its manifest, or {@code null}
      * @throws IllegalStateException when the message is not an entry of a crawl of this rule; the message holds nothing
      *                               of it
      */
-    public void add(String position, byte[] record, byte[] manifest) {
-        JsonNode node = read(record);
+    public void add(String position, byte[] crawl, byte[] manifest) {
+        JsonNode node = read(crawl);
         if (node.path("rule").asInt(-1) != CanonicalUrl.RULE || !node.path("outcome").isTextual()) {
             throw unreadable();
         }
@@ -202,8 +202,10 @@ public final class EarlierCrawl implements AutoCloseable {
             if (DOCUMENT.equals(text(metadata, "content-key"))) {
                 String sha256 = text(metadata, "sha-256");
                 String finalUrl = text(metadata, "final-url");
-                return sha256 == null ? null : new CrawlRecord.Kept(topic, text(metadata, "etag"),
-                        text(metadata, "last-modified"), sha256,
+                if (sha256 == null) {
+                    return null;
+                }
+                return new CrawlRecord.Kept(topic, text(metadata, "etag"), text(metadata, "last-modified"), sha256,
                         finalUrl == null ? null : CanonicalUrl.of(finalUrl));
             }
         }

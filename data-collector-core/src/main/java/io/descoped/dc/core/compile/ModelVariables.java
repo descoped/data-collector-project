@@ -250,6 +250,12 @@ final class ModelVariables {
                         "the source's header " + name);
             }
         });
+        defaults();
+        notSeen = IN_A_FUNCTION;
+    }
+
+    // a default reads the parameters written before it; one a task gives is not read
+    private void defaults() {
         Set<String> before = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
             if (!given.containsKey(name)) {
@@ -263,7 +269,6 @@ final class ModelVariables {
             }
             before.add(name);
         });
-        notSeen = IN_A_FUNCTION;
     }
 
     // a request reads its names; its steps then read its response
@@ -395,17 +400,17 @@ final class ModelVariables {
             String what = " of the step " + (i + 1) + of;
             switch (journey.browserSteps().get(i)) {
                 case GoTo(var url) -> template(url, step, "url", scope, "the URL" + what);
-                case TypeSecret(var target, var _) -> query(target, step.part("target"), scope, "the selector" + what);
+                case TypeSecret(var target, _) -> query(target, step.part("target"), scope, "the selector" + what);
                 case Click(var target) -> query(target, step.part("target"), scope, "the selector" + what);
                 case SelectOption(var target, var option) -> {
                     query(target, step.part("target"), scope, "the selector" + what);
                     template(option, step, "option", scope, "the option" + what);
                 }
-                case WaitFor(WaitFor.Url(var url), var _) -> template(url, step, "until", scope, "the URL" + what);
-                case WaitFor(WaitFor.Text(var text), var _) -> template(text, step, "until", scope, "the text" + what);
-                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"), scope,
+                case WaitFor(WaitFor.Url(var url), _) -> template(url, step, "until", scope, "the URL" + what);
+                case WaitFor(WaitFor.Text(var text), _) -> template(text, step, "until", scope, "the text" + what);
+                case WaitFor(WaitFor.Element(var selector), _) -> query(selector, step.part("until"), scope,
                         "the selector" + what);
-                case WaitFor(WaitFor.Redirect _, var _) -> {
+                case WaitFor(WaitFor.Redirect(), _) -> {
                     // the issuer's redirect has no value
                 }
             }

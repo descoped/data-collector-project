@@ -80,29 +80,38 @@ final class JourneyChecks {
         if (journey.url() != null) {
             secret(journey.url(), at, "url", "the URL" + of);
         }
+        browserSteps(journey, at, of, code);
+        if (code) {
+            pageSteps(journey, at, of);
+        }
+    }
+
+    private void browserSteps(Journey journey, StepAddress at, String of, boolean code) {
         int last = journey.browserSteps().size() - 1;
         for (int i = 0; i <= last; i++) {
             JourneyStep step = journey.browserSteps().get(i);
             StepAddress place = at.part("browserSteps").index(i);
             step(step, place, "the step " + (i + 1) + of);
-            if (step instanceof WaitFor(WaitFor.Redirect _, var _) && (!code || i != last)) {
+            if (step instanceof WaitFor(WaitFor.Redirect(), _) && (!code || i != last)) {
                 error(JourneyCodes.REDIRECT, place, UNTIL, "The step " + (i + 1) + of + " waits for the issuer's"
                         + " redirect, and " + (code ? "is not the last step in the browser: the journey ends when the"
                         + " redirect is caught" : "no login of the authorization code grant goes through the journey"));
             }
         }
-        if (code && (last < 0 || !(journey.browserSteps().get(last) instanceof WaitFor(WaitFor.Redirect _, var _)))) {
+        if (code && (last < 0 || !(journey.browserSteps().get(last) instanceof WaitFor(WaitFor.Redirect(), _)))) {
             error(JourneyCodes.REDIRECT, at, "browserSteps", "The journey " + journey.id() + " does not end its"
                     + " steps in the browser with wait for redirect: a login of the authorization code grant goes"
                     + " through it, and the person's login ends at the issuer's redirect");
         }
-        if (code) {
-            for (int i = 0; i < journey.steps().size(); i++) {
-                if (!(journey.steps().get(i) instanceof Call(var _, var arguments) && arguments.isEmpty())) {
-                    error(JourneyCodes.NO_PAGE, at.step("steps", i), null, "The step " + (i + 1) + " on the page" + of
-                            + " is not a call without arguments: the journey ends at the issuer's redirect, which dc"
-                            + " catches, and has no page to read");
-                }
+    }
+
+    // a journey of the authorization code grant ends at the issuer's redirect, so its steps on the page read nothing
+    private void pageSteps(Journey journey, StepAddress at, String of) {
+        for (int i = 0; i < journey.steps().size(); i++) {
+            if (!(journey.steps().get(i) instanceof Call(_, var arguments) && arguments.isEmpty())) {
+                error(JourneyCodes.NO_PAGE, at.step("steps", i), null, "The step " + (i + 1) + " on the page" + of
+                        + " is not a call without arguments: the journey ends at the issuer's redirect, which dc"
+                        + " catches, and has no page to read");
             }
         }
     }
@@ -110,16 +119,16 @@ final class JourneyChecks {
     private void step(JourneyStep step, StepAddress at, String what) {
         switch (step) {
             case GoTo(var url) -> secret(url, at, "url", "the URL of " + what);
-            case TypeSecret(var target, var _) -> selector(target, at, TARGET, what);
+            case TypeSecret(var target, _) -> selector(target, at, TARGET, what);
             case Click(var target) -> selector(target, at, TARGET, what);
             case SelectOption(var target, var option) -> {
                 selector(target, at, TARGET, what);
                 secret(option, at, "option", "the option of " + what);
             }
-            case WaitFor(WaitFor.Url(var url), var _) -> secret(url, at, UNTIL, "the URL of " + what);
-            case WaitFor(WaitFor.Text(var text), var _) -> secret(text, at, UNTIL, "the text of " + what);
-            case WaitFor(WaitFor.Element(var selector), var _) -> selector(selector, at, UNTIL, what);
-            case WaitFor(WaitFor.Redirect _, var _) -> {
+            case WaitFor(WaitFor.Url(var url), _) -> secret(url, at, UNTIL, "the URL of " + what);
+            case WaitFor(WaitFor.Text(var text), _) -> secret(text, at, UNTIL, "the text of " + what);
+            case WaitFor(WaitFor.Element(var selector), _) -> selector(selector, at, UNTIL, what);
+            case WaitFor(WaitFor.Redirect(), _) -> {
                 // the issuer's redirect has no value
             }
         }

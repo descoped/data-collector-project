@@ -43,6 +43,9 @@ public final class ParseFailure {
     }
 
     private static String place(int line, int column) {
-        return line > 0 ? " at line " + line + (column > 0 ? ", column " + column : "") : "";
+        if (line <= 0) {
+            return "";
+        }
+        return " at line " + line + (column > 0 ? ", column " + column : "");
     }
 }

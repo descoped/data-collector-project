@@ -200,39 +200,48 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
             node.put("robots", "overridden");
         }
         if (kept != null) {
-            ObjectNode document = node.putObject("document");
-            document.put("topic", kept.topic());
-            document.put("position", entry.position());
-            if (kept.etag() != null) {
-                node.put("etag", kept.etag());
-            }
-            if (kept.lastModified() != null) {
-                node.put("last-modified", kept.lastModified());
-            }
-            node.put("sha-256", kept.sha256());
-            if (kept.finalUrl() != null) {
-                node.put("final-url", kept.finalUrl());
-            }
+            document(node);
         }
         if (requested != null) {
             node.put("requested", requested);
         }
         if (links != null) {
-            ObjectNode written = node.putObject("links");
-            written.put("total", links.total());
-            ArrayNode listed = written.putArray("listed");
-            for (Links.Link link : links.listed()) {
-                ObjectNode one = listed.addObject();
-                if (link.url() != null) {
-                    one.put("url", link.url());
-                }
-                one.put("fate", link.fate().label());
-            }
+            links(node);
         }
         try {
             return JSON.writeValueAsBytes(node);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("A crawl's record is plain JSON", e);
+        }
+    }
+
+    // the document kept, and the validators and the final URL of its answer
+    private void document(ObjectNode node) {
+        ObjectNode document = node.putObject("document");
+        document.put("topic", kept.topic());
+        document.put("position", entry.position());
+        if (kept.etag() != null) {
+            node.put("etag", kept.etag());
+        }
+        if (kept.lastModified() != null) {
+            node.put("last-modified", kept.lastModified());
+        }
+        node.put("sha-256", kept.sha256());
+        if (kept.finalUrl() != null) {
+            node.put("final-url", kept.finalUrl());
+        }
+    }
+
+    private void links(ObjectNode node) {
+        ObjectNode written = node.putObject("links");
+        written.put("total", links.total());
+        ArrayNode listed = written.putArray("listed");
+        for (Links.Link link : links.listed()) {
+            ObjectNode one = listed.addObject();
+            if (link.url() != null) {
+                one.put("url", link.url());
+            }
+            one.put("fate", link.fate().label());
         }
     }
 }

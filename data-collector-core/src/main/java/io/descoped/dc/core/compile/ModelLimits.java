@@ -100,13 +100,13 @@ final class ModelLimits {
             switch (function) {
                 case Request request -> limits.request(request);
                 case Feed feed -> limits.feed(feed);
-                case Crawl crawl -> {
-                    // a crawl has no body and no retry, and one query: the region of the links it follows, of a
-                    // language the uses line names; its other checks are CrawlChecks'
-                    if (crawl.follow() != null && crawl.follow().region() != null) {
+                // a crawl has no body and no retry, and one query: the region of the links it follows, of a
+                // language the uses line names; its other checks are CrawlChecks'
+                case Crawl crawl when crawl.follow() != null && crawl.follow().region() != null ->
                         limits.query(crawl.follow().region(), StepAddress.of(crawl.id()).part("follow")
                                 .part("region"));
-                    }
+                case Crawl _ -> {
+                    // a crawl that follows no region of its pages has no query
                 }
                 case Journey journey -> limits.journey(journey);
             }
@@ -148,10 +148,10 @@ final class ModelLimits {
         for (int i = 0; i < journey.browserSteps().size(); i++) {
             StepAddress step = at.part("browserSteps").index(i);
             switch (journey.browserSteps().get(i)) {
-                case TypeSecret(var target, var _) -> query(target, step.part("target"));
+                case TypeSecret(var target, _) -> query(target, step.part("target"));
                 case Click(var target) -> query(target, step.part("target"));
-                case SelectOption(var target, var _) -> query(target, step.part("target"));
-                case WaitFor(WaitFor.Element(var selector), var _) -> query(selector, step.part("until"));
+                case SelectOption(var target, _) -> query(target, step.part("target"));
+                case WaitFor(WaitFor.Element(var selector), _) -> query(selector, step.part("until"));
                 default -> {
                     // a go to and a wait for a URL or a text have no query
                 }

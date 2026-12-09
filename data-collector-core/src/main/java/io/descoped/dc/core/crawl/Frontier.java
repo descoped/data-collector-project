@@ -199,7 +199,7 @@ public final class Frontier {
         for (int i = forgotten; i < below && i < entries.size(); i++) {
             entries.set(i, null);
         }
-        forgotten = Math.max(forgotten, Math.min(below, entries.size()));
+        forgotten = Math.clamp(below, forgotten, entries.size());
     }
 
     /**

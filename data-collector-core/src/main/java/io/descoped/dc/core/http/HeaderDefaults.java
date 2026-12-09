@@ -37,7 +37,7 @@ public record HeaderDefaults(String userAgent, String acceptLanguage) {
     // a language range, with an optional weight, between the commas of the list (RFC 9110 12.5.4, RFC 4647 2.1)
     private static final Pattern LANGUAGE_RANGE = Pattern.compile(
             "[ \\t]*+(?:\\*|[A-Za-z]{1,8}+(?:-[A-Za-z0-9]{1,8}+)*+)"
-                    + "(?:[ \\t]*+;[ \\t]*+[qQ]=(?:0(?:\\.[0-9]{0,3}+)?+|1(?:\\.0{0,3}+)?+))?+[ \\t]*+");
+                    + "(?:[ \\t]*+;[ \\t]*+[qQ]=(?:0(?:\\.\\d{0,3}+)?+|1(?:\\.0{0,3}+)?+))?+[ \\t]*+");
     // what a mailto: names: an address with one @, something on each side of it
     private static final Pattern ADDRESS = Pattern.compile("[^@]++@[^@]++");
 

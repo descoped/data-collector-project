@@ -70,36 +70,7 @@ final class CrawlChecks {
                     + " other function");
         }
         secret(crawl.url(), at, "url", "the URL" + of);
-        List<Scope.Line> lines = new ArrayList<>();
-        boolean known = true;
-        for (int i = 0; i < crawl.within().size(); i++) {
-            Within within = crawl.within().get(i);
-            StepAddress line = at.part("within").index(i);
-            secret(within.prefix(), line, PREFIX, "a within" + of);
-            String prefix = prefix(within.prefix(), line, PREFIX, "the within " + (i + 1) + of);
-            List<String> except = new ArrayList<>();
-            for (int j = 0; j < within.except().size(); j++) {
-                StepAddress place = line.part("except").index(j);
-                secret(within.except().get(j), place, null, "an except" + of);
-                String excepted = prefix(within.except().get(j), place, null, "the except " + (j + 1)
-                        + " of the within " + (i + 1) + of);
-                if (excepted != null && prefix != null && !excepted.startsWith(prefix)) {
-                    error(CrawlCodes.NOT_A_PREFIX, place, null, "The except " + (j + 1) + " of the within "
-                            + (i + 1) + of + " does not start with the within's prefix: an except leaves out a part"
-                            + " of its within");
-                }
-                if (excepted == null) {
-                    known = false;
-                } else {
-                    except.add(excepted);
-                }
-            }
-            known &= prefix != null;
-            if (prefix != null) {
-                lines.add(new Scope.Line(prefix, except));
-            }
-        }
-        Scope scope = known ? new Scope(lines) : null;
+        Scope scope = scope(crawl, at, of);
         String url = url(crawl.url());
         if (url != null) {
             String canonical = CanonicalUrl.of(url);
@@ -116,6 +87,51 @@ final class CrawlChecks {
                     + " not one query of css: a page's regions are read as HTML, by a css query alone");
         }
         robots(crawl, at, of, scope);
+        kinds(crawl, at);
+    }
+
+    // the scope the within lines write; null when one of them is not written whole, or is no prefix
+    private Scope scope(Crawl crawl, StepAddress at, String of) {
+        List<Scope.Line> lines = new ArrayList<>();
+        boolean known = true;
+        for (int i = 0; i < crawl.within().size(); i++) {
+            Within within = crawl.within().get(i);
+            StepAddress line = at.part("within").index(i);
+            secret(within.prefix(), line, PREFIX, "a within" + of);
+            String prefix = prefix(within.prefix(), line, PREFIX, "the within " + (i + 1) + of);
+            List<String> except = new ArrayList<>();
+            known &= excepts(within, line, prefix, i, of, except);
+            known &= prefix != null;
+            if (prefix != null) {
+                lines.add(new Scope.Line(prefix, except));
+            }
+        }
+        return known ? new Scope(lines) : null;
+    }
+
+    // adds the canonical excepts of a within to except; false when one of them is not known
+    private boolean excepts(Within within, StepAddress line, String prefix, int i, String of, List<String> except) {
+        boolean known = true;
+        for (int j = 0; j < within.except().size(); j++) {
+            StepAddress place = line.part("except").index(j);
+            secret(within.except().get(j), place, null, "an except" + of);
+            String excepted = prefix(within.except().get(j), place, null, "the except " + (j + 1)
+                    + " of the within " + (i + 1) + of);
+            if (excepted != null && prefix != null && !excepted.startsWith(prefix)) {
+                error(CrawlCodes.NOT_A_PREFIX, place, null, "The except " + (j + 1) + " of the within "
+                        + (i + 1) + of + " does not start with the within's prefix: an except leaves out a part"
+                        + " of its within");
+            }
+            if (excepted == null) {
+                known = false;
+            } else {
+                except.add(excepted);
+            }
+        }
+        return known;
+    }
+
+    private void kinds(Crawl crawl, StepAddress at) {
         for (int k = 0; k < crawl.keep().size(); k++) {
             String kind = crawl.keep().get(k);
             if (!KINDS.contains(kind)) {
@@ -129,15 +145,16 @@ final class CrawlChecks {
     private void sitemaps(Crawl crawl, StepAddress at, String of, Scope scope) {
         Map<String, Integer> seen = new HashMap<>();
         for (int k = 0; k < crawl.sitemaps().size(); k++) {
-            if (!(crawl.sitemaps().get(k) instanceof SitemapUrl(var value))) {
-                continue;
+            if (crawl.sitemaps().get(k) instanceof SitemapUrl(var value)) {
+                sitemap(value, at.part("sitemaps").index(k), k, of, scope, seen);
             }
-            StepAddress place = at.part("sitemaps").index(k);
-            secret(value, place, null, "a sitemap" + of);
-            String url = url(value);
-            if (url == null) {
-                continue;
-            }
+        }
+    }
+
+    private void sitemap(Value value, StepAddress place, int k, String of, Scope scope, Map<String, Integer> seen) {
+        secret(value, place, null, "a sitemap" + of);
+        String url = url(value);
+        if (url != null) {
             String canonical = CanonicalUrl.of(url);
             Integer first = canonical == null ? null : seen.putIfAbsent(canonical, k);
             if (first != null) {
@@ -225,7 +242,7 @@ final class CrawlChecks {
         if (reads(model, value, new HashSet<>())) {
             return true;
         }
-        return value instanceof Template template && template.text().startsWith("/") && model.source() != null
+        return value instanceof Template(var text) && text.startsWith("/") && model.source() != null
                 && reads(model, model.source().url(), new HashSet<>());
     }
 

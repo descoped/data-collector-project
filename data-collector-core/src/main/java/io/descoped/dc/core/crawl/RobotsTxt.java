@@ -52,7 +52,7 @@ public final class RobotsTxt {
 
     private static final String ROBOTS_PATH = "/robots.txt";
     private static final int TOO_MANY_REQUESTS = 429;
-    private static final Pattern SECONDS = Pattern.compile("[0-9]++(?:\\.[0-9]*+)?+|\\.[0-9]++");
+    private static final Pattern SECONDS = Pattern.compile("\\d++(?:\\.\\d*+)?+|\\.\\d++");
     private static final double MOST_SECONDS = 1e9;
     private static final HexFormat HEX = HexFormat.of().withUpperCase();
     private static final RobotsTxt ALL_ALLOWED = new RobotsTxt(List.of(), List.of(), null, false);
@@ -198,7 +198,8 @@ public final class RobotsTxt {
     private static String normalize(String octets, boolean pattern) {
         StringBuilder normalized = new StringBuilder(octets.length());
         boolean query = false;
-        for (int i = 0; i < octets.length(); i++) {
+        int i = 0;
+        while (i < octets.length()) {
             char c = octets.charAt(i);
             if (c == '%' && i + 2 < octets.length() && HexFormat.isHexDigit(octets.charAt(i + 1))
                     && HexFormat.isHexDigit(octets.charAt(i + 2))) {
@@ -215,6 +216,7 @@ public final class RobotsTxt {
                 query |= c == '?';
                 normalized.append(c);
             }
+            i++;
         }
         return normalized.toString();
     }
@@ -291,13 +293,13 @@ public final class RobotsTxt {
 
         void line(String line) {
             int comment = line.indexOf('#');
-            String record = comment < 0 ? line : line.substring(0, comment);
-            int colon = record.indexOf(':');
+            String content = comment < 0 ? line : line.substring(0, comment);
+            int colon = content.indexOf(':');
             if (colon < 0) {
                 return;
             }
-            String key = record.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-            String value = record.substring(colon + 1).trim();
+            String key = content.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = content.substring(colon + 1).trim();
             switch (key) {
                 case "user-agent" -> userAgent(value);
                 case "allow" -> rule(true, value);

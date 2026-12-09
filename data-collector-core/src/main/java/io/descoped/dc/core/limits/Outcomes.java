@@ -33,6 +33,8 @@ import java.util.concurrent.TimeoutException;
  */
 public final class Outcomes {
 
+    // the start of what an answer's kind says of its status
+    private static final String STATUS = "status ";
     private static final String RETRY_AFTER = " with Retry-After";
     // the first bytes read for an HTML page; a page starts with its doctype or its html element
     private static final int FIRST_BYTES = 512;
@@ -65,7 +67,7 @@ public final class Outcomes {
         }
         int code = status.getAsInt();
         if (signals.blocked().contains(code)) {
-            return Answer.of(Outcome.BLOCKED, "status " + code + ", which the text says is a block");
+            return Answer.of(Outcome.BLOCKED, STATUS + code + ", which the text says is a block");
         }
         if (signals.busy().contains(code)) {
             return busy(code, headers, now, ", which the text says is busy");
@@ -78,21 +80,20 @@ public final class Outcomes {
         }
         return switch (code) {
             case 429, 503 -> busy(code, headers, now, "");
-            case 500, 502, 504 -> Answer.of(Outcome.BUSY, "status " + code);
+            case 500, 502, 504 -> Answer.of(Outcome.BUSY, STATUS + code);
             case 401 -> renewsLogin ? Answer.of(Outcome.OTHER, "status 401, which renews the login")
                     : Answer.of(Outcome.REFUSED, "status 401");
             case 403 -> Answer.of(Outcome.REFUSED, "status 403");
-            case 404, 410 -> Answer.of(Outcome.OK, "status " + code);
-            default -> code >= 200 && code < 400 ? Answer.of(Outcome.OK, "status " + code)
-                    : Answer.of(Outcome.OTHER, "status " + code);
+            case 404, 410 -> Answer.of(Outcome.OK, STATUS + code);
+            default -> Answer.of(code >= 200 && code < 400 ? Outcome.OK : Outcome.OTHER, STATUS + code);
         };
     }
 
     // busy, told with a Retry-After or not
     private static Answer busy(int code, Map<String, List<String>> headers, Instant now, String said) {
         Duration told = RetryAfter.of(headers, now);
-        return told == null ? Answer.of(Outcome.BUSY, "status " + code + said)
-                : new Answer(Outcome.BUSY_TOLD, Optional.of(told), "status " + code + said + RETRY_AFTER);
+        return told == null ? Answer.of(Outcome.BUSY, STATUS + code + said)
+                : new Answer(Outcome.BUSY_TOLD, Optional.of(told), STATUS + code + said + RETRY_AFTER);
     }
 
     /**

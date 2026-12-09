@@ -67,9 +67,9 @@ public final class SecretPlaces {
                     walk(list.get(i), place + "[" + i + "]", places);
                 }
             }
-            case Record record when record.getClass().getPackageName().equals(MODEL) -> {
-                for (RecordComponent component : record.getClass().getRecordComponents()) {
-                    walk(read(component, record), place.isEmpty() ? component.getName()
+            case Record part when part.getClass().getPackageName().equals(MODEL) -> {
+                for (RecordComponent component : part.getClass().getRecordComponents()) {
+                    walk(read(component, part), place.isEmpty() ? component.getName()
                             : place + "." + component.getName(), places);
                 }
             }
@@ -79,12 +79,12 @@ public final class SecretPlaces {
         }
     }
 
-    private static Object read(RecordComponent component, Record record) {
+    private static Object read(RecordComponent component, Record owner) {
         try {
-            return component.getAccessor().invoke(record);
+            return component.getAccessor().invoke(owner);
         } catch (IllegalAccessException | InvocationTargetException e) {
             throw new IllegalStateException("The component " + component.getName() + " of "
-                    + record.getClass().getSimpleName() + " cannot be read", e);
+                    + owner.getClass().getSimpleName() + " cannot be read", e);
         }
     }
 }

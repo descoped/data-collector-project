@@ -107,33 +107,43 @@ public final class SignerProviders {
                 throw new IllegalStateException("A signer provider cannot be read: " + provider.getClass().getName()
                         + " failed with " + e.getClass().getName(), e);
             }
-            if (!Template.isName(name)) {
-                throw new IllegalStateException("A signer provider's name is not a name: "
-                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-            }
-            if (LanguageWords.taken(name)) {
-                throw new IllegalStateException("A signer provider's name is a word of the language or the name of"
-                        + " one of its features, which no feature may take: '" + name + "' ("
-                        + provider.getClass().getName() + ")");
-            }
+            requireName(provider, name);
             if (version == null || meaning == null) {
                 throw new IllegalStateException("The signer provider '" + name + "' gives no version or no meaning");
             }
             if (byName.containsKey(name)) {
                 throw new IllegalStateException("Two signer providers give the name '" + name + "'");
             }
-            Map<String, ProvidedSigner> copy = new LinkedHashMap<>();
-            (signers == null ? Map.<String, ProvidedSigner>of() : signers).forEach((signer, code) -> {
-                if (!Template.isName(signer) || code == null) {
-                    throw new IllegalStateException("The signer provider '" + name + "' gives a signer whose name is"
-                            + " not a name, or no signer: " + (signer == null ? "none" : "'" + signer + "'"));
-                }
-                check(name + "." + signer, code);
-                copy.put(signer, code);
-            });
-            byName.put(name, new Provider(version, meaning, Collections.unmodifiableMap(copy)));
+            byName.put(name, new Provider(version, meaning, signers(name, signers)));
         }
         return new SignerProviders(byName);
+    }
+
+    // a provider's name is a name, and none the language has
+    private static void requireName(SignerProvider provider, String name) {
+        if (!Template.isName(name)) {
+            throw new IllegalStateException("A signer provider's name is not a name: "
+                    + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
+        }
+        if (LanguageWords.taken(name)) {
+            throw new IllegalStateException("A signer provider's name is a word of the language or the name of"
+                    + " one of its features, which no feature may take: '" + name + "' ("
+                    + provider.getClass().getName() + ")");
+        }
+    }
+
+    // a copy of a provider's signers, each checked, in the provider's order
+    private static Map<String, ProvidedSigner> signers(String name, Map<String, ProvidedSigner> signers) {
+        Map<String, ProvidedSigner> copy = new LinkedHashMap<>();
+        (signers == null ? Map.<String, ProvidedSigner>of() : signers).forEach((signer, code) -> {
+            if (!Template.isName(signer) || code == null) {
+                throw new IllegalStateException("The signer provider '" + name + "' gives a signer whose name is"
+                        + " not a name, or no signer: " + (signer == null ? "none" : "'" + signer + "'"));
+            }
+            check(name + "." + signer, code);
+            copy.put(signer, code);
+        });
+        return Collections.unmodifiableMap(copy);
     }
 
     // a signer's arguments are names, once each, and the headers it adds are at least one, each a token of HTTP once
