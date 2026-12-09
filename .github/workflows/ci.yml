@@ -133,7 +133,7 @@ jobs:
           docker run -d --name egress --network dc-browser --add-host=host.docker.internal:host-gateway \
             -v "$PWD/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
             -v "$egress/allowed-hosts:/etc/squid/allowed-hosts:ro" -v "$egress/site-address:/etc/squid/site-address:ro" \
-            ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
+            ubuntu/squid:7.2-26.04_stable@sha256:d8e75e1a8f5adec31a0a48876e7e00e73d5bc2da1d11b78b7ad12b4546498733
           docker run -d --name chromium --network dc-browser --restart always -p 127.0.0.1:9223:9222 \
             chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
             --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \

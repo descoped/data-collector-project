@@ -23,7 +23,7 @@ services:
   # The egress proxy (Squid, from Canonical's image): the hosts of egress/allowed-hosts, never a loopback, private,
   # link-local, shared or metadata address but the site's, nothing logged.
   egress:
-    image: ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
+    image: ubuntu/squid:7.2-26.04_stable@sha256:d8e75e1a8f5adec31a0a48876e7e00e73d5bc2da1d11b78b7ad12b4546498733
     volumes:
       - ./egress/squid.conf:/etc/squid/squid.conf:ro
       - ./egress/allowed-hosts:/etc/squid/allowed-hosts:ro
