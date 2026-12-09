@@ -880,9 +880,9 @@ public final class HostLimiters {
             switch (change) {
                 case Gate.Change.Limit(var from, var to, var why, _) -> LOG.debug("The limit of {} is {} at once,"
                         + " was {}: {}", host, to, from, why);
-                case Gate.Change.Pause pause -> LOG.info("The host {} is paused for {} ms: {}", host,
-                        pause.lasts().toMillis(), pause.why());
-                case Gate.Change.Blocked blocked -> LOG.info("The host {} blocked dc: {}", host, blocked.why());
+                case Gate.Change.Pause(var lasts, var why) -> LOG.info("The host {} is paused for {} ms: {}", host,
+                        lasts.toMillis(), why);
+                case Gate.Change.Blocked(var why, _) -> LOG.info("The host {} blocked dc: {}", host, why);
                 case Gate.Change.Window _ -> {
                     // never on a renewal: the windows it ends wait in the controller for a run to tell them to
                 }
