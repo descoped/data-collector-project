@@ -19,6 +19,10 @@
         <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
              of its test JVM -->
         <native-access.argLine/>
+        <!-- what this module gives is test code, the harness of the tests of the other modules (and of their
+             authors), so SonarCloud analyses its main code as tests -->
+        <sonar.sources>pom.xml</sonar.sources>
+        <sonar.tests>src/main/java,src/test/java</sonar.tests>
     </properties>
 
     <dependencies>
@@ -134,5 +138,30 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- The coverage of this module's code by its own tests and by the other modules' goes to the reactor's report
+             (data-collector-coverage) through each module's execution data. No report of its own: it would hold only
+             this module's classes, which SonarCloud analyses as tests, and SonarCloud's importer reads
+             target/site/jacoco/jacoco.xml in every module, so it would match no source and raise an analysis
+             warning. -->
+        <profile>
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>report</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>

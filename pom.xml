@@ -41,6 +41,8 @@
         <module>data-collector-testkit</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
+        <!-- last: it reads the coverage of every module before it -->
+        <module>data-collector-coverage</module>
     </modules>
 
     <properties>
@@ -310,7 +312,12 @@
             </build>
         </profile>
 
-        <!-- One SonarCloud project for the whole reactor; each module reports its own JaCoCo XML. -->
+        <!-- One SonarCloud project for the whole reactor. Its coverage is one report, data-collector-coverage's
+             aggregate of every module's classes from every module's tests (core's and the samples' tests run the API,
+             the language and the plug-ins), imported once for the project by SonarCloud's aggregate importer, which
+             matches it against every module's sources. A module's own importer is left at its default,
+             target/site/jacoco/jacoco.xml: a module with sources has its own report there, the others (this POM, the
+             BOM, the test harness, which SonarCloud analyses as tests, and the coverage module) none. -->
         <profile>
             <id>sonar</id>
             <properties>
@@ -318,7 +325,7 @@
                 <sonar.organization>descoped</sonar.organization>
                 <sonar.projectKey>descoped_data-collector-project</sonar.projectKey>
                 <sonar.projectName>Data Collector project</sonar.projectName>
-                <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+                <sonar.coverage.jacoco.aggregateXmlReportPaths>${maven.multiModuleProjectDirectory}/data-collector-coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.aggregateXmlReportPaths>
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->

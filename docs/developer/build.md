@@ -78,6 +78,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-testkit` | none (class path) | yes | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
+| `data-collector-coverage` | none (packaging `pom`) | no | no |
 
 The root POM, `data-collector-project`, goes to Central with them, as the parent of their POMs. Every module that is
 not on Central sets `skipPublishing`.
@@ -180,7 +181,7 @@ These are the commands of the build:
 ```sh
 ./mvnw verify                                  # compile, test
 ./mvnw verify javadoc:javadoc                  # also the Javadoc; what CI runs
-./mvnw verify javadoc:javadoc -P coverage      # also a JaCoCo report per module
+./mvnw verify javadoc:javadoc -P coverage      # also JaCoCo: per module, and the reactor's in data-collector-coverage
 ./mvnw verify -P live                          # only the live tests
 ./mvnw package -DskipTests                     # the jars and target/dependency, for the image
 ./mvnw verify -pl data-collector-core -am      # one module and what it needs
@@ -287,8 +288,8 @@ module of the repository with a `module-info.java` is on its class path, so a ne
 
 | Profile | What it does |
 |---|---|
-| `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`. |
-| `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor, and each module reports its own JaCoCo XML (`target/site/jacoco/jacoco.xml`). `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
+| `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`, except in the test harness (`data-collector-testutils`, `-testkit`, `-simulators`), which SonarCloud analyses as tests. `data-collector-coverage`, the reactor's last module, joins every module's classes and every module's execution data in one report (`report-aggregate`, in `data-collector-coverage/target/site/jacoco-aggregate`), so a class is covered by the tests of any module that runs it. A module added to the reactor is added to its dependencies too: provided when SonarCloud analyses its main code, test when only its tests count. |
+| `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor. Its coverage is the report of `data-collector-coverage` (`sonar.coverage.jacoco.aggregateXmlReportPaths`), and each module's own report, at the importer's default `target/site/jacoco/jacoco.xml`. The test harness sets `sonar.sources` to its POM and `sonar.tests` to its sources, so its code is analysed as tests. `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
 | `live` | Runs the tests tagged `live` and only those, with a test timeout of 45 minutes and a fork timeout of an hour (see [Live tests](#live-tests)). |
 | `central` | For a release to Maven Central only. The enforcer refuses a SNAPSHOT version and a SNAPSHOT dependency (the second rule is skipped with `-Dcentral.allowSnapshotDependencies=true`, which only the release workflow's dry run sets); the sources and Javadoc jars are attached; and central-publishing-maven-plugin makes the bundle, `target/central-publishing/central-bundle.zip`, with MD5 and SHA-1 checksums only. The release workflow builds it with `-DskipUpload=true` and uploads the file itself (see [Releasing](../releasing.md)). |
 | `sign` | maven-gpg-plugin signs every artifact at `verify`, with the one secret key in the keyring and the passphrase from `MAVEN_GPG_PASSPHRASE`. Central requires a signature on every file. |
