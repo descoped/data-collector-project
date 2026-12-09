@@ -87,7 +87,7 @@
         <dynamic-configuration.version>3.2.0</dynamic-configuration.version>
         <secrets-client-api.version>3.2.0-SNAPSHOT</secrets-client-api.version>
         <secrets-provider.version>3.2.0-SNAPSHOT</secrets-provider.version>
-        <encryption-util.version>4.0.0-SNAPSHOT</encryption-util.version>
+        <encryption-util.version>4.0.0</encryption-util.version>
         <!-- safe-buffers holds the guarded memory of secrets-client and encryption-util: pinned here so both get the
              same version. -->
         <safe-buffers.version>0.1.0</safe-buffers.version>
