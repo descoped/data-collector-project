@@ -42,7 +42,7 @@ public class SimpleFregMaskinportenTest {
     @Disabled("Needs SKE's Maskinporten client and the business certificate bundle")
     @Test
     void collectFregHendelseliste() throws Exception {
-        MaskinportenAuth auth = new MaskinportenAuth(MaskinportenAuth.TEST_MASKINPORTEN_NO, configuration.find("ssb.ske.freg.test.clientId").orElse(null), CommonUtils.currentPath().resolve("pkcs12-certs"), "ssb-test-certs");
+        MaskinportenAuth auth = new MaskinportenAuth(MaskinportenAuth.TEST_MASKINPORTEN_NO, configuration.find("ssb.ske.freg.test.clientId").orElse(null), CommonUtils.currentPath().resolve("certs"), "ssb-test-certs");
         String jwtGrant = auth.createMaskinportenJwtGrant();
         LOG.trace("jwtGrant: {}", jwtGrant);
         String jwtAccessToken = auth.getMaskinportenJwtAccessToken(jwtGrant);

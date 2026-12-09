@@ -481,7 +481,7 @@ the value as written. The file names it gives are relative to the bundle's folde
 | Key | Value |
 |---|---|
 | `private.key` | the file of the private key, in PEM |
-| `public.certificate` | the file of the certificate, in PEM, with the chain the server is to be shown after it |
+| `public.certificate` | the file of the key's certificate, in PEM, with its issuers' certificates in any order: dc shows the server the key's certificate and then each issuer's that the file holds, and refuses a bundle whose file has no certificate of its key |
 | `secret.passphrase`, optional | the passphrase of an encrypted key; a key that is not encrypted has none |
 | `trust.certificates`, optional | a PEM file of CA certificates, added to Java's own to verify the servers the bundle is used with |
 
@@ -505,6 +505,7 @@ openssl pkcs12 -in bundle.p12 -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -o
 openssl pkcs12 -in bundle.p12 -nokeys -out chain.pem
 ```
 
+OpenSSL 3 reads an archive protected the old way (RC2 or 3DES) only with `-legacy` added to both commands.
 `key.pem` is then the private key, not encrypted, and is kept as a secret: in a secret store, or in a bundle's folder
 that only the server can read. A key in the older `RSA PRIVATE KEY` or `EC PRIVATE KEY` form is written as PKCS#8 the
 same way: `openssl pkcs8 -topk8 -nocrypt -in old.pem -out key.pem`.

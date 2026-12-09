@@ -171,6 +171,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The body of a specification is at most 16 MiB (`http.max-body-bytes`). An unknown path is `404`.
 - Without `data.collector.certs.directory` no certificate bundles are looked for.
 - A certificate bundle's `secret.passphrase` is needed only for an encrypted key.
+- A certificate bundle's certificate file may hold its issuers' certificates too, in any order: dc shows the server the
+  key's own certificate and then its issuers', and refuses a bundle whose file has no certificate of its key.
 - JVM and process metrics have the names of Prometheus client_java 1.x (`jvm_memory_used_bytes`, `jvm_runtime_info`).
   dc's client and content store metrics keep their names.
 

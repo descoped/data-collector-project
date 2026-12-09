@@ -24,7 +24,8 @@ import java.util.Map;
 
 /*
  * Certificate bundles for tests (plan row 0.2b): an RSA key pair with a self-signed certificate valid from a day ago to
- * a day ahead, written as the bundle folders CertificateScanner reads (secret.properties beside PEM files). Lifted from CertificateScannerTest so the JWT pin and later tests make bundles the same way.
+ * a day ahead, or one an issuer signs, written as the bundle folders CertificateScanner reads (secret.properties beside
+ * PEM files). Lifted from CertificateScannerTest so the JWT pin and later tests make bundles the same way.
  */
 public final class TestCertificates {
 
@@ -48,6 +49,27 @@ public final class TestCertificates {
                     Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))), subject, keyPair.getPublic());
             X509Certificate certificate = new JcaX509CertificateConverter()
                     .getCertificate(certificateBuilder.build(new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate())));
+
+            return new Material(keyPair, certificate, pem(keyPair.getPrivate()), pem(certificate));
+        } catch (org.bouncycastle.operator.OperatorCreationException e) {
+            throw new GeneralSecurityException(e);
+        }
+    }
+
+    // a key pair with a certificate the issuer signs
+    public static Material issue(String commonName, Material issuer) throws GeneralSecurityException, IOException {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            KeyPair keyPair = generator.generateKeyPair();
+
+            Instant now = Instant.now();
+            X509v3CertificateBuilder certificateBuilder = new JcaX509v3CertificateBuilder(
+                    X500Name.getInstance(issuer.certificate().getSubjectX500Principal().getEncoded()), BigInteger.TWO,
+                    Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))),
+                    new X500Name("CN=" + commonName), keyPair.getPublic());
+            X509Certificate certificate = new JcaX509CertificateConverter().getCertificate(certificateBuilder
+                    .build(new JcaContentSignerBuilder("SHA256withRSA").build(issuer.keyPair().getPrivate())));
 
             return new Material(keyPair, certificate, pem(keyPair.getPrivate()), pem(certificate));
         } catch (org.bouncycastle.operator.OperatorCreationException e) {

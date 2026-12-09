@@ -21,6 +21,7 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -143,6 +144,38 @@ class CertificateScannerTest {
         CertificateContext context = CertificateFactory.scanAndCreate(scanDir).getCertificateContext("pem-bundle");
 
         assertEquals(keyPair.getPrivate(), context.keyPair().getPrivate());
+    }
+
+    // a chain written from a PKCS#12 archive may put the CA's certificate first: the key's own leads the chain, its
+    // issuer's follows, and a certificate on no path from it is left out
+    @Test
+    void thatTheCertificateOfTheKeyLeadsTheChain(@TempDir Path scanDir) throws Exception {
+        TestCertificates.Material ca = TestCertificates.generate("dc-test-ca");
+        TestCertificates.Material leaf = TestCertificates.issue("dc-test-leaf", ca);
+        TestCertificates.Material unrelated = TestCertificates.generate("dc-test-unrelated");
+        bundle(scanDir, "pem-bundle",
+                Map.of("private.key", "key.pem", "public.certificate", "chain.pem"),
+                Map.of("key.pem", leaf.privateKeyPem().getBytes(StandardCharsets.UTF_8),
+                        "chain.pem", (ca.certificatePem() + unrelated.certificatePem() + leaf.certificatePem())
+                                .getBytes(StandardCharsets.UTF_8)));
+
+        CertificateContext context = CertificateFactory.scanAndCreate(scanDir).getCertificateContext("pem-bundle");
+
+        assertEquals(leaf.certificate(), context.clientCertificates()[0]);
+        assertEquals(List.of(leaf.certificate(), ca.certificate()), SslPEMKeyStore.chain(
+                List.of(ca.certificate(), unrelated.certificate(), leaf.certificate()), leaf.keyPair().getPrivate()));
+    }
+
+    @Test
+    void thatABundleWithoutTheCertificateOfItsKeyIsRefused(@TempDir Path scanDir) throws Exception {
+        TestCertificates.Material other = TestCertificates.generate("dc-test-other");
+        bundle(scanDir, "pem-bundle",
+                Map.of("private.key", "key.pem", "public.certificate", "cert.pem"),
+                Map.of("key.pem", privateKeyPem.getBytes(StandardCharsets.UTF_8),
+                        "cert.pem", other.certificatePem().getBytes(StandardCharsets.UTF_8)));
+
+        RuntimeException e = assertThrows(RuntimeException.class, () -> CertificateFactory.scanAndCreate(scanDir));
+        assertEquals("No certificate of the bundle is the certificate of its private key", e.getCause().getMessage());
     }
 
     @Test

@@ -22,6 +22,8 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import java.io.CharArrayReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.KeyManagementException;
 import java.security.KeyPair;
 import java.security.KeyStore;
@@ -30,10 +32,13 @@ import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
 import java.security.Security;
+import java.security.Signature;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.List;
 
 class SslPEMKeyStore implements SslKeyStore {
 
@@ -48,10 +53,80 @@ class SslPEMKeyStore implements SslKeyStore {
         privateKeyConverter = new JcaPEMKeyConverter().setProvider("BC");
     }
 
-    private X509Certificate loadPEMCertificate(char[] certCharArray) throws IOException, CertificateException {
+    // every certificate of the file, in its order; what is not a certificate is passed over
+    private List<X509Certificate> loadPEMCertificates(char[] certCharArray) throws IOException, CertificateException {
+        List<X509Certificate> certificates = new ArrayList<>();
         try (PEMParser pemParser = new PEMParser(new CharArrayReader(certCharArray))) {
-            X509CertificateHolder certHolder = (X509CertificateHolder) pemParser.readObject();
-            return certificateConverter.getCertificate(certHolder);
+            for (Object object = pemParser.readObject(); object != null; object = pemParser.readObject()) {
+                if (object instanceof X509CertificateHolder holder) {
+                    certificates.add(certificateConverter.getCertificate(holder));
+                }
+            }
+        }
+        if (certificates.isEmpty()) {
+            throw new CertificateException("The bundle's certificate file holds no certificate");
+        }
+        return certificates;
+    }
+
+    /*
+     * The chain the server is shown: the certificate of the private key first, whatever its place in the file (a chain
+     * written from a PKCS#12 archive may put a CA certificate first), then the certificate of each one's issuer that the
+     * file holds, up to a self-signed one or one whose issuer it does not hold. A certificate of the file that is on no
+     * such path is left out. A file with no certificate of the key refuses the bundle.
+     */
+    static List<X509Certificate> chain(List<X509Certificate> certificates, PrivateKey privateKey) throws CertificateException {
+        X509Certificate leaf = null;
+        for (X509Certificate certificate : certificates) {
+            if (isCertificateOf(certificate, privateKey)) {
+                leaf = certificate;
+                break;
+            }
+        }
+        if (leaf == null) {
+            throw new CertificateException("No certificate of the bundle is the certificate of its private key");
+        }
+        List<X509Certificate> chain = new ArrayList<>(certificates.size());
+        chain.add(leaf);
+        X509Certificate current = leaf;
+        while (!current.getIssuerX500Principal().equals(current.getSubjectX500Principal())) {
+            X509Certificate issuer = null;
+            for (X509Certificate candidate : certificates) {
+                if (!chain.contains(candidate) && candidate.getSubjectX500Principal().equals(current.getIssuerX500Principal())) {
+                    issuer = candidate;
+                    break;
+                }
+            }
+            if (issuer == null) {
+                break;
+            }
+            chain.add(issuer);
+            current = issuer;
+        }
+        return chain;
+    }
+
+    // whether the certificate's public key verifies a signature the private key makes
+    private static boolean isCertificateOf(X509Certificate certificate, PrivateKey privateKey) throws CertificateException {
+        String algorithm = switch (privateKey.getAlgorithm()) {
+            case "RSA" -> "SHA256withRSA";
+            case "EC", "ECDSA" -> "SHA256withECDSA";
+            case "Ed25519", "Ed448", "EdDSA" -> "EdDSA";
+            default -> throw new CertificateException("The bundle's private key has an algorithm dc does not read");
+        };
+        try {
+            byte[] challenge = "dc certificate bundle".getBytes(StandardCharsets.US_ASCII);
+            Signature signer = Signature.getInstance(algorithm);
+            signer.initSign(privateKey);
+            signer.update(challenge);
+            byte[] signature = signer.sign();
+            Signature verifier = Signature.getInstance(algorithm);
+            verifier.initVerify(certificate.getPublicKey());
+            verifier.update(challenge);
+            return verifier.verify(signature);
+        } catch (GeneralSecurityException _) {
+            // a key of another kind or curve: not this certificate
+            return false;
         }
     }
 
@@ -83,17 +158,16 @@ class SslPEMKeyStore implements SslKeyStore {
     @Override
     public CertificateContext buildSSLContext() {
         try {
-            //  Load client certificate
-            X509Certificate cert = loadPEMCertificate(certificateBundle.publicCert);
-
-            // Load client private key
+            // the private key, and the chain with its certificate first
             PrivateKey privateKey = loadPrivateKey();
+            List<X509Certificate> chain = chain(loadPEMCertificates(certificateBundle.publicCert), privateKey);
+            X509Certificate cert = chain.getFirst();
 
             // Client key and certificates are sent to server so it can authenticate the client
             KeyStore clientKeyStore = KeyStore.getInstance(KeyStore.getDefaultType());
             clientKeyStore.load(null, null);
             clientKeyStore.setCertificateEntry("certificate", cert);
-            clientKeyStore.setKeyEntry("privateKey", privateKey, certificateBundle.passphrase, new Certificate[]{cert});
+            clientKeyStore.setKeyEntry("privateKey", privateKey, certificateBundle.passphrase, chain.toArray(new Certificate[0]));
 
             KeyManagerFactory keyManagerFactory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             keyManagerFactory.init(clientKeyStore, certificateBundle.passphrase);

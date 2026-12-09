@@ -1,7 +1,8 @@
 package io.descoped.dc.core.certificate;
 
 /**
- * The secrets of a business certificate bundle: its certificate and private key in PEM, with the key's passphrase. It is closed once the bundle is loaded, so an implementation can clear the secrets.
+ * The secrets of a business certificate bundle: its certificates and private key in PEM, with the key's passphrase.
+ * It is closed once the bundle is loaded, so an implementation can clear the secrets.
  */
 public interface BusinessSSLResource extends AutoCloseable {
 
@@ -13,7 +14,7 @@ public interface BusinessSSLResource extends AutoCloseable {
     String bundleName();
 
     /**
-     * The certificate, in PEM.
+     * The certificate of the private key, in PEM, with the certificates of its issuers, in any order.
      *
      * @return the certificate
      */
