@@ -485,7 +485,8 @@ final class CrawlLoop {
             writer.document(slots.getFirst(), DOCUMENT, fetch.body(), fetch.info());
         }
         writer.done(slots.getFirst());
-        rehearsal.crawled(new Rehearsal.Crawled(crawlRecord, fetch.noindex(), fetch.nofollow()));
+        rehearsal.crawled(new Rehearsal.Crawled(crawlRecord, fetch.directives().noindex(),
+                fetch.directives().nofollow()));
     }
 
     // the robots.txt of each origin of the scope, before anything else is sent
@@ -670,16 +671,15 @@ final class CrawlLoop {
      * @param info        the fetch of that document, or {@code null}
      * @param finalUrl    the canonical URL it was redirected to, or {@code null} when it was not
      * @param candidates  its links after the first filters, in its order, or {@code null} when they were not read
-     * @param noindex     whether its page says {@code noindex}, lifted or not
-     * @param nofollow    whether its page says {@code nofollow}, lifted or not
+     * @param directives  what its page says of {@code noindex} and {@code nofollow}, lifted or not
      * @param unasked     whether no request was sent for it: it rests ({@code revisit after})
      */
     record Fetch(CrawlRecord crawlRecord, byte[] body, FetchInfo info, String finalUrl,
-                 List<LinkFilter.Candidate> candidates, boolean noindex, boolean nofollow, boolean unasked) {
+                 List<LinkFilter.Candidate> candidates, HtmlLinks.Directives directives, boolean unasked) {
 
         // a fetch that read no page
         Fetch(CrawlRecord crawlRecord, String finalUrl) {
-            this(crawlRecord, null, null, finalUrl, null, false, false, false);
+            this(crawlRecord, null, null, finalUrl, null, HtmlLinks.Directives.NONE, false);
         }
 
         // whether it failed: no answer, a 5xx or a 429 after the attempts
@@ -693,20 +693,19 @@ final class CrawlLoop {
             return other instanceof Fetch that && Objects.equals(crawlRecord, that.crawlRecord)
                     && Arrays.equals(body, that.body) && Objects.equals(info, that.info)
                     && Objects.equals(finalUrl, that.finalUrl) && Objects.equals(candidates, that.candidates)
-                    && noindex == that.noindex && nofollow == that.nofollow && unasked == that.unasked;
+                    && Objects.equals(directives, that.directives) && unasked == that.unasked;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(crawlRecord, Arrays.hashCode(body), info, finalUrl, candidates, noindex, nofollow,
-                    unasked);
+            return Objects.hash(crawlRecord, Arrays.hashCode(body), info, finalUrl, candidates, directives, unasked);
         }
 
         @Override
         public String toString() {
             return "Fetch[crawlRecord=" + crawlRecord + ", body=" + (body == null ? "null" : body.length + " bytes")
-                    + ", info=" + info + ", finalUrl=" + finalUrl + ", candidates=" + candidates + ", noindex="
-                    + noindex + ", nofollow=" + nofollow + ", unasked=" + unasked + "]";
+                    + ", info=" + info + ", finalUrl=" + finalUrl + ", candidates=" + candidates + ", directives="
+                    + directives + ", unasked=" + unasked + "]";
         }
     }
 
@@ -849,8 +848,7 @@ final class CrawlLoop {
         CrawlRecord crawlRecord = new CrawlRecord(entry, noindex ? CrawlRecord.Outcome.NOINDEX
                 : CrawlRecord.Outcome.UNCHANGED, status, before.kind(), null,
                 lifted && (before.overridden() || directives.any()), null, kept, requested);
-        return new Fetch(crawlRecord, null, null, finalUrl, candidates, directives.noindex(), directives.nofollow(),
-                status == null);
+        return new Fetch(crawlRecord, null, null, finalUrl, candidates, directives, status == null);
     }
 
     // the values of a header of an answer, comma separated as a manifest has them, or else the one given
@@ -896,26 +894,26 @@ final class CrawlLoop {
             }
         }
         boolean overridden = lifted && (directives.any() || nofollowLinks);
+        boolean keepsKind = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
         CrawlRecord.Outcome outcome;
+        CrawlRecord.Kept kept = null;
         if (directives.noindex() && !lifted) {
             outcome = CrawlRecord.Outcome.NOINDEX;
-        } else {
-            boolean kept = plan.crawl().keep().isEmpty() || plan.crawl().keep().contains(kind);
-            outcome = kept ? CrawlRecord.Outcome.STORED : CrawlRecord.Outcome.NOT_KEPT;
-        }
-        CrawlRecord.Kept kept = null;
-        if (outcome == CrawlRecord.Outcome.STORED && before != null
-                && before.kept().sha256().equals(sha256(fetched.body()))) {
+        } else if (!keepsKind) {
+            outcome = CrawlRecord.Outcome.NOT_KEPT;
+        } else if (before != null && before.kept().sha256().equals(sha256(fetched.body()))) {
             // the bytes the earlier crawl stored: not stored again
             outcome = CrawlRecord.Outcome.UNCHANGED;
             kept = new CrawlRecord.Kept(before.kept().topic(), header(fetched.response(), ETAG, null),
                     header(fetched.response(), LAST_MODIFIED, null), before.kept().sha256(), finalUrl);
+        } else {
+            outcome = CrawlRecord.Outcome.STORED;
         }
         boolean stored = outcome == CrawlRecord.Outcome.STORED;
         String requested = stored || outcome == CrawlRecord.Outcome.UNCHANGED ? started : null;
         return new Fetch(new CrawlRecord(entry, outcome, status, kind, null, overridden, null, kept, requested),
-                stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, candidates,
-                directives.noindex(), directives.nofollow(), false);
+                stored ? fetched.body() : null, stored ? fetched.info() : null, finalUrl, candidates, directives,
+                false);
     }
 
     // the links in the regions of a page that the query of its region matches, region by region, in order

@@ -6,7 +6,6 @@ import io.undertow.util.HeaderValues;
 import io.undertow.util.Headers;
 import io.undertow.util.HttpString;
 import io.undertow.util.Methods;
-import io.undertow.util.StatusCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,16 +13,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * A handler that implements https://www.w3.org/TR/cors/#resource-processing-model.
  */
 public class CORSHandler implements HttpHandler {
-
-    private static final Set<HttpString> DEFAULT_ALLOW_HEADERS = Set.of(
-            Headers.AUTHORIZATION, Headers.CONTENT_TYPE, Headers.RANGE);
 
     static final HttpString ACCESS_CONTROL_ALLOW_CREDENTIALS = new HttpString("Access-Control-Allow-Credentials");
     static final HttpString ACCESS_CONTROL_ALLOW_HEADERS = new HttpString("Access-Control-Allow-Headers");
@@ -41,68 +36,37 @@ public class CORSHandler implements HttpHandler {
     private final List<Pattern> originPatterns;
     private static final Logger log = LoggerFactory.getLogger(CORSHandler.class);
     private final int preflightResponseCode;
-    // Max age.
-    private static final long DEFAULT_MAX_AGE = 864000; // 10 days
     private final long maxAge;
-
-    private static final Set<HttpString> DEFAULT_ALLOW_METHODS = Set.of(
-            Methods.DELETE, Methods.GET, Methods.HEAD, Methods.OPTIONS, Methods.PATCH, Methods.POST, Methods.PUT);
     private final Set<String> allowedMethods;
-    // Response code returned upon preflight.
-    private static int DEFAULT_PREFLIGHT = StatusCodes.NO_CONTENT;
     private final Set<String> allowedHeaders;
     private final boolean supportsCredential;
 
     /**
-     * Creates a handler that allows the given origins, with the default methods and headers and no credentials.
+     * Creates a handler that passes both an allowed request and a refused one to the next handler.
      *
-     * @param next           the handler of an allowed request
-     * @param originPatterns the allowed origins
+     * @param next   the handler of a request, allowed or refused
+     * @param policy what is allowed
      */
-    public CORSHandler(HttpHandler next, List<Pattern> originPatterns) {
-        this(next, next, originPatterns, false);
-    }
-
-    private CORSHandler(HttpHandler next, HttpHandler fail, List<Pattern> originPatterns, boolean supportsCredential) {
-        this(next, fail, originPatterns, supportsCredential, DEFAULT_PREFLIGHT, DEFAULT_MAX_AGE,
-                DEFAULT_ALLOW_METHODS.stream().map(HttpString::toString).collect(Collectors.toSet()),
-                DEFAULT_ALLOW_HEADERS.stream().map(HttpString::toString).collect(Collectors.toSet())
-        );
-    }
-
-    CORSHandler(HttpHandler next, List<Pattern> originPatterns, boolean supportsCredential,
-                int preflightResponseCode, long maxAge, Set<String> allowedMethods, Set<String> allowedHeaders) {
-        this(next, next, originPatterns, supportsCredential, preflightResponseCode, maxAge, allowedMethods,
-                allowedHeaders);
+    public CORSHandler(HttpHandler next, CorsPolicy policy) {
+        this(next, next, policy);
     }
 
     /**
      * Creates the handler.
      *
-     * @param next                  the handler of an allowed request
-     * @param fail                  the handler of a refused request
-     * @param originPatterns        the allowed origins
-     * @param supportsCredential    whether credentials are allowed
-     * @param preflightResponseCode the status code of a preflight answer
-     * @param maxAge                how long a preflight answer may be cached, in seconds; not -1
-     * @param allowedMethods        the allowed methods
-     * @param allowedHeaders        the allowed headers
+     * @param next   the handler of an allowed request
+     * @param fail   the handler of a refused request
+     * @param policy what is allowed
      */
-    public CORSHandler(HttpHandler next, HttpHandler fail, List<Pattern> originPatterns, boolean supportsCredential,
-                       int preflightResponseCode, long maxAge, Set<String> allowedMethods, Set<String> allowedHeaders) {
+    public CORSHandler(HttpHandler next, HttpHandler fail, CorsPolicy policy) {
         this.next = next;
         this.fail = fail;
-        this.originPatterns = originPatterns;
-        this.supportsCredential = supportsCredential;
-        this.preflightResponseCode = preflightResponseCode;
-
-        if (maxAge == -1) {
-            throw new IllegalStateException("maxAge cannot be -1 due to potential memory leak vulnerabilities.");
-        }
-
-        this.maxAge = maxAge;
-        this.allowedMethods = allowedMethods;
-        this.allowedHeaders = allowedHeaders;
+        this.originPatterns = policy.origins();
+        this.supportsCredential = policy.credentials();
+        this.preflightResponseCode = policy.preflightStatus();
+        this.maxAge = policy.maxAge();
+        this.allowedMethods = policy.methods();
+        this.allowedHeaders = policy.headers();
     }
 
     private static final class OutOfScopeException extends Exception {

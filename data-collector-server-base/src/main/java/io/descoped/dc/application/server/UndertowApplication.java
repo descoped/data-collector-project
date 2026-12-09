@@ -2,6 +2,7 @@ package io.descoped.dc.application.server;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.application.controller.CORSHandler;
+import io.descoped.dc.application.controller.CorsPolicy;
 import io.descoped.dc.application.controller.DispatchController;
 import io.descoped.dc.application.health.HealthApplicationMonitor;
 import io.descoped.dc.application.health.HealthApplicationResource;
@@ -113,9 +114,8 @@ public class UndertowApplication {
         boolean corsAllowCredentials = Boolean.parseBoolean(configuration.find("http.cors.allow.credentials").orElse(null));
         int corsMaxAge = configuration.find("http.cors.allow.max-age").map(Integer::parseInt).orElse(900);
 
-        return new CORSHandler(next, next, corsAllowOrigin,
-                corsAllowCredentials, StatusCodes.NO_CONTENT, corsMaxAge, corsAllowMethods, corsAllowHeaders
-        );
+        return new CORSHandler(next, new CorsPolicy(corsAllowOrigin, corsAllowCredentials, StatusCodes.NO_CONTENT,
+                corsMaxAge, corsAllowMethods, corsAllowHeaders));
     }
 
     /**

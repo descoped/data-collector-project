@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.core.language.LanguageWords;
+import io.descoped.dc.core.language.ProviderReader;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -92,36 +93,12 @@ public final class SignerProviders {
      */
     public static SignerProviders of(List<SignerProvider> providers) {
         Map<String, Provider> byName = new TreeMap<>();
+        ProviderReader reader = new ProviderReader("signer");
         for (SignerProvider provider : providers) {
-            String name;
-            FeatureVersion version;
-            String meaning;
-            Map<String, ProvidedSigner> signers;
-            try {
-                name = provider.name();
-                version = provider.version();
-                meaning = provider.meaning();
-                signers = provider.signers();
-            } catch (RuntimeException e) {
-                // the provider's message is not shown: the class of the failure says what went wrong
-                throw new IllegalStateException("A signer provider cannot be read: " + provider.getClass().getName()
-                        + " failed with " + e.getClass().getName(), e);
-            }
-            if (!Template.isName(name)) {
-                throw new IllegalStateException("A signer provider's name is not a name: "
-                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-            }
-            if (LanguageWords.taken(name)) {
-                throw new IllegalStateException("A signer provider's name is a word of the language or the name of"
-                        + " one of its features, which no feature may take: '" + name + "' ("
-                        + provider.getClass().getName() + ")");
-            }
-            if (version == null || meaning == null) {
-                throw new IllegalStateException("The signer provider '" + name + "' gives no version or no meaning");
-            }
-            if (byName.containsKey(name)) {
-                throw new IllegalStateException("Two signer providers give the name '" + name + "'");
-            }
+            ProviderReader.Read<Map<String, ProvidedSigner>> read = reader.read(provider, provider::name,
+                    provider::version, provider::meaning, provider::signers);
+            String name = read.name();
+            Map<String, ProvidedSigner> signers = read.gives();
             Map<String, ProvidedSigner> copy = new LinkedHashMap<>();
             (signers == null ? Map.<String, ProvidedSigner>of() : signers).forEach((signer, code) -> {
                 if (!Template.isName(signer) || code == null) {
@@ -131,7 +108,7 @@ public final class SignerProviders {
                 check(name + "." + signer, code);
                 copy.put(signer, code);
             });
-            byName.put(name, new Provider(version, meaning, Collections.unmodifiableMap(copy)));
+            byName.put(name, new Provider(read.version(), read.meaning(), Collections.unmodifiableMap(copy)));
         }
         return new SignerProviders(byName);
     }

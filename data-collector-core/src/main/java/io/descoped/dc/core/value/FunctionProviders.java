@@ -6,6 +6,7 @@ import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.core.language.LanguageWords;
+import io.descoped.dc.core.language.ProviderReader;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -88,37 +89,12 @@ public final class FunctionProviders {
      */
     public static FunctionProviders of(List<FunctionProvider> providers) {
         Map<String, Provider> byName = new TreeMap<>();
+        ProviderReader reader = new ProviderReader("function");
         for (FunctionProvider provider : providers) {
-            String name;
-            FeatureVersion version;
-            String meaning;
-            Map<String, ProvidedFunction> functions;
-            try {
-                name = provider.name();
-                version = provider.version();
-                meaning = provider.meaning();
-                functions = provider.functions();
-            } catch (RuntimeException e) {
-                // the provider's message is not shown: the class of the failure says what went wrong
-                throw new IllegalStateException("A function provider cannot be read: "
-                        + provider.getClass().getName() + " failed with " + e.getClass().getName(), e);
-            }
-            if (!Template.isName(name)) {
-                throw new IllegalStateException("A function provider's name is not a name: "
-                        + provider.getClass().getName() + " gives " + (name == null ? "none" : "'" + name + "'"));
-            }
-            if (LanguageWords.taken(name)) {
-                throw new IllegalStateException("A function provider's name is a word of the language or the name of"
-                        + " one of its features, which no feature may take: '" + name + "' ("
-                        + provider.getClass().getName() + ")");
-            }
-            if (version == null || meaning == null) {
-                throw new IllegalStateException("The function provider '" + name + "' gives no version or no"
-                        + " meaning");
-            }
-            if (byName.containsKey(name)) {
-                throw new IllegalStateException("Two function providers give the name '" + name + "'");
-            }
+            ProviderReader.Read<Map<String, ProvidedFunction>> read = reader.read(provider, provider::name,
+                    provider::version, provider::meaning, provider::functions);
+            String name = read.name();
+            Map<String, ProvidedFunction> functions = read.gives();
             Map<String, ProvidedFunction> copy = new LinkedHashMap<>();
             (functions == null ? Map.<String, ProvidedFunction>of() : functions).forEach((function, code) -> {
                 if (!Template.isName(function) || code == null) {
@@ -128,7 +104,7 @@ public final class FunctionProviders {
                 }
                 copy.put(function, code);
             });
-            byName.put(name, new Provider(version, meaning, Collections.unmodifiableMap(copy)));
+            byName.put(name, new Provider(read.version(), read.meaning(), Collections.unmodifiableMap(copy)));
         }
         return new FunctionProviders(byName);
     }

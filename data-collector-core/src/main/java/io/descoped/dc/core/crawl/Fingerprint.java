@@ -14,35 +14,56 @@ import java.util.List;
  * browser renders has other links); and, of a run that has them, the days of its {@code revisit after} and the topic of
  * the earlier crawl it compares with. Any of them changes the frontier or the stream, so a run
  * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
+ *
+ * <p>The crawl's values are given once, and both fingerprints a run needs come from them: the {@link #base() base}, which
+ * a commit record carries and a recrawl compares with, and the {@link #full(Long, String) full} one, which a page mark
+ * carries and a resume compares with.
+ *
+ * @param crawl       the id of the crawl
+ * @param url         its URL, canonical
+ * @param scope       its scope, canonical
+ * @param sitemaps    where its sitemaps come from, in order: {@code robots}, or a sitemap's canonical URL
+ * @param follow      the depth it follows links to, or 0 when it follows none
+ * @param region      the language and the text of the query of the region of its links, or {@code null}
+ * @param keep        the kinds it keeps, in order; empty for every kind
+ * @param most        its most entries, N
+ * @param robotsAllow its override's prefixes, canonical, in order
+ * @param fetch       the fetcher of its HTML pages and its options as the text writes them, or {@code null} for
+ *                    {@code http}
  */
-public final class Fingerprint {
+public record Fingerprint(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
+                          List<String> keep, long most, List<String> robotsAllow, String fetch) {
 
     private static final int DIGITS = 16;
 
-    private Fingerprint() {
+    /**
+     * The fingerprint of the crawl's values alone, without a run's revisit and earlier topic.
+     *
+     * @return 16 lower-case hex digits
+     */
+    public String base() {
+        return full(null, null);
     }
 
     /**
-     * The fingerprint of a crawl.
+     * The crawl by its id and its base fingerprint only: its fetcher's options may name settings and secrets, which dc
+     * never shows.
      *
-     * @param crawl       the id of the crawl
-     * @param url         its URL, canonical
-     * @param scope       its scope, canonical
-     * @param sitemaps    where its sitemaps come from, in order: {@code robots}, or a sitemap's canonical URL
-     * @param follow      the depth it follows links to, or 0 when it follows none
-     * @param region      the language and the text of the query of the region of its links, or {@code null}
-     * @param keep        the kinds it keeps, in order; empty for every kind
-     * @param most        its most entries, N
-     * @param robotsAllow its override's prefixes, canonical, in order
-     * @param fetch       the fetcher of its HTML pages and its options as the text writes them, or {@code null} for
-     *                    {@code http}
-     * @param revisit     the days of its {@code revisit after}, or {@code null}
-     * @param previous    the topic of the earlier crawl it compares with, or {@code null}
+     * @return the id and the base fingerprint
+     */
+    @Override
+    public String toString() {
+        return "Fingerprint[crawl=" + crawl + ", base=" + base() + "]";
+    }
+
+    /**
+     * The fingerprint of a run of the crawl, with the run's revisit and earlier topic.
+     *
+     * @param revisit  the days of its {@code revisit after}, or {@code null}
+     * @param previous the topic of the earlier crawl it compares with, or {@code null}
      * @return 16 lower-case hex digits
      */
-    public static String of(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
-                            List<String> keep, long most, List<String> robotsAllow, String fetch, Long revisit,
-                            String previous) {
+    public String full(Long revisit, String previous) {
         StringBuilder text = new StringBuilder();
         line(text, "crawl", crawl);
         line(text, "rule", String.valueOf(CanonicalUrl.RULE));
