@@ -24,6 +24,7 @@ import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.journey.JourneyCodes;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryCodes;

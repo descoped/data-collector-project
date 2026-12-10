@@ -22,7 +22,7 @@ import java.util.function.Predicate;
  * that fails to close is logged by its name and the class of the failure, never its message, which may hold a secret,
  * and the others are closed still.
  */
-final class RunFetchers implements AutoCloseable {
+public final class RunFetchers implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(RunFetchers.class);
 
@@ -60,7 +60,7 @@ final class RunFetchers implements AutoCloseable {
      * @throws ExecutionException when no provider gives the name, the run has ended, or the provider fails, or failed
      *                            earlier in the run, to open it
      */
-    synchronized Fetcher fetcher(String name) {
+    public synchronized Fetcher fetcher(String name) {
         if (closed) {
             throw new ExecutionException("The fetcher " + name + " is not opened: the run has ended");
         }

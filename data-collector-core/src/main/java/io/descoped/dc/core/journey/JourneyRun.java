@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.journey;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
@@ -7,6 +7,7 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
+import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
@@ -25,6 +26,16 @@ import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.TypedSecret;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.ResponseRefusedException;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.FetchedResponse;
+import io.descoped.dc.core.engine.Logins;
+import io.descoped.dc.core.engine.Origins;
+import io.descoped.dc.core.engine.RequestSender;
+import io.descoped.dc.core.engine.RunControl;
+import io.descoped.dc.core.engine.RunFetchers;
+import io.descoped.dc.core.engine.Settings;
+import io.descoped.dc.core.engine.StartRun;
 import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.util.ConfigurationMap;
@@ -54,7 +65,7 @@ import java.util.function.Consumer;
 /**
  * The run of a journey, the start of its specification: a browser session of its fetcher, opened at its URL, its steps
  * in the browser one at a time, in order, then the page the browser ends on, which the journey's steps on the page
- * read as a function's response ({@link Functions}), and the cookies of each login from it ({@link Logins}).
+ * read as a function's response ({@code Functions}), and the cookies of each login from it ({@link Logins}).
  * <p>
  * Before the run sends anything ({@link #of}), each URL the journey opens (its own, each {@code go to}) and waits for
  * ({@code wait for url}) is filled in from the specification's parameters, the source's URL before one that starts
@@ -81,7 +92,7 @@ import java.util.function.Consumer;
  * Nothing of a session is logged; a failure names the step by its number and kind, never a URL, a selector or a
  * value.
  */
-final class JourneyRun {
+public final class JourneyRun implements StartRun {
 
     /**
      * The operator's list of the origins a journey's browser may open: the sites and their identity providers.
@@ -179,7 +190,7 @@ final class JourneyRun {
      * @throws io.descoped.dc.core.http.AddressGuard.AddressRefusedException when a URL is one dc does not reach by its name or
      *                            address, or the application's destination check refuses it
      */
-    static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
+    public static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
                          Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
                          Logins logins, Origins origins, CredentialStore credentials, RunControl control,
                          Consumer<String> reach) {
@@ -228,7 +239,8 @@ final class JourneyRun {
      * @param function the journey
      * @return {@code true} when it is this run's
      */
-    boolean isOf(Journey function) {
+    @Override
+    public boolean isOf(Function function) {
         return journey.equals(function);
     }
 
@@ -244,7 +256,8 @@ final class JourneyRun {
      * @throws ExecutionException   when a step fails, or does not end within its deadline
      * @throws TerminationException when the run was stopped
      */
-    Fetched run(RequestSender sender) {
+    @Override
+    public Fetched run(RequestSender sender) {
         control.check();
         long started = System.nanoTime();
         Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());

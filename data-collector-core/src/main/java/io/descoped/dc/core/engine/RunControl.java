@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * here ({@link #check()}) before each step and before each write to the stream, so once {@link #stop()} has returned
  * no step starts and nothing more is written.
  */
-final class RunControl {
+public final class RunControl {
 
     private enum Outcome {STOPPED, STOPPED_IN_A_FEED, ENDED}
 
@@ -57,7 +57,7 @@ final class RunControl {
      *
      * @throws TerminationException when the run was stopped
      */
-    void check() {
+    public void check() {
         if (isStopped()) {
             throw new TerminationException();
         }

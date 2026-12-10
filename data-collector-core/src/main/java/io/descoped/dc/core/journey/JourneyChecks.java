@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.journey;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Query;
@@ -17,6 +17,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.core.compile.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +30,7 @@ import java.util.List;
  * steps on the page are calls without arguments; no other journey has either. Whether its fetcher offers sessions is
  * checked with the fetchers, in the texts.
  */
-final class JourneyChecks {
+public final class JourneyChecks {
 
     private static final String CSS = "css";
     private static final String TARGET = "target";
@@ -48,7 +49,7 @@ final class JourneyChecks {
      * @param model the model
      * @return the errors, journey by journey in the order of its lines; empty when the model has no journey
      */
-    static List<Diagnostic> check(Specification model) {
+    public static List<Diagnostic> check(Specification model) {
         JourneyChecks checks = new JourneyChecks(model);
         for (Function function : model.functions().values()) {
             if (function instanceof Journey journey) {
@@ -136,7 +137,7 @@ final class JourneyChecks {
 
     // a journey's URLs, options and texts go where the browser takes them: none reads a secret, a setting or a call
     private void secret(Value value, StepAddress at, String field, String what) {
-        if (CrawlChecks.readsHidden(model, value)) {
+        if (HiddenValues.readsHidden(model, value)) {
             error(JourneyCodes.SECRET, at, field, "The value of " + what + " reads a secret, a setting or a call,"
                     + " directly, through a parameter or through the source's URL: a journey types a secret with"
                     + " type only, and its other values go where the browser takes them");

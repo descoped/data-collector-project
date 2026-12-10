@@ -21,6 +21,7 @@ import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.HostMappingClient;
+import io.descoped.dc.core.journey.JourneyRun;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostEvents;
 import io.descoped.dc.core.limits.HostLimiters;
@@ -463,7 +464,7 @@ public final class ModelEngine {
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal, crawl, journey);
+                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl);
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
     }
 

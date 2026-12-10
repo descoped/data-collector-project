@@ -175,7 +175,7 @@ flowchart TB
     subgraph compile["data-collector-core: the compile"]
         direction TB
         spec["ModelFeatures<br/>the uses line, spec.*"]
-        checks["ModelChecks, CrawlChecks, JourneyChecks<br/>check.*, auth.*, limits.*, crawl.*, journey.*"]
+        checks["ModelChecks, CrawlChecks, journey.JourneyChecks<br/>check.*, auth.*, limits.*, crawl.*, journey.*"]
         limits["ModelLimits<br/>lower.*"]
         texts["ModelTexts<br/>queries, calls, signers, fetchers"]
         vars["ModelVariables<br/>variable.*"]

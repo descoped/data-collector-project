@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * first placeholder ({@link #written}). A host a value, a setting or a call fills in is the source's data, not the
  * text's: the guard checks it fully, on every hop.
  */
-final class Origins {
+public final class Origins {
 
     private final Origin source;
     private final Map<String, Login> logins = new LinkedHashMap<>();
@@ -155,7 +155,7 @@ final class Origins {
      * @param other another
      * @return {@code true} when both have an origin, and it is the same
      */
-    static boolean sameOrigin(String url, String other) {
+    public static boolean sameOrigin(String url, String other) {
         Origin origin = Origin.of(url);
         return origin != null && origin.equals(Origin.of(other));
     }
@@ -168,7 +168,7 @@ final class Origins {
      * @param url a URL
      * @return its origin and a mask
      */
-    static String originAlone(String url) {
+    public static String originAlone(String url) {
         Origin origin = Origin.of(url);
         return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
     }
@@ -259,7 +259,7 @@ final class Origins {
      * @return the origins, as URLs
      * @throws ExecutionException when an origin the login lists is not one
      */
-    List<URI> ofLogin(String login) {
+    public List<URI> ofLogin(String login) {
         Set<Origin> all = new LinkedHashSet<>();
         if (source != null) {
             all.add(source);

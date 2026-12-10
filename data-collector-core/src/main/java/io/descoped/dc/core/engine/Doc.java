@@ -9,7 +9,7 @@ import java.util.function.Function;
  * {@code each}) as the query that split it gave it, with its bytes, written when they are first needed: to store the
  * item, or for a query of another language to read it.
  */
-final class Doc {
+public final class Doc {
 
     private final Object node;
     private final Function<Object, byte[]> writer;
@@ -30,7 +30,7 @@ final class Doc {
      * @param kind  its kind
      * @return the document
      */
-    static Doc response(byte[] bytes, DocumentKind kind) {
+    public static Doc response(byte[] bytes, DocumentKind kind) {
         return new Doc(null, null, bytes, kind);
     }
 

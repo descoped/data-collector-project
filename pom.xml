@@ -348,7 +348,7 @@
                 <sonar.issue.ignore.multicriteria.e50.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e50.ruleKey>
                 <sonar.issue.ignore.multicriteria.e50.resourceKey>**/io/descoped/dc/core/compile/CrawlChecks.java</sonar.issue.ignore.multicriteria.e50.resourceKey>
                 <sonar.issue.ignore.multicriteria.e51.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e51.ruleKey>
-                <sonar.issue.ignore.multicriteria.e51.resourceKey>**/io/descoped/dc/core/compile/JourneyChecks.java</sonar.issue.ignore.multicriteria.e51.resourceKey>
+                <sonar.issue.ignore.multicriteria.e51.resourceKey>**/io/descoped/dc/core/journey/JourneyChecks.java</sonar.issue.ignore.multicriteria.e51.resourceKey>
                 <sonar.issue.ignore.multicriteria.e52.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e52.ruleKey>
                 <sonar.issue.ignore.multicriteria.e52.resourceKey>**/io/descoped/dc/core/compile/ModelVariables.java</sonar.issue.ignore.multicriteria.e52.resourceKey>
                 <sonar.issue.ignore.multicriteria.e53.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e53.ruleKey>
@@ -398,7 +398,7 @@
                 <sonar.issue.ignore.multicriteria.e75.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e75.ruleKey>
                 <sonar.issue.ignore.multicriteria.e75.resourceKey>**/io/descoped/dc/core/engine/IdTokens.java</sonar.issue.ignore.multicriteria.e75.resourceKey>
                 <sonar.issue.ignore.multicriteria.e76.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e76.ruleKey>
-                <sonar.issue.ignore.multicriteria.e76.resourceKey>**/io/descoped/dc/core/engine/JourneyRun.java</sonar.issue.ignore.multicriteria.e76.resourceKey>
+                <sonar.issue.ignore.multicriteria.e76.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e76.resourceKey>
                 <sonar.issue.ignore.multicriteria.e77.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e77.ruleKey>
                 <sonar.issue.ignore.multicriteria.e77.resourceKey>**/io/descoped/dc/core/engine/ModelEngine.java</sonar.issue.ignore.multicriteria.e77.resourceKey>
                 <!-- The loop steps its counter where it reads a character more: a %XX escape, a surrogate pair, a run of zeros of an IPv6 address -->
@@ -420,7 +420,7 @@
                 <sonar.issue.ignore.multicriteria.e85.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e85.ruleKey>
                 <sonar.issue.ignore.multicriteria.e85.resourceKey>**/io/descoped/dc/core/engine/ItemFanOut.java</sonar.issue.ignore.multicriteria.e85.resourceKey>
                 <sonar.issue.ignore.multicriteria.e86.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e86.ruleKey>
-                <sonar.issue.ignore.multicriteria.e86.resourceKey>**/io/descoped/dc/core/engine/JourneyRun.java</sonar.issue.ignore.multicriteria.e86.resourceKey>
+                <sonar.issue.ignore.multicriteria.e86.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e86.resourceKey>
                 <sonar.issue.ignore.multicriteria.e87.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e87.ruleKey>
                 <sonar.issue.ignore.multicriteria.e87.resourceKey>**/io/descoped/dc/core/engine/Logins.java</sonar.issue.ignore.multicriteria.e87.resourceKey>
                 <sonar.issue.ignore.multicriteria.e88.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e88.ruleKey>
@@ -538,7 +538,7 @@
                 <sonar.issue.ignore.multicriteria.e137.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e137.ruleKey>
                 <sonar.issue.ignore.multicriteria.e137.resourceKey>**/io/descoped/dc/server/plugins/Plugins.java</sonar.issue.ignore.multicriteria.e137.resourceKey>
                 <sonar.issue.ignore.multicriteria.e138.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e138.ruleKey>
-                <sonar.issue.ignore.multicriteria.e138.resourceKey>**/io/descoped/dc/core/engine/JourneyRun.java</sonar.issue.ignore.multicriteria.e138.resourceKey>
+                <sonar.issue.ignore.multicriteria.e138.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e138.resourceKey>
                 <!-- A request handed to a fetcher holds the bytes of its body, which a record would compare by reference -->
                 <sonar.issue.ignore.multicriteria.e139.ruleKey>java:S6206</sonar.issue.ignore.multicriteria.e139.ruleKey>
                 <sonar.issue.ignore.multicriteria.e139.resourceKey>**/io/descoped/dc/api/fetch/FetchRequest.java</sonar.issue.ignore.multicriteria.e139.resourceKey>
@@ -583,7 +583,7 @@
                 <sonar.issue.ignore.multicriteria.e151.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e151.resourceKey>
                 <!-- The type in the pattern picks the kind of wait, so it cannot be left out -->
                 <sonar.issue.ignore.multicriteria.e152.ruleKey>java:S7475</sonar.issue.ignore.multicriteria.e152.ruleKey>
-                <sonar.issue.ignore.multicriteria.e152.resourceKey>**/io/descoped/dc/core/engine/JourneyRun.java</sonar.issue.ignore.multicriteria.e152.resourceKey>
+                <sonar.issue.ignore.multicriteria.e152.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e152.resourceKey>
                 <!-- The address guard's own ranges of loopback, private, link-local and metadata addresses -->
                 <sonar.issue.ignore.multicriteria.e153.ruleKey>java:S1313</sonar.issue.ignore.multicriteria.e153.ruleKey>
                 <sonar.issue.ignore.multicriteria.e153.resourceKey>**/io/descoped/dc/core/http/AddressGuard.java</sonar.issue.ignore.multicriteria.e153.resourceKey>

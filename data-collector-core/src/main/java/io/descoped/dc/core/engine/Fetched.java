@@ -25,7 +25,7 @@ import java.nio.file.Files;
  * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
  * @param document the body as queries read it, with its kind; empty when the body went to a file
  */
-record Fetched(Response response, FetchInfo info, String finalUrl, Shown shown, FileBodyHandler file, Doc document) {
+public record Fetched(Response response, FetchInfo info, String finalUrl, Shown shown, FileBodyHandler file, Doc document) {
 
     /**
      * The URLs of a fetch as they are shown.
@@ -33,7 +33,7 @@ record Fetched(Response response, FetchInfo info, String finalUrl, Shown shown, 
      * @param url      the request's URL
      * @param finalUrl the answer's URL, at the end of its redirects
      */
-    record Shown(String url, String finalUrl) {
+    public record Shown(String url, String finalUrl) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(Fetched.class);
