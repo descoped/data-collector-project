@@ -159,8 +159,9 @@ class JwtGrantPinTest {
         Map<String, Object> header = grants.getFirst().header();
         Map<String, Object> claims = grants.getFirst().claims();
 
-        // the header: the algorithm, the type the JWT library adds, and the bundle's certificate as the whole chain
-        assertEquals(Set.of("alg", "typ", "x5c"), header.keySet());
+        // the header: the algorithm, the type the JWT library adds, the bundle's certificate as the whole chain, and its
+        // SHA-256 thumbprint, which Maskinporten's simulator does not read
+        assertEquals(Set.of("alg", "typ", "x5c", "x5t#S256"), header.keySet());
         assertEquals("RS256", header.get("alg"));
         assertEquals("JWT", header.get("typ"));
         assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())), header.get("x5c"));

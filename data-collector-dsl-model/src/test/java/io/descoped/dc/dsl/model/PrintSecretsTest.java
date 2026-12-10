@@ -26,6 +26,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
@@ -86,7 +87,7 @@ class PrintSecretsTest {
                 new FunctionCall("sign", "hmac", List.of(new Template(BROKEN))))), PLAIN),
                 List.of(new OAuthLogin("grant", new Setting(BROKEN), new Template(BROKEN_TEMPLATE), new ClientProof(ClientProof.Kind.CERTIFICATE, PLAIN),
                         OAuthGrant.JWT_BEARER, null, null, null, new Setting(BROKEN), null, List.of(new Template(BROKEN_TEMPLATE)),
-                        Map.<String, Value>of("c", new Template(BROKEN_TEMPLATE)), null, null, List.of())), functions, F);
+                        Map.<String, Value>of("c", new Template(BROKEN_TEMPLATE)), Audience.ISSUER, null, null, List.of())), functions, F);
     }
 
     private static Request request() {

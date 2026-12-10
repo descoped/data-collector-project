@@ -233,6 +233,7 @@ public final class SpecificationDump {
         node(field, "level", login.level(), this::value);
         list(field, "resources", login.resources(), this::value);
         map(field, "claims", login.claims(), this::value);
+        property(field, "audience", login.audience());
         property(field, "binding", login.binding());
         property(field, "profile", login.profile());
         list(field, ORIGINS, login.origins(), this::value);

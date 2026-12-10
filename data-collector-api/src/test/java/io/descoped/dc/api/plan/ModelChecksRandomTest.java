@@ -30,6 +30,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
@@ -115,7 +116,7 @@ class ModelChecksRandomTest {
             }
             List<Login> logins = random.nextBoolean() ? List.of() : List.of(new OAuthLogin("grant",
                     new Template("https://maskinporten.no/"), new Template("c"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null,
-                    new Template("s"), null, List.of(), Map.of(), null, null, List.of()));
+                    new Template("s"), null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
             String start = random.nextInt(10) == 0 ? UNKNOWN : IDS.get(random.nextInt(count));
             return new Specification("random", "random", Map.of(), new Template("topic"), Map.of(), Source.unlimited(new Template("https://example.org"), headers(), null), logins,
                     functions, start);

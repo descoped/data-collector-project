@@ -28,6 +28,7 @@ import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -42,9 +43,11 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The readings the text alone does not say: the start function, how a pipeline nests, what a string and an
@@ -265,7 +268,7 @@ class ReaderTest {
         Specification specification = result.specification();
         assertEquals(new OAuthLogin("maskinporten", new Template("https://test.maskinporten.no/"),
                 new Setting("client.id"), new ClientProof(ClientProof.Kind.CERTIFICATE, "certs"), OAuthGrant.JWT_BEARER, null, null, null, new Template("a:b"), null,
-                List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")), null, null,
+                List.of(new Template("https://api.example.org/")), Map.of("consumer_org", new Template("999999999")), Audience.ISSUER, null, null,
                 List.of(new Template("https://files.example.org"))), specification.logins().getFirst());
         RequestLogin exchange = assertInstanceOf(RequestLogin.class, specification.logins().get(1));
         LoginRequest request = exchange.requests().getFirst();
@@ -284,6 +287,45 @@ class ReaderTest {
         assertEquals("for \"https://files.example.org\"", at(text, map.find(oauth.part("origins").index(0))));
         assertEquals("maskinporten", at(text, map.find(StepAddress.login("exchange").part("requests").index(0)
                 .part("login"))));
+    }
+
+    // audience token endpoint is the model's audience, at its place in the text; without the line, the issuer; the
+    // printer writes the line back after the grant, and nothing for the issuer
+    @Test
+    void anOAuthLoginsAudience() {
+        String text = """
+                specification S "s" {
+                  uses api 1, auth 1
+                  topic "t"
+                  source "https://api.example.org"
+
+                  auth entra oauth {
+                    issuer "https://login.example.org/tenant/v2.0"
+                    client id "client"
+                    client certificate "certs"
+                    audience token endpoint
+                    grant client credentials
+                    scope "https://api.example.org/.default"
+                  }
+
+                  get f "/f" {
+                    auth entra
+                    store a
+                  }
+                }
+                """;
+        ReadResult result = Texts.valid(text);
+        OAuthLogin login = (OAuthLogin) result.specification().logins().getFirst();
+        assertEquals(Audience.TOKEN_ENDPOINT, login.audience());
+        assertEquals("audience token endpoint", at(text, result.sourceMap().find(StepAddress.login("entra")
+                .part("audience"))));
+        String printed = SpecificationPrinter.print(result.specification()).text();
+        assertTrue(printed.contains("    grant client credentials\n    audience token endpoint\n"), printed);
+        OAuthLogin issuer = (OAuthLogin) Texts.valid(text.replace("    audience token endpoint\n", ""))
+                .specification().logins().getFirst();
+        assertEquals(Audience.ISSUER, issuer.audience());
+        assertFalse(SpecificationPrinter.print(Texts.valid(text.replace("    audience token endpoint\n", ""))
+                .specification()).text().contains("audience"));
     }
 
     @Test

@@ -117,6 +117,12 @@ import java.util.function.UnaryOperator;
  * with the provider's key when the scope has {@code openid} ({@link #idToken}, {@link #idTokenAlgorithm} spoil it), and
  * a refresh token unless a test says not ({@link #refreshWithCode}); {@link #redirect} spoils the redirect.
  * A clock skew of 10 seconds is allowed, as Maskinporten's.
+ * <p>
+ * A test may give the issuer another place ({@link #layout}: an issuer with a path, its token endpoint and JWKS
+ * elsewhere on its host, RFC 8414's metadata or none), the audience it takes in what a client signs
+ * ({@link #audience}: the issuer, or the token endpoint as RFC 7523 3 has it), and require the {@code x5t#S256} of a
+ * certificate in an assertion's header ({@link #requireThumbprint}) and the {@code client_id} beside a client assertion
+ * ({@link #requireClientId}), as an issuer of another shape does.
  */
 public final class OAuthProvider implements SimulatedSource {
 
@@ -174,6 +180,80 @@ public final class OAuthProvider implements SimulatedSource {
      * How long an assertion holds at most by default, from {@code iat} to {@code exp}.
      */
     public static final Duration MAX_LIFETIME = Duration.ofSeconds(120);
+
+    /**
+     * Where the issuer is: its issuer identifier, its token endpoint and its JWKS, each an absolute URL on the issuer's
+     * host, and whether it serves RFC 8414's metadata (at {@code /.well-known/oauth-authorization-server} and the
+     * issuer's path) besides OpenID Connect's (at the issuer and {@code /.well-known/openid-configuration}). The pushed
+     * authorization request and authorization endpoints stay at {@code /par} and {@link #AUTHORIZE} of the host.
+     *
+     * @param issuer  the issuer identifier
+     * @param token   the token endpoint
+     * @param jwks    the JWKS
+     * @param rfc8414 whether RFC 8414's metadata is served
+     */
+    public record Layout(String issuer, String token, String jwks, boolean rfc8414) {
+
+        /**
+         * Creates the layout.
+         *
+         * @param issuer  the issuer identifier
+         * @param token   the token endpoint
+         * @param jwks    the JWKS
+         * @param rfc8414 whether RFC 8414's metadata is served
+         * @throws NullPointerException     if a URL is {@code null}
+         * @throws IllegalArgumentException if the token endpoint or the JWKS is on another origin than the issuer
+         */
+        public Layout {
+            Objects.requireNonNull(issuer, "issuer");
+            Objects.requireNonNull(token, "token");
+            Objects.requireNonNull(jwks, "jwks");
+            if (!token.startsWith(origin(issuer) + "/") || !jwks.startsWith(origin(issuer) + "/")) {
+                throw new IllegalArgumentException("The token endpoint and the JWKS are on the issuer's origin");
+            }
+        }
+
+        /**
+         * The origin of the issuer, its scheme and host.
+         *
+         * @return the origin
+         */
+        public String origin() {
+            return origin(issuer);
+        }
+
+        private static String origin(String url) {
+            int slash = url.indexOf('/', url.indexOf("//") + 2);
+            return slash < 0 ? url : url.substring(0, slash);
+        }
+
+        // the path of a URL of this layout, below the origin; the empty path for the origin itself
+        private String path(String url) {
+            return url.substring(origin().length());
+        }
+    }
+
+    /**
+     * The layout of {@link #ISSUER}: its metadata by both standards, the token endpoint at {@code /token} and the JWKS
+     * at {@code /jwks}.
+     */
+    public static final Layout LAYOUT = new Layout(ISSUER, ISSUER + "/token", ISSUER + "/jwks", true);
+
+    /**
+     * The audience the provider takes in an assertion, a client's or a grant.
+     */
+    public enum Audience {
+
+        /**
+         * The issuer identifier, as RFC 7523bis has it; the default.
+         */
+        ISSUER,
+
+        /**
+         * The token endpoint, as RFC 7523 section 3 has it.
+         */
+        TOKEN_ENDPOINT
+    }
 
     private static final long SKEW_SECONDS = 10;
     private static final long TOKEN_LIFETIME_SECONDS = 3600;
@@ -240,6 +320,10 @@ public final class OAuthProvider implements SimulatedSource {
     private final AtomicBoolean refreshWithCode = new AtomicBoolean(true);
     private volatile String requiredType;
     private volatile Duration maxLifetime = MAX_LIFETIME;
+    private volatile Layout layout = LAYOUT;
+    private volatile Audience audience = Audience.ISSUER;
+    private volatile boolean thumbprintRequired;
+    private volatile boolean clientIdRequired;
     // the TLS endpoint, started when a test asks for it
     private Undertow tlsServer;
     private X509Certificate tlsCertificate;
@@ -529,6 +613,65 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     /**
+     * Puts the issuer at another place, until {@link #reset()}; the test server's host mapping must send its origin
+     * here ({@link Simulator#hostMapping(TestUriResolver, String, String)} with {@link #NAME}).
+     *
+     * @param layout the layout
+     */
+    public void layout(Layout layout) {
+        this.layout = Objects.requireNonNull(layout, "layout");
+    }
+
+    /**
+     * The issuer identifier, of the layout.
+     *
+     * @return the issuer
+     */
+    public String issuer() {
+        return layout.issuer();
+    }
+
+    /**
+     * The token endpoint, of the layout.
+     *
+     * @return the token endpoint
+     */
+    public String tokenEndpoint() {
+        return layout.token();
+    }
+
+    /**
+     * The audience the provider takes in every assertion, a client's and a JWT bearer grant, until {@link #reset()}:
+     * it refuses any other.
+     *
+     * @param taken the audience
+     */
+    public void audience(Audience taken) {
+        audience = Objects.requireNonNull(taken, "taken");
+    }
+
+    /**
+     * Requires an assertion whose key is a client's certificate to name it by its SHA-256 thumbprint,
+     * {@code x5t#S256}, in its header, beside or without {@code x5c}. A thumbprint that is not the client's
+     * certificate's is refused whether or not it is required.
+     *
+     * @param required whether it is required
+     */
+    public void requireThumbprint(boolean required) {
+        thumbprintRequired = required;
+    }
+
+    /**
+     * Requires the {@code client_id} in the form beside a client assertion (RFC 7521 4.2 makes it optional). One that
+     * is not the assertion's client is refused whether or not it is required.
+     *
+     * @param required whether it is required
+     */
+    public void requireClientId(boolean required) {
+        clientIdRequired = required;
+    }
+
+    /**
      * The longest an assertion may hold, from {@code iat} to {@code exp}.
      *
      * @param lifetime the lifetime
@@ -701,7 +844,7 @@ public final class OAuthProvider implements SimulatedSource {
         String code = "code-" + issuedCount.incrementAndGet();
         codes.put(code, new Coded(asked, "family-" + familyCount.incrementAndGet()));
         String redirect = asked.redirectUri() + (asked.redirectUri().contains("?") ? "&" : "?") + "code="
-                + encode(code) + "&state=" + encode(asked.state()) + "&iss=" + encode(ISSUER);
+                + encode(code) + "&state=" + encode(asked.state()) + "&iss=" + encode(issuer());
         return Optional.of(redirectChange.get().apply(redirect));
     }
 
@@ -771,7 +914,8 @@ public final class OAuthProvider implements SimulatedSource {
 
     /**
      * Forgets the clients, the tokens, the used {@code jti}s, the record and the scripts, and serves the metadata and
-     * the JWKS, and takes the algorithms, the types and the lifetime, as at the start. The TLS endpoint keeps running.
+     * the JWKS at the place of {@link #ISSUER}, and takes the algorithms, the types, the lifetime, the audience, and an
+     * assertion without a thumbprint or a client id, as at the start. The TLS endpoint keeps running.
      */
     public void reset() {
         clients.clear();
@@ -785,6 +929,10 @@ public final class OAuthProvider implements SimulatedSource {
         algorithms.set(ALGORITHMS);
         requiredType = null;
         maxLifetime = MAX_LIFETIME;
+        layout = LAYOUT;
+        audience = Audience.ISSUER;
+        thumbprintRequired = false;
+        clientIdRequired = false;
         refreshTokens.clear();
         revokedFamilies.clear();
         proofIds.clear();
@@ -940,15 +1088,22 @@ public final class OAuthProvider implements SimulatedSource {
         boolean get = "GET".equals(request.method());
         String path = request.path();
         boolean issuer = !request.tls() || issuerOverTls.get();
-        if (get && issuer && (path.equals("/.well-known/oauth-authorization-server")
-                || path.equals("/.well-known/openid-configuration"))) {
+        Layout at = layout;
+        String issuerPath = at.path(at.issuer());
+        if (get && issuer && ((at.rfc8414() && path.equals("/.well-known/oauth-authorization-server" + issuerPath))
+                || path.equals(issuerPath + "/.well-known/openid-configuration"))) {
             return json(200, metadataChange.get().apply(metadataServed()));
         }
-        if (get && issuer && path.equals("/jwks")) {
+        if (get && issuer && path.equals("/.well-known/oauth-authorization-server" + issuerPath)) {
+            // a layout without RFC 8414's metadata: its absence is the issuer's answer, not a client's mistake
+            return Answer.json(404, "{}");
+        }
+        if (get && issuer && path.equals(at.path(at.jwks()))) {
             return json(200, jwksChange.get().apply(new LinkedHashMap<>(Map.of("keys", List.of(signingKey.toPublicJWK()
                     .toJSONObject())))));
         }
-        if ((path.equals(TOKEN) || path.equals(PAR)) && "POST".equals(request.method())) {
+        boolean token = path.equals(at.path(at.token())) || request.tls() && path.equals(TOKEN);
+        if ((token || path.equals(PAR)) && "POST".equals(request.method())) {
             try {
                 return path.equals(PAR) ? par(request, peer) : token(request, peer);
             } catch (Refusal refusal) {
@@ -974,11 +1129,12 @@ public final class OAuthProvider implements SimulatedSource {
 
     private Map<String, Object> metadataServed() {
         Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("issuer", ISSUER);
-        metadata.put("token_endpoint", ISSUER + TOKEN);
-        metadata.put("jwks_uri", ISSUER + "/jwks");
-        metadata.put("authorization_endpoint", ISSUER + AUTHORIZE);
-        metadata.put("pushed_authorization_request_endpoint", ISSUER + PAR);
+        Layout at = layout;
+        metadata.put("issuer", at.issuer());
+        metadata.put("token_endpoint", at.token());
+        metadata.put("jwks_uri", at.jwks());
+        metadata.put("authorization_endpoint", at.origin() + AUTHORIZE);
+        metadata.put("pushed_authorization_request_endpoint", at.origin() + PAR);
         metadata.put("response_types_supported", List.of("code"));
         metadata.put("code_challenge_methods_supported", List.of("S256"));
         metadata.put("authorization_response_iss_parameter_supported", true);
@@ -1102,7 +1258,7 @@ public final class OAuthProvider implements SimulatedSource {
     private String idToken(Pushed asked, String accessToken) throws Refusal {
         long now = Instant.now().getEpochSecond();
         Map<String, Object> claims = new LinkedHashMap<>();
-        claims.put("iss", ISSUER);
+        claims.put("iss", issuer());
         claims.put("sub", "person-1");
         claims.put("aud", asked.clientId());
         claims.put("exp", now + 300);
@@ -1168,7 +1324,7 @@ public final class OAuthProvider implements SimulatedSource {
             }
             return null;
         }
-        return proof(proof, request.method(), (request.tls() && !issuerOverTls.get() ? MTLS : ISSUER) + request.path(), null,
+        return proof(proof, request.method(), (request.tls() && !issuerOverTls.get() ? MTLS : layout.origin()) + request.path(), null,
                 nonceRequired.get() ? nonce : null);
     }
 
@@ -1354,6 +1510,9 @@ public final class OAuthProvider implements SimulatedSource {
             throw new Refusal(INVALID_CLIENT, "sub must be the client id");
         }
         String clientId = request.form("client_id");
+        if (clientId == null && clientIdRequired) {
+            throw new Refusal(INVALID_REQUEST, "client_id is missing");
+        }
         if (clientId != null && !clientId.equals(verified.client().id())) {
             throw new Refusal(INVALID_CLIENT, "client_id is not the assertion's client");
         }
@@ -1430,8 +1589,9 @@ public final class OAuthProvider implements SimulatedSource {
         return new Verified(client, claims);
     }
 
-    // the key of the client the header names: its kid, or its certificate as the first of x5c
-    private static PublicKey key(JWSHeader header, Client client, String error) throws Refusal {
+    // the key of the client the header names: its kid, or its certificate by x5t#S256 or as the first of x5c, which
+    // must both name it when both are there
+    private PublicKey key(JWSHeader header, Client client, String error) throws Refusal {
         if (header.getKeyID() != null) {
             PublicKey key = client.keys().get(header.getKeyID());
             if (key == null) {
@@ -1439,9 +1599,20 @@ public final class OAuthProvider implements SimulatedSource {
             }
             return key;
         }
+        Base64URL named = header.getX509CertSHA256Thumbprint();
+        if (named == null && thumbprintRequired) {
+            throw new Refusal(error, "x5t#S256 is missing");
+        }
+        if (named != null && (client.certificate() == null
+                || !named.toString().equals(thumbprint(client.certificate())))) {
+            throw new Refusal(error, "the x5t#S256 is not the thumbprint of the certificate of " + client.id());
+        }
         List<Base64> chain = header.getX509CertChain();
+        if ((chain == null || chain.isEmpty()) && named != null) {
+            return client.certificate().getPublicKey();
+        }
         if (chain == null || chain.isEmpty()) {
-            throw new Refusal(error, "neither kid nor x5c");
+            throw new Refusal(error, "neither kid nor x5c nor x5t#S256");
         }
         X509Certificate first;
         try {
@@ -1473,12 +1644,13 @@ public final class OAuthProvider implements SimulatedSource {
     }
 
     private void claims(JWTClaimsSet claims, String error) throws Refusal {
-        Object audience = claims.getClaim("aud");
-        if (audience instanceof List<?> list && list.size() == 1) {
-            audience = list.getFirst();
+        Object aud = claims.getClaim("aud");
+        if (aud instanceof List<?> list && list.size() == 1) {
+            aud = list.getFirst();
         }
-        if (!ISSUER.equals(audience)) {
-            throw new Refusal(error, "aud must be " + ISSUER);
+        String taken = audience == Audience.TOKEN_ENDPOINT ? layout.token() : layout.issuer();
+        if (!taken.equals(aud)) {
+            throw new Refusal(error, "aud must be " + taken);
         }
         Date issuedAt = claims.getIssueTime();
         Date expires = claims.getExpirationTime();

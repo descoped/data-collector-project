@@ -22,6 +22,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -210,20 +211,47 @@ class ModelChecksTest {
         assertEquals(List.of(AuthCodes.FAPI_GRANT, AuthCodes.FAPI_UNBOUND), codes.stream().sorted().toList());
     }
 
+    // audience token endpoint: for a login that signs, with a key or a certificate, by either grant; refused for one that
+    // signs nothing (a shared secret, mutual TLS) and under profile fapi 2
+    @Test
+    void theTokenEndpointAudienceIsForALoginThatSignsAndNotUnderFapi2() {
+        Request page = page("/page", GRANT, null);
+        for (ClientProof.Kind kind : List.of(ClientProof.Kind.KEY, ClientProof.Kind.CERTIFICATE)) {
+            for (OAuthGrant grant : List.of(OAuthGrant.CLIENT_CREDENTIALS, OAuthGrant.JWT_BEARER)) {
+                assertEquals(List.of(), ModelChecks.check(withLogins(List.of(audience(kind, grant, null, null)), page,
+                        SOURCE)), () -> kind + " " + grant);
+            }
+        }
+        for (ClientProof.Kind kind : List.of(ClientProof.Kind.SECRET, ClientProof.Kind.TLS)) {
+            assertError(AuthCodes.AUDIENCE_UNSIGNED, StepAddress.login(GRANT), "audience", only(withLogins(List.of(
+                    audience(kind, OAuthGrant.CLIENT_CREDENTIALS, null, null)), page, SOURCE)));
+        }
+        assertError(AuthCodes.AUDIENCE_FAPI, StepAddress.login(GRANT), "audience", only(withLogins(List.of(
+                audience(ClientProof.Kind.KEY, OAuthGrant.CLIENT_CREDENTIALS, TokenBinding.DPOP,
+                        OAuthProfile.FAPI_2)), page, SOURCE)));
+    }
+
+    private static Login audience(ClientProof.Kind kind, OAuthGrant grant, TokenBinding binding,
+                                  OAuthProfile profile) {
+        return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
+                new ClientProof(kind, "credential"), grant, null, null, null, null, null, List.of(), Map.of(),
+                Audience.TOKEN_ENDPOINT, binding, profile, List.of());
+    }
+
     private static Login bound(ClientProof.Kind kind, OAuthGrant grant, TokenBinding binding, OAuthProfile profile) {
         return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
                 new ClientProof(kind, "credential"), grant, grant == OAuthGrant.REFRESH_TOKEN ? "refresh" : null, null, null,
-                null, null, List.of(), Map.of(), binding, profile, List.of());
+                null, null, List.of(), Map.of(), Audience.ISSUER, binding, profile, List.of());
     }
 
     private static Login oauth(ClientProof.Kind kind, OAuthGrant grant, Map<String, Value> claims) {
         return new OAuthLogin(GRANT, new Template("https://issuer.example/"), new Template("client"),
-                new ClientProof(kind, "credential"), grant, null, null, null, null, null, List.of(), claims, null, null, List.of());
+                new ClientProof(kind, "credential"), grant, null, null, null, null, null, List.of(), claims, Audience.ISSUER, null, null, List.of());
     }
 
     private static Login oauth(String issuer, Map<String, Value> claims) {
         return new OAuthLogin(GRANT, new Template(issuer), new Template("client"), new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null,
-                new Template("scope"), null, List.of(), claims, null, null, List.of());
+                new Template("scope"), null, List.of(), claims, Audience.ISSUER, null, null, List.of());
     }
 
     // a login whose one request uses the login named, or none

@@ -45,6 +45,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -193,7 +194,8 @@ final class RandomModels {
                 : TokenBinding.values()[random.nextInt(TokenBinding.values().length)];
         return new OAuthLogin(id, value(), value(), new ClientProof(kind, plain(true)), grant,
                 grant == OAuthGrant.REFRESH_TOKEN ? plain(true) : null, code ? name() : null, code ? value() : null,
-                optional(this::value), code ? optional(this::value) : null, resources, claims, binding,
+                optional(this::value), code ? optional(this::value) : null, resources, claims,
+                random.nextBoolean() ? Audience.TOKEN_ENDPOINT : Audience.ISSUER, binding,
                 random.nextBoolean() ? OAuthProfile.FAPI_2 : null, origins);
     }
 

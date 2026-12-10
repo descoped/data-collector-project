@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof.Kind;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
@@ -39,13 +40,13 @@ import java.util.Map;
  * of its refresh token, or of the journey it goes through), its <code>redirect</code> and its <code>level</code>, of
  * the authorization code grant alone, which requires its redirect ({@code auth.not-for-grant}), its
  * <code>scope</code>, its <code>resource</code> lines in order, its <code>claim</code> lines
- * by a name of their own, its <code>bind</code> and its <code>profile</code>, and its <code>for</code> lines. A login is
- * at {@code StepAddress.login(id)} in the source map, from its first word; its lines at {@code .part(field)}, with the
- * name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId}, {@code client}, {@code grant},
- * {@code redirect}, {@code scope}, {@code level}, {@code binding} and {@code profile}, the name of a refresh token at
- * {@code .part("refreshToken")}, the name of the journey at {@code .part("journey")}, a
- * resource at {@code .part("resources").index(i)}, a claim at {@code .part("claims").key(name)} and an origin at
- * {@code .part("origins").index(i)}.
+ * by a name of their own, its <code>audience</code>, its <code>bind</code> and its <code>profile</code>, and its
+ * <code>for</code> lines. A login is at {@code StepAddress.login(id)} in the source map, from its first word; its lines
+ * at {@code .part(field)}, with the name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId},
+ * {@code client}, {@code grant}, {@code redirect}, {@code scope}, {@code level}, {@code audience}, {@code binding} and
+ * {@code profile}, the name of a refresh token at {@code .part("refreshToken")}, the name of the journey at
+ * {@code .part("journey")}, a resource at {@code .part("resources").index(i)}, a claim at
+ * {@code .part("claims").key(name)} and an origin at {@code .part("origins").index(i)}.
  */
 final class OAuthReader {
 
@@ -72,6 +73,7 @@ final class OAuthReader {
     private Span redirectSpan;
     private Value level;
     private Span levelSpan;
+    private Audience audience = Audience.ISSUER;
     private TokenBinding binding;
     private OAuthProfile profile;
 
@@ -122,6 +124,11 @@ final class OAuthReader {
                     if (first("level", written.span())) {
                         level = ValueReader.value(reading, written.value());
                         levelSpan = written.span();
+                    }
+                }
+                case io.descoped.dc.dsl.syntax.Audience written -> {
+                    if (first("audience", written.span())) {
+                        audience = Audience.TOKEN_ENDPOINT;
                     }
                 }
                 case Bind written -> {
@@ -180,7 +187,7 @@ final class OAuthReader {
                 ? new io.descoped.dc.api.model.auth.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
                 grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null,
                 code ? orStandIn(journey) : null, code ? orStandIn(redirect) : null, scope, code ? level : null,
-                resources, claims, binding, profile, origins);
+                resources, claims, audience, binding, profile, origins);
     }
 
     private void clientId(ClientId line) {

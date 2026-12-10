@@ -124,6 +124,7 @@ oauth-line = "issuer" value
                       | "tls" string )
            | "grant" ( "jwt" "bearer" | "client" "credentials" | "refresh" "token" string
                      | "authorization" "code" "through" name )
+           | "audience" "token" "endpoint"
            | "redirect" value
            | "scope" value
            | "level" value
@@ -143,17 +144,18 @@ login it uses. A request of a login has no `fetch with`. After `from` stands the
 
 - **The order of the lines.** In a login by requests the requests come first, then the headers, then the `for` lines,
   and in each request its lines come before its `next` and `expires` lines. In an `oauth` login `issuer` and the
-  `client` lines come first, then `grant`, then `redirect`, `scope`, `level`, `resource` and `claim`, then `bind` and
-  `profile`, then `for`. A line out of order is reported as `syntax.out-of-order`, and the reading goes on.
+  `client` lines come first, then `grant` and `audience`, in either order, then `redirect`, `scope`, `level`, `resource`
+  and `claim`, then `bind` and `profile`, then `for`. A line out of order is reported as `syntax.out-of-order`, and the reading goes on.
 - **A login by requests** has at least one request and at least one `header` (`syntax.missing`). A request of a login
   has at most one `auth` and at most one `expires`.
 - **An `oauth` login** has one `issuer` and one `grant` (`syntax.missing`, `syntax.repeated`), one `client id`
   (`auth.missing-line`), and exactly one line of how its client proves itself: `client certificate`, `client key`,
-  `client secret` or `client tls` (`auth.client-proof`). It has at most one `redirect`, `scope`, `level`, `bind` and
-  `profile`, and each `claim` name once (`auth.duplicate-claim`). `resource` and `for` may repeat.
+  `client secret` or `client tls` (`auth.client-proof`). It has at most one `audience`, `redirect`, `scope`, `level`,
+  `bind` and `profile`, and each `claim` name once (`auth.duplicate-claim`). `resource` and `for` may repeat.
 - **What belongs to a grant.** A login of the authorization code grant has a `redirect`, and only such a login has a
   `redirect` or a `level` (`auth.not-for-grant`). Only a login of the JWT bearer grant has `claim` lines
-  (`auth.claim-not-here`).
+  (`auth.claim-not-here`). Only a login whose client signs, `client certificate` or `client key`, has `audience token
+  endpoint` (`auth.audience-unsigned`), and not under `profile fapi 2` (`auth.audience-fapi`).
 - **The version of FAPI** after `profile fapi` is `2`. Another number is `syntax.expected`.
 - **Naming a login.** A request, a feed, a crawl and a request of a login name at most one login, with `auth name`. In
   a crawl it is the first line of the block. The name is a login of the specification (`check.unknown-auth`). A
@@ -275,7 +277,7 @@ specification RECORDS "Records by the client credentials grant" {
 |---|---|
 | `issuer value` | The authorization server's issuer identifier: `https://`, a host, an optional port and path, no query and no fragment. Required, once. A text that writes it whole and wrong is `auth.not-an-issuer`. |
 | `client id value` | The client's id. Required, once. It is not a secret. |
-| `client certificate "bundle"` | The client proves itself with a certificate bundle: its key signs, and its certificates go with what it signs (`x5c`). |
+| `client certificate "bundle"` | The client proves itself with a certificate bundle: its key signs, and its certificates go with what it signs (`x5c`), with the SHA-256 thumbprint of its certificate (`x5t#S256`). |
 | `client key "name"` | The client proves itself with a private key in the server's secrets provider: it signs, and its key id goes with what it signs (`kid`). |
 | `client secret "name"` | The client proves itself with a shared secret in the secrets provider, sent as HTTP Basic to the token endpoint, and nowhere else. Not with `grant jwt bearer`. |
 | `client tls "bundle"` | The client proves itself with a certificate bundle in mutual TLS (RFC 8705 `tls_client_auth`). Not with `grant jwt bearer`. |
@@ -283,6 +285,7 @@ specification RECORDS "Records by the client credentials grant" {
 | `grant jwt bearer` | The JWT bearer grant, signed with the `client certificate` or the `client key`. |
 | `grant refresh token "name"` | The refresh token grant, with the refresh token the secrets provider holds under the name. |
 | `grant authorization code through name` | The authorization code grant, with a pushed authorization request and PKCE: a person logs in at the issuer in the browser of the journey of the name. |
+| `audience token endpoint` | What the login signs has the token endpoint as its `aud`, not the issuer ([The audience](#the-audience)). Before or after the `grant` line, once. |
 | `redirect value` | The client's registered redirect URI, of the authorization code grant only, which requires it: `https://`, or `http://` to a loopback host, with a host and no fragment (`auth.not-a-redirect`), and no `state`, `code`, `iss` or `error` in its query (`auth.redirect-query`). |
 | `scope value` | The scope the token is asked for, its values separated by spaces. In a JWT bearer grant it is the `scope` claim, in the other grants the `scope` parameter. |
 | `level value` | The level of the person's login, of the authorization code grant only. dc asks for it (`acr_values`) and requires it in the ID token's `acr`, exactly. |
@@ -330,7 +333,8 @@ writes, and passes.
 
 - **`client certificate "bundle"`** names a certificate bundle the server loaded (`data.collector.sslBundle.*`, or its
   folder of certificates; see [Security](../user/security.md#client-certificates)). Its private key signs, and its
-  certificates go with what it signs as `x5c`, each checked for validity.
+  certificates go with what it signs as `x5c`, each checked for validity, with the SHA-256 thumbprint of the first, its
+  own, as `x5t#S256` (RFC 7515 4.1.8), by which an issuer that does not read `x5c` finds the certificate it registered.
 - **`client key "name"`** names a private key in the server's secrets provider (`data.collector.secrets.*`): a JWK of
   type `RSA`, `EC` on P-256 or `OKP` Ed25519, with its private part, or PKCS#8 as PEM (`-----BEGIN PRIVATE KEY-----`)
   or DER. A shared key (a JWK of type `oct`) is refused, and so is an RSA key of fewer than 2048 bits. The key id that
@@ -366,7 +370,7 @@ client's proof:
 
 | Proof | What the request carries |
 |---|---|
-| `client certificate`, `client key` | `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and `client_assertion`, a [signed JWT](#signed-jwts) (`private_key_jwt`, RFC 7523 2.2) |
+| `client certificate`, `client key` | `client_id`, `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` and `client_assertion`, a [signed JWT](#signed-jwts) (`private_key_jwt`, RFC 7523 2.2). RFC 7521 4.2 lets the `client_id` go beside an assertion, and some issuers require it. |
 | `client secret` | `Authorization: Basic`, nothing of the client in the form |
 | `client tls` | `client_id`, over mutual TLS with the bundle |
 
@@ -377,7 +381,7 @@ The token request is a form of `grant_type=urn:ietf:params:oauth:grant-type:jwt-
 
 | Claim | Value |
 |---|---|
-| `aud` | the issuer, one value |
+| `aud` | the issuer, one value; the token endpoint with [`audience token endpoint`](#the-audience) |
 | `iss` | the client id |
 | `iat` | now |
 | `exp` | 60 seconds after `iat` |
@@ -527,9 +531,36 @@ specification PERSON "Records a person logs in to" {
 
 What dc signs, a JWT bearer grant or a client assertion, holds `iat` now, `exp` 60 seconds after it, and `jti` a new
 random UUID, so none is ever sent twice. A client assertion (`typ` `client-authentication+jwt`) holds `iss` and `sub`,
-both the client id, and `aud`, the issuer, one value. Its header holds `alg`, `typ`, and `x5c` for a
+both the client id, and `aud`, the issuer, one value. Its header holds `alg`, `typ`, and `x5c` and `x5t#S256` for a
 `client certificate` or `kid` for a `client key`. Each value is filled in from the specification's parameters, as every
 value is.
+
+### The audience
+
+RFC 7523bis, the revision of RFC 7523 for client authentication, and FAPI 2.0 make the issuer the one audience of what
+a client signs, and dc signs so by default. RFC 7523 as first published let the audience be the token endpoint, and
+some issuers still read that one alone: their documentation names the token endpoint as the `aud` of a client
+assertion. No field of the metadata says which one an issuer reads, so the text says it:
+
+```text
+  auth tenant oauth {
+    issuer "https://login.example.org/tenant/v2.0"
+    client id setting 'tenant.clientId'
+    client certificate "tenant-certs"
+    grant client credentials
+    audience token endpoint
+    scope "https://api.example.org/.default"
+  }
+```
+
+The line holds for every assertion the login signs, the client assertion of a pushed authorization request too.
+RFC 9126 only requires a pushed authorization request endpoint to accept the issuer, so check what the issuer documents
+before using the line with the authorization code grant.
+
+With `audience token endpoint`, the `aud` of the client assertion and of a JWT bearer grant is the `token_endpoint` of
+the issuer's metadata, one value, and a client assertion is of `typ` `JWT`, as RFC 7523 had it. Everything else is as
+without the line. A login that signs nothing, whose client is a `client secret` or `client tls`, cannot say it
+(`auth.audience-unsigned`), nor can a login under `profile fapi 2` (`auth.audience-fapi`).
 
 The algorithm is the key's, never `none` and never an HMAC. An RSA key signs with `PS256`, `RS256`, `RS384` or
 `RS512`, an EC key on P-256 with `ES256`, and an Ed25519 key with `EdDSA`. A JWK that names its `alg` signs with that
@@ -631,7 +662,8 @@ specification LEDGER "A ledger behind certificate-bound tokens" {
 1. **When the text is checked.** The grant is `client credentials`, `refresh token` or `authorization code`, never
    `jwt bearer` (`auth.fapi-grant`). The client proves itself with `client key`, `client certificate` or `client tls`,
    never a client secret (`auth.fapi-client-proof`). The token is bound with `bind dpop` or `bind tls`
-   (`auth.fapi-unbound`).
+   (`auth.fapi-unbound`). What dc signs has the issuer as its audience, never `audience token endpoint`
+   (`auth.audience-fapi`).
 2. **At the start of the run**, before anything is signed or sent. The metadata came over TLS 1.2 or 1.3. The client's
    key is an RSA key of 2048 bits or more, an EC key, or Ed25519. What dc signs is signed with `PS256`, `ES256` or
    `EdDSA`, one the issuer's `token_endpoint_auth_signing_alg_values_supported` lists, and never `RS256`. Under
@@ -736,7 +768,8 @@ specification INTRANET "A site behind a login" {
 
 An `oauth` login's own requests go where the issuer's metadata says, which must be `https`. The metadata request goes
 to the issuer's host with nothing of the client's. The token request, with the grant or the client's proof, goes to the
-token endpoint the metadata names, which may be at another origin, and an assertion's `aud` binds it to the issuer. The
+token endpoint the metadata names, which may be at another origin, and an assertion's `aud` binds it to the issuer, or
+with `audience token endpoint` to that token endpoint. The
 session goes to the token endpoint's origin only when the login lists it with `for`. A credential goes only to an issuer
 the operator bound it to ([Credentials bound to issuers](#credentials-bound-to-issuers)), and a redirect carries the
 session only to the login's origins ([Security](../user/security.md#redirects-and-credentials)).
@@ -761,8 +794,10 @@ function's, and these:
 - an issuer written whole that is not an issuer identifier (`auth.not-an-issuer`);
 - `bind tls` whose client line is not `client tls`, or whose bundle the source's `certificate` does not name
   (`auth.tls-bundle`);
+- `audience token endpoint` in a login whose client line is `client secret` or `client tls`, which signs nothing
+  (`auth.audience-unsigned`);
 - under `profile fapi 2`, a grant FAPI 2.0 does not take (`auth.fapi-grant`), a client secret
-  (`auth.fapi-client-proof`), or no `bind` (`auth.fapi-unbound`).
+  (`auth.fapi-client-proof`), no `bind` (`auth.fapi-unbound`), or `audience token endpoint` (`auth.audience-fapi`).
 
 The reading of the text reports what the model cannot hold, before these checks: `auth.missing-line`,
 `auth.client-proof` for no proof or two, `auth.duplicate-claim` and `auth.not-for-grant`.
@@ -849,7 +884,7 @@ A login's diagnostics have the address `auth name`, with a part after `:` for a 
 |---|---|---|---|
 | `auth` | A login by requests: its requests, at least one, then the headers it gives, then the origins beside the source's that those headers may go to. | the requests, then the headers, then the origins | a request |
 | `auth-request` | The lines of a request of a login, the login it uses among them, then the values it reads and when its headers expire. | the request lines, then the next and expires lines |  |
-| `oauth` | A standard OAuth 2.0 login: the issuer and the client, the grant, what the grant asks for, how its token is bound and the profile it meets, then the origins beside the source's that its session may go to. | the issuer and the client, then the grant, then what the grant asks for, then the binding and the profile, then the origins |  |
+| `oauth` | A standard OAuth 2.0 login: the issuer and the client, the grant and the audience of what it signs, what the grant asks for, how its token is bound and the profile it meets, then the origins beside the source's that its session may go to. | the issuer and the client, then the grant and the audience, then what the grant asks for, then the binding and the profile, then the origins |  |
 | `auth-from` | The origins beside the source's whose cookies of the journey's session the login takes, and that its session may go to. | the origins |  |
 <!-- end generated blocks -->
 
@@ -866,8 +901,9 @@ A login's diagnostics have the address `auth name`, with a part after `:` for a 
 | `auth` | `auth-request`, the request lines | `"auth" name` | once | The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists. |
 | `expires` | `auth-request`, the next and expires lines | `"expires" "after" query "seconds"` | once | How long the login's headers hold, read from the response; dc renews them a little before that, and the login runs again. |
 | `issuer` | `oauth`, the issuer and the client | `"issuer" value` | required; once | The authorization server: dc reads its metadata (RFC 8414, else OpenID Connect discovery), requires the metadata's issuer to be this one exactly, and takes the token endpoint from it. |
-| `client` | `oauth`, the issuer and the client | `"client" ( "id" value \| "certificate" string \| "key" string \| "secret" string \| "tls" string )` |  | The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs and whose certificates go with what it signs (x5c); key, a private key that signs, its key id with what it signs (kid); secret, a shared secret, sent as HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may go to. |
-| `grant` | `oauth`, the grant | `"grant" ( "jwt" "bearer" \| "client" "credentials" \| "refresh" "token" string \| "authorization" "code" "through" name )` | required; once | How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private\_key\_jwt) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used; or authorization code, the grant of RFC 6749 4.1 with a pushed authorization request (RFC 9126) and PKCE (RFC 7636): a person logs in at the issuer in the browser of the journey, dc catches the issuer's redirect there before it leaves the browser, checks its state and iss (RFC 9207), exchanges the code, the client proving itself as for client credentials, and checks the ID token; it is never run again in a run, and a refresh token it gives is held in guarded memory for the run alone. |
+| `client` | `oauth`, the issuer and the client | `"client" ( "id" value \| "certificate" string \| "key" string \| "secret" string \| "tls" string )` |  | The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs and whose certificates go with what it signs (x5c), with the SHA-256 thumbprint of its certificate (x5t#S256); key, a private key that signs, its key id with what it signs (kid); secret, a shared secret, sent as HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may go to. |
+| `grant` | `oauth`, the grant and the audience | `"grant" ( "jwt" "bearer" \| "client" "credentials" \| "refresh" "token" string \| "authorization" "code" "through" name )` | required; once | How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer, or the token endpoint with audience token endpoint), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private\_key\_jwt, with the client id beside it) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used; or authorization code, the grant of RFC 6749 4.1 with a pushed authorization request (RFC 9126) and PKCE (RFC 7636): a person logs in at the issuer in the browser of the journey, dc catches the issuer's redirect there before it leaves the browser, checks its state and iss (RFC 9207), exchanges the code, the client proving itself as for client credentials, and checks the ID token; it is never run again in a run, and a refresh token it gives is held in guarded memory for the run alone. |
+| `audience` | `oauth`, the grant and the audience | `"audience" "token" "endpoint"` | once | The audience (aud) of what the login signs, its client assertion and its JWT bearer grant, is the token endpoint of the issuer's metadata, as RFC 7523 3 has it, in place of the issuer, as RFC 7523bis and FAPI 2.0 have it; a client assertion is then of typ JWT, in place of client-authentication+jwt. For an issuer that reads that audience alone: no metadata says which one an issuer reads. |
 | `redirect` | `oauth`, what the grant asks for | `"redirect" value` | once | The client's redirect URI, of the authorization code grant alone, which it requires: the issuer sends the person's browser there with the code, and dc catches that navigation in the journey's browser before it leaves it; dc serves nothing there. |
 | `scope` | `oauth`, what the grant asks for | `"scope" value` | once | The scope the login asks for: in a JWT bearer grant its scope claim, in the other grants its scope parameter; with openid, an authorization code grant requires an ID token. |
 | `level` | `oauth`, what the grant asks for | `"level" value` | once | The level of the person's login, of the authorization code grant alone: dc asks for it (acr\_values) and requires it in the ID token (acr), exactly. |
@@ -920,6 +956,8 @@ The codes dc gives when it checks a text:
 | `auth.fapi-grant` | A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials, refresh token or authorization code. |
 | `auth.fapi-client-proof` | A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls. |
 | `auth.fapi-unbound` | A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls. |
+| `auth.audience-unsigned` | audience token endpoint in a login that signs nothing: its client proves itself with client secret or client tls. |
+| `auth.audience-fapi` | audience token endpoint in a login under profile fapi 2: FAPI 2.0 takes the issuer as the audience of what a client signs. |
 | `auth.cycle` | Logins that use each other in a ring. |
 | `auth.not-a-journey` | A login from or through a name that is not a journey of the specification. |
 | `auth.not-for-grant` | A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect. |

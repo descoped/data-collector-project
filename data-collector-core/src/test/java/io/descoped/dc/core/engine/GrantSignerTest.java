@@ -2,6 +2,7 @@ package io.descoped.dc.core.engine;
 
 import com.nimbusds.jose.jwk.RSAKey;
 import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
@@ -51,7 +52,8 @@ class GrantSignerTest {
             GrantSigner signer = new GrantSigner(null, store, Values.of(null));
 
             ExecutionException failure = assertThrows(ExecutionException.class,
-                    () -> signer.assertion("provider", "client-1", "https://issuer.test", key, "RS256"));
+                    () -> signer.assertion("provider", "client-1", Audience.ISSUER, "https://issuer.test", key,
+                            "RS256"));
 
             assertEquals("The login 'provider' could not sign with its key: the key 'client-key' cannot be read: The"
                     + " secret 'client-key' is not in the worker's secrets provider", failure.getMessage());

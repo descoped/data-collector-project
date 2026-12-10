@@ -24,6 +24,7 @@ import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -86,15 +87,16 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), null, ID));
         assertThrows(NullPointerException.class, () -> new Specification(ID, NAME, Map.of(), TOPIC, Map.of(), null, List.of(), functions, null));
         assertThrows(NullPointerException.class, () -> Source.unlimited(URL, nullHeaderValue, null));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(null, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, null, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, null, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, null, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, null, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, null, Map.of(), null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), null, null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), nullClaim, null, null, List.of()));
-        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, null));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(null, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, null, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, null, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, null, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, null, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, null, Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), null, Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), nullClaim, Audience.ISSUER, null, null, List.of()));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, null));
+        assertThrows(NullPointerException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, certificate, OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null, null, List.of()));
     }
 
     @Test
@@ -245,9 +247,9 @@ class ModelRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> new LanguageQuery(Models.JQ, ".", null, blankBinding));
         assertThrows(IllegalArgumentException.class, () -> new ClientProof(ClientProof.Kind.CERTIFICATE, " "));
         // a refresh token is named for the refresh token grant, and for no other; never blank
-        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.REFRESH_TOKEN, null, null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.CLIENT_CREDENTIALS, "refresh", null, null, null, null, List.of(), Map.of(), null, null, List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.REFRESH_TOKEN, " ", null, null, null, null, List.of(), Map.of(), null, null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.REFRESH_TOKEN, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.CLIENT_CREDENTIALS, "refresh", null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new OAuthLogin(ID, TEMPLATE, TEMPLATE, key, OAuthGrant.REFRESH_TOKEN, " ", null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null, List.of()));
         assertThrows(IllegalArgumentException.class, () -> new LoginRequest(Method.GET, TEMPLATE, " ", Map.of(), null, null, null, List.of(), List.of(), null));
     }
 
@@ -329,7 +331,7 @@ class ModelRecordsTest {
         assertListCopied(logins, specification::logins, login("c"));
         assertMapCopied(functions, specification::functions, feed("added"));
         OAuthLogin login = new OAuthLogin(ID, TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "b"), OAuthGrant.JWT_BEARER, null, null, null, null, null,
-                new ArrayList<>(List.of(TEMPLATE)), valuesByKey(TEMPLATE), null, null, new ArrayList<>(List.of(TEMPLATE)));
+                new ArrayList<>(List.of(TEMPLATE)), valuesByKey(TEMPLATE), Audience.ISSUER, null, null, new ArrayList<>(List.of(TEMPLATE)));
         assertMapCopied(valuesByKey(TEMPLATE), login::claims, SETTING);
         assertListCopied(new ArrayList<>(List.of(TEMPLATE)), login::resources, SETTING);
         assertListCopied(new ArrayList<>(List.of(TEMPLATE)), login::origins, SETTING);
@@ -476,7 +478,7 @@ class ModelRecordsTest {
     }
 
     private static Login login(String id) {
-        return new OAuthLogin(id, TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), null, null,
+        return new OAuthLogin(id, TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null, null, null, List.of(), Map.of(), Audience.ISSUER, null, null,
                 List.of());
     }
 

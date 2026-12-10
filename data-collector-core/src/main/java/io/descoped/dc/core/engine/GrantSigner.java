@@ -12,6 +12,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.signing.SigningKey;
@@ -21,6 +22,8 @@ import io.descoped.dc.core.security.CertificateFactory;
 import io.descoped.dc.core.value.EvaluationException;
 import io.descoped.dc.core.value.Values;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateExpiredException;
@@ -44,14 +47,17 @@ import java.util.function.Consumer;
  * ({@link SigningKey}): the grant of the JWT bearer kind (RFC 7523 2.1) and the client assertion of
  * {@code private_key_jwt} (RFC 7523 2.2, as RFC 7523bis has it). Both hold {@code iat} now, {@code exp}
  * {@link #LIFETIME} after it and {@code jti} a new random UUID, so none is ever sent twice; their header holds
- * {@code alg}, {@code typ}, and the key's certificates ({@code x5c}, each checked for validity) for a
- * {@code client certificate}, or its key id ({@code kid}) for a {@code client key}.
+ * {@code alg}, {@code typ}, and for a {@code client certificate} the key's certificates ({@code x5c}, each checked for
+ * validity) and the SHA-256 thumbprint of the first ({@code x5t#S256}, RFC 7515 4.1.8), or for a {@code client key} its
+ * key id ({@code kid}). Their {@code aud} is the login's {@link Audience}: the issuer, or with
+ * {@code audience token endpoint} the token endpoint of the issuer's metadata ({@link #audience}).
  * <ul>
- *     <li>The grant ({@code typ} {@code JWT}) holds the claims Digdir lists for Maskinporten and no other: {@code aud}
- *     the issuer, {@code iss} the client id, {@code scope} when the login has one, {@code resource} when it has some
- *     (one a string, more an array), and each {@code claim} line, as text.</li>
- *     <li>The client assertion ({@code typ} {@code client-authentication+jwt}) holds {@code iss} and {@code sub} the
- *     client id and {@code aud} the issuer, as a string.</li>
+ *     <li>The grant ({@code typ} {@code JWT}) holds the claims Digdir lists for Maskinporten and no other: {@code aud},
+ *     {@code iss} the client id, {@code scope} when the login has one, {@code resource} when it has some (one a
+ *     string, more an array), and each {@code claim} line, as text.</li>
+ *     <li>The client assertion holds {@code iss} and {@code sub} the client id and {@code aud}, as a string; its
+ *     {@code typ} is {@code client-authentication+jwt} with the issuer as audience (RFC 7523bis), and {@code JWT} with
+ *     the token endpoint (RFC 7523 as first published).</li>
  * </ul>
  * The algorithm is the key's ({@link #algorithm}): the first of those it signs with that the issuer's metadata takes,
  * never {@code none} and never an HMAC. Every value is filled in over the names a login sees, as every value is
@@ -196,21 +202,37 @@ final class GrantSigner {
     }
 
     /**
+     * The audience of what a login signs: its issuer, or with {@code audience token endpoint} the token endpoint of
+     * the issuer's metadata.
+     *
+     * @param login         the login
+     * @param issuer        its issuer, filled in
+     * @param tokenEndpoint the {@code token_endpoint} of the issuer's metadata
+     * @return the audience
+     */
+    static String audience(OAuthLogin login, String issuer, String tokenEndpoint) {
+        return switch (login.audience()) {
+            case ISSUER -> issuer;
+            case TOKEN_ENDPOINT -> tokenEndpoint;
+        };
+    }
+
+    /**
      * Signs a JWT bearer grant.
      *
      * @param login     the login
-     * @param issuer    its issuer, filled in, which is the audience of the grant
+     * @param audience  the audience of the grant ({@link #audience})
      * @param variables the names its values are filled with
      * @param key       the client's key
      * @param algorithm the algorithm ({@link #algorithm})
      * @param read      told the name of each secret a value of the grant reads
      * @return the signed grant
      */
-    String grant(OAuthLogin login, String issuer, Map<String, Object> variables, SigningKey key, String algorithm,
+    String grant(OAuthLogin login, String audience, Map<String, Object> variables, SigningKey key, String algorithm,
                  Consumer<String> read) {
         String at = FIELD + login.id() + ".";
         JWTClaimsSet.Builder claims = times(new JWTClaimsSet.Builder()
-                .audience(issuer)
+                .audience(audience)
                 .issuer(values.fill(login.clientId(), variables, at + "clientId", read)));
         if (login.scope() != null) {
             claims.claim("scope", values.fill(login.scope(), variables, at + "scope", read));
@@ -235,15 +257,16 @@ final class GrantSigner {
      *
      * @param id        the id of the login, for a failure
      * @param clientId  the client id, filled in
-     * @param issuer    the issuer, filled in, the audience
+     * @param kind      which audience the login has, which gives the type
+     * @param audience  the audience ({@link #audience})
      * @param key       the client's key
      * @param algorithm the algorithm ({@link #algorithm})
      * @return the signed assertion
      */
-    String assertion(String id, String clientId, String issuer, SigningKey key, String algorithm) {
-        JWTClaimsSet claims = times(new JWTClaimsSet.Builder().issuer(clientId).subject(clientId).audience(issuer))
+    String assertion(String id, String clientId, Audience kind, String audience, SigningKey key, String algorithm) {
+        JWTClaimsSet claims = times(new JWTClaimsSet.Builder().issuer(clientId).subject(clientId).audience(audience))
                 .build();
-        return sign(id, key, algorithm, CLIENT_AUTHENTICATION, claims);
+        return sign(id, key, algorithm, kind == Audience.ISSUER ? CLIENT_AUTHENTICATION : JOSEObjectType.JWT, claims);
     }
 
     // iat now, exp the lifetime after, and a new jti
@@ -260,7 +283,8 @@ final class GrantSigner {
         if (key.certificates().isEmpty()) {
             header.keyID(key.keyId());
         } else {
-            header.x509CertChain(key.certificates().stream().map(GrantSigner::encoded).toList());
+            header.x509CertChain(key.certificates().stream().map(GrantSigner::encoded).toList())
+                    .x509CertSHA256Thumbprint(thumbprint(key.certificates().getFirst()));
         }
         SignedJWT jwt = new SignedJWT(header.build(), claims);
         try {
@@ -276,6 +300,16 @@ final class GrantSigner {
                     ? cause.getMessage() : e.getClass().getSimpleName()));
         }
         return jwt.serialize();
+    }
+
+    // the SHA-256 thumbprint of a certificate's DER, base64url: the header's x5t#S256
+    private static Base64URL thumbprint(X509Certificate certificate) {
+        try {
+            return Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
+        } catch (CertificateEncodingException | NoSuchAlgorithmException e) {
+            throw new ExecutionException("A certificate of the client cannot go with what it signs: "
+                    + e.getClass().getSimpleName());
+        }
     }
 
     private static Base64 encoded(X509Certificate certificate) {

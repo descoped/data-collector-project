@@ -1,1 +1,1 @@
-7:5 [155-160] syntax.expected: expected an oauth line (issuer, client), grant, an oauth line (redirect, scope, level, resource, claim), an oauth line (bind, profile), for or '}', found 'isuer'
+7:5 [155-160] syntax.expected: expected an oauth line (issuer, client), an oauth line (grant, audience), an oauth line (redirect, scope, level, resource, claim), an oauth line (bind, profile), for or '}', found 'isuer'

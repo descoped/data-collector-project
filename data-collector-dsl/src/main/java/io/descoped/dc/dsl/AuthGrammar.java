@@ -6,6 +6,7 @@ import io.descoped.dc.dsl.language.ApiFeature;
 import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
+import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
@@ -74,6 +75,7 @@ final class AuthGrammar {
                 case AuthFeature.REDIRECT -> redirect();
                 case AuthFeature.LEVEL -> level();
                 case AuthFeature.RESOURCE -> resource();
+                case AuthFeature.AUDIENCE -> audience();
                 case AuthFeature.BIND -> bind();
                 case AuthFeature.PROFILE -> profile();
                 default -> claim();
@@ -240,6 +242,15 @@ final class AuthGrammar {
         return p.statement((sink, first) -> {
             Value value = p.value(Parser.A_VALUE + " after 'level'");
             return new Level(p.span(first), sink.trivia(), value);
+        });
+    }
+
+    // audience token endpoint: the one audience a text writes, as the issuer is the default
+    private Audience audience() {
+        return p.statement((sink, first) -> {
+            p.expectWord(AuthFeature.TOKEN, "after 'audience'");
+            p.expectWord(AuthFeature.ENDPOINT, "after 'token'");
+            return new Audience(p.span(first), sink.trivia());
         });
     }
 

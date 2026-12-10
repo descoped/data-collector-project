@@ -45,6 +45,7 @@ Specification
       resources
         Template "https://platform.acme.example.com/api/"
       claims {}
+      audience ISSUER
       binding null
       profile null
       origins []

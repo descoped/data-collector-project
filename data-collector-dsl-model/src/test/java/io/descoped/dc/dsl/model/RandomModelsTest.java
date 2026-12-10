@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthProfile;
@@ -115,6 +116,7 @@ class RandomModelsTest {
         constants.addAll(Arrays.asList(Comparison.values()));
         constants.addAll(Arrays.asList(OAuthGrant.values()));
         constants.addAll(Arrays.asList(ClientProof.Kind.values()));
+        constants.addAll(Arrays.asList(Audience.values()));
         constants.addAll(Arrays.asList(TokenBinding.values()));
         constants.addAll(Arrays.asList(OAuthProfile.values()));
         // the time of a rate: a second or a minute

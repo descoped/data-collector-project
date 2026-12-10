@@ -87,6 +87,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   Maskinporten uses), refresh token and authorization code (with PAR and PKCE). The client proves itself with a
   certificate bundle, a private key, a client secret or mutual TLS. Tokens can be bound with DPoP or to the client
   certificate, and `profile fapi 2` holds the login to FAPI 2.0.
+- What a certificate signs names the certificate by its SHA-256 thumbprint (`x5t#S256`) beside `x5c`, and a client
+  assertion goes with the `client_id` beside it. `audience token endpoint` makes the token endpoint the audience of
+  the client assertion and of a JWT bearer grant, for an issuer that reads that audience alone, such as Microsoft Entra
+  ID with a certificate; without it, the audience stays the issuer. The test harness has Entra's shape of the issuer.
 - dc renews a login before it expires and after a `401`. A person's login is never run again without the person. A
   rotated refresh token is written back to the secrets provider, which therefore must be one dc can write to, and one
   task at a time uses it.
