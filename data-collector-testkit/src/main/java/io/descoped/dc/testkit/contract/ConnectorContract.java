@@ -3,7 +3,7 @@ package io.descoped.dc.testkit.contract;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;

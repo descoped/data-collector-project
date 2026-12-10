@@ -36,6 +36,14 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the browser's simulator: the scripted Chromium the journeys run against -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-fetcher-browser</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-connector-sharepoint</artifactId>

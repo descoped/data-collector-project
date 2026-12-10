@@ -2,7 +2,7 @@ package io.descoped.dc.content.provider.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.test.contract.ContentStoreContract;
+import io.descoped.dc.testkit.contract.ContentStoreContract;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;

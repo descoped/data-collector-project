@@ -646,7 +646,7 @@ The documents a tool and an author read are written from the same tables the par
 `api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex` and `xpath`.
 
 - `everyFeatureOfDcHasItsJsonDocument`: each `<name>-<version>.json` is the document `FeatureDocument` writes, and
-  has the form of the schema (`LanguageDocuments.assertDocument`, data-collector-testutils, with `JsonSchemaCheck`).
+  has the form of the schema (`FeatureDocuments.assertDocument`, data-collector-testkit-base, with `JsonSchemaCheck`).
 - `noJsonDocumentIsLeftOfAFeatureDcDoesNotHave`: the JSON files of `docs/language` are those documents, the
   schema and the TextMate grammar, nothing else.
 - `theGrammarOfTheColoursIsWrittenFromTheTables`: `dc.tmLanguage.json` is the grammar `TextMateGrammar` writes.

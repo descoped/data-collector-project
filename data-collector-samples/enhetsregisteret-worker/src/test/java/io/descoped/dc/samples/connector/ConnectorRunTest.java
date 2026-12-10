@@ -17,7 +17,7 @@ import io.descoped.dc.test.connector.CatalogSource;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.connector.ProbeConnector;
 import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;

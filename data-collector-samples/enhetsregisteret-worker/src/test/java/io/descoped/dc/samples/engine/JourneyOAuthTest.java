@@ -5,7 +5,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
-import io.descoped.dc.test.browser.ScriptedChromium;
+import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
 import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;

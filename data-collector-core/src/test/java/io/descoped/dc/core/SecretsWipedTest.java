@@ -5,7 +5,7 @@ import io.descoped.dc.core.http.BodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
-import io.descoped.dc.test.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapCanary;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;

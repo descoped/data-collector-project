@@ -5,8 +5,8 @@ import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
-import io.descoped.dc.test.heap.HeapCanary;
-import io.descoped.dc.test.heap.HeapDump;
+import io.descoped.dc.testkit.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapDump;
 
 import java.net.URI;
 import java.nio.file.Path;

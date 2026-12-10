@@ -1,10 +1,10 @@
 package io.descoped.dc.fetcher.browser;
 
 import io.descoped.dc.api.fetch.FetcherProvider;
-import io.descoped.dc.test.browser.ScriptedBrowser;
-import io.descoped.dc.test.browser.ScriptedChromium;
-import io.descoped.dc.test.contract.ContractSite;
-import io.descoped.dc.test.contract.FetcherContract;
+import io.descoped.dc.fetcher.browser.simulator.ScriptedBrowser;
+import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
+import io.descoped.dc.testkit.contract.ContractSite;
+import io.descoped.dc.testkit.contract.FetcherContract;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 

@@ -31,8 +31,8 @@ import io.descoped.dc.dsl.model.PrintResult;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationPrinter;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.dc.test.language.LanguageDocuments;
-import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.testkit.language.FeatureDocuments;
+import io.descoped.dc.testkit.log.CapturedLog;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -208,7 +208,7 @@ public abstract class ConnectorGrammarContract {
 
     @Test
     void itsDocumentHasTheFormOfTheSchema() {
-        LanguageDocuments.assertDocument(FeatureDocument.json(feature()), document());
+        FeatureDocuments.assertDocument(FeatureDocument.json(feature()), document());
     }
 
     @Test

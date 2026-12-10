@@ -4,8 +4,8 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
-import io.descoped.dc.test.heap.HeapCanary;
-import io.descoped.dc.test.heap.HeapDump;
+import io.descoped.dc.testkit.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapDump;
 import io.descoped.dc.test.stream.StreamSnapshot;
 
 import java.io.Reader;

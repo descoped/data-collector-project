@@ -213,7 +213,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
-  contract test for each kind of plug-in.
+  contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`). The part of the kit that
+  runs no specification, `data-collector-testkit-base`, depends on no engine: the contracts, the documents of a
+  plug-in's feature (`FeatureDocuments`), golden files, the captured log and the heap canary. A plug-in's tests use the
+  plug-in API, the kit and their own code only.
 - A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
   (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
   its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an

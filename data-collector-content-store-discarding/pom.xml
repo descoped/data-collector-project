@@ -29,7 +29,7 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-testutils</artifactId>
+            <artifactId>data-collector-testkit-base</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

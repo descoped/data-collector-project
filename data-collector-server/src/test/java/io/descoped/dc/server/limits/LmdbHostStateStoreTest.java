@@ -6,7 +6,7 @@ import io.descoped.dc.api.limits.HostStateStoreInitializer;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.db.LmdbEnvironment;
-import io.descoped.dc.test.contract.HostStateStoreContract;
+import io.descoped.dc.testkit.contract.HostStateStoreContract;
 import io.descoped.dc.test.server.TestServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

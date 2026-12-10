@@ -3,7 +3,7 @@ package io.descoped.dc.samples.signing;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
-import io.descoped.dc.test.language.LanguageDocuments;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -24,7 +24,7 @@ class SignersDocumentTest {
         Feature hmac = LanguageFeatures.installed().find("hmac").orElseThrow();
         assertEquals(Feature.Kind.SIGNERS, hmac.kind());
         assertEquals("hmac-1.json", FeatureDocument.fileName(hmac));
-        LanguageDocuments.assertDocument(FeatureDocument.json(hmac),
+        FeatureDocuments.assertDocument(FeatureDocument.json(hmac),
                 Path.of("src/test/resources/language/hmac-1.json"));
     }
 
@@ -33,6 +33,6 @@ class SignersDocumentTest {
     void theProviderOfAKeyHasItsDocument() {
         Feature jws = LanguageFeatures.installed().find("jws").orElseThrow();
         assertEquals(Feature.Kind.SIGNERS, jws.kind());
-        LanguageDocuments.assertDocument(FeatureDocument.json(jws), Path.of("src/test/resources/language/jws-1.json"));
+        FeatureDocuments.assertDocument(FeatureDocument.json(jws), Path.of("src/test/resources/language/jws-1.json"));
     }
 }

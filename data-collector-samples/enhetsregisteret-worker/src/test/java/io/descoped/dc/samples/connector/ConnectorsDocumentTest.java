@@ -4,7 +4,7 @@ import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.test.connector.CatalogConnector;
-import io.descoped.dc.test.language.LanguageDocuments;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -27,7 +27,7 @@ class ConnectorsDocumentTest {
         assertEquals(Feature.Kind.CONNECTOR, catalog.kind());
         assertEquals(List.of("api", "auth"), catalog.buildsOn());
         assertEquals("catalog-1.json", FeatureDocument.fileName(catalog));
-        LanguageDocuments.assertDocument(FeatureDocument.json(catalog),
+        FeatureDocuments.assertDocument(FeatureDocument.json(catalog),
                 Path.of("src/test/resources/language/catalog-1.json"));
     }
 }

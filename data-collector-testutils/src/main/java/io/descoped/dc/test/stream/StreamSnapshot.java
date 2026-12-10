@@ -8,6 +8,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.MetadataContent;
+import io.descoped.dc.testkit.golden.Golden;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -43,7 +44,7 @@ public final class StreamSnapshot {
     /**
      * The system property that makes {@link #assertGolden(String, Path)} write the golden file instead of comparing.
      */
-    public static final String UPDATE_PROPERTY = "golden.update";
+    public static final String UPDATE_PROPERTY = Golden.UPDATE_PROPERTY;
 
     private static final String MANIFEST_KEY = "manifest.json";
     private static final String MARK_KEY = "mark";

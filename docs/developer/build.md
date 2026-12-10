@@ -42,7 +42,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules, and nothing else. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
-| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit and simulators. |
+| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
@@ -65,6 +65,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-api` | `io.descoped.dc.api` | yes | yes |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | yes | yes |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | yes | yes |
+| `data-collector-testkit-base` | none (class path) | yes | yes |
 | `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
 | `data-collector-simulators` | none (class path) | no | no |
@@ -228,8 +229,8 @@ The secrets client keeps secret values in guarded native memory, which safe-buff
 the Foreign Function and Memory API, and the client refuses to start without native access. The property
 `native-access.argLine` is `--enable-native-access=io.descoped.safe` in the root POM and comes after
 `${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
-API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit,
-simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
+API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit-base,
+testkit, simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
 set it to `--enable-native-access=ALL-UNNAMED`.
 
 The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}`, where
@@ -276,11 +277,11 @@ The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarni
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
 `javadoc:javadoc` is named, as CI does (`verify javadoc:javadoc`), so a plain `./mvnw verify` does not check it.
-testutils, testkit and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
+testutils, testkit-base, testkit and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
 
 ### JPMS
 
-Every module but testutils, testkit and simulators is a named module, the sample `embedding` too. Which module
+Every module but testutils, testkit-base, testkit and simulators is a named module, the sample `embedding` too. Which module
 requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in
 [the architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
 `PluginApiTest` (data-collector-api), which holds what the plug-in API may expose; `EmbeddingApiTest`
@@ -293,7 +294,7 @@ module of the repository with a `module-info.java` is on its class path, so a ne
 
 | Profile | What it does |
 |---|---|
-| `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`, except in the test harness (`data-collector-testutils`, `-testkit`, `-simulators`), which SonarCloud analyses as tests. `data-collector-coverage`, the reactor's last module, joins every module's classes and every module's execution data in one report (`report-aggregate`, in `data-collector-coverage/target/site/jacoco-aggregate`), so a class is covered by the tests of any module that runs it. A module added to the reactor is added to its dependencies too: provided when SonarCloud analyses its main code, test when only its tests count. |
+| `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`, except in the test harness (`data-collector-testutils`, `-testkit-base`, `-testkit`, `-simulators`), which SonarCloud analyses as tests. `data-collector-coverage`, the reactor's last module, joins every module's classes and every module's execution data in one report (`report-aggregate`, in `data-collector-coverage/target/site/jacoco-aggregate`), so a class is covered by the tests of any module that runs it. A module added to the reactor is added to its dependencies too: provided when SonarCloud analyses its main code, test when only its tests count. |
 | `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor. Its coverage is the report of `data-collector-coverage` (`sonar.coverage.jacoco.aggregateXmlReportPaths`), and each module's own report, at the importer's default `target/site/jacoco/jacoco.xml`. The test harness sets `sonar.sources` to its POM and `sonar.tests` to its sources, so its code is analysed as tests. `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
 | `live` | Runs the tests tagged `live` and only those, with a test timeout of 45 minutes and a fork timeout of an hour (see [Live tests](#live-tests)). |
 
@@ -304,7 +305,7 @@ No profile is active by default, and nothing in the POM uploads anywhere: there 
 ### JUnit 6, in patch mode
 
 The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
-module and run on the module path, patched into it. testutils, testkit, simulators and the samples other than
+module and run on the module path, patched into it. testutils, testkit-base, testkit, simulators and the samples other than
 `embedding` are not modules, and their tests run on the class path.
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from

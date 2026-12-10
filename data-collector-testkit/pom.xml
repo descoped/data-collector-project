@@ -45,6 +45,12 @@
             <artifactId>data-collector-dsl-model</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the part of the kit that runs no specification: the contracts, the documents, the log -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testutils</artifactId>

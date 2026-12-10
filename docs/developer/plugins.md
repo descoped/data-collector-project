@@ -22,7 +22,7 @@ finds every provider of a service in one place, `io.descoped.dc.api.internal.Pro
 the module layer of each plug-in the server loaded. Nothing in a specification names a class, and dc loads no class
 by a name a specification gives.
 
-| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.test.contract`) | Example in this repository |
+| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`) | Example in this repository |
 |---|---|---|---|---|
 | Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` (the samples) |
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
@@ -80,8 +80,11 @@ with the file `META-INF/services/io.descoped.dc.api.query.QueryLanguage`:
 io.descoped.dc.query.css.CssLanguage
 ```
 
-The POM of a plug-in depends on `data-collector-api`, on its own libraries, and, in test scope, on
-`data-collector-testutils` for the contract of its kind:
+The POM of a plug-in depends on `data-collector-api`, on its own libraries, and, in test scope, on the test kit for
+the contract of its kind. A plug-in whose tests run no specification takes the kit's base, `data-collector-testkit-base`;
+one that runs texts with dc (a connector) takes `data-collector-testkit`, which brings the base. A plug-in's tests use
+nothing else of dc: no class of core, of `data-collector-testutils` or of `data-collector-simulators`
+(`SdkBoundaryTest`):
 
 ```xml
 <dependency>
@@ -91,7 +94,7 @@ The POM of a plug-in depends on `data-collector-api`, on its own libraries, and,
 </dependency>
 <dependency>
     <groupId>io.descoped.dc</groupId>
-    <artifactId>data-collector-testutils</artifactId>
+    <artifactId>data-collector-testkit-base</artifactId>
     <version>${project.version}</version>
     <scope>test</scope>
 </dependency>
@@ -157,14 +160,15 @@ every kind:
 
 The contracts test this. Each makes a random secret, passes it where a plug-in sees values, and then reads the
 messages of every failure, their causes and what they suppressed, and every line the plug-in logged at every level
-(`io.descoped.dc.test.log.CapturedLog`). The loggers read are those the hook `loggers()` names, the plug-in's package
+(`io.descoped.dc.testkit.log.CapturedLog`). The loggers read are those the hook `loggers()` names, the plug-in's package
 by default. A plug-in that logs through a library adds that library's loggers.
 
 ## The contracts
 
-Each kind has a contract in `data-collector-testutils`, package `io.descoped.dc.test.contract`, or, for a connector,
-whose contract reads, prints and checks texts with dc (which a contract of testutils cannot, since core's tests use
-testutils), in `data-collector-testkit`, package `io.descoped.dc.testkit.contract`: an abstract JUnit 6 class whose
+Each kind has a contract in the test kit, package `io.descoped.dc.testkit.contract`: in `data-collector-testkit-base`
+for the kinds whose contract runs no specification, and in `data-collector-testkit` for a connector, whose contracts
+read, print, check and run texts with dc (the base cannot depend on dc's engine, since core's tests use plug-ins that
+test with it). Each is an abstract JUnit 6 class whose
 tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
 class extends it, gives the plug-in and the few samples the contract asks for, and passes. A plug-in that cannot do
 what a test asks (a fetcher that never gives a file, a language that cannot fail at run time) says so through a hook
@@ -817,7 +821,8 @@ The hook `options(ask, site)` gives the options that make the fetcher answer as 
 URL's origin (`files` does not). `configuration()` gives the keys a run gives the fetcher, such as a browser's
 endpoint. `sessionOptions(site)` gives the options of a session at the site's session pages, and
 `sessionsTypeNothing()` says why a provider's sessions type nothing (a test's double that runs no browser). The
-`browser` fetcher runs its contract against the scripted browsers of data-collector-testutils:
+`browser` fetcher runs its contract against scripted browsers of its own tests (`ScriptedBrowser`, `ScriptedChromium`,
+in its tests' package `simulator`, which the journeys of the samples take from its test jar):
 
 ```java
 @Override
@@ -1361,6 +1366,6 @@ public static class NextPageProcessorProvider implements ProcessorProvider {
 `process` returns a map, never `null`, and the map holds every name the step `yields`. A processor that gives `null`,
 or leaves out a name the step yields, fails the step. A processor that throws fails the step as any failure does.
 
-Not finished: a processor has no contract in `io.descoped.dc.test.contract`. No provider of processors exists outside
+Not finished: a processor has no contract in `io.descoped.dc.testkit.contract`. No provider of processors exists outside
 the tests, and the rules a processor keeps (no state between steps, nothing of the answer or the variables in a log
 line or a message) are held by no shared test.

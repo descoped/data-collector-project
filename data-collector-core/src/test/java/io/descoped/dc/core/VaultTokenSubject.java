@@ -1,8 +1,8 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.heap.HeapCanary;
-import io.descoped.dc.test.heap.HeapDump;
+import io.descoped.dc.testkit.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapDump;
 
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;

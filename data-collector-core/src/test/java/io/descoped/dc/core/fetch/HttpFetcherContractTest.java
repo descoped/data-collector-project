@@ -13,8 +13,8 @@ import io.descoped.dc.core.document.TempFileBodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
-import io.descoped.dc.test.contract.ContractSite;
-import io.descoped.dc.test.contract.FetcherContract;
+import io.descoped.dc.testkit.contract.ContractSite;
+import io.descoped.dc.testkit.contract.FetcherContract;
 
 import java.io.IOException;
 import java.net.URI;

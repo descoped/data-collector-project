@@ -2,7 +2,7 @@ package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
-import io.descoped.dc.test.contract.QueryLanguageContract;
+import io.descoped.dc.testkit.contract.QueryLanguageContract;
 
 import java.util.Optional;
 

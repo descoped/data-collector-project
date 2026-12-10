@@ -2,7 +2,7 @@ package io.descoped.dc.samples.signing;
 
 import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.api.signing.SigningKey;
-import io.descoped.dc.test.contract.SignerProviderContract;
+import io.descoped.dc.testkit.contract.SignerProviderContract;
 
 import java.util.Map;
 

@@ -180,7 +180,7 @@ class FetchersTest {
                   }
                 }
                 """;
-        try (io.descoped.dc.test.log.CapturedLog log = io.descoped.dc.test.log.CapturedLog.open(
+        try (io.descoped.dc.testkit.log.CapturedLog log = io.descoped.dc.testkit.log.CapturedLog.open(
                 "io.descoped.dc.core.engine")) {
             Worker.newBuilder()
                     .specification(ExampleSpecifications.read("retried.dc", text))

@@ -13,7 +13,8 @@ import io.descoped.dc.dsl.language.SlotKind;
 import io.descoped.dc.dsl.language.TextMateGrammar;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
-import io.descoped.dc.test.language.LanguageDocuments;
+import io.descoped.dc.testkit.golden.Golden;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -48,6 +49,18 @@ class LanguageDocumentsTest {
     private static final List<String> FEATURES = List.of("core", "api", "crawl", "journey", "auth", "css", "jq", "regex",
             "xpath");
 
+    // the directory of the language's documents, docs/language of the repository: the first directory above the
+    // working directory that holds it
+    private static Path directory() {
+        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            Path documents = dir.resolve("docs/language");
+            if (Files.isRegularFile(documents.resolve("feature.schema.json"))) {
+                return documents;
+            }
+        }
+        throw new IllegalStateException("docs/language not found above " + Path.of("").toAbsolutePath());
+    }
+
     private static List<Feature> features() {
         return LanguageFeatures.installed().features();
     }
@@ -56,8 +69,8 @@ class LanguageDocumentsTest {
     void everyFeatureOfDcHasItsJsonDocument() {
         assertEquals(FEATURES, features().stream().map(Feature::name).toList());
         for (Feature feature : features()) {
-            LanguageDocuments.assertDocument(FeatureDocument.json(feature),
-                    LanguageDocuments.directory().resolve(FeatureDocument.fileName(feature)));
+            FeatureDocuments.assertDocument(FeatureDocument.json(feature),
+                    directory().resolve(FeatureDocument.fileName(feature)));
         }
     }
 
@@ -67,7 +80,7 @@ class LanguageDocumentsTest {
                 .collect(Collectors.toCollection(TreeSet::new));
         expected.add("feature.schema.json");
         expected.add(TextMateGrammar.FILE_NAME);
-        try (Stream<Path> files = Files.list(LanguageDocuments.directory())) {
+        try (Stream<Path> files = Files.list(directory())) {
             Set<String> found = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".json"))
                     .collect(Collectors.toCollection(TreeSet::new));
             assertEquals(expected, found);
@@ -77,16 +90,16 @@ class LanguageDocumentsTest {
     // the TextMate grammar that the site and editors colour a text with is written from the same tables
     @Test
     void theGrammarOfTheColoursIsWrittenFromTheTables() {
-        LanguageDocuments.assertGolden(TextMateGrammar.json(features()),
-                LanguageDocuments.directory().resolve(TextMateGrammar.FILE_NAME));
+        Golden.assertGolden(TextMateGrammar.json(features()),
+                directory().resolve(TextMateGrammar.FILE_NAME));
     }
 
     @Test
     void everyFeatureOfDcHasItsTablesInItsMarkdownDocument() {
         for (Feature feature : features()) {
-            Path markdown = LanguageDocuments.directory().resolve(feature.name() + ".md");
+            Path markdown = directory().resolve(feature.name() + ".md");
             assertTrue(Files.isRegularFile(markdown), () -> "no document " + markdown);
-            LanguageDocuments.assertGolden(tables(LanguageDocuments.read(markdown), feature, markdown), markdown);
+            Golden.assertGolden(tables(Golden.read(markdown), feature, markdown), markdown);
         }
     }
 
@@ -117,7 +130,7 @@ class LanguageDocumentsTest {
                         .means("An aisle that is read.").codes("shop.no-aisle").build()),
                 List.of(), List.of(new DiagnosticCode("shop.no-aisle", "An aisle the shop does not have.")));
         String document = FeatureDocument.json(connector);
-        assertEquals(List.of(), LanguageDocuments.schema().errors(document), document);
+        assertEquals(List.of(), FeatureDocuments.schema().errors(document), document);
         assertTrue(document.contains("\"kind\": \"connector\""), document);
     }
 

@@ -38,11 +38,18 @@
             <artifactId>slf4j-api</artifactId>
             <version>${slf4j.version}</version>
         </dependency>
-        <!-- the contract of a fetcher, and the scripted browser its tests fetch through -->
+        <!-- the contract of a fetcher, the heap canary and the documents of the feature -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-testutils</artifactId>
+            <artifactId>data-collector-testkit-base</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the scripted browsers of the tests (simulator) serve the DevTools Protocol over Undertow's WebSocket -->
+        <dependency>
+            <groupId>io.undertow</groupId>
+            <artifactId>undertow-core</artifactId>
+            <version>${undertow.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -52,5 +59,29 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- the scripted browsers (simulator), which the journeys of the samples run against: a jar of the tests'
+                 simulator package alone -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>simulator</id>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>io/descoped/dc/fetcher/browser/simulator/**</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

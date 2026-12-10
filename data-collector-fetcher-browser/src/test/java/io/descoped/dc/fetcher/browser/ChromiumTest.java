@@ -9,7 +9,7 @@ import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRedirect;
 import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
-import io.descoped.dc.test.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapCanary;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

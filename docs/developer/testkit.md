@@ -33,7 +33,12 @@ the engine does inside. The kit is one package, `io.descoped.dc.testkit`, with f
 | `Message` | A message of a topic: its position and its contents by key. |
 | `StreamGuarantees` | What three streams of one specification (undisturbed, interrupted, resumed) break of dc's guarantees. |
 
-The sources and the test server come from `data-collector-testutils`, which the kit brings with it.
+The sources and the test server come from `data-collector-testutils`, which the kit brings with it. Beside the
+runner, the kit has a base, `data-collector-testkit-base`, which runs no specification and so depends on no engine: the
+contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature
+(`io.descoped.dc.testkit.language.FeatureDocuments`), golden files (`io.descoped.dc.testkit.golden.Golden`), the
+captured log (`io.descoped.dc.testkit.log.CapturedLog`) and the heap canary (`io.descoped.dc.testkit.heap`). The kit
+brings it; a plug-in whose tests run no specification depends on it alone.
 
 ## Adding the kit to a build
 
@@ -51,7 +56,7 @@ The version comes from the BOM, `data-collector-bom`, which manages the kit and 
 the SDK. [The SDK](sdk.md#the-artifacts) tells where the artifacts are published and how to import the BOM.
 
 The kit's POM brings, with compile scope, `data-collector-api`, `data-collector-core`, `data-collector-dsl-model` (the
-reader of a text), `data-collector-testutils`, Jackson's databind, SLF4J and JUnit Jupiter. It brings the content store
+reader of a text), `data-collector-testkit-base`, `data-collector-testutils`, Jackson's databind, SLF4J and JUnit Jupiter. It brings the content store
 `rawdata` with runtime scope, which a case keeps in memory.
 
 The JVM of the tests needs the flags of every JVM that runs dc. JDK 27's preview features are on
@@ -469,7 +474,7 @@ such as shared host limiters and a resolver of its own. [The build](build.md) de
 
 ## What is stable
 
-The packages `io.descoped.dc.testkit` and `io.descoped.dc.testkit.contract` are stable: from the first SDK release a minor version only adds to it, and a
+The packages of the kit and its base are stable: from the first SDK release a minor version only adds to them, and a
 removal or a change needs a major. The types of testutils that a case gives a test are stable in the same way, and
 each says so in its Javadoc:
 
@@ -480,11 +485,11 @@ each says so in its Javadoc:
 | `RefusingContentStore` | `io.descoped.dc.test.content` |
 | `TestServer`, `TestServerExtension`, `TestUriResolver` | `io.descoped.dc.test.server` |
 
-The contracts of the plug-ins (`io.descoped.dc.test.contract`, and `io.descoped.dc.testkit.contract` for those
-that read, check and run texts with dc, `ConnectorGrammarContract` and `ConnectorContract`) are described in
+The contracts of the plug-ins (`io.descoped.dc.testkit.contract`: in the base, and in the kit for those that read,
+check and run texts with dc, `ConnectorGrammarContract` and `ConnectorContract`) are described in
 [writing plug-ins](plugins.md). The
-rest of testutils is what dc's own tests need, such as the simulated web site, the scripted OAuth issuer and the
-scripted browsers, and may change in any version. A case for a crawl or a journey that uses them, as the sample's
+rest of testutils is what dc's own tests need, such as the simulated web site and the scripted OAuth issuer, and may
+change in any version. A case for a crawl or a journey that uses them, as the sample's
 `JourneyOAuthTest` does, depends on types that are not stable.
 
 `TestKitApiTest` holds the kit's signatures. Every public or protected method and constructor of the five types and

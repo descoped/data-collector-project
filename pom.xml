@@ -29,6 +29,7 @@
         <module>data-collector-api</module>
         <module>data-collector-dsl</module>
         <module>data-collector-dsl-model</module>
+        <module>data-collector-testkit-base</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
         <module>data-collector-simulators</module>
@@ -559,16 +560,16 @@
                 <sonar.issue.ignore.multicriteria.e142.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e142.ruleKey>
                 <sonar.issue.ignore.multicriteria.e142.resourceKey>**/io/descoped/dc/test/simulator/ScriptedSource.java</sonar.issue.ignore.multicriteria.e142.resourceKey>
                 <sonar.issue.ignore.multicriteria.e170.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e170.ruleKey>
-                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/test/browser/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
+                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/fetcher/browser/simulator/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
                 <sonar.issue.ignore.multicriteria.e171.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e171.ruleKey>
                 <sonar.issue.ignore.multicriteria.e171.resourceKey>**/io/descoped/dc/test/fetch/ScriptedFetcher.java</sonar.issue.ignore.multicriteria.e171.resourceKey>
                 <sonar.issue.ignore.multicriteria.e172.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e172.ruleKey>
-                <sonar.issue.ignore.multicriteria.e172.resourceKey>**/io/descoped/dc/test/contract/ContractSite.java</sonar.issue.ignore.multicriteria.e172.resourceKey>
+                <sonar.issue.ignore.multicriteria.e172.resourceKey>**/io/descoped/dc/testkit/contract/ContractSite.java</sonar.issue.ignore.multicriteria.e172.resourceKey>
                 <!-- A contract's case keeps its own failure message for the plug-in's author, and makes its input inside the case it reports -->
                 <sonar.issue.ignore.multicriteria.e143.ruleKey>java:S8714</sonar.issue.ignore.multicriteria.e143.ruleKey>
-                <sonar.issue.ignore.multicriteria.e143.resourceKey>**/io/descoped/dc/test/contract/*.java</sonar.issue.ignore.multicriteria.e143.resourceKey>
+                <sonar.issue.ignore.multicriteria.e143.resourceKey>**/io/descoped/dc/testkit/contract/*.java</sonar.issue.ignore.multicriteria.e143.resourceKey>
                 <sonar.issue.ignore.multicriteria.e144.ruleKey>java:S5778</sonar.issue.ignore.multicriteria.e144.ruleKey>
-                <sonar.issue.ignore.multicriteria.e144.resourceKey>**/io/descoped/dc/test/contract/QueryLanguageContract.java</sonar.issue.ignore.multicriteria.e144.resourceKey>
+                <sonar.issue.ignore.multicriteria.e144.resourceKey>**/io/descoped/dc/testkit/contract/QueryLanguageContract.java</sonar.issue.ignore.multicriteria.e144.resourceKey>
                 <!-- nimbus-jose-jwt's JWT claims take and give java.util.Date; they become an Instant at once -->
                 <sonar.issue.ignore.multicriteria.e145.ruleKey>java:S2143</sonar.issue.ignore.multicriteria.e145.ruleKey>
                 <sonar.issue.ignore.multicriteria.e145.resourceKey>**/io/descoped/dc/core/engine/Dpop.java</sonar.issue.ignore.multicriteria.e145.resourceKey>

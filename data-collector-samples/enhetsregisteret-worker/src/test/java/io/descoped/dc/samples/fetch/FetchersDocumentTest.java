@@ -4,7 +4,7 @@ import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.test.fetch.FilesFetcher;
-import io.descoped.dc.test.language.LanguageDocuments;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -24,7 +24,7 @@ class FetchersDocumentTest {
         Feature files = LanguageFeatures.installed().find(FilesFetcher.NAME).orElseThrow();
         assertEquals(Feature.Kind.FETCHER, files.kind());
         assertEquals("files-1.json", FeatureDocument.fileName(files));
-        LanguageDocuments.assertDocument(FeatureDocument.json(files),
+        FeatureDocuments.assertDocument(FeatureDocument.json(files),
                 Path.of("src/test/resources/language/files-1.json"));
     }
 }

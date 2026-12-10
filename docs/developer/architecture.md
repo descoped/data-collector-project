@@ -75,8 +75,9 @@ than `embedding` have tests only.
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is not in the image. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
-| `data-collector-testutils` | none (class path) | The test harness: the embedded test server, the scripted, recorded and simulated sources, and the contracts of the plug-ins (`io.descoped.dc.test.contract`). |
-| `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)). |
+| `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, and the scripted, recorded and simulated sources. |
+| `data-collector-testkit-base` | none (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files, the captured log and the heap canary. It depends on the plug-in API and the language, not on core. |
+| `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc, and holds the contracts of a connector. It builds on the base. |
 | `data-collector-simulators` | none (class path) | Maskinporten and the shapes of HelseID and of Microsoft Entra ID's v2.0 endpoint, simulated for dc's own tests and the collectors', and the certificate bundles of tests (`TestCertificates`). Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
 | `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
@@ -105,6 +106,7 @@ flowchart BT
     server["server<br/>io.descoped.dc.server"]
     testutils["testutils (class path)"]
     simulators["simulators (class path)"]
+    testkitbase["testkit-base (class path)"]
     testkit["testkit (class path)"]
     samples["samples"]
     dslmodel -->|transitive| api
@@ -124,10 +126,13 @@ flowchart BT
     server -.->|runtime| rawdata
     server -.->|runtime| css
     server -.->|runtime| browser
+    testkitbase --> dslmodel
     testutils --> base
+    testutils --> testkitbase
     simulators --> testutils
     testkit --> core
     testkit --> dslmodel
+    testkit --> testkitbase
     testkit --> testutils
     testkit -.->|runtime| rawdata
     samples --> server
@@ -142,19 +147,23 @@ flowchart BT
 - The language, `data-collector-dsl`, requires nothing but `java.base`. `data-collector-dsl-model` joins it to the
   model: it requires the language and, transitively, the API.
 - Core requires the API transitively and the language plainly, for the tables of the features
-  (`LanguageFeatures`). It provides the query languages `jq`, `xpath` and `regex` and the Prometheus engine observer.
+  (`LanguageFeatures`), and `dsl-model` for the feature each provider gives (`ProvidedFeatures`). It provides the query languages `jq`, `xpath` and `regex` and the Prometheus engine observer.
   Its exported packages are `executor` and `certificate` (stable, held by `EmbeddingApiTest`); `health`, `http`,
   `language`, `observer`, `security` and `util` are exported to the server only.
 - Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`) requires the API and no other dc module. The
   two content stores export their provider's package; `css`, `browser` and `postgres` export nothing. Each one's tests
-  depend on `data-collector-testutils` for the contract of its kind.
+  depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
+  feature's documents; a connector's on `data-collector-testkit`. No plug-in's tests name a class of core, testutils or
+  simulators (`SdkBoundaryTest`).
 - The server requires core, the application, the language and `dsl-model`. The content store `rawdata`, the query
   language `css` and the fetcher `browser` are on its module path at run time, with the rawdata providers
   (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,
   `google-secret-manager`, `aws-secrets-manager`). The store of host state `postgres` is not; an operator adds it as
   a plug-in.
-- Core's tests use `testutils`, `simulators`, both content stores, `dsl-model` and `css`. Core compiles the test kit's
-  sources into its own test classes, so the kit can only use what core's tests have.
+- Core's tests use `testutils`, `testkit-base`, `simulators`, both content stores and `css`. Core compiles the test
+  kit's sources into its own test classes, so the kit can only use what core's tests have. That is why the kit has a
+  base that depends on no engine: the plug-ins core's tests use (`css`, `rawdata`, `discarding`) test with the base,
+  and a test dependency of theirs on the kit, which depends on core, would be a cycle of the reactor.
 - `data-collector-samples` is built last. Its module `enhetsregisteret-worker` has every module of the reactor on its
   test path, for `SdkBoundaryTest`.
 
@@ -394,7 +403,7 @@ These are the rules of dc. New and changed code meets them.
   collectors. `SdkBoundaryTest` reads this from the built modules' descriptors, classes and resources. Core names the
   language `css`, which a crawl's `follow links in` takes, and no class or module of it.
 - **Plug-ins behave the same.** Every plug-in's tests extend the contract of its kind in
-  `io.descoped.dc.test.contract` and pass. A plug-in that cannot meet a point says so through the contract's hook,
+  `io.descoped.dc.testkit.contract` and pass. A plug-in that cannot meet a point says so through the contract's hook,
   never by skipping a test ([Plug-ins](plugins.md)).
 - **One reactor, one version.** Every module inherits the root POM and is released with it. Modules depend on each
   other with `${project.version}`. Dependency versions are properties in the root POM, not `dependencyManagement`,
@@ -490,7 +499,7 @@ stores do the same way: the buffers, the manifest (`manifest.json`, one entry pe
 bytes, and a write of at most `rawdata.limits.max-publish-bytes`, 256 MiB) and the rule of topic names
 (`ContentTopics`). The limits and the topic name rule are rawdata-client's.
 
-Every content store behaves the same from the caller's view. `ContentStoreContract` (data-collector-testutils) is the
+Every content store behaves the same from the caller's view. `ContentStoreContract` (data-collector-testkit-base) is the
 test of it, and each content store's tests extend it. A caller can tell the stores apart only by what the contract's
 hooks let a store say of itself: whether it keeps the content (`keepsContent`), whether its last positions outlive
 the store (`keepsPositionsAfterClose`), and whether it encrypts (`encrypts`). A difference a caller can see is in this
