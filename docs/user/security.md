@@ -288,10 +288,10 @@ so a redirect fails the request before the hop is sent (`redirect.secret`) when:
 A redirect to another origin than the request's is stored and shown by its origin alone, `https://files.example/****`:
 in the manifest's `final-url`, the logs (`debug` too), a failure and `/health`. A pre-signed download (an object
 store's, a file service's) puts a signature in the path or the query of the URL it redirects to, and that URL gives the
-file to anyone who holds it while it lasts. A redirect to the request's own origin is kept as it is. A crawl keeps the final
-URL whole, in its manifest and in a failure and `/health` alike: it is the document's identity, a crawl follows a
-redirect only within its scope, and a recrawl reads it back. A journey stores the page its browser ends on the same way: by its origin alone when it is at another origin
-than the journey's.
+file to anyone who holds it while it lasts. A redirect to the request's own origin is kept as it is. A crawl keeps the
+final URL whole, in its manifest and in a failure and `/health` alike: it is the document's identity, a crawl follows a
+redirect only within its scope, and a recrawl reads it back. A journey stores the page its browser ends on the same way:
+by its origin alone when it is at another origin than the journey's.
 
 [api 1](../language/api.md) has the rules of redirects as a writer of specifications meets them.
 
