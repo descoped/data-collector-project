@@ -203,7 +203,7 @@ import java.util.stream.Stream;
  * {@link Renewals#LONGEST_WAIT}, and checks before each attempt that it still holds the lock of its renewal: no answer
  * or another {@code 5xx} fails it, as the issuer may have used the refresh token.
  */
-final class RequestSender {
+public final class RequestSender {
 
     private static final Logger LOG = LoggerFactory.getLogger(RequestSender.class);
     private static final int UNAUTHORIZED = 401;

@@ -3,12 +3,14 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.journey.JourneyChecks;
+import io.descoped.dc.core.journey.JourneyCodes;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.core.query.CompiledQueries;
 import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.value.FunctionProviders;
-import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionProviders;
 
 import java.util.ArrayList;
 import java.util.List;

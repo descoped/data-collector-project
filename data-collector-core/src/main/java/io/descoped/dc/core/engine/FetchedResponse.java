@@ -12,7 +12,7 @@ import java.util.OptionalInt;
  * What a fetcher of a provider fetched, as the engine reads a response: its final URL, its headers, its status, or
  * {@code -1} for a fetch without one, and its body, in memory or, for an item stream, in the file of the request.
  */
-final class FetchedResponse implements Response {
+public final class FetchedResponse implements Response {
 
     /**
      * The status of a fetch without one.
@@ -36,7 +36,7 @@ final class FetchedResponse implements Response {
      * @param file    the file of the body, for an item stream, or {@code null}
      * @param contentType the content type the fetcher gave, or {@code null}
      */
-    FetchedResponse(String url, Headers headers, OptionalInt status, byte[] body, FileBodyHandler file,
+    public FetchedResponse(String url, Headers headers, OptionalInt status, byte[] body, FileBodyHandler file,
                     String contentType) {
         this.url = url;
         this.headers = headers;

@@ -41,7 +41,7 @@ import java.util.stream.Collectors;
  * once its items are counted, or after its steps when it has no items, and its stop after its steps. A page without
  * items reads neither: it ends the stream.
  * <p>
- * A journey, the start of its specification, runs its steps in the browser first ({@link JourneyRun}); its steps on
+ * A journey, the start of its specification, runs its steps in the browser first ({@link StartRun}); its steps on
  * the page then run on the page the browser ended on, as a request function's steps on its response.
  * <p>
  * A {@code store} directly in an item stores the item, with its state, under the item's slot; anywhere else under the
@@ -79,15 +79,13 @@ final class Functions {
     private final boolean debug;
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
-    // the run of the specification's crawl, or null when it has none
-    private final CrawlLoop crawl;
-    // the run of the specification's journey, or null when it has none
-    private final JourneyRun journey;
+    // the run of the specification's crawl or journey, its start, or null when it has neither
+    private final StartRun start;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, CrawlLoop crawl, JourneyRun journey) {
+              Rehearsal rehearsal, StartRun start) {
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -102,8 +100,7 @@ final class Functions {
         this.readAhead = readAhead;
         this.debug = debug;
         this.rehearsal = rehearsal;
-        this.crawl = crawl;
-        this.journey = journey;
+        this.start = start;
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
             switch (function) {
@@ -117,10 +114,10 @@ final class Functions {
                     }
                 }
                 case Crawl _ -> {
-                    // a crawl sends its own requests (CrawlLoop)
+                    // a crawl sends its own requests (its StartRun)
                 }
                 case Journey _ -> {
-                    // a journey's browser opens its pages (JourneyRun)
+                    // a journey's browser opens its pages (its StartRun)
                 }
             }
         });
@@ -199,11 +196,17 @@ final class Functions {
     // a journey, the start function of its specification: its steps in the browser, then its steps on the page the
     // browser ended on, as a request function's on its response
     private void journey(Journey function, Map<String, Object> variables, Frame caller) {
-        if (journey == null || !journey.isOf(function)) {
+        if (start == null || !start.isOf(function)) {
             throw new IllegalStateException("The journey " + function.id() + " runs only as its specification's"
                     + " start");
         }
-        Fetched page = journey.run(sender);
+        Fetched page;
+        try {
+            page = start.run(sender);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
+        }
         try {
             Frame frame = caller.function(variables, page, null);
             debug(function.id(), frame);
@@ -215,11 +218,11 @@ final class Functions {
 
     // a crawl, the start function of its specification, the only one
     private void crawl(Crawl function) {
-        if (crawl == null || !crawl.isOf(function)) {
+        if (start == null || !start.isOf(function)) {
             throw new IllegalStateException("The crawl " + function.id() + " runs only as its specification's start");
         }
         try {
-            crawl.run();
+            start.run(sender);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);

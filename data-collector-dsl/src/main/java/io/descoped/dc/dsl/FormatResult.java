@@ -1,5 +1,8 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.language.SyntaxCodes;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
+
 import java.util.List;
 
 /**

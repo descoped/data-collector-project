@@ -55,9 +55,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,7 +102,7 @@ import java.util.regex.Pattern;
  * its status and its {@code error}, which is logged with the {@code error_description}, every value the login sent
  * masked out of it.
  * <p>
- * A login of the authorization code grant runs through its journey ({@link JourneyRun}): {@link #authorize} pushes its
+ * A login of the authorization code grant runs through its journey ({@code JourneyRun}): {@link #authorize} pushes its
  * request (RFC 9126) and gives the URL the browser opens and the redirect it catches, {@link #authorized} checks the
  * redirect and exchanges the code, and the ID token is checked ({@link IdTokens}); it is never run again, and its
  * renewal is a refresh grant with the refresh token the run holds in guarded memory, or {@value #LOGIN_EXPIRED}.
@@ -131,7 +131,7 @@ import java.util.regex.Pattern;
  * wiped when it is over; the body of an answer is wiped once it is read. What stays are the session's headers and
  * cookies, and the {@code String}s that reading an answer and sending a header make.
  */
-final class Logins {
+public final class Logins {
 
     /**
      * The most time before its end that a login is renewed.
@@ -379,7 +379,7 @@ final class Logins {
      * @param journey the id of the journey
      * @return the ids, in the order of the logins
      */
-    List<String> fromJourney(String journey) {
+    public List<String> fromJourney(String journey) {
         return logins.values().stream().filter(login -> login instanceof JourneyLogin from
                 && from.journey().equals(journey)).map(Login::id).toList();
     }
@@ -395,7 +395,7 @@ final class Logins {
      * @param origins the login's origins, as URLs: the source's and those it lists
      * @return whether the login was given a cookie
      */
-    boolean journeyEnded(String id, List<HttpCookie> held, List<URI> origins) {
+    public boolean journeyEnded(String id, List<HttpCookie> held, List<URI> origins) {
         Holder holder = holders.get(id);
         holder.lock.lock();
         try {
@@ -507,7 +507,7 @@ final class Logins {
      * @param journey the id of the journey
      * @return the id of the login, or {@code null} when none goes through it
      */
-    String throughJourney(String journey) {
+    public String throughJourney(String journey) {
         return logins.values().stream().filter(login -> login instanceof OAuthLogin oauth
                 && oauth.grant() == OAuthGrant.AUTHORIZATION_CODE && journey.equals(oauth.journey()))
                 .map(Login::id).findFirst().orElse(null);
@@ -527,7 +527,7 @@ final class Logins {
      * @return where the person logs in, and the redirect that ends it
      * @throws ExecutionException when the issuer cannot be asked, or refuses
      */
-    Authorization authorize(String id, RequestSender sender, Consumer<URI> mayOpen) {
+    public Authorization authorize(String id, RequestSender sender, Consumer<URI> mayOpen) {
         OAuthLogin login = (OAuthLogin) logins.get(id);
         Holder holder = holders.get(id);
         lock(holder);
@@ -565,7 +565,7 @@ final class Logins {
      * @param sender what sends its requests
      * @throws ExecutionException when the redirect or the answer fails a check, or the issuer refuses
      */
-    void authorized(String id, URI caught, RequestSender sender) {
+    public void authorized(String id, URI caught, RequestSender sender) {
         OAuthLogin login = (OAuthLogin) logins.get(id);
         Holder holder = holders.get(id);
         lock(holder);
@@ -870,7 +870,7 @@ final class Logins {
      *                 pushed request
      * @param redirect the client's redirect URI with the state of the request
      */
-    record Authorization(URI url, SessionRedirect redirect) {
+    public record Authorization(URI url, SessionRedirect redirect) {
 
         /**
          * The kind, never a URL.

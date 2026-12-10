@@ -1,12 +1,13 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.HeaderLine;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.api.Source;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.Source;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 import io.descoped.dc.dsl.syntax.TextPart;
+import io.descoped.dc.dsl.syntax.Tokens;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

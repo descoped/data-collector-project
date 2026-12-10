@@ -1,6 +1,8 @@
 package io.descoped.dc.dsl;
 
 
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;

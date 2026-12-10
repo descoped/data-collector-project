@@ -1,7 +1,6 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.language.Feature;
-import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.TextMateGrammar;
 import io.descoped.dc.dsl.language.Version;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TextMateGrammarTest {
 
     // the built-in features and a query language, as dc has them with its query languages
-    private static final String GRAMMAR = TextMateGrammar.json(Stream.concat(Language.BUILT_IN.features().stream(),
+    private static final String GRAMMAR = TextMateGrammar.json(Stream.concat(BuiltIn.LANGUAGE.features().stream(),
             Stream.of(Feature.queryLanguage("jq", Version.of(1), "jq query", "A query.",
                     new Feature.Queries("JSON", true, true, true), List.of()))).toList());
     private static final Pattern PATTERN = Pattern.compile("\"(?:match|begin|end)\": \"((?:[^\"\\\\]|\\\\.)*)\"");

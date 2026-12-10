@@ -8,12 +8,12 @@ import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.language.LanguageFeatures;
-import io.descoped.dc.dsl.language.ApiFeature;
-import io.descoped.dc.dsl.language.AuthFeature;
+import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.crawl.CrawlFeature;
+import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
-import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.Feature;
-import io.descoped.dc.dsl.language.JourneyFeature;
 import io.descoped.dc.dsl.language.SpecCodes;
 
 import java.util.ArrayList;

@@ -47,14 +47,14 @@ import java.time.format.DateTimeParseException;
  *                       {@code data.collector.limits.forget} (7 days), and the longest pause,
  *                       {@code retryAfterMax}
  */
-record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
+public record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
                 Duration backoffMax, HeaderDefaults headers, int places, int batch, int redirects, long maxBodyBytes,
                 long maxStreamBytes, Masking masking, Masking names, LimitSettings limits) {
 
     /**
      * The setting of the most bytes of a body dc holds or stores whole.
      */
-    static final String MAX_BODY_BYTES = "data.collector.http.max-body-bytes";
+    public static final String MAX_BODY_BYTES = "data.collector.http.max-body-bytes";
     /**
      * The setting of the most bytes of a body an item stream is read from.
      */

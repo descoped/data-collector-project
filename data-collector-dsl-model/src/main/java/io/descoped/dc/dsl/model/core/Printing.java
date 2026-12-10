@@ -1,0 +1,183 @@
+package io.descoped.dc.dsl.model.core;
+
+import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.SourceMap;
+import io.descoped.dc.dsl.syntax.FeatureUse;
+import io.descoped.dc.dsl.syntax.IntegerLiteral;
+import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.Tokens;
+import io.descoped.dc.dsl.syntax.Trivia;
+import io.descoped.dc.dsl.syntax.Uses;
+import io.descoped.dc.dsl.syntax.VersionLiteral;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/**
+ * The state of one printing of a model: the diagnostics found so far. The writers of the productions share it, and
+ * the leaves of the syntax tree they build.
+ * <p>
+ * A writer that finds what the text cannot say reports it and goes on with a stand-in, so that it finds the later
+ * diagnostics too; a tree built after a diagnostic is never printed. A diagnostic has the address of the model's
+ * record that holds the field, as {@link SourceMap} names it ({@code null} for a field of the specification), and the field, the
+ * record's component; it has no range and no origin, since there is no text.
+ */
+public final class Printing {
+
+    /** The span of every node built: the formatter reads none. */
+    public static final Span NO_SPAN = new Span(0, 0, 1, 1);
+    /** A statement without comments or blank lines. */
+    public static final Trivia NO_TRIVIA = new Trivia(Leading.NONE, List.of(), null);
+    public static final Name STAND_IN_NAME = new Name(NO_SPAN, "-");
+    public static final StringLiteral STAND_IN_STRING = new StringLiteral(NO_SPAN, "\"\"", List.of());
+    public static final RawLiteral STAND_IN_RAW = new RawLiteral(NO_SPAN, "''", "");
+
+    // the most characters of a name that a message shows
+    private static final int MAX_SHOWN = 40;
+    private static final String NAME_RULE = " is not a name of the language: a name is an ASCII letter or '_', then"
+            + " ASCII letters, digits, '_' and '-'";
+
+    private final List<Diagnostic> diagnostics = new ArrayList<>();
+    // the features the text uses, each with the place of its first use
+    private final Map<String, StepAddress> used = new LinkedHashMap<>();
+    private final Map<String, String> usedField = new LinkedHashMap<>();
+
+    /**
+     * A feature the text uses at a place: a query language, or a provider of a call. The place is found only for the
+     * first use, since finding the place of a term deep in a pipeline takes as long as the pipeline.
+     */
+    public void uses(String feature, Supplier<StepAddress> address, String field) {
+        if (!used.containsKey(feature)) {
+            used.put(feature, address.get());
+            usedField.put(feature, field);
+        }
+    }
+
+    /**
+     * The uses line of a model: each feature, with its version; what the text uses and the model does not name, and
+     * the core named, are reported.
+     */
+    public Uses usesLine(Map<String, FeatureVersion> uses) {
+        uses(ApiFeature.NAME, () -> null, "functions");
+        used.forEach((feature, address) -> {
+            if (!uses.containsKey(feature)) {
+                report(PrintCodes.NOT_IN_USES, address, usedField.get(feature), "the model uses the feature "
+                        + shown(feature) + ", which its uses does not name: the text names every feature it uses");
+            }
+        });
+        List<FeatureUse> features = new ArrayList<>();
+        uses.forEach((feature, version) -> {
+            if (feature.equals(CoreFeature.NAME)) {
+                report(PrintCodes.NOT_IN_USES, null, "uses", "the uses of the model names the core, which the text"
+                        + " never names: every text is the core");
+            }
+            Name name = name(feature, null, "uses", "the feature");
+            features.add(new FeatureUse(NO_SPAN, name, new VersionLiteral(NO_SPAN, version.written(),
+                    version.major(), version.minor())));
+        });
+        return new Uses(NO_SPAN, NO_TRIVIA, features);
+    }
+
+    public void report(String code, StepAddress address, String field, String message) {
+        diagnostics.add(Diagnostic.error(code, address, field, message));
+    }
+
+    /** The diagnostics, in the order of the model. */
+    public List<Diagnostic> diagnostics() {
+        return List.copyOf(diagnostics);
+    }
+
+    /**
+     * A name or an id as a name of the text, or a stand-in when it is not one.
+     *
+     * @param what what it names, for the message ("the variable")
+     */
+    public Name name(String text, StepAddress address, String field, String what) {
+        if (Tokens.isName(text)) {
+            return new Name(NO_SPAN, text);
+        }
+        report(PrintCodes.NOT_A_NAME, address, field, what + " '" + shown(text) + "'" + NAME_RULE);
+        return STAND_IN_NAME;
+    }
+
+    /**
+     * A name that another system reads (of a header, a claim, a part, an entry of a store's state): a word when it is
+     * a name of the language, and otherwise a string; a stand-in when it holds a control character, which a name
+     * written as a string cannot hold.
+     *
+     * @param what what it names, for the message ("the header")
+     */
+    public Name stringOrName(String text, StepAddress address, String field, String what) {
+        Optional<Name> name = Tokens.name(text);
+        if (name.isPresent()) {
+            return name.get();
+        }
+        report(PrintCodes.NOT_A_NAME, address, field, what + " '" + shown(text) + "' cannot be written: a name"
+                + " written as a string cannot be empty or hold a control character");
+        return STAND_IN_NAME;
+    }
+
+    /** The names of a list field, each as a name of the text. */
+    public List<Name> names(List<String> names, StepAddress address, String field, String what) {
+        List<Name> written = new ArrayList<>(names.size());
+        for (String name : names) {
+            written.add(name(name, address, field, what));
+        }
+        return written;
+    }
+
+    public static IntegerLiteral integer(long value) {
+        return new IntegerLiteral(NO_SPAN, Long.toString(value), value);
+    }
+
+    /** A thing named by its kind and its name: "the function 'page'". */
+    public static String named(String kind, String name) {
+        return "the " + kind + " '" + shown(name) + "'";
+    }
+
+    /**
+     * A name as a message shows it: at most 40 characters, with a character that does not show, such as a line
+     * break, written as its code ({@code U+000A}).
+     */
+    public static String shown(String text) {
+        StringBuilder shown = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < text.length(); i += Character.charCount(text.codePointAt(i))) {
+            if (count == MAX_SHOWN) {
+                return shown.append("...").toString();
+            }
+            int codePoint = text.codePointAt(i);
+            if (shows(codePoint)) {
+                shown.appendCodePoint(codePoint);
+            } else {
+                shown.append(String.format("U+%04X", codePoint));
+            }
+            count++;
+        }
+        return shown.toString();
+    }
+
+    // a control, a format character, a lone surrogate, a character with no meaning, and a space or a line separator
+    // other than the plain space do not show
+    private static boolean shows(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            case Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.UNASSIGNED,
+                 Character.PRIVATE_USE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> false;
+            case Character.SPACE_SEPARATOR -> codePoint == ' ';
+            default -> true;
+        };
+    }
+}

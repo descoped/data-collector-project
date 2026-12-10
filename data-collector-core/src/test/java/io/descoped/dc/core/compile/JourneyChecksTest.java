@@ -18,6 +18,8 @@ import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.journey.JourneyChecks;
+import io.descoped.dc.core.journey.JourneyCodes;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;

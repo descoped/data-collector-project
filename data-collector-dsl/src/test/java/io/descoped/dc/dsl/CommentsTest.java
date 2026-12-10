@@ -1,14 +1,14 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Auth;
-import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.api.Feed;
+import io.descoped.dc.dsl.api.Items;
+import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.auth.Auth;
+import io.descoped.dc.dsl.auth.AuthRequest;
+import io.descoped.dc.dsl.auth.OAuth;
 import io.descoped.dc.dsl.syntax.Comment;
-import io.descoped.dc.dsl.syntax.Feed;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.Items;
-import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 import org.junit.jupiter.api.DynamicTest;

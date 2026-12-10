@@ -7,9 +7,11 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.FeatureUse;
-import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.dsl.syntax.Uses;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -61,7 +63,7 @@ public final class SpecificationReader {
         if (!diagnostics.isEmpty()) {
             return new ReadResult(null, diagnostics, null);
         }
-        return new ReadResult(specification, List.of(), reading.sourceMap());
+        return new ReadResult(specification, List.of(), new SourceMap(reading.file(), reading.places(), reading.functions()));
     }
 
     private static Specification specification(Reading reading, io.descoped.dc.dsl.syntax.Specification syntax) {
@@ -101,10 +103,10 @@ public final class SpecificationReader {
 
     private static io.descoped.dc.dsl.syntax.Name name(io.descoped.dc.dsl.syntax.Function function) {
         return switch (function) {
-            case io.descoped.dc.dsl.syntax.Request request -> request.name();
-            case io.descoped.dc.dsl.syntax.Feed feed -> feed.name();
-            case io.descoped.dc.dsl.syntax.Crawl crawl -> crawl.name();
-            case io.descoped.dc.dsl.syntax.Journey journey -> journey.name();
+            case io.descoped.dc.dsl.api.Request request -> request.name();
+            case io.descoped.dc.dsl.api.Feed feed -> feed.name();
+            case io.descoped.dc.dsl.crawl.Crawl crawl -> crawl.name();
+            case io.descoped.dc.dsl.journey.Journey journey -> journey.name();
         };
     }
 }

@@ -3,12 +3,12 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.StatusRange;
-import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.crawl.CommitRecord;
@@ -133,7 +133,7 @@ import java.util.function.Predicate;
  * that no link fetches it again. The commit record keeps both, and a resumed run replays them. The record of a page
  * lists its links with their fates.
  */
-final class CrawlLoop {
+final class CrawlLoop implements StartRun {
 
     /**
      * The argument of a crawl's dry run that names the URL of its entry, instead of the crawl's URL.
@@ -257,8 +257,22 @@ final class CrawlLoop {
      * @param function the crawl
      * @return {@code true} when it is
      */
-    boolean isOf(Crawl function) {
+    @Override
+    public boolean isOf(Function function) {
         return plan.crawl() == function;
+    }
+
+    /**
+     * Runs the crawl ({@link #run()}); it reads no page.
+     *
+     * @param sender not used: a crawl sends its own requests
+     * @return {@code null}
+     * @throws InterruptedException when the thread is interrupted while it waits
+     */
+    @Override
+    public Fetched run(RequestSender sender) throws InterruptedException {
+        run();
+        return null;
     }
 
     /**

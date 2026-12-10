@@ -4,7 +4,7 @@ import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
-import io.descoped.dc.dsl.SyntaxDiagnostic;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;

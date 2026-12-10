@@ -7,15 +7,21 @@ import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.LimitsFor;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
-import io.descoped.dc.dsl.syntax.Auth;
-import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.api.Certificate;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.api.SignedBy;
+import io.descoped.dc.dsl.api.SourceLine;
+import io.descoped.dc.dsl.auth.Auth;
+import io.descoped.dc.dsl.auth.OAuth;
+import io.descoped.dc.dsl.model.api.LimitsReader;
+import io.descoped.dc.dsl.model.api.SignerReader;
+import io.descoped.dc.dsl.model.auth.LoginReader;
+import io.descoped.dc.dsl.model.auth.OAuthReader;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.SignedBy;
-import io.descoped.dc.dsl.syntax.SourceLine;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Topic;
 
@@ -55,10 +61,10 @@ final class HeaderReader {
             switch (line) {
                 case Topic topicLine -> topic(topicLine);
                 case Parameter parameter -> parameter(parameter);
-                case io.descoped.dc.dsl.syntax.Source sourceLine -> source(sourceLine);
+                case io.descoped.dc.dsl.api.Source sourceLine -> source(sourceLine);
                 case Auth auth -> login(auth.name(), new LoginReader(reading).read(auth));
                 case OAuth oauth -> login(oauth.name(), new OAuthReader(reading, oauth).read());
-                case io.descoped.dc.dsl.syntax.AuthFrom from -> login(from.name(), new LoginReader(reading).read(from));
+                case io.descoped.dc.dsl.auth.AuthFrom from -> login(from.name(), new LoginReader(reading).read(from));
             }
         }
     }
@@ -101,7 +107,7 @@ final class HeaderReader {
     }
 
     // the source: its URL, the header lines of its block by name, and its certificate once
-    private void source(io.descoped.dc.dsl.syntax.Source line) {
+    private void source(io.descoped.dc.dsl.api.Source line) {
         if (!first("source", line.span(), SourceMap.Key.SOURCE)) {
             return;
         }
@@ -134,7 +140,7 @@ final class HeaderReader {
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Limits block -> {
+                case io.descoped.dc.dsl.api.Limits block -> {
                     if (!block.forOrigin()) {
                         if (own == null) {
                             own = block.span();

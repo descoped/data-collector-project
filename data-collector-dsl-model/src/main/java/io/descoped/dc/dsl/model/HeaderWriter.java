@@ -6,18 +6,22 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.LimitsFor;
 import io.descoped.dc.api.model.api.Source;
-import io.descoped.dc.dsl.syntax.AtMost;
-import io.descoped.dc.dsl.syntax.BlockedBody;
-import io.descoped.dc.dsl.syntax.BlockedStatus;
-import io.descoped.dc.dsl.syntax.BusyStatus;
-import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.api.AtMost;
+import io.descoped.dc.dsl.api.BlockedBody;
+import io.descoped.dc.dsl.api.BlockedStatus;
+import io.descoped.dc.dsl.api.BusyStatus;
+import io.descoped.dc.dsl.api.Certificate;
+import io.descoped.dc.dsl.api.LimitKind;
+import io.descoped.dc.dsl.api.LimitLine;
+import io.descoped.dc.dsl.api.SourceLine;
+import io.descoped.dc.dsl.api.StartWith;
+import io.descoped.dc.dsl.model.api.RequestLineWriter;
+import io.descoped.dc.dsl.model.auth.LoginWriter;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.LimitKind;
-import io.descoped.dc.dsl.syntax.LimitLine;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.SourceLine;
-import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.Topic;
 
 import java.time.temporal.ChronoUnit;
@@ -71,7 +75,7 @@ final class HeaderWriter {
     }
 
     // the source, with a block when it has a header, a signer, a certificate or a limit
-    private io.descoped.dc.dsl.syntax.Source source(Source source) {
+    private io.descoped.dc.dsl.api.Source source(Source source) {
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, source.url(), null, SOURCE,
                 "the URL of the source");
         List<SourceLine> lines = new ArrayList<>();
@@ -84,18 +88,18 @@ final class HeaderWriter {
                     source.certificate(), null, SOURCE, "the certificate")));
         }
         if (source.limits() != null) {
-            lines.add(new io.descoped.dc.dsl.syntax.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, false, null,
+            lines.add(new io.descoped.dc.dsl.api.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, false, null,
                     limitLines(source.limits(), "source.limits", "the limits of the source"), Leading.NONE));
         }
         for (int i = 0; i < source.limitsFor().size(); i++) {
             LimitsFor limits = source.limitsFor().get(i);
             String field = "source.limitsFor[" + i + "]";
             String what = "the limits for block " + (i + 1) + " of the source";
-            lines.add(new io.descoped.dc.dsl.syntax.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, true,
+            lines.add(new io.descoped.dc.dsl.api.Limits(Printing.NO_SPAN, Printing.NO_TRIVIA, true,
                     ValueWriter.value(printing, limits.origin(), null, field + ".origin", "the origin of " + what),
                     limitLines(limits.limits(), field, what), Leading.NONE));
         }
-        return new io.descoped.dc.dsl.syntax.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
+        return new io.descoped.dc.dsl.api.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
                 lines.isEmpty() ? null : Leading.NONE);
     }
 

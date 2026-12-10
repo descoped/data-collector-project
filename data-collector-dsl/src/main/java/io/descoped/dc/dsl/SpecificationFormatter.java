@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.core.Printer;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 
 import java.util.List;
@@ -32,7 +33,7 @@ public final class SpecificationFormatter {
         if (result.hasErrors()) {
             return new FormatResult(null, result.diagnostics());
         }
-        return new FormatResult(Printer.print(result.tree()), List.of());
+        return new FormatResult(Printer.print(result.tree(), BuiltIn.printings()), List.of());
     }
 
     /**
@@ -51,6 +52,6 @@ public final class SpecificationFormatter {
      */
     public static String format(SpecificationFile tree) {
         Objects.requireNonNull(tree, "tree");
-        return Printer.print(tree);
+        return Printer.print(tree, BuiltIn.printings());
     }
 }

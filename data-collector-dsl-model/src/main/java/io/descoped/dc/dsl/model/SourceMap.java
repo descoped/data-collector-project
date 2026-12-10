@@ -73,7 +73,7 @@ import java.util.Set;
 public final class SourceMap {
 
     // the field of a function, of an items step and of an each step that holds its steps
-    static final String STEPS = "steps";
+    private static final String STEPS = "steps";
 
     private final String file;
     private final Map<Object, SourcePlace> places;

@@ -1,10 +1,11 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Feed;
-import io.descoped.dc.dsl.syntax.Items;
-import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.api.Feed;
+import io.descoped.dc.dsl.api.Items;
+import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Store;
 import io.descoped.dc.dsl.syntax.Specification;
-import io.descoped.dc.dsl.syntax.Store;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
