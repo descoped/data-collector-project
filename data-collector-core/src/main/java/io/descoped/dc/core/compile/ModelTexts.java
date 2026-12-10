@@ -27,6 +27,8 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
+import io.descoped.dc.core.connector.ConnectorValues;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -163,6 +165,17 @@ final class ModelTexts {
             case Feed feed -> feed(feed, at);
             case Crawl crawl -> crawl(crawl, at);
             case Journey journey -> journey(journey, at);
+            case Connector connector -> connector(connector);
+        }
+    }
+
+    // a connector: its login, and the values of its block
+    private void connector(Connector connector) {
+        if (connector.login() != null) {
+            logins.add(connector.login());
+        }
+        for (ConnectorValues.Written value : ConnectorValues.of(connector)) {
+            table.value(value.at(), null, value.value());
         }
     }
 

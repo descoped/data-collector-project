@@ -674,4 +674,27 @@ Specification
               key
                 Template "account"
               state {}
+    Connector
+      id "books"
+      feature "catalog"
+      login "api"
+      lines
+        Line shelves
+          shelf
+            Template "fiction"
+            Template "history"
+          lines
+            Line books
+              book
+                Name dune
+              lines []
+        Line files
+          most
+            Number 100
+          marks ["up"]
+          lines []
+        Line every
+          period
+            Time PT1H
+          lines []
   start "sign-in"

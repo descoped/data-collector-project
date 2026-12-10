@@ -1,6 +1,10 @@
 package io.descoped.dc.core.credential;
 
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
+import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.core.TextModels;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -98,7 +103,22 @@ class SecretPlacesTest {
             }
             """;
 
-    private record Case(String name, String text, String place, String secret) {
+    private record Case(String name, Supplier<Specification> model, String place, String secret) {
+
+        Case(String name, String text, String place, String secret) {
+            this(name, () -> TextModels.read(text), place, secret);
+        }
+    }
+
+    // a secret in a value of a connector's line, which a model built in code holds: dc refuses it (connector.secret),
+    // and the walk finds it all the same
+    private static Specification connector() {
+        Specification model = TextModels.read(API);
+        Line line = new Line("shelves", Map.of("shelf", List.of(new Field.Text(new Secret("connector.key")))),
+                Set.of(), List.of());
+        return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(),
+                model.source(), model.logins(), Map.of("books", new Connector("books", "catalog", null,
+                List.of(line))), "books");
     }
 
     // each feature's package, and where its secret is in the model
@@ -106,13 +126,15 @@ class SecretPlacesTest {
             MODEL + ".api", new Case("api", API, "functions[page].headers[X-Key][0]", "api.key"),
             MODEL + ".auth", new Case("auth", AUTH, "logins[0].requests[0].headers[X-Key][0]", "auth.key"),
             MODEL + ".journey", new Case("journey", JOURNEY, "functions[login].browserSteps[0].secret", "journey.ssn"),
-            MODEL + ".crawl", new Case("crawl", CRAWL, "functions[site].sitemaps[1].url", "crawl.sitemap"));
+            MODEL + ".crawl", new Case("crawl", CRAWL, "functions[site].sitemaps[1].url", "crawl.sitemap"),
+            MODEL + ".connector", new Case("connector", SecretPlacesTest::connector,
+                    "functions[books].lines[0].fields[shelf][0].value", "connector.key"));
 
     @Test
     void aSecretIsFoundInTheRecordsOfEachFeature() {
         for (Map.Entry<String, Case> each : CASES.entrySet()) {
             Case feature = each.getValue();
-            Specification model = TextModels.read(feature.text());
+            Specification model = feature.model().get();
             assertTrue(packagesOf(model).contains(each.getKey()),
                     feature.name() + ": the text has a record of the package " + each.getKey());
             assertEquals(List.of(new SecretPlaces.Place(feature.place(), feature.secret())),

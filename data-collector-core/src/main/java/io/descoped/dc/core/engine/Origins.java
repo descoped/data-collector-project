@@ -12,6 +12,7 @@ import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Origin;
@@ -102,6 +103,9 @@ public final class Origins {
                 }
                 case Journey _ -> {
                     // dc sends no request to a journey's URLs: the browser opens them, where the operator allows
+                }
+                case Connector _ -> {
+                    // a host in a connector's value is not a host the text writes: it never opens the address guard
                 }
             }
         }

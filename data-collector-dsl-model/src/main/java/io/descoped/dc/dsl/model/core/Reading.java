@@ -3,6 +3,7 @@ package io.descoped.dc.dsl.model.core;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.model.ModelCodes;
 import io.descoped.dc.dsl.model.SourcePlace;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
@@ -28,12 +29,29 @@ public final class Reading {
     private static final String STAND_IN = "-";
 
     private final String file;
+    private final Language language;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     private final Map<Object, SourcePlace> places = new LinkedHashMap<>();
     private final Set<String> functions = new LinkedHashSet<>();
 
-    public Reading(String file) {
+    /**
+     * A reading of a text in a language.
+     *
+     * @param file     the name of the file
+     * @param language the language the text is read in, whose tables a connector's lines are read by
+     */
+    public Reading(String file, Language language) {
         this.file = file;
+        this.language = language;
+    }
+
+    /**
+     * The language the text is read in.
+     *
+     * @return the language
+     */
+    public Language language() {
+        return language;
     }
 
     /** A syntax diagnostic as dc's diagnostic, with the same code, message and place. */

@@ -4,6 +4,7 @@ import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.Request;
 import io.descoped.dc.dsl.model.api.RequestReader;
 import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.connector.ConnectorReader;
 import io.descoped.dc.dsl.model.crawl.CrawlReader;
 import io.descoped.dc.dsl.model.journey.JourneyReader;
 import io.descoped.dc.dsl.syntax.Name;
@@ -17,7 +18,7 @@ import java.util.Map;
 
 /**
  * Functions: the dispatch to the reader of each kind of function: a request or a feed ({@link RequestReader}), a
- * crawl or a journey. A function is at {@code StepAddress.of(id)} in the source map, from its
+ * crawl, a journey or a connector. A function is at {@code StepAddress.of(id)} in the source map, from its
  * first word; the start, the next and the stop of a feed are its {@code .part("start")}, {@code .part("next")} and
  * {@code .part("stop")}, each the line, with their fields under them.
  */
@@ -45,9 +46,8 @@ final class FunctionReader {
                     CrawlReader.crawl(reading, crawl, start(crawl.name(), crawl.span()));
             case io.descoped.dc.dsl.journey.Journey journey ->
                     JourneyReader.journey(reading, journey, start(journey.name(), journey.span()));
-            // SpecificationReader refuses a language with a connector, so no text it reads has one
             case io.descoped.dc.dsl.connector.ConnectorFunction connector ->
-                    throw new IllegalStateException("the model has no connector: " + connector.feature().text());
+                    ConnectorReader.connector(reading, connector, start(connector.name(), connector.span()));
         };
     }
 

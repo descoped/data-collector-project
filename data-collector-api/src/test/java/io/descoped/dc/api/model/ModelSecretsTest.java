@@ -40,6 +40,9 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
 import io.descoped.dc.api.model.crawl.RobotsSitemaps;
@@ -151,6 +154,10 @@ class ModelSecretsTest {
                 new JourneyLogin("bank", "walk", List.of(TEMPLATE))));
         // a wait shows what it waits for, whose text holds no secret either
         records.addAll(waits);
+        // a connector's line shows the names of its slots, never what they hold
+        records.add(new Connector("books", "catalog", "login", List.of(new Line("shelves",
+                Map.of("shelf", List.of(new Field.Text(TEMPLATE), new Field.Text(SETTING))), Set.of("all"),
+                List.of()))));
         return records;
     }
 

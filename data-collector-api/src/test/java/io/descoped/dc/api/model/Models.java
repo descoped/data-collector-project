@@ -41,6 +41,9 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
 import io.descoped.dc.api.model.crawl.RobotsSitemaps;
@@ -62,6 +65,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static java.util.Map.entry;
@@ -240,7 +244,7 @@ final class Models {
                         List.of(), null, List.of(), List.of()))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
                 List.of(signer, login, new JourneyLogin("bank", "walk", List.of(new Template("https://files.example")))),
-                functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk()), "sign-in");
+                functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk(), books()), "sign-in");
     }
 
     // a journey, of every step; a journey is the start of a specification that runs, which the dump does not care
@@ -258,6 +262,18 @@ final class Models {
                 new WaitFor(new WaitFor.Element(button), Duration.ofSeconds(10))),
                 List.of(new Items(new LanguageQuery("css", ".account", null, Map.of()),
                         new LanguageQuery("css", ".number", null, Map.of()), Map.of(), List.of(store("account")))));
+    }
+
+    // a connector, with a field of every kind, a mark and a block; a connector is alone in a specification that runs,
+    // which the dump does not care about
+    private static Connector books() {
+        Line shelf = new Line("shelves", Map.of("shelf", List.of(new Field.Text(new Template("fiction")),
+                new Field.Text(new Template("history")))), Set.of(), List.of(
+                new Line("books", Map.of("book", List.of(new Field.Name("dune"))), Set.of(), List.of())));
+        Line files = new Line("files", Map.of("most", List.of(new Field.Number(100))), Set.of("up"), List.of());
+        Line every = new Line("every", Map.of("period", List.of(new Field.Time(Duration.ofHours(1)))), Set.of(),
+                List.of());
+        return new Connector("books", "catalog", "api", List.of(shelf, files, every));
     }
 
     // a crawl, of every line; a crawl is alone in a specification that runs, which the dump does not care about

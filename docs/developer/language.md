@@ -485,8 +485,9 @@ of the language, with an `IllegalArgumentException`:
   as it and is its function's, its other blocks `<name>-<block>`, none of entries; its one word in the specification is
   its function word, and its other words stand in its own blocks; a slot is of a kind the grammar reads and has a name,
   unique in its word; a sign is `=`, `(` or `)`; an option starts with a keyword or a sign, the alternatives of a
-  choice with different keywords or one with a slot (or a repeat of one), a repeat with a keyword or a slot, separated
-  by `,`, holding no repeat; a block a word opens is its last part, its own, not its function's, and no block opens
+  choice with different keywords or one with a slot (or a repeat of one), the keywords and signs that a word's
+  options and alternatives start with different, a repeat with a keyword or a slot, separated by `,`, holding only
+  keywords, signs and slots, one slot at least; a block a word opens is its last part, its own, not its function's, and no block opens
   itself; it takes nothing but `auth`'s login line into its function's block (`AuthFeature.loginOf`); its codes are
   `<name>.<words>`.
 
@@ -753,8 +754,9 @@ example: its pull request touched each of the places below.
 
 ## Adding a feature
 
-A connector needs no change to the language either: its tables are its grammar. dc does not yet find one in a
-plug-in, and its text is not yet read into the model (`SpecificationReader` refuses a language with a connector).
+A connector needs no change to the language either: its tables are its grammar. data-collector-dsl-model reads its
+function into a `Connector` and prints it back by the same tables (`ConnectorReader`, `ConnectorWriter` in
+`io.descoped.dc.dsl.model.connector`). dc does not yet find one in a plug-in.
 
 A feature of a query language, of functions, of signers or of a fetcher is a plug-in. It needs no change to the
 language: its provider says its name, version and meaning, `LanguageFeatures` builds its feature, the parser accepts

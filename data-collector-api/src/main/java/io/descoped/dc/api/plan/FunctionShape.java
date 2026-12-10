@@ -14,6 +14,7 @@ import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -124,6 +125,8 @@ final class FunctionShape {
             case Feed feed -> feed(feed, at, seen);
             case Crawl crawl -> crawl(crawl, at);
             case Journey journey -> journey(journey, at, seen);
+            // a connector: its login; what it writes in its block is checked by dc and by the connector
+            case Connector connector -> login(connector.login(), at, "connector");
         }
     }
 

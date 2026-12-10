@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.core.security.Masking;
@@ -120,6 +121,9 @@ final class Functions {
                 case Journey _ -> {
                     // a journey's browser opens its pages (its StartRun)
                 }
+                case Connector _ -> {
+                    // a connector does not run: dc refuses it before the run
+                }
             }
         });
     }
@@ -191,6 +195,8 @@ final class Functions {
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawlFunction -> crawl(crawlFunction);
             case Journey journeyFunction -> journey(journeyFunction, variables, caller);
+            case Connector connector -> throw new IllegalStateException("The connector " + connector.id()
+                    + " does not run: dc refuses it before the run");
         }
     }
 
@@ -411,6 +417,8 @@ final class Functions {
                     + " function of its specification: nothing calls it");
             case Journey function -> throw new IllegalStateException("The journey " + function.id() + " is the"
                     + " start of its specification: nothing calls it");
+            case Connector function -> throw new IllegalStateException("The connector " + function.id()
+                    + " does not run: nothing calls it");
         };
     }
 

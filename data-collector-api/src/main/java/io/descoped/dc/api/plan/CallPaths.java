@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 
@@ -84,8 +85,8 @@ final class CallPaths {
         switch (function) {
             case Request request -> pushAll(request.steps(), enter.at(), enter.context(), inherited);
             case Feed feed -> pushAll(feed.steps(), enter.at(), enter.context(), inherited);
-            case Crawl _ -> {
-                // a crawl has no steps and calls nothing
+            case Crawl _, Connector _ -> {
+                // a crawl and a connector have no steps and call nothing
             }
             case Journey journey -> pushAll(journey.steps(), enter.at(), enter.context(), inherited);
         }

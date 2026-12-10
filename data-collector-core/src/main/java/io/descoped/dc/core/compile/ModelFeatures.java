@@ -1,12 +1,15 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.auth.AuthFeature;
@@ -26,8 +29,8 @@ import java.util.Optional;
  * {@code uses} names is one dc has, in a version dc reads ({@link SpecCodes#UNKNOWN_FEATURE},
  * {@link SpecCodes#UNKNOWN_VERSION}), the core is not named ({@link SpecCodes#CORE_NAMED}), and {@code api}, which
  * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}), and so is {@code crawl} when the specification
- * has a crawl, {@code journey} when it has a journey, and {@code auth} when it has a login or a function that names
- * one. A specification that fails here is
+ * has a crawl, {@code journey} when it has a journey, the connector of each function of a connector, and
+ * {@code auth} when it has a login or a function that names one. A specification that fails here is
  * checked no further. That every query language and provider of functions the model uses is named is checked where
  * the queries and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field
  * is {@code uses[feature]}, or
@@ -80,6 +83,13 @@ final class ModelFeatures {
                     + " which is a word of journey, and its uses does not name journey: name it with its version,"
                     + " journey " + JourneyFeature.VERSION.written()));
         }
+        for (Function function : model.functions().values()) {
+            if (function instanceof Connector connector && !model.uses().containsKey(connector.feature())) {
+                diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, StepAddress.of(connector.id()), "feature",
+                        "The function " + connector.id() + " is of the connector " + connector.feature()
+                                + ", and the uses of the specification does not name it: name it with its version"));
+            }
+        }
         if (!model.uses().containsKey(AuthFeature.NAME) && usesALogin(model)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a login,"
                     + " which is a word of auth, and its uses does not name auth: name it with its version, auth "
@@ -95,6 +105,7 @@ final class ModelFeatures {
             case Feed feed -> feed.login() != null;
             case Crawl crawl -> crawl.login() != null;
             case Journey _ -> false;
+            case Connector connector -> connector.login() != null;
         });
     }
 

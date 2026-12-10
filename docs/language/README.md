@@ -133,12 +133,14 @@ not have is refused at the uses line when dc checks it, and its function is refu
 What a connector's words may be is held so that one grammar reads them by the next token alone: a keyword, a sign
 (`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration` or `value`, each slot with
 a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
-slot, a repeat with a keyword or a slot and is separated by `,`, and the block a word opens is its last part. Its
+slot, a repeat with a keyword or a slot, holds only keywords, signs and slots, one slot at least, and is separated by
+`,`, and the block a word opens is its last part. The keywords and signs that a word's options and alternatives start
+with are different, so what a text wrote is told by them alone. Its
 blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
 `<name>.<words>`.
 
-Not finished: dc reads a connector's text into its syntax tree and prints it, but has no model of it yet, and no
-plug-in brings one. That comes next.
+Not finished: dc reads a connector's text into the model (a `Connector`, whose lines are a tree of values) and
+prints it back, but does not yet find a connector in a plug-in. That comes next.
 
 ### New features
 

@@ -2,6 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.StreamFormat;
@@ -151,6 +152,8 @@ class RandomModelsTest {
 
     // the record types of the model reachable from a specification: through the fields, the elements of lists and
     // the values of maps, and the subtypes of the sealed families
+    // every record of the model a specification reaches, but a connector's, whose lines are a connector's own words:
+    // its texts and models are made up with its grammar (ConnectorTextTest)
     private static Set<Class<?>> reachableRecords() {
         Set<Class<?>> seen = new HashSet<>();
         Set<Class<?>> records = new HashSet<>();
@@ -161,7 +164,7 @@ class RandomModelsTest {
                 types.addAll(Arrays.asList(parameterized.getActualTypeArguments()));
             } else if (type instanceof Class<?> clazz && (clazz.getPackageName().equals(MODEL_PACKAGE)
                     || clazz.getPackageName().startsWith(MODEL_PACKAGE + "."))
-                    && seen.add(clazz)) {
+                    && clazz != Connector.class && seen.add(clazz)) {
                 if (clazz.isSealed()) {
                     types.addAll(Arrays.asList(clazz.getPermittedSubclasses()));
                 }

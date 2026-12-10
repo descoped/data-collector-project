@@ -14,6 +14,7 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.PlanException;
@@ -542,6 +543,8 @@ public final class DryRun {
             case Feed feed -> feed.page();
             case Crawl crawl -> throw new IllegalStateException("a dry run refuses the crawl " + crawl.id());
             case Journey journey -> throw new IllegalStateException("a dry run refuses the journey " + journey.id());
+            case Connector connector -> throw new IllegalStateException("a dry run refuses the connector "
+                    + connector.id());
         };
     }
 
@@ -620,6 +623,7 @@ public final class DryRun {
             case Feed feed -> feed.page().login();
             case Crawl crawl -> crawl.login();
             case Journey _ -> null;
+            case Connector connector -> connector.login();
         };
         return new SentRequest(request.method().name(), outcome.urls().getOrDefault(request, Masking.MASK),
                 Collections.unmodifiableMap(headers), login, outcome.defaults().getOrDefault(request, Map.of()));

@@ -179,9 +179,12 @@ public final class Language {
      *     <li>a slot is of the kind {@code name}, {@code data-name}, {@code string}, {@code number}, {@code duration}
      *     or {@code value}, and has a name of the language, unique among the slots of its word;</li>
      *     <li>a sign is {@code =}, {@code (} or {@code )};</li>
-     *     <li>an option starts with a keyword or a sign; the alternatives of a choice start with a keyword each, all
-     *     of them different, or with a slot or a repeat that starts with one, at most one alternative;</li>
-     *     <li>a repeat, separated by {@code ,}, starts with a keyword or a slot, and holds no repeat;</li>
+     *     <li>an option starts with a keyword or a sign; the alternatives of a choice start with a keyword each, or
+     *     with a slot or a repeat that starts with one, at most one alternative; and the keywords and signs that
+     *     options and alternatives start with are different within a word, so what a text wrote is told by them
+     *     alone;</li>
+     *     <li>a repeat, separated by {@code ,}, starts with a keyword or a slot, and holds only keywords, signs and
+     *     slots, one slot at least, so each time fills each of its slots once;</li>
      *     <li>the block a word opens is its last part, outside an option, a choice and a repeat, and is a block of
      *     the connector other than its function's; no block opens itself, through others or not;</li>
      *     <li>it takes no word but {@code auth}'s login line, into the block of its function;</li>
@@ -236,8 +239,7 @@ public final class Language {
                             + " names " + code);
                 }
             }
-            Set<String> slots = new LinkedHashSet<>();
-            parts(feature, word, word.follows(), slots, false, true);
+            parts(feature, word, word.follows(), new LinkedHashSet<>(), new LinkedHashSet<>(), false, true);
             Part last = word.follows().isEmpty() ? null : word.follows().getLast();
             if (last instanceof Part.Opens(var block)) {
                 opens.computeIfAbsent(word.in(), in -> new LinkedHashSet<>()).add(block);
@@ -254,8 +256,8 @@ public final class Language {
     }
 
     // the parts of a connector's word, by the rules of connector(Feature)
-    private void parts(Feature feature, Word word, List<Part> parts, Set<String> slots, boolean inRepeat,
-                       boolean top) {
+    private void parts(Feature feature, Word word, List<Part> parts, Set<String> slots, Set<String> marks,
+                       boolean inRepeat, boolean top) {
         for (int i = 0; i < parts.size(); i++) {
             Part part = parts.get(i);
             switch (part) {
@@ -284,7 +286,8 @@ public final class Language {
                             || inner.getFirst() instanceof Part.Sign)) {
                         throw refused(feature, "starts an option with a keyword or a sign, in " + word.word());
                     }
-                    parts(feature, word, inner, slots, inRepeat, false);
+                    mark(feature, word, inner.getFirst(), marks);
+                    parts(feature, word, inner, slots, marks, inRepeat, false);
                 }
                 case Part.Choice(var choices) -> {
                     Set<String> first = new LinkedHashSet<>();
@@ -299,6 +302,7 @@ public final class Language {
                                     throw refused(feature, "starts the alternatives of a choice with different"
                                             + " keywords, in " + word.word());
                                 }
+                                mark(feature, word, choice.getFirst(), marks);
                             }
                             case Part.Slot _ -> bySlot++;
                             case Part.Repeat(var inner, _) when !inner.isEmpty()
@@ -306,7 +310,7 @@ public final class Language {
                             default -> throw refused(feature, "starts an alternative of a choice with a keyword, a"
                                     + " slot or a repeat that starts with a slot, in " + word.word());
                         }
-                        parts(feature, word, choice, slots, inRepeat, false);
+                        parts(feature, word, choice, slots, marks, inRepeat, false);
                     }
                     if (bySlot > 1 || choices.size() < 2) {
                         throw refused(feature, "has two alternatives in a choice at least, at most one that starts"
@@ -315,11 +319,15 @@ public final class Language {
                 }
                 case Part.Repeat(var inner, var separator) -> {
                     if (inRepeat || inner.isEmpty() || !",".equals(separator)
-                            || !(inner.getFirst() instanceof Part.Keyword || inner.getFirst() instanceof Part.Slot)) {
+                            || !(inner.getFirst() instanceof Part.Keyword || inner.getFirst() instanceof Part.Slot)
+                            || !inner.stream().allMatch(each -> each instanceof Part.Keyword
+                            || each instanceof Part.Sign || each instanceof Part.Slot)
+                            || inner.stream().noneMatch(Part.Slot.class::isInstance)) {
                         throw refused(feature, "starts a repeat with a keyword or a slot, separates it by a comma"
-                                + " and holds no repeat in it, in " + word.word());
+                                + " and holds only keywords, signs and slots in it, one slot at least, in "
+                                + word.word());
                     }
-                    parts(feature, word, inner, slots, true, false);
+                    parts(feature, word, inner, slots, marks, true, false);
                 }
                 case Part.Opens(var block) -> {
                     Feature owner = blockOwners.get(block);
@@ -329,6 +337,20 @@ public final class Language {
                     }
                 }
             }
+        }
+    }
+
+    // the keyword or the sign an option or an alternative starts with, which tells that the text wrote it: different
+    // within a word
+    private static void mark(Feature feature, Word word, Part first, Set<String> marks) {
+        String mark = switch (first) {
+            case Part.Keyword(var keyword) -> keyword;
+            case Part.Sign(var sign) -> sign;
+            default -> throw new IllegalStateException("an option or an alternative that starts with " + first);
+        };
+        if (!marks.add(mark)) {
+            throw refused(feature, "starts its options and alternatives with different keywords and signs, and "
+                    + word.word() + " starts two with " + mark);
         }
     }
 

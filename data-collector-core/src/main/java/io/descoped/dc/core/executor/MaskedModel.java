@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -105,6 +106,8 @@ final class MaskedModel {
             case Journey(var id, var url, var fetch, var browserSteps, var steps) ->
                     new Journey(id, url == null ? null : url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
                             steps(steps));
+            // a connector's lines show no value in their text, and it does not run: dc refuses it before
+            case Connector connector -> connector;
         };
     }
 
