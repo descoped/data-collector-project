@@ -9,7 +9,7 @@
  * {@link io.descoped.dc.api.model.SpecificationDump}); {@code io.descoped.dc.api.model.api},
  * {@code io.descoped.dc.api.model.crawl}, {@code io.descoped.dc.api.model.journey} and
  * {@code io.descoped.dc.api.model.auth} hold the records of the words of each feature. A feature package takes only
- * from the root and from the features it builds on (crawl, journey and auth from api); the root names a feature only in
+ * from the root and from the features it builds on (crawl and journey from api; auth from api, crawl and journey); the root names a feature only in
  * the {@code permits} of a sealed family and in the fields of the {@code Specification}.
  * <p>
  * The records are in sealed families: {@link io.descoped.dc.api.model.Function}, {@link io.descoped.dc.api.model.api.Step},

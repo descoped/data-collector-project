@@ -42,7 +42,7 @@ class ModelBoundTest {
     static final Set<String> ROOT_COMPOSES = Set.of("Specification", "SpecificationDump");
 
     static final Pattern FEATURE_NAME = Pattern.compile(
-            "\\bio\\.descoped\\.dc\\.api\\.model\\.(api|crawl|journey|auth)\\.([A-Z]\\w*)");
+            "\\bio\\.descoped\\.dc\\.api\\.model\\.(api|crawl|journey|auth)\\.([A-Z]\\w*|\\*)");
     static final Pattern PERMITS = Pattern.compile("\\bpermits\\s+([^{]*)\\{");
 
     @Test

@@ -121,6 +121,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Platform and image** ([administration])
 
+- The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
+  `model.crawl`, `model.journey` and `model.auth` the records of each feature.
+
 - Java 27 (2.x ran on Java 17). Whoever starts the jars with their own `java` must give it `--enable-preview`, and
   `--enable-native-access=io.descoped.safe` where secrets are used.
 - The server image `descoped/data-collector`, for `linux/amd64` and `linux/arm64`, comes as regular (with a shell),

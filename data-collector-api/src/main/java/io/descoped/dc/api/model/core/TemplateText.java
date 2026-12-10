@@ -23,6 +23,7 @@ import java.util.List;
  */
 public final class TemplateText {
 
+    /** What opens a placeholder in a text. */
     public static final String START = "${";
     private static final String SETTING = "setting";
 
@@ -202,7 +203,7 @@ public final class TemplateText {
         return isNameStart(c) || (c >= '0' && c <= '9') || c == '-';
     }
 
-    // a text in quotes as a call's argument writes it: a quote twice
+    /** A text in quotes as a call's argument writes it: a quote twice. */
     public static String quote(String text) {
         return "'" + text.replace("'", "''") + "'";
     }
