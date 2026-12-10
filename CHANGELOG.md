@@ -58,18 +58,32 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records in `<topic>-pages` (`pass`, `walk` at each commit, `checkpoint` and `end`): a run that stopped goes on from
   the last commit, and a position is written once in a pass, at the first place the walk asks for it, also when the
   source gives it twice with a stop between or a part the source started over (`WalkContext.restarted`) lists it
-  again; the next pass starts from the state the last one left. A walk that breaks a rule, or leaves a group of work
+  again, and a place that repeats a position says so (`StreamSlot.repeated()`), so the walk fetches nothing for it; the next pass starts from the state the last one left. A walk that breaks a rule, or leaves a group of work
   open, fails the run with its code (`connector.position`, `.batch`, `.part`, `.state`, `.open-slot`, `.open-group`,
   `.thread`), also when it catches the refusal and goes on: every call after it is refused. New keys:
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
   `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of
   it, each stopped, resumed and started over at random, are held to a reference.
+- The connector `sharepoint 1` (`data-collector-connector-sharepoint`, a plug-in the image does not ship) reads
+  SharePoint Online through Microsoft Graph: every site the app can read (`sites all`, `except personal`) or the sites
+  a text lists, with their subsites; each site's document libraries (`drives`); and each file with its content
+  (`files up to n MB`, or every file, one larger than a message stored in parts), by each drive's delta link, so a
+  later run writes only what changed. A forgotten delta link is asked from a time, then the drive is listed again
+  (`sharepoint.resync`); a second resync of a drive in a run fails it. A file listed in a run that the next run finds
+  changed while among its parts keeps the parts written, fewer than its `content-parts` record says. A listed site
+  given at run time (`${...}`) that is not an https URL with a host fails the run as `sharepoint.not-a-site`. A
+  download goes through Graph's redirect, without the login, and is kept by its origin alone. `specs/sharepoint.dc`
+  is the example, with Graph's budgets and costs; `docs/user/sharepoint.md` the guide.
+- A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
+  writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
+  and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
 - `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
   accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
   that only adds, and no other text changed. `ConnectorContract` holds its run: each position once across a run
   stopped anywhere and the run after, a run stopped when asked, the same stream on one place and four, a later pass
-  that writes what changed, and no value of a setting in a position, the page topic or a log. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
+  that writes what changed, and no value of a setting in a position, the page topic or a log; its hooks
+  `answerHeaders(request)` and `origins()` give a source that redirects to another origin. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
   ones, so their words are checked before they are installed.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,

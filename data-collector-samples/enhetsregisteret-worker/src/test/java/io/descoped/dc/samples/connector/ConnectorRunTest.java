@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.connector.Answer;
 import io.descoped.dc.api.connector.Ask;
+import io.descoped.dc.api.connector.Download;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
@@ -298,6 +299,51 @@ class ConnectorRunTest {
     }
 
     @Test
+    void aDocumentLargerThanAMessageIsDownloadedToAFileAndStoredInParts() throws InterruptedException {
+        String document = "0123456789".repeat(250);
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            engineCase.configure("data.collector.http.max-body-bytes", "1000");
+            AtomicReference<String> seen = new AtomicReference<>();
+            ProbeConnector.walk(context -> {
+                assertEquals(1000, context.maxBodyBytes());
+                try (Download download = context.download(Ask.get("/big"))) {
+                    seen.set(download.status() + " " + download.size() + " " + download.parts());
+                    for (int part = 0; part < download.parts(); part++) {
+                        StreamSlot slot = context.expect(part == 0 ? "doc" : "doc/part/" + part);
+                        slot.document("content", download.part(part));
+                        slot.done();
+                    }
+                }
+                context.commit(PartChanges.none());
+            });
+            engineCase.source().script(request -> ScriptedSource.Answer.text(200, document));
+            engineCase.run(PROBE).assertCompleted();
+            assertEquals("200 2500 3", seen.get());
+            List<Message> messages = engineCase.messages("probe");
+            assertEquals(List.of("doc", "doc/part/1", "doc/part/2"), messages.stream().map(Message::position).toList());
+            assertEquals(document, String.join("", messages.stream().map(message -> message.text("content")).toList()));
+        }
+    }
+
+    @Test
+    void aDownloadIsHeldToTheMostOfAStreamsFile() throws InterruptedException {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            engineCase.configure("data.collector.http.max-stream-bytes", "2000");
+            ProbeConnector.walk(context -> {
+                try (Download _ = context.download(Ask.get("/big"))) {
+                    throw new AssertionError("a body over the most of a stream's file is not given");
+                }
+            });
+            engineCase.source().script(request -> ScriptedSource.Answer.text(200, "x".repeat(2500)));
+            Ending ending = engineCase.run(PROBE);
+            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("response.too-large")),
+                    ending.causes().toString());
+            assertEquals(List.of(), engineCase.positions("probe"));
+        }
+    }
+
+    @Test
     void anAskCarriesNoCredentialOfItsOwn() throws InterruptedException {
         for (String header : List.of("Authorization", "cookie", "Proxy-Authorization", "Host")) {
             assertRefused(context -> context.send(Ask.get("/a").header(header, "x")), "connector.header");
@@ -438,14 +484,22 @@ class ConnectorRunTest {
     @Test
     void aPositionAskedForAgainInThePassIsWrittenOnceAtItsFirstPlace() throws InterruptedException {
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            List<Boolean> repeated = new ArrayList<>();
             probe(engineCase, context -> {
-                record(context.expect("a"), "first");
-                record(context.expect("a"), "again in the batch");
+                for (String position : List.of("a", "a")) {
+                    StreamSlot slot = context.expect(position);
+                    repeated.add(slot.repeated());
+                    record(slot, repeated.size() == 1 ? "first" : "again in the batch");
+                }
                 context.commit(PartChanges.none());
-                record(context.expect("b"), "b");
-                record(context.expect("a"), "again in the next batch");
+                for (String position : List.of("b", "a")) {
+                    StreamSlot slot = context.expect(position);
+                    repeated.add(slot.repeated());
+                    record(slot, position);
+                }
                 context.commit(PartChanges.none());
             }).assertCompleted();
+            assertEquals(List.of(false, true, false, true), repeated);
             List<Message> messages = engineCase.messages("probe");
             assertEquals(List.of("a", "b"), messages.stream().map(Message::position).toList());
             assertEquals("\"first\"", messages.getFirst().text("note"));

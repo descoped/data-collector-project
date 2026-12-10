@@ -1,0 +1,142 @@
+---
+title: "Reading SharePoint"
+description: >-
+  Read the sites, document libraries and files of SharePoint Online with the connector sharepoint: the app in Entra,
+  the specification, Graph's limits, what is stored, and how a later run reads only what changed.
+order: 10
+section: Write
+---
+
+# Reading SharePoint
+
+The connector `sharepoint 1` reads SharePoint Online through Microsoft Graph: every site the collector app can read,
+each site's document libraries (Graph calls them drives), and each file with its content. It walks each drive by its
+delta link, so the first run reads everything and each later run reads what changed since. The connector is a plug-in
+(`data-collector-connector-sharepoint`), which the image does not ship.
+
+## What it reads, and in what order
+
+| Step | Graph's requests | What is written |
+|---|---|---|
+| The sites | `sites all`: `GET /sites/getAllSites`, every page; listed sites: `GET /sites/{hostname}:/{path}` each; then each site's subsites, `GET /sites/{id}/sites`. Sorted by id. | nothing yet |
+| Each site, in that order | `GET /sites/{id}/drives`, every page | the site's record and its drives' records, each when its JSON changed since a run wrote it |
+| Each drive of the site, sorted by id | its delta: `GET /drives/{id}/root/delta` the first time, the `@odata.nextLink`s, then the `@odata.deltaLink` of the last page in the next run | each item of each page, and each file's content |
+| Sites and drives gone | none | a record `gone` for each site or drive a run read and Graph no longer gives |
+
+One drive is read at a time; the files of a page are downloaded at once, up to `data.collector.worker.threads` and the
+limits of Graph's host. The order of the stream depends on the text and on Graph's answers, never on threads or
+timing.
+
+| Message | Position | Contents |
+|---|---|---|
+| A site | `site:{siteId}:{hash}` | `site`, as Graph gave it |
+| A drive | `drive:{driveId}:{hash}` | `drive` |
+| A file or a folder | `item:{driveId}/{itemId}:{eTag}` | `item`, as delta gave it, less `@microsoft.graph.downloadUrl`; a file's `content`, as downloaded |
+| A deleted file or folder | `item:{driveId}/{itemId}:deleted:{pass}` | `item`, with Graph's `deleted` facet |
+| A file larger than one message | the file's position, then `{position}/part/1`, `/part/2`, ... | `content` in parts of at most what one message of the store holds, with `content-parts` and `content-part` records |
+| A file above `files up to` | the file's position | `item` and a record `content-skipped` (`size`, `most`) |
+| A site or drive gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}` | a record `gone` |
+
+`{hash}` is 16 hex digits of SHA-256 of the resource's JSON, so a site or drive is written again only when it changed.
+`{eTag}` is the item's `eTag` without its quotes: a file whose content or name changed is a new position.
+
+A file's download is `GET /drives/{d}/items/{i}/content`, which Graph answers with a redirect to a pre-authenticated
+URL at another host. dc follows it without the login's `Authorization`, and keeps the URL by its origin alone
+(`https://contoso.sharepoint.com/****`), since the URL is a credential while it lasts. A file larger than what one
+message holds is written to a temporary file of dc's, at most `data.collector.http.max-stream-bytes`, and stored in
+parts.
+
+A run stopped among a file's parts goes on with them in the next run. When the file changed in between, the next run
+writes it at a new position, its new eTag's, and the old item keeps the parts written before the stop, fewer than its
+`content-parts` record says: a consumer counts the parts it has before it joins them.
+
+## The specification
+
+The example is `data-collector-connector-sharepoint/specs/sharepoint.dc`:
+
+```dc
+specification SHAREPOINT "Every site, document library and file the collector app can read in SharePoint Online" {
+  uses api 1, auth 1, sharepoint 1
+  topic "sharepoint-${tenant}"
+  parameter tenant = "00000000-0000-0000-0000-000000000000"
+
+  source "https://graph.microsoft.com/v1.0" {
+    header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
+    limits {
+      at most 4 at once
+      budget 1250 per 1m
+      budget 1200000 per 24h
+      cost 1 for get "/v1.0/drives/*/items/*/content"
+      cost 2
+    }
+  }
+
+  auth entra oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client secret "sharepoint-client-secret"
+    grant client credentials
+    scope "https://graph.microsoft.com/.default"
+  }
+
+  sharepoint contoso {
+    auth entra
+    sites all
+    drives all
+    files up to 2048 MB
+  }
+}
+```
+
+The task gives the tenant's id, a GUID (`PUT /tasks?tenant=...`): Entra's metadata names the GUID form as its issuer,
+and dc takes the issuer only as the text writes it.
+
+| Line | What it says |
+|---|---|
+| `sites all` | Every site the app can read, with personal sites (OneDrive). `sites all except personal` leaves those out. |
+| `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). |
+| `drives all` | Every document library of each site (the default). `drives none` reads none; `drives Documents, "Shared Documents"` reads those by name. |
+| `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. |
+
+## Graph's limits
+
+Microsoft meters SharePoint by resource units, per app per tenant, by the tenant's licences: from 1,250 units a
+minute and 1,200,000 a day for up to 1,000 licences, to 6,250 a minute and 6,000,000 a day for the largest tenants
+(Microsoft's page *Avoid getting throttled or blocked in SharePoint Online* lists each tier). A download costs 1 unit;
+a listing and a delta page 2 (Microsoft counts a delta with a token as 1, so `cost 2` keeps under the budget). The
+example writes the budgets of the smallest tier; a larger tenant writes its own. Graph answers `429` or `503` with
+`Retry-After` when an app goes past its limits, and dc pauses the host for that long.
+
+Never declare `503` as `blocked when` for Graph: it is how Graph says it is busy.
+
+## A later run, and a resync
+
+A run that ends writes an `end` record; the next run is a new pass. Each drive asks for the changes since its delta
+link, and only what changed is written: a file with a new eTag, a deleted item, a new file. A run stopped in the
+middle goes on from the last committed page and writes each position once.
+
+When Graph has forgotten a delta link it answers `410`. The connector then asks for the changes since a time, ten
+minutes before the pass that gave the link began, which SharePoint takes; when Graph refuses that too, the drive is
+listed again from its start, and its `walk` record names the part and the code `sharepoint.resync`. dc writes no
+position of the drive again that the pass wrote. A second resync of a drive in a run, a `410` to the drive listed
+again from its start, fails the run; another drive may resync once in the same run.
+
+## Setting it up
+
+In Entra, the tenant's administrator registers an app, gives it a client secret (or a certificate, with `client
+certificate` and `audience token endpoint`: [Logins](logins.md)), and grants it the application permission
+`Sites.Read.All` with admin consent, or `Sites.Selected` and a `read` grant for each site it may read.
+
+| Setting | Value |
+|---|---|
+| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](operations.md#adding-plug-ins)) |
+| `data.collector.credentials.sharepoint-client-secret.issuers` | `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
+| `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
+| `spec.entra.clientId` | the app's client id |
+| `rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
+| `data.collector.http.retry-after.max` | `PT5M` or more: Graph's waits may grow |
+
+## Not yet read
+
+Lists and their items, site pages, previous versions of a file and permissions are not read yet. An item's `shared`
+facet is in its stored JSON.

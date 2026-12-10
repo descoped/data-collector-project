@@ -1,0 +1,161 @@
+{
+  "feature": "sharepoint",
+  "version": "1",
+  "kind": "connector",
+  "title": "SharePoint",
+  "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links.",
+  "buildsOn": ["api", "auth"],
+  "blocks": [
+    {
+      "name": "sharepoint",
+      "noun": "the SharePoint function",
+      "meaning": "What is read of SharePoint Online.",
+      "sections": ["the login", "the sites", "the content"],
+      "atLeastOne": "sites",
+      "entry": []
+    }
+  ],
+  "slots": [],
+  "words": [
+    {
+      "word": "sharepoint",
+      "in": "specification",
+      "group": "function",
+      "order": 2,
+      "follows": [
+        {"slot": "name", "role": "the id of the function"},
+        {"opens": "sharepoint"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links.",
+      "codes": []
+    },
+    {
+      "word": "sites",
+      "in": "sharepoint",
+      "group": "sites",
+      "order": 1,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"},
+              {
+                "option": [
+                  {"keyword": "except"},
+                  {"keyword": "personal"}
+                ]
+              }
+            ],
+            [
+              {
+                "repeat": [
+                  {"slot": "string", "role": "site URL", "name": "site"}
+                ],
+                "separator": ","
+              }
+            ]
+          ]
+        }
+      ],
+      "required": true,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The sites read: every site the app can read, with or without personal sites (OneDrive), or the sites listed by their URLs; each with its subsites.",
+      "codes": ["sharepoint.not-a-site", "sharepoint.site-twice"]
+    },
+    {
+      "word": "drives",
+      "in": "sharepoint",
+      "group": "drives",
+      "order": 1,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"}
+            ],
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {
+                "repeat": [
+                  {"slot": "data-name", "role": "drive", "name": "drive"}
+                ],
+                "separator": ","
+              }
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "all",
+      "meaning": "The document libraries of each site that are read, by name.",
+      "codes": []
+    },
+    {
+      "word": "files",
+      "in": "sharepoint",
+      "group": "content",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {"keyword": "up"},
+              {"keyword": "to"},
+              {"slot": "number", "role": "most megabytes", "name": "most"},
+              {"keyword": "MB"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "every file",
+      "meaning": "Which files' content is stored: a file above the most gets a record content-skipped; a file larger than one message of the store is stored in parts.",
+      "codes": ["sharepoint.out-of-range"]
+    }
+  ],
+  "takes": [
+    {
+      "owner": "auth",
+      "word": "auth",
+      "in": "sharepoint",
+      "group": "login",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session every request of the connector sends, where it goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    }
+  ],
+  "reserved": [],
+  "codes": [
+    {"code": "sharepoint.not-a-site", "meaning": "A listed site is not an https URL with a host and no query or fragment."},
+    {"code": "sharepoint.site-twice", "meaning": "A site listed twice."},
+    {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes of the line files that is 0 or above 8192."},
+    {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time: the drive is listed again from its start."},
+    {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists."},
+    {"code": "sharepoint.site-not-found", "meaning": "Graph answered a listed site with 404."},
+    {"code": "sharepoint.no-link", "meaning": "A page of a drive's delta has neither a next link nor a delta link."},
+    {"code": "sharepoint.refused", "meaning": "Graph answered what the walk cannot go on from."},
+    {"code": "sharepoint.not-json", "meaning": "Graph answered with what is not JSON."}
+  ]
+}

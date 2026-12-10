@@ -39,6 +39,7 @@
         <module>data-collector-fetcher-browser</module>
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
+        <module>data-collector-connector-sharepoint</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
         <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->

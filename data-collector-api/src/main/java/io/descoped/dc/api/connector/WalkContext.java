@@ -67,6 +67,17 @@ public interface WalkContext {
     Answer send(Ask ask) throws InterruptedException;
 
     /**
+     * Sends a request as {@link #send} does, with its body written to a temporary file of dc's, at most
+     * {@code data.collector.http.max-stream-bytes}, in place of memory: for a document that may be larger than one
+     * message of the store holds ({@link #maxBodyBytes()}), which is then stored in parts ({@link Download#part}).
+     *
+     * @param ask the request
+     * @return the download, which the walk closes
+     * @throws InterruptedException when the thread is interrupted while it waits: the run was stopped
+     */
+    Download download(Ask ask) throws InterruptedException;
+
+    /**
      * Asks for the next place in the stream: the place of the entry at a position, after every place asked for
      * before it. On the thread that runs the walk only.
      * <p>
@@ -121,7 +132,7 @@ public interface WalkContext {
 
     /**
      * The most bytes a body dc stores may have: the least of the most of a body dc holds and of what one message of
-     * the store may hold. A document larger than this cannot be stored; ask the source for its size first.
+     * the store may hold. A larger document is downloaded ({@link #download}) and stored in parts of at most this.
      *
      * @return the most bytes
      */

@@ -60,7 +60,8 @@ class SdkBoundaryTest {
 
     // the plug-ins of the reactor today, which must be found, so the test never passes on nothing
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
-            "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetcher.browser");
+            "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetcher.browser",
+            "io.descoped.dc.connector.sharepoint");
 
     // the agencies and vendors of the sources the collectors and the samples simulate, and of the products the
     // connectors read, in lower case

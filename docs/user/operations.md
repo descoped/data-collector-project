@@ -387,8 +387,8 @@ dc and the proxy are on it besides the browser. [Logins](logins.md) tells how a 
 
 ## Adding plug-ins
 
-A plug-in adds a query language, a provider of functions or signers, a fetcher, a content store, a store of host state,
-a processor or an engine observer. The server loads the plug-ins of the folder `data.collector.plugins.dir`, in the
+A plug-in adds a query language, a provider of functions or signers, a fetcher, a connector, a content store, a store
+of host state, a processor or an engine observer. The server loads the plug-ins of the folder `data.collector.plugins.dir`, in the
 image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
 
 - Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings. The name of the folder
@@ -427,6 +427,15 @@ A jar directly in the folder:
 ```
 Exception in thread "main" io.descoped.dc.server.plugins.PluginException: data.collector.plugins.dir holds the jar
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
+```
+
+The connector `sharepoint` ([Reading SharePoint](sharepoint.md)) is a plug-in of this repository that the image does
+not ship. Build its jar and add it as above, in a folder `connector-sharepoint`; it needs no library beside it:
+
+```sh
+./mvnw package -pl data-collector-connector-sharepoint -am -DskipTests
+mkdir -p plugins/connector-sharepoint
+cp data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar plugins/connector-sharepoint/
 ```
 
 What a plug-in author must know is in [The SDK](../developer/sdk.md).

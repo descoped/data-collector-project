@@ -28,7 +28,7 @@ by a name a specification gives.
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
-| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `catalog` (data-collector-testutils) |
+| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint), `catalog` (data-collector-testutils) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
@@ -178,7 +178,7 @@ weakens one.
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
 | `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `document()`, `earlierDocuments()`, `loggers()` |
-| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `settings()`, `incremental()`, `loggers()` |
+| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `answerHeaders(request)`, `origins()`, `settings()`, `incremental()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
@@ -919,12 +919,13 @@ and the walk never sees a token, a secret, the HTTP client or the content store.
 |---|---|
 | `fill(value)` | The text of a value of the block, as dc fills a value of its own words: a template's names, and a setting or a call in a hidden slot. Only the values of the block the connector was given. dc remembers the text of a setting or a call: wherever the walk puts it in the URL or a header of an ask, a log, a message and the manifest show it masked, as they show a request function's. |
 | `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. The URL is a path after the source's URL, or an absolute URL at the source's origin or one the login lists with `for` (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews the login; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
-| `expect(position)` | Asks for the next place in the stream, a `StreamSlot`, after every place asked for before it. The walk fills it (`entry` with a record of an answer, `document` with an answer's body, `record` with a JSON of its own) and finishes it (`done`) in any order and on any thread; dc publishes the places in the order they were asked for. A position is at most the store's most bytes (`connector.position`); a batch holds at most 10 000 places (`connector.batch`). A position is written once in a pass, at its first place: a place at a position asked for before in the pass, in the run or a run before it, stores nothing. |
+| `download(ask)` | Sends an `Ask` as `send` does, with the body written to a temporary file of dc's, at most `data.collector.http.max-stream-bytes`, as the file of an item stream is; a larger body fails the run (`response.too-large`). The `Download` gives its status, headers, `FetchInfo` and size, and the body in parts of at most `maxBodyBytes()`, each an `Answer` a place stores with `document`: a document larger than one message is stored at places of its own, one after the other. Close it to delete the file. |
+| `expect(position)` | Asks for the next place in the stream, a `StreamSlot`, after every place asked for before it. The walk fills it (`entry` with a record of an answer, `document` with an answer's body, `record` with a JSON of its own) and finishes it (`done`) in any order and on any thread; dc publishes the places in the order they were asked for. A position is at most the store's most bytes (`connector.position`); a batch holds at most 10 000 places (`connector.batch`). A position is written once in a pass, at its first place: a place at a position asked for before in the pass, in the run or a run before it, stores nothing, and says so (`repeated()`), so the walk fetches nothing for it. |
 | `commit(changes)` | Commits the batch, the places asked for since the last commit, with the parts of the state it changed (`PartChanges`: puts, each a JSON state, and removes). dc writes a `walk` record after the batch's entries. A part's key is 1 to 200 printable ASCII characters, no space and no `@` (`connector.part`); a state is JSON of at most 64 KiB, the changes of a commit at most 1 MiB (`connector.state`). |
 | `restarted(part, code)` | The source refused what a part's state asked for, and the walk lists the part again from its start. The code is one the connector's words declare (`connector.unknown-code`); the next `walk` record names the part and the code. dc writes no position again that the part wrote in the pass, nor one of the batches not yet written. |
 | `state()` | The pass, whether an earlier run began it (`resumed`), and each part as the last commit left it (`WalkState`). |
 | `tasks()` | A group of work at once (`WalkTasks`): each piece on a virtual thread of dc's, which waits for a place of the run (`data.collector.worker.threads`) before its work starts; the first piece that fails cancels the others, and a stop of the run cancels every piece. The walk closes each group it makes: one left open when the walk, or the piece of work that made it, ends is closed by dc, which cancels what it still runs, and fails the run (`connector.open-group`). |
-| `maxBodyBytes()` | The most bytes of a body dc stores: the least of `data.collector.http.max-body-bytes` and what one message of the store holds. |
+| `maxBodyBytes()` | The most bytes of a body dc stores: the least of `data.collector.http.max-body-bytes` and what one message of the store holds. A larger document is downloaded (`download`) and stored in parts. |
 | `configuration(key)` | A key of the connector's own, `data.collector.connector.<name>.<key>`, and no other. |
 | `check()` | Throws when the run was stopped. |
 
@@ -983,9 +984,11 @@ the document a deployment's server gives). A change to its words changes both, a
 `ConnectorContract` holds its run, on dc's engine through the test kit, against a source the test answers at
 `https://source.test`. The hooks: `provider()`; `text()`, a specification with one function of the connector that
 writes two entries at least; `layOut()`, which lays the source out anew, as before its first pass; `answer(request)`,
-the source's answer; `change()`, a change of the source after a pass; `settings()`, the configuration keys the text
-reads, with their values; `incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`,
-the connector's package and dc's engine by default.
+the source's answer; `change()`, a change of the source after a pass; `answerHeaders(request)`, the headers of the
+answer besides its content type, such as a redirect's `Location`; `origins()`, other origins the source answers at,
+such as the host a download is redirected to; `settings()`, the configuration keys the text reads, with their values;
+`incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`, the connector's package
+and dc's engine by default.
 
 | Test | Holds |
 |---|---|

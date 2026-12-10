@@ -520,10 +520,12 @@ public final class RequestSender {
      *                  origin
      * @param head      whether it is a {@code HEAD}
      * @param body      the body of a {@code post}, or {@code null}
+     * @param toFile    whether the body goes to a temporary file, at most {@code data.collector.http.max-stream-bytes}
      * @return the answer
      */
     Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
-                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body) {
+                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body,
+                             boolean toFile) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, AcceptDefaults.ANY, variables, false, body);
@@ -532,7 +534,8 @@ public final class RequestSender {
             prepared.masking = settings.masking().withSecretHeaders(hiddenHeaders);
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
-            return fetch(prepared, request, session, null, null, null);
+            return fetch(prepared, request, session, null, toFile
+                    ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
         } catch (RuntimeException e) {
             if (function.method() == Method.GET) {
                 events.getFailed(prepared == null ? "" : Masking.url(prepared.shown(prepared.url)), e);

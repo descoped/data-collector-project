@@ -1,0 +1,36 @@
+specification SHAREPOINT "Every site, document library and file the collector app can read in SharePoint Online" {
+  uses api 1, auth 1, sharepoint 1
+  topic "sharepoint-${tenant}"
+  // the tenant's id, a GUID, which the task gives: PUT /tasks?tenant=...
+  parameter tenant = "00000000-0000-0000-0000-000000000000"
+
+  source "https://graph.microsoft.com/v1.0" {
+    // Microsoft asks a client to name itself: NONISV|company|app/version
+    header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
+    // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
+    // minute and 1,200,000 a day; a download costs 1, a listing and a delta 2 (Microsoft counts a delta with a
+    // token as 1; dc counts every page as 2, which stays under the budget)
+    limits {
+      at most 4 at once
+      budget 1250 per 1m
+      budget 1200000 per 24h
+      cost 1 for get "/v1.0/drives/*/items/*/content"
+      cost 2
+    }
+  }
+
+  auth entra oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client secret "sharepoint-client-secret"
+    grant client credentials
+    scope "https://graph.microsoft.com/.default"
+  }
+
+  sharepoint contoso {
+    auth entra
+    sites all
+    drives all
+    files up to 2048 MB
+  }
+}
