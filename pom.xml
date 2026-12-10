@@ -77,8 +77,12 @@
         <test.fork.timeout>900</test.fork.timeout>
         <surefire.groups/>
         <surefire.excludedGroups>live</surefire.excludedGroups>
-        <!-- java.io.tmpdir of every module's tests -->
+        <!-- java.io.tmpdir of every module's tests (made by the antrun execution below). It is an option of the JVM, not a
+             system property Surefire sets: the JDK reads java.io.tmpdir once, when it starts. A module that gives
+             Surefire an argLine of its own replaces the root's, so it starts it with @{argLine} ${preview.argLine}
+             ${native-access.argLine} ${tmpdir.argLine}; TestTmpDirTest in core and in testutils holds it there. -->
         <test.tmpdir>${project.build.directory}/tmp</test.tmpdir>
+        <tmpdir.argLine>-Djava.io.tmpdir=${test.tmpdir}</tmpdir.argLine>
 
         <!-- Dependency versions. Kept as properties, not in dependencyManagement, so that importing
              data-collector-bom (which inherits this POM) manages the data collector modules only. -->
@@ -710,13 +714,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.6.1</version>
                     <configuration>
-                        <argLine>@{argLine} ${preview.argLine} ${native-access.argLine}</argLine>
-                        <!-- every module's tests have a temporary directory of their own, so builds that run at once
-                             never see each other's files (the antrun execution below makes it; a module's own argLine
-                             or configuration adds to this and does not replace it) -->
-                        <systemPropertyVariables>
-                            <java.io.tmpdir>${test.tmpdir}</java.io.tmpdir>
-                        </systemPropertyVariables>
+                        <argLine>@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}</argLine>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                         <!-- a hung test fails with its name and a thread dump instead of running until CI cancels the

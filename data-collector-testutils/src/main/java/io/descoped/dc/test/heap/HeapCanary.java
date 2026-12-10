@@ -119,7 +119,7 @@ public final class HeapCanary {
                         && argument.substring("-javaagent:".length()).split("=", 2)[0].contains("jacoco"))
                 .forEach(command::add);
         command.addAll(List.of("--enable-preview", "--enable-native-access=ALL-UNNAMED", "-Xmx256m",
-                "-XX:-CreateCoredumpOnCrash", "-XX:ErrorFile=" + dir.resolve("hs_err_%p.log"),
+                "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"), "-XX:-CreateCoredumpOnCrash", "-XX:ErrorFile=" + dir.resolve("hs_err_%p.log"),
                 "-cp", classPath(main), main.getName(), dump.toString()));
         command.addAll(Arrays.asList(arguments));
         // the output to a file: a pipe would be read until the child ends, past the limit

@@ -237,7 +237,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine} ${preview.argLine} ${native-access.argLine}
+                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
                         --add-opens=java.base/java.nio=lmdbjava
                         --add-exports=java.base/sun.nio.ch=lmdbjava
                         --add-opens=io.descoped.dc.server/io.descoped.dc.server.task=ALL-UNNAMED

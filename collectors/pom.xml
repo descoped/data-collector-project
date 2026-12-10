@@ -197,7 +197,7 @@
                              class path here, reads the address of a direct buffer, as the server's tests and the
                              image let it -->
                         <argLine>
-                            @{argLine} ${preview.argLine} ${native-access.argLine}
+                            @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
                             --add-opens=java.base/java.nio=ALL-UNNAMED
                             --add-exports=java.base/sun.nio.ch=ALL-UNNAMED
                             -Xmx1500m

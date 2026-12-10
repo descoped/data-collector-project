@@ -69,7 +69,9 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   native memory and needs native access: `--enable-native-access=io.descoped.safe` in every Surefire `argLine`
   after `${preview.argLine}` as `${native-access.argLine}` (empty in the modules whose tests make no secrets client,
   `ALL-UNNAMED` in the samples that run on the class path (the module `embedding` runs on the module path, with it empty)), in the server's `java.args` and `check.args`, and in
-  the `justfile`'s recipe `dev`.
+  the `justfile`'s recipe `dev`. Every Surefire `argLine` ends with `${tmpdir.argLine}`, after `${native-access.argLine}`
+  (`-Djava.io.tmpdir` of the module's own `target/tmp`, as a JVM option because the JDK reads the property once, at its
+  start; `TestTmpDirTest` holds it), and a test that starts a JVM passes it on.
 - **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the modernisation
   is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message per position, in
   the source's order, each position once, also after a resume (today only for a text with one `items` step whose

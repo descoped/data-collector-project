@@ -186,7 +186,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
-                        @{argLine} ${preview.argLine} ${native-access.argLine}
+                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
                         -Xmx1500m
                     </argLine>
                 </configuration>
