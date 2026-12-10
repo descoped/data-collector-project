@@ -2,6 +2,8 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.fetch.FetchInfo;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * The place of a record in the stream: a record dc writes to the topic's page topic, a feed's page mark with its page
  * or a crawl's commit record, after every slot before it and before any slot after it. It holds back the slots after
@@ -12,11 +14,23 @@ import io.descoped.dc.api.fetch.FetchInfo;
  */
 final class RecordSlot extends Slot {
 
-    // the record, given whole in one write so a reader sees all of it or none of it
-    private record Held(String position, String key, byte[] content, FetchInfo info) {
+    // the record, given whole in one write so a reader sees all of it or none of it; never compared, so a class, not
+    // a record (whose equals would compare the array by its identity)
+    private static final class Held {
+        final String position;
+        final String key;
+        final byte[] content;
+        final FetchInfo info;
+
+        Held(String position, String key, byte[] content, FetchInfo info) {
+            this.position = position;
+            this.key = key;
+            this.content = content;
+            this.info = info;
+        }
     }
 
-    private volatile Held held;
+    private final AtomicReference<Held> held = new AtomicReference<>();
     private volatile boolean written;
 
     RecordSlot() {
@@ -32,7 +46,7 @@ final class RecordSlot extends Slot {
      * @param fetchInfo      the request of a page, or {@code null} for a record of no request
      */
     void record(String recordPosition, String contentKey, byte[] record, FetchInfo fetchInfo) {
-        this.held = new Held(recordPosition, contentKey, record, fetchInfo);
+        held.set(new Held(recordPosition, contentKey, record, fetchInfo));
         stored();
     }
 
@@ -43,20 +57,20 @@ final class RecordSlot extends Slot {
      */
     @Override
     String position() {
-        Held at = held;
-        return at == null ? null : at.position();
+        Held at = held.get();
+        return at == null ? null : at.position;
     }
 
     String key() {
-        return held.key();
+        return held.get().key;
     }
 
     byte[] content() {
-        return held.content();
+        return held.get().content;
     }
 
     FetchInfo info() {
-        return held.info();
+        return held.get().info;
     }
 
     boolean isWritten() {
