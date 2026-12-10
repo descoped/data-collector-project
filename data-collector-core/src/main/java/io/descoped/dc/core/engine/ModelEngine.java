@@ -92,7 +92,8 @@ public final class ModelEngine {
      * @param limiters        the limiters of the hosts the run reaches, shared with the runs that share them
      * @param guard           the guard against addresses dc must not reach, which every request and redirect passes
      * @param previous        of a recrawl, the topic of the earlier crawl it compares with, or {@code null}
-     * @param clock           what a crawl with {@code revisit after} reads the time from
+     * @param clock           what the time is read from: the start of a feed's pass, which {@code carry ... = started}
+     *                        keeps, and a crawl's {@code revisit after}
      */
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,

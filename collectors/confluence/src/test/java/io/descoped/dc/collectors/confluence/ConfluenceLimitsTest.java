@@ -51,6 +51,11 @@ class ConfluenceLimitsTest {
         return snapshot.lines().filter(line -> line.startsWith("position ")).toList();
     }
 
+    // a page topic with the times of the run's clock left out: when each pass started, and the since it carries
+    static String withoutStarted(String pages) {
+        return pages.replaceAll("\"(started|since)\":\"[^\"]*\"", "\"$1\":\"*\"");
+    }
+
     static String golden(String file) {
         try {
             return Files.readString(Harvest.GOLDEN.resolve(ConfluenceGoldenRunTest.GOLDEN).resolve(file), StandardCharsets.UTF_8);
@@ -84,9 +89,10 @@ class ConfluenceLimitsTest {
             Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of(), null);
             assertTrue(ConfluenceSources.confluence().refusals() >= 1, "the quota refused no request");
             assertEquals(golden("stream.txt"), Harvest.snapshot(contentStore, Harvest.TOPIC));
-            // every listing ended; its records hold the times of this run's clock, not the golden run's
-            assertEquals(6, Harvest.snapshot(contentStore, Harvest.TOPIC + "-pages").lines()
-                    .filter(line -> line.startsWith("position ") && line.contains("\"kind\":\"end\"")).count());
+            // the golden page marks, each page with its hashes and its next; only the times a pass started and
+            // carries are this run's clock, not the golden run's
+            assertEquals(withoutStarted(golden("pages.txt")),
+                    withoutStarted(Harvest.snapshot(contentStore, Harvest.TOPIC + "-pages")));
         }
         assertEquals(total, ConfluenceSources.points().total(), "each request is paid once, a refused one not at all");
     }

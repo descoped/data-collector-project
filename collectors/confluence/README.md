@@ -88,7 +88,8 @@ space, which proves the login and the cloud id before any listing is started.
   listing that ended starts its next pass. The topic then holds each position once, as one run that never stopped
   would.
 - **A task's `since`** (`&since=2026-12-09T00:00:00.000Z`) wins over the carried time for that run, to read a window
-  again by hand. What the topic has already is skipped.
+  again by hand. What the topic has already is skipped. Give only a time earlier than the listing's last run: a later
+  one skips what changed between the two for good, since the pass then carries its own start.
 - **An entry skipped** as written still makes its calls (the detail, the download), whose answers are dropped: the
   details and the files of the ten minutes of overlap are asked again each run, a few points.
 
