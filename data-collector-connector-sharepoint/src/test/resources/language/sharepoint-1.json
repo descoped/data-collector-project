@@ -101,6 +101,62 @@
       "codes": []
     },
     {
+      "word": "lists",
+      "in": "sharepoint",
+      "group": "lists",
+      "order": 1,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"}
+            ],
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {
+                "repeat": [
+                  {"slot": "data-name", "role": "list", "name": "list"}
+                ],
+                "separator": ","
+              }
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "all",
+      "meaning": "The lists of each site that are read, by name, each with its items: neither a document library, which is a drive, nor the library of the site's pages.",
+      "codes": []
+    },
+    {
+      "word": "site-pages",
+      "in": "sharepoint",
+      "group": "site-pages",
+      "order": 1,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"}
+            ],
+            [
+              {"keyword": "none"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "all",
+      "meaning": "Whether each site's pages are read, each with its canvas layout: its sections, columns and web parts.",
+      "codes": []
+    },
+    {
       "word": "files",
       "in": "sharepoint",
       "group": "content",
@@ -126,6 +182,30 @@
       "default": "every file",
       "meaning": "Which files' content is stored: a file above the most gets a record content-skipped; a file larger than one message of the store is stored in parts.",
       "codes": ["sharepoint.out-of-range"]
+    },
+    {
+      "word": "versions",
+      "in": "sharepoint",
+      "group": "versions",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "latest"}
+            ],
+            [
+              {"keyword": "all"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "latest",
+      "meaning": "Whether each file's previous versions are stored beside its content: the list of its versions, and the bytes of each previous version new to the pass.",
+      "codes": []
     }
   ],
   "takes": [
@@ -151,10 +231,10 @@
     {"code": "sharepoint.not-a-site", "meaning": "A listed site is not an https URL with a host and no query or fragment."},
     {"code": "sharepoint.site-twice", "meaning": "A site listed twice."},
     {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes of the line files that is 0 or above 8192."},
-    {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time: the drive is listed again from its start."},
+    {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time, or a list's delta link: the drive or the list is listed again from its start."},
     {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists."},
     {"code": "sharepoint.site-not-found", "meaning": "Graph answered a listed site with 404."},
-    {"code": "sharepoint.no-link", "meaning": "A page of a drive's delta has neither a next link nor a delta link."},
+    {"code": "sharepoint.no-link", "meaning": "A page of a drive's or a list's delta has neither a next link nor a delta link."},
     {"code": "sharepoint.refused", "meaning": "Graph answered what the walk cannot go on from."},
     {"code": "sharepoint.not-json", "meaning": "Graph answered with what is not JSON."}
   ]

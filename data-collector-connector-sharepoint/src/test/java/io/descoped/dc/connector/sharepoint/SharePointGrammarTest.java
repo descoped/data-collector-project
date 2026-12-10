@@ -41,14 +41,21 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                     auth entra
                     sites all except personal
                     drives all
+                    lists all
+                    site-pages all
                     files up to 200 MB
+                    versions all
                 """, true), text("""
                     sites "https://contoso.sharepoint.com/sites/hr", "https://contoso.sharepoint.com/sites/sales"
                     drives Documents, "Shared Documents"
+                    lists Announcements, "Team Tasks"
                     files none
+                    versions latest
                 """, false), text("""
                     sites all
                     drives none
+                    lists none
+                    site-pages none
                 """, false));
     }
 

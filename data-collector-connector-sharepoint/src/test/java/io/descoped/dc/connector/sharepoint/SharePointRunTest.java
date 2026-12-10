@@ -83,6 +83,9 @@ class SharePointRunTest {
         tenant.file("hr-docs", "handbook.txt", "The handbook").folder("hr-docs", "forms")
                 .file("hr-docs", "leave.txt", "Leave").file("hr-policies", "travel.txt", "Travel")
                 .file("archive-docs", "old.txt", "Old").file("adele-docs", "notes.txt", "Notes");
+        tenant.list("hr", "hr-news", "Announcements").listItem("hr-news", "welcome", "Welcome")
+                .listItem("hr-news", "party", "Summer party").listItem("hr-news", "lunch", "Lunch");
+        tenant.page("hr", "Home", "<h1>Human resources</h1>").page("hr", "Benefits", "<p>Our benefits</p>");
     }
 
     private SpecificationCase tenantCase() {
@@ -118,14 +121,15 @@ class SharePointRunTest {
             assertEquals(3, sites.size(), positions::toString);
             assertTrue(sites.getFirst().startsWith("site:" + tenant.siteId("adele") + ":"), sites::toString);
             assertEquals(4, positions.stream().filter(position -> position.startsWith("drive:")).count());
-            // a drive's items follow its record, the root first, a folder, and each file once
+            // a drive's items follow the records of its site's drives and lists, the root first, a folder, and
+            // each file once
             int record = positions.indexOf(positions.stream()
                     .filter(position -> position.startsWith("drive:" + tenant.driveId("hr-docs") + ":"))
                     .findFirst().orElseThrow());
             String items = "item:" + tenant.driveId("hr-docs") + "/";
             assertEquals(List.of(items + "01ROOT", items + tenant.itemId("hr-docs", "handbook.txt"),
                             items + tenant.itemId("hr-docs", "forms"), items + tenant.itemId("hr-docs", "leave.txt")),
-                    positions.subList(record + 2, record + 6).stream()
+                    positions.subList(record + 3, record + 7).stream()
                             .map(position -> position.substring(0, position.lastIndexOf(':'))).toList(),
                     positions::toString);
 
@@ -145,8 +149,57 @@ class SharePointRunTest {
                     assertTrue(all.contains("\"final-url\":\"" + FILES + "/****\""), all);
                 }
             }
+            // the site's list, after its drives, each item with its fields; the document libraries and the pages'
+            // library are no lists of their own
+            String news = "listitem:" + tenant.siteId("hr") + "/" + tenant.listId("hr-news") + "/";
+            assertEquals(3, positions.stream().filter(position -> position.startsWith(news)).count());
+            assertEquals(1, positions.stream().filter(position -> position.startsWith("list:")).count(),
+                    positions::toString);
+            assertTrue(positions.indexOf(positions.stream().filter(position -> position.startsWith(news)).findFirst()
+                    .orElseThrow()) > positions.indexOf(positions.stream().filter(position -> position.startsWith(
+                    "item:" + tenant.driveId("hr-policies"))).reduce((first, last) -> last).orElseThrow()));
+            Message welcome = engineCase.messages(TOPIC).stream().filter(message -> message.position()
+                    .startsWith(news + tenant.listItemId("hr-news", "welcome") + ":")).findFirst().orElseThrow();
+            assertEquals("Welcome", json(welcome.contents().get("listitem")).path("fields").path("Title").asText());
+            // the site's pages, by name, each with its canvas layout
+            String pages = "page:" + tenant.siteId("hr") + "/";
+            List<Message> written = engineCase.messages(TOPIC).stream()
+                    .filter(message -> message.position().startsWith(pages)).toList();
+            assertEquals(List.of(pages + tenant.pageId("hr", "Benefits"), pages + tenant.pageId("hr", "Home")),
+                    written.stream().map(message -> message.position().substring(0,
+                            message.position().lastIndexOf(':'))).toList());
+            assertEquals("<p>Our benefits</p>", json(written.getFirst().contents().get("page")).path("canvasLayout")
+                    .path("horizontalSections").get(0).path("columns").get(0).path("webparts").get(0)
+                    .path("innerHtml").asText());
             StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC),
                     GOLDEN.resolve("sharepoint-full.txt"));
+        }
+    }
+
+    @Test
+    void aRunStoppedAnywhereAndResumedWritesTheFullRun() throws InterruptedException {
+        List<Message> reference;
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(example()).assertCompleted();
+            reference = engineCase.messages(TOPIC);
+        }
+        // a stop at a site's record, a drive's item, a list's item and a page: each resumed gives the full run
+        for (String kind : List.of("site:", "drive:", "item:", "list:", "listitem:", "page:")) {
+            List<String> ofKind = reference.stream().map(Message::position)
+                    .filter(position -> position.startsWith(kind)).toList();
+            String stop = ofKind.get(Math.min(1, ofKind.size() - 1));
+            layOut();
+            try (SpecificationCase engineCase = tenantCase()) {
+                Ending refused = engineCase.run(example(), RefusingContentStore.refusingFrom(engineCase.store(),
+                        TOPIC, stop));
+                assertEquals(WorkerStatus.FAILED, refused.status(), stop);
+                List<Message> interrupted = engineCase.messages(TOPIC);
+                engineCase.run(example()).assertCompleted();
+                assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted,
+                        engineCase.messages(TOPIC)), stop);
+                StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC),
+                        GOLDEN.resolve("sharepoint-full.txt"));
+            }
         }
     }
 
@@ -162,6 +215,10 @@ class SharePointRunTest {
                     .file("hr-policies", "remote.txt", "Remote work").removeSite("hr-archive")
                     .site("sales", "/sites/sales").drive("sales", "sales-docs", "Documents")
                     .file("sales-docs", "deals.txt", "Deals");
+            tenant.listItem("hr-news", "welcome", "Welcome, all").deleteListItem("hr-news", "party")
+                    .page("hr", "Benefits", "<p>Our new benefits</p>");
+            String home = tenant.pageId("hr", "Home");
+            tenant.removePage("hr", "Home");
             engineCase.run(example()).assertCompleted();
 
             List<String> second = positions(engineCase).subList(first.size(), positions(engineCase).size());
@@ -172,6 +229,17 @@ class SharePointRunTest {
             assertTrue(second.contains("site:" + archive + ":gone:2"), second::toString);
             assertTrue(second.contains("drive:" + archiveDocs + ":gone:2"), second::toString);
             assertTrue(second.stream().anyMatch(position -> position.startsWith("site:" + tenant.siteId("sales"))));
+            String news = "listitem:" + tenant.siteId("hr") + "/" + tenant.listId("hr-news") + "/";
+            assertEquals(List.of(news + tenant.listItemId("hr-news", "welcome"),
+                            news + tenant.listItemId("hr-news", "party") + ":deleted:2"),
+                    second.stream().filter(position -> position.startsWith(news))
+                            .map(position -> position.endsWith(":deleted:2") ? position
+                                    : position.substring(0, position.lastIndexOf(':'))).toList());
+            String pages = "page:" + tenant.siteId("hr") + "/";
+            assertEquals(List.of(pages + tenant.pageId("hr", "Benefits"), pages + home + ":gone:2"),
+                    second.stream().filter(position -> position.startsWith(pages))
+                            .map(position -> position.endsWith(":gone:2") ? position
+                                    : position.substring(0, position.lastIndexOf(':'))).toList());
             for (String position : second) {
                 assertFalse(first.contains(position), position);
             }
@@ -197,13 +265,182 @@ class SharePointRunTest {
                     .map(ScriptedSource.Received::target)
                     .filter(target -> target.matches("/v1\\.0/drives/[^/]+/root/delta\\?token=\\d{4}-.*")).toList();
             assertEquals(4, times.size(), times::toString);
-            assertEquals(List.of(), restarts(engineCase));
+            String news = "list:" + tenant.siteId("hr") + "/" + tenant.listId("hr-news");
+            assertEquals(List.of(news + " " + Codes.RESYNC), restarts(engineCase));
 
             tenant.file("hr-docs", "handbook.txt", "The handbook, third edition").refuseTimes();
             engineCase.run(example()).assertCompleted();
             List<String> restarted = restarts(engineCase);
-            assertEquals(4, restarted.size(), restarted::toString);
+            assertEquals(6, restarted.size(), restarted::toString);
             assertTrue(restarted.contains("drive:" + tenant.driveId("hr-docs") + " " + Codes.RESYNC), restarted::toString);
+        }
+    }
+
+    @Test
+    void aResyncListsEachDriveAndListAgainAfterItsRestart() throws InterruptedException {
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(example()).assertCompleted();
+            int first = positions(engineCase).size();
+            tenant.file("hr-docs", "leave.txt", "Leave, longer").listItem("hr-news", "lunch", "Lunch at noon")
+                    .forgetDeltaLinks().refuseTimes();
+            engineCase.run(example()).assertCompleted();
+            // every drive and the list started over: each lists every item again, after its restart
+            List<String> restarted = restarts(engineCase);
+            assertEquals(5, restarted.size(), restarted::toString);
+            List<String> second = positions(engineCase).subList(first, positions(engineCase).size());
+            assertTrue(second.stream().anyMatch(position -> position.startsWith("item:" + tenant.driveId("hr-docs")
+                    + "/" + tenant.itemId("hr-docs", "leave.txt") + ":") && position.endsWith(",2")), second::toString);
+            StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC),
+                    GOLDEN.resolve("sharepoint-resynced.txt"));
+        }
+    }
+
+    @Test
+    void versionsAllStoresEachPreviousVersionOnceAcrossPasses() throws InterruptedException {
+        tenant.file("hr-docs", "handbook.txt", "The handbook, second edition");
+        String versions = example().replace("versions latest", "versions all");
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(versions).assertCompleted();
+            Message handbook = latest(engineCase, "handbook.txt");
+            // the first pass lists the drive from its start: every previous version
+            assertEquals(List.of("2.0", "1.0"), ids(handbook.contents().get("versions")));
+            // Graph gives each version a pre-authenticated URL, a credential: the stored list holds none
+            assertTrue(engineCase.source().requests().stream().anyMatch(request -> request.path()
+                    .endsWith("/versions")));
+            assertFalse(handbook.text("versions").contains("downloadUrl"), handbook.text("versions"));
+            assertFalse(handbook.text("versions").contains("tempauth"), handbook.text("versions"));
+            assertEquals("The handbook", handbook.text("version/1.0"));
+            assertFalse(handbook.contents().containsKey("version/2.0"));
+            assertEquals("The handbook, second edition", handbook.text("content"));
+
+            // two edits between passes: the version between them is new to the next pass, the ones before are not
+            tenant.file("hr-docs", "handbook.txt", "The handbook, third edition")
+                    .file("hr-docs", "handbook.txt", "The handbook, fourth edition");
+            engineCase.run(versions).assertCompleted();
+            handbook = latest(engineCase, "handbook.txt");
+            assertEquals(List.of("4.0", "3.0", "2.0", "1.0"), ids(handbook.contents().get("versions")));
+            assertEquals(List.of("content", "item", "manifest.json", "version/3.0", "versions"),
+                    handbook.contents().keySet().stream().sorted().toList());
+            assertEquals("The handbook, third edition", handbook.text("version/3.0"));
+        }
+    }
+
+    @Test
+    void versionsAllWithFilesNoneStoresEachFilesListOfVersionsAndNoDocument() throws InterruptedException {
+        tenant.file("hr-docs", "handbook.txt", "The handbook, second edition");
+        String text = example().replace("versions latest", "versions all").replace("files up to 2048 MB",
+                "files none");
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(text).assertCompleted();
+            Message handbook = latest(engineCase, "handbook.txt");
+            assertEquals(List.of("item", "manifest.json", "versions"),
+                    handbook.contents().keySet().stream().sorted().toList());
+            assertEquals(List.of("2.0", "1.0"), ids(handbook.contents().get("versions")));
+            assertEquals(List.of(), downloads(engineCase));
+        }
+    }
+
+    @Test
+    void aTextThatReadsLessWritesUnreadForWhatGraphStillGivesAndGoneOnlyForWhatItNoLongerDoes()
+            throws InterruptedException {
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(example()).assertCompleted();
+            int first = positions(engineCase).size();
+            // the text reads one site, its Documents, no list and no page; the archive, a subsite of hr, is read
+            String adeleDocs = tenant.driveId("adele-docs");
+            tenant.removeSite("adele");
+            String narrower = example().replace("sites all", "sites \"https://contoso.sharepoint.com/sites/hr\"")
+                    .replace("drives all", "drives Documents").replace("lists all", "lists none")
+                    .replace("site-pages all", "site-pages none");
+            engineCase.run(narrower).assertCompleted();
+            List<String> second = positions(engineCase);
+            second = second.subList(first, second.size());
+            String hr = tenant.siteId("hr");
+            assertEquals(List.of("drive:" + tenant.driveId("hr-policies") + ":unread:2",
+                            "list:" + hr + "/" + tenant.listId("hr-news") + ":unread:2",
+                            // the archive's pages were read, though it has none: no longer
+                            "pages:" + tenant.siteId("hr-archive") + ":unread:2",
+                            "pages:" + hr + ":unread:2"),
+                    second.stream().filter(position -> position.contains(":unread:")).sorted().toList());
+            // adele's site is gone from Graph: gone, with its drive
+            assertTrue(second.stream().anyMatch(position -> position.endsWith(":gone:2")
+                    && position.startsWith("site:")), second::toString);
+            assertTrue(second.contains("drive:" + adeleDocs + ":gone:2"), second::toString);
+            assertEquals(2, second.stream().filter(position -> position.contains(":gone:")).count(),
+                    second::toString);
+
+            // a site the text stops reading, which Graph still gives, is unread, its drive too
+            tenant.site("sales", "/sites/sales").drive("sales", "sales-docs", "Documents");
+            String withSales = narrower.replace("sites \"https://contoso.sharepoint.com/sites/hr\"",
+                    "sites \"https://contoso.sharepoint.com/sites/hr\", \"https://contoso.sharepoint.com/sites/sales\"");
+            engineCase.run(withSales).assertCompleted();
+            int third = positions(engineCase).size();
+            engineCase.run(narrower).assertCompleted();
+            List<String> fourth = positions(engineCase);
+            fourth = fourth.subList(third, fourth.size());
+            assertEquals(List.of("drive:" + tenant.driveId("sales-docs") + ":unread:4",
+                            "site:" + tenant.siteId("sales") + ":unread:4"),
+                    fourth.stream().filter(position -> position.contains(":unread:") || position.contains(":gone:"))
+                            .sorted().toList());
+        }
+    }
+
+    @Test
+    void aPageGraphListsAndAnswers404ForIsAskedForAgainInTheNextPass() throws InterruptedException {
+        tenant.pageMissing("hr", "Benefits", true);
+        String benefits = "page:" + tenant.siteId("hr") + "/" + tenant.pageId("hr", "Benefits") + ":";
+        String home = "page:" + tenant.siteId("hr") + "/" + tenant.pageId("hr", "Home") + ":";
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(example()).assertCompleted();
+            Message missing = engineCase.messages(TOPIC).stream()
+                    .filter(message -> message.position().startsWith(benefits)).findFirst().orElseThrow();
+            assertEquals("{}", missing.text("page-gone"));
+            assertFalse(missing.contents().containsKey("page"));
+            int first = engineCase.messages(TOPIC).size();
+
+            // the page answers again, its eTag unchanged: the next pass asks for it again, and not for Home
+            tenant.pageMissing("hr", "Benefits", false);
+            engineCase.run(example()).assertCompleted();
+            List<Message> second = engineCase.messages(TOPIC);
+            second = second.subList(first, second.size());
+            List<Message> pages = second.stream().filter(message -> message.position().startsWith("page:")).toList();
+            assertEquals(1, pages.size(), pages::toString);
+            assertTrue(pages.getFirst().position().startsWith(benefits));
+            assertEquals("<p>Our benefits</p>", json(pages.getFirst().contents().get("page")).path("canvasLayout")
+                    .path("horizontalSections").get(0).path("columns").get(0).path("webparts").get(0)
+                    .path("innerHtml").asText());
+            assertTrue(second.stream().noneMatch(message -> message.position().startsWith(home)));
+        }
+    }
+
+    // the last message of a file of hr-docs
+    private Message latest(SpecificationCase engineCase, String file) throws InterruptedException {
+        String prefix = "item:" + tenant.driveId("hr-docs") + "/" + tenant.itemId("hr-docs", file) + ":";
+        return engineCase.messages(TOPIC).stream().filter(message -> message.position().startsWith(prefix))
+                .reduce((first, last) -> last).orElseThrow();
+    }
+
+    private static List<String> ids(byte[] versions) {
+        List<String> ids = new ArrayList<>();
+        json(versions).path("value").forEach(version -> ids.add(version.path("id").asText()));
+        return ids;
+    }
+
+    @Test
+    void theTextNamesTheListsAndLeavesOutThePages() throws InterruptedException {
+        tenant.list("hr", "hr-tasks", "Team Tasks").listItem("hr-tasks", "plan", "Plan the year");
+        String named = example().replace("lists all", "lists \"Team Tasks\"")
+                .replace("site-pages all", "site-pages none");
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(named).assertCompleted();
+            List<String> positions = positions(engineCase);
+            assertEquals(List.of("list:" + tenant.siteId("hr") + "/" + tenant.listId("hr-tasks")),
+                    positions.stream().filter(position -> position.startsWith("list:"))
+                            .map(position -> position.substring(0, position.lastIndexOf(':'))).toList());
+            assertEquals(1, positions.stream().filter(position -> position.startsWith("listitem:")).count());
+            assertTrue(positions.stream().noneMatch(position -> position.startsWith("page:")), positions::toString);
+            assertTrue(engineCase.source().requests().stream().noneMatch(request -> request.path()
+                    .contains("/pages/")));
         }
     }
 
@@ -346,6 +583,33 @@ class SharePointRunTest {
                     .contains(tenant.itemId("hr-docs", "huge.bin") + ":")).findFirst().orElseThrow();
             assertEquals("{\"size\":3145728,\"most\":2097152}", huge.text("content-skipped"));
             assertFalse(huge.contents().containsKey("content"));
+        }
+    }
+
+    @Test
+    void aPreviousVersionLargerThanAMessageIsStoredInPartsAsAFileIs() throws InterruptedException {
+        String large = "0123456789".repeat(1000);
+        tenant.file("hr-docs", "large.bin", large).file("hr-docs", "large.bin", "small now")
+                .file("hr-docs", "large.bin", "smaller");
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.configure("data.collector.http.max-body-bytes", "4096");
+            engineCase.run(example().replace("versions latest", "versions all"))
+                    .assertCompleted();
+            List<Message> messages = engineCase.messages(TOPIC);
+            String position = messages.stream().map(Message::position)
+                    .filter(each -> each.contains(tenant.itemId("hr-docs", "large.bin") + ":")).findFirst()
+                    .orElseThrow();
+            List<Message> parts = messages.stream().filter(message -> message.position().startsWith(position))
+                    .toList();
+            // the first part with the item, the next ones at places of their own, right after it
+            assertEquals(List.of(position, position + "/version/1.0/part/1", position + "/version/1.0/part/2"),
+                    parts.stream().map(Message::position).toList());
+            assertEquals(large, String.join("", parts.stream().map(message -> message.text("version/1.0")).toList()));
+            assertEquals("{\"size\":10000,\"parts\":3}", parts.getFirst().text("version-parts/1.0"));
+            assertEquals("small now", parts.getFirst().text("version/2.0"));
+            assertEquals("smaller", parts.getFirst().text("content"));
+            int at = messages.indexOf(parts.getFirst());
+            assertEquals(parts, messages.subList(at, at + 3));
         }
     }
 }

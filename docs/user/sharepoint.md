@@ -1,8 +1,8 @@
 ---
 title: "Reading SharePoint"
 description: >-
-  Read the sites, document libraries and files of SharePoint Online with the connector sharepoint: the app in Entra,
-  the specification, Graph's limits, what is stored, and how a later run reads only what changed.
+  Read the sites, document libraries, files, lists and pages of SharePoint Online with the connector sharepoint: the
+  app in Entra, the specification, Graph's limits, what is stored, and how a later run reads only what changed.
 order: 10
 section: Write
 ---
@@ -10,35 +10,65 @@ section: Write
 # Reading SharePoint
 
 The connector `sharepoint 1` reads SharePoint Online through Microsoft Graph: every site the collector app can read,
-each site's document libraries (Graph calls them drives), and each file with its content. It walks each drive by its
-delta link, so the first run reads everything and each later run reads what changed since. The connector is a plug-in
-(`data-collector-connector-sharepoint`), which the image does not ship.
+each site's document libraries (Graph calls them drives), each file with its content and, when asked, its previous
+versions, each site's lists with their items, and its pages with their layout and text. It walks each drive and each
+list by its delta link, so the first run reads everything and each later run reads what changed since. The connector
+is a plug-in (`data-collector-connector-sharepoint`), which the image does not ship.
 
 ## What it reads, and in what order
 
 | Step | Graph's requests | What is written |
 |---|---|---|
 | The sites | `sites all`: `GET /sites/getAllSites`, every page; listed sites: `GET /sites/{hostname}:/{path}` each; then each site's subsites, `GET /sites/{id}/sites`. Sorted by id. | nothing yet |
-| Each site, in that order | `GET /sites/{id}/drives`, every page | the site's record and its drives' records, each when its JSON changed since a run wrote it |
-| Each drive of the site, sorted by id | its delta: `GET /drives/{id}/root/delta` the first time, the `@odata.nextLink`s, then the `@odata.deltaLink` of the last page in the next run | each item of each page, and each file's content |
-| Sites and drives gone | none | a record `gone` for each site or drive a run read and Graph no longer gives |
+| Each site, in that order | `GET /sites/{id}/drives` and `GET /sites/{id}/lists`, every page | the site's record and its drives' and lists' records, each when its JSON changed since a run wrote it |
+| Each drive of the site, sorted by id | its delta: `GET /drives/{id}/root/delta` the first time, the `@odata.nextLink`s, then the `@odata.deltaLink` of the last page in the next run; with `versions all`, `GET /drives/{d}/items/{i}/versions` and `.../versions/{v}/content` for each file | each item of each page, and each file's content and versions |
+| Each list of the site, sorted by id | its delta: `GET /sites/{s}/lists/{l}/items/delta?$expand=fields`, the same way | each item of each page, with its fields |
+| The site's pages | `GET /sites/{s}/pages/microsoft.graph.sitePage`, every page; then each page new or changed, `GET /sites/{s}/pages/{p}/microsoft.graph.sitePage?$expand=canvasLayout` | each page new or changed, with its layout |
+| Sites, drives, lists and pages no longer read | `GET /sites/{id}` for a site the pass did not find | a record `gone` for each a run read and Graph no longer gives; a record `unread` for each Graph still gives and the text no longer reads |
 
-One drive is read at a time; the files of a page are downloaded at once, up to `data.collector.worker.threads` and the
-limits of Graph's host. The order of the stream depends on the text and on Graph's answers, never on threads or
-timing.
+A list is what Graph lists as neither a document library (`documentLibrary`, read as a drive) nor the library of the
+site's pages (`webPageLibrary`, read as pages). One drive or list is read at a time; the files of a page, and the
+pages of a site, are downloaded at once, up to `data.collector.worker.threads` and the limits of Graph's host. The
+order of the stream depends on the text and on Graph's answers, never on threads or timing.
 
 | Message | Position | Contents |
 |---|---|---|
 | A site | `site:{siteId}:{hash}` | `site`, as Graph gave it |
 | A drive | `drive:{driveId}:{hash}` | `drive` |
+| A list | `list:{siteId}/{listId}:{hash}` | `list` |
 | A file or a folder | `item:{driveId}/{itemId}:{eTag}` | `item`, as delta gave it, less `@microsoft.graph.downloadUrl`; a file's `content`, as downloaded |
 | A deleted file or folder | `item:{driveId}/{itemId}:deleted:{pass}` | `item`, with Graph's `deleted` facet |
 | A file larger than one message | the file's position, then `{position}/part/1`, `/part/2`, ... | `content` in parts of at most what one message of the store holds, with `content-parts` and `content-part` records |
 | A file above `files up to` | the file's position | `item` and a record `content-skipped` (`size`, `most`) |
-| A site or drive gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}` | a record `gone` |
+| A file's versions, with `versions all` | the file's position | `versions`, Graph's list of them, newest first, the current one first, less each version's `@microsoft.graph.downloadUrl` (a credential); `version/{id}`, the bytes of each previous version new to the pass; a record `version-skipped/{id}` (`size`, `most`) for one above `files up to` |
+| A previous version larger than one message | the file's position, then `{position}/version/{id}/part/1`, `/part/2`, ... | `version/{id}` in parts, with `version-parts/{id}` and `version-part` records |
+| A list's item | `listitem:{siteId}/{listId}/{itemId}:{eTag}` | `listitem`, as delta gave it, with its `fields` |
+| A deleted list item | `listitem:{siteId}/{listId}/{itemId}:deleted:{pass}` | `listitem`, with Graph's `deleted` facet |
+| A page | `page:{siteId}/{pageId}:{eTag}` | `page`, with its `canvasLayout`: its sections, columns and web parts, a text part's `innerHtml`; a record `page-gone` when Graph lists the page and answers `404` for it, and the next pass asks for it again |
+| A site, drive, list or page gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}`, `list:{siteId}/{listId}:gone:{pass}`, `page:{siteId}/{pageId}:gone:{pass}` | a record `gone` |
+| A site, drive or list, or a site's pages, the text no longer reads | `site:{siteId}:unread:{pass}`, `drive:{driveId}:unread:{pass}`, `list:{siteId}/{listId}:unread:{pass}`, `pages:{siteId}:unread:{pass}` | a record `unread` |
 
-`{hash}` is 16 hex digits of SHA-256 of the resource's JSON, so a site or drive is written again only when it changed.
-`{eTag}` is the item's `eTag` without its quotes: a file whose content or name changed is a new position.
+`{hash}` is 16 hex digits of SHA-256 of the resource's JSON, so a site, drive or list is written again only when it
+changed. `{eTag}` is the item's or page's `eTag` without its quotes: a file whose content or name changed is a new
+position.
+
+A previous version is new to a pass when the pass lists its drive from the start, or when it was modified after the
+pass before began. Graph does not give the current version through `/versions`: it is the file's `content`. Every
+document, a file's content or a previous version, is held to the same rule: above `files up to` it gets a record,
+larger than one message it is stored in parts. With `versions all` a file's list of versions is read before its
+documents, one file at a time, since the sizes in it decide whether they are stored in parts: a drive of many files
+takes one more request, made one after another, for each file it lists. With `files none` only the list of versions
+is stored.
+
+`gone` says Graph no longer gives what a run read: a site Graph answers `404` or `410` for when asked by its id, a
+drive or list no longer in its site's listing, a page no longer in the site's pages. When the text reads less than
+before (fewer sites, `drives` or `lists` by name, `site-pages none`), what Graph still gives gets a record `unread`
+instead, and leaves the walk's state: a consumer is never told that something is gone that is not. An app that may
+no longer read a site Graph still has (`403`) gets `unread` too.
+
+Each page is a part of the walk's state of its own (its eTag), so a site may have any number of pages. A site's part
+holds a hash of each of its drives and lists, 60 to 90 bytes each, within the 64 KiB dc allows a part: a site of
+more than about 700 drives and lists together fails the run, with dc's refusal of the part's state.
 
 A file's download is `GET /drives/{d}/items/{i}/content`, which Graph answers with a redirect to a pre-authenticated
 URL at another host. dc follows it without the login's `Authorization`, and keeps the URL by its origin alone
@@ -55,7 +85,7 @@ writes it at a new position, its new eTag's, and the old item keeps the parts wr
 The example is `data-collector-connector-sharepoint/specs/sharepoint.dc`:
 
 ```dc
-specification SHAREPOINT "Every site, document library and file the collector app can read in SharePoint Online" {
+specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
   uses api 1, auth 1, sharepoint 1
   topic "sharepoint-${tenant}"
   parameter tenant = "00000000-0000-0000-0000-000000000000"
@@ -67,6 +97,7 @@ specification SHAREPOINT "Every site, document library and file the collector ap
       budget 1250 per 1m
       budget 1200000 per 24h
       cost 1 for get "/v1.0/drives/*/items/*/content"
+      cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
       cost 2
     }
   }
@@ -83,7 +114,10 @@ specification SHAREPOINT "Every site, document library and file the collector ap
     auth entra
     sites all
     drives all
+    lists all
+    site-pages all
     files up to 2048 MB
+    versions latest
   }
 }
 ```
@@ -96,30 +130,36 @@ and dc takes the issuer only as the text writes it.
 | `sites all` | Every site the app can read, with personal sites (OneDrive). `sites all except personal` leaves those out. |
 | `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). |
 | `drives all` | Every document library of each site (the default). `drives none` reads none; `drives Documents, "Shared Documents"` reads those by name. |
+| `lists all` | Every list of each site, with its items (the default). `lists none` reads none; `lists Announcements, "Team Tasks"` reads those by display name or name. |
+| `site-pages all` | Each site's pages, with their layout and text (the default). `site-pages none` reads none. |
 | `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. |
+| `versions latest` | Stores a file's content as it is now (the default). `versions all` also stores the list of its versions and the bytes of each previous version, each once, by the same rule as a file's content; with `files none` the list only. |
 
 ## Graph's limits
 
 Microsoft meters SharePoint by resource units, per app per tenant, by the tenant's licences: from 1,250 units a
 minute and 1,200,000 a day for up to 1,000 licences, to 6,250 a minute and 6,000,000 a day for the largest tenants
 (Microsoft's page *Avoid getting throttled or blocked in SharePoint Online* lists each tier). A download costs 1 unit;
-a listing and a delta page 2 (Microsoft counts a delta with a token as 1, so `cost 2` keeps under the budget). The
-example writes the budgets of the smallest tier; a larger tenant writes its own. Graph answers `429` or `503` with
-`Retry-After` when an app goes past its limits, and dc pauses the host for that long.
+a listing, a delta page and a page with its layout 2 (Microsoft counts a delta with a token as 1, so `cost 2` keeps
+under the budget); a previous version's download 1. The example writes the budgets of the smallest tier; a larger
+tenant writes its own. Graph answers `429` or `503` with `Retry-After` when an app goes past its limits, and dc
+pauses the host for that long.
 
 Never declare `503` as `blocked when` for Graph: it is how Graph says it is busy.
 
 ## A later run, and a resync
 
-A run that ends writes an `end` record; the next run is a new pass. Each drive asks for the changes since its delta
-link, and only what changed is written: a file with a new eTag, a deleted item, a new file. A run stopped in the
-middle goes on from the last committed page and writes each position once.
+A run that ends writes an `end` record; the next run is a new pass. Each drive and list asks for the changes since
+its delta link, and only what changed is written: a file or list item with a new eTag, a deleted item, a new one.
+A site's pages are listed again, and only a page with a new eTag is fetched. A run stopped in the middle goes on
+from the last committed page and writes each position once.
 
 When Graph has forgotten a delta link it answers `410`. The connector then asks for the changes since a time, ten
 minutes before the pass that gave the link began, which SharePoint takes; when Graph refuses that too, the drive is
-listed again from its start, and its `walk` record names the part and the code `sharepoint.resync`. dc writes no
-position of the drive again that the pass wrote. A second resync of a drive in a run, a `410` to the drive listed
-again from its start, fails the run; another drive may resync once in the same run.
+listed again from its start, and its `walk` record names the part and the code `sharepoint.resync`. A list's delta
+takes no time (Microsoft documents the time only for a drive's), so a list Graph refuses is listed again at once. dc
+writes no position again that the pass wrote. A second resync of a drive or a list in a run, a `410` to it listed
+again from its start, fails the run; another drive or list may resync once in the same run.
 
 ## Setting it up
 
@@ -138,5 +178,4 @@ certificate` and `audience token endpoint`: [Logins](logins.md)), and grants it 
 
 ## Not yet read
 
-Lists and their items, site pages, previous versions of a file and permissions are not read yet. An item's `shared`
-facet is in its stored JSON.
+Permissions are not read yet. An item's `shared` facet is in its stored JSON.

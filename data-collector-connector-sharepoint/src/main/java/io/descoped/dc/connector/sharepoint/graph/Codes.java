@@ -22,8 +22,8 @@ public final class Codes {
     public static final String OUT_OF_RANGE = "sharepoint.out-of-range";
 
     /**
-     * Graph refused the changes of a drive since its delta link, and since a time: the drive is listed again from its
-     * start.
+     * Graph refused the changes of a drive since its delta link, and since a time, or of a list since its delta link:
+     * the drive or the list is listed again from its start.
      */
     public static final String RESYNC = "sharepoint.resync";
 

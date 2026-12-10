@@ -1,0 +1,204 @@
+package io.descoped.dc.connector.sharepoint.graph;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.connector.Answer;
+import io.descoped.dc.api.connector.PartChanges;
+import io.descoped.dc.api.connector.WalkContext;
+import io.descoped.dc.api.connector.WalkFailedException;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+
+/**
+ * A part of the walk read by a delta of Graph's, a drive's ({@code driveItem: delta}) or a list's
+ * ({@code listItem: delta}): page by page, each page a batch committed with the part's next link, or at the last page
+ * its delta link, which the next pass starts from.
+ * <ul>
+ * <li>The state of the part: {@code pass}, {@code link}, {@code ended} (whether the link is a delta link) and
+ * {@code since}, when the pass of the link began, by Graph's clock (the {@code Date} of its first answer). A part this
+ * pass ended is passed over; one in this pass goes on at its link; one of an earlier pass asks for the changes since
+ * its delta link; one with no state lists from its start.</li>
+ * <li>A delta link Graph answers {@code 410} is asked again from a time, ten minutes before {@code since}, when the
+ * delta takes a time (a drive's: "only supported on OneDrive for Business and SharePoint"); when that is refused too,
+ * or the delta takes no time (a list's), the part is listed again from its start ({@code sharepoint.resync}). A second
+ * in a run fails the walk. Graph's {@code Location} is never followed.</li>
+ * </ul>
+ */
+public final class DeltaPart {
+
+    private static final Duration BEFORE_SINCE = Duration.ofMinutes(10);
+
+    /**
+     * What the walk does with a page of the delta, before dc commits it.
+     */
+    @FunctionalInterface
+    public interface Pages {
+        /**
+         * Asks for the places of the page's elements, in the page's order.
+         *
+         * @param page the answer
+         * @param json its JSON
+         * @throws InterruptedException when the run was stopped
+         */
+        void page(Answer page, JsonNode json) throws InterruptedException;
+    }
+
+    private final Graph graph;
+    private final WalkContext context;
+    private final String part;
+    private final String start;
+    private final long pass;
+    private final boolean times;
+    private final String what;
+    private boolean whole;
+    private Instant changedAfter;
+
+    /**
+     * A part read by its delta.
+     *
+     * @param graph Graph
+     * @param part  the part's key
+     * @param start the path of the delta's start, such as {@code /drives/{id}/root/delta}
+     * @param pass  the pass
+     * @param times whether the delta takes a time ({@code token=<ISO 8601>})
+     * @param what  what is read, for a failure: {@code a drive's delta}
+     */
+    public DeltaPart(Graph graph, String part, String start, long pass, boolean times, String what) {
+        this.graph = graph;
+        this.context = graph.context();
+        this.part = part;
+        this.start = start;
+        this.pass = pass;
+        this.times = times;
+        this.what = what;
+    }
+
+    /**
+     * Whether this pass lists the part from its start, and not the changes since an earlier pass: also after a
+     * restart. Known once {@link #walk} gives its first page.
+     *
+     * @return whether it does
+     */
+    public boolean whole() {
+        return whole;
+    }
+
+    /**
+     * When the pass whose changes this pass reads began, by Graph's clock: what changed after it is new to this pass.
+     * {@code null} when the pass lists the part from its start, or the time is not known.
+     *
+     * @return the time, or {@code null}
+     */
+    public Instant changedAfter() {
+        return changedAfter;
+    }
+
+    /**
+     * Reads the part's delta to its end in this pass, or not at all when this pass ended it.
+     *
+     * @param pages what the walk does with each page
+     * @throws InterruptedException when the run was stopped
+     */
+    public void walk(Pages pages) throws InterruptedException {
+        JsonNode state = context.state().part(part).map(Graph::json).orElse(null);
+        boolean inPass = state != null && state.path("pass").asLong() == pass;
+        if (inPass && state.path("ended").asBoolean()) {
+            return;
+        }
+        String url = state == null ? start : state.path("link").asText(start);
+        boolean fromDeltaLink = state != null && !inPass;
+        String sinceBefore = state == null ? null : Graph.text(state, "since");
+        String since = inPass ? sinceBefore : null;
+        // a part in this pass goes on as it began: from its start when it has no since of an earlier pass in it
+        whole = state == null || inPass && state.path("whole").asBoolean();
+        changedAfter = whole ? null : instant(inPass ? Graph.text(state, "after") : sinceBefore);
+        boolean triedTime = false;
+        boolean restarted = false;
+        while (true) {
+            Answer page = graph.get(url);
+            if (page.status() == 410) {
+                Instant time = instant(sinceBefore);
+                if (times && fromDeltaLink && !triedTime && time != null) {
+                    url = start + "?token=" + DateTimeFormatter.ISO_INSTANT.format(time.minus(BEFORE_SINCE));
+                    triedTime = true;
+                    continue;
+                }
+                if (restarted) {
+                    throw Graph.failed(Codes.RESYNC, what + ", listed again from its start,", page);
+                }
+                context.restarted(part, Codes.RESYNC);
+                restarted = true;
+                fromDeltaLink = false;
+                whole = true;
+                changedAfter = null;
+                since = null;
+                url = start;
+                continue;
+            }
+            if (page.status() != 200) {
+                throw Graph.failed(Codes.REFUSED, "a page of " + what, page);
+            }
+            if (since == null) {
+                since = page.header("Date").map(DeltaPart::date).orElse(null);
+            }
+            JsonNode json = Graph.json(page);
+            pages.page(page, json);
+            String next = Graph.text(json, Graph.NEXT_LINK);
+            String delta = Graph.text(json, Graph.DELTA_LINK);
+            if (next == null && delta == null) {
+                throw new WalkFailedException(Codes.NO_LINK + ": a page of " + what + " has neither a next link"
+                        + " nor a delta link");
+            }
+            ObjectNode now = Graph.object();
+            now.put("pass", pass);
+            now.put("link", next != null ? next : delta);
+            now.put("ended", next == null);
+            if (since != null) {
+                now.put("since", since);
+            }
+            if (next != null) {
+                // what a pass that goes on needs to read as this one began
+                now.put("whole", whole);
+                if (changedAfter != null) {
+                    now.put("after", DateTimeFormatter.ISO_INSTANT.format(changedAfter));
+                }
+            }
+            context.commit(PartChanges.none().put(part, now.toString()));
+            if (next == null) {
+                return;
+            }
+            url = next;
+        }
+    }
+
+    // an HTTP date as an instant in ISO 8601, or null
+    private static String date(String header) {
+        try {
+            return DateTimeFormatter.ISO_INSTANT.format(ZonedDateTime.parse(header,
+                    DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
+
+    /**
+     * An instant in ISO 8601, or {@code null}.
+     *
+     * @param iso the text, or {@code null}
+     * @return the instant, or {@code null} when it is none
+     */
+    public static Instant instant(String iso) {
+        if (iso == null) {
+            return null;
+        }
+        try {
+            return Instant.parse(iso);
+        } catch (DateTimeParseException _) {
+            return null;
+        }
+    }
+}
