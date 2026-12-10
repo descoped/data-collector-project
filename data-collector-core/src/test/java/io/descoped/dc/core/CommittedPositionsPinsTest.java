@@ -20,10 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /*
  * Pins of what a run does with positions that are already on its topic, on the engine as it is: what an earlier run
  * committed is never written again (#71), also when the text has no resume. When a worker starts, it reads the topic's
- * last position (the entry mark) and its page topic's last position; in the first page of the run, every entry up to
- * and including the entry mark, in the page's order, counts as committed: the worker discards it instead of
- * publishing it. So a second run of a text without resume, over the same answer, leaves the topic as it was, and an
- * entry the source puts before the mark is never written. The store is the case's, wrapped to write down the publishes
+ * last position (the entry mark) and its page topic's last record. A list that ended skips the entries its end
+ * released, wherever the source puts them now: the worker discards them instead of publishing them. So a second run
+ * of a text without resume, over the same answer, leaves the topic as it was, and an entry the source adds anywhere is
+ * written. On the open page, every entry up to and including the entry mark, in the page's order, counts as
+ * committed, so an entry the source puts before the mark there is never written. The store is the case's, wrapped to write down the publishes
  * and the discards of positions the run makes, so the test shows it is the worker that leaves them out, not the store.
  * Each test is the text of a specification (EngineCase) against a source it scripts.
  */
@@ -104,17 +105,65 @@ class CommittedPositionsPinsTest {
         }
     }
 
-    // an entry the source puts before the entry mark is taken as committed and never written, though no run wrote it:
-    // a record lost
+    // an entry the source puts before the last entry of a list that ended is written: the list skips the entries its
+    // end released, wherever they are now
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatANewEntryBeforeTheEntryMarkIsNeverWritten() throws Exception {
+    void thatANewEntryBeforeTheLastEntryOfAnEndedListIsWritten() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             run(engineCase, "1", "2");
             List<String> calls = run(engineCase, "0", "1", "2");
 
-            assertEquals(List.of("discard committed 0", "discard committed 1", "discard committed 2"), sorted(calls));
+            assertEquals(List.of("discard committed 1", "discard committed 2", "publish committed 0"), sorted(calls));
+            assertEquals(List.of("1", "2", "0"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // a list whose last entry is gone writes only what it gained, not every entry again
+    @Test
+    @Timeout(60)
+    void thatAListWhoseLastEntryIsGoneWritesOnlyWhatItGained() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            run(engineCase, "1", "2");
+            List<String> calls = run(engineCase, "1", "3");
+
+            assertEquals(List.of("discard committed 1", "publish committed 3"), sorted(calls));
+            assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // on the open page, an entry the source puts before the entry mark is taken as committed and never written, though
+    // no run wrote it: a record lost. The first run's limit cuts the feed's page after its first entry, so the page is
+    // open; the next run reads it again with an entry before that one
+    @Test
+    @Tag("odd")
+    @Timeout(60)
+    void thatANewEntryBeforeTheEntryMarkOfTheOpenPageIsNeverWritten() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            String feed = """
+                    specification COMMITTED "an open page" {
+                      uses api 1, jq 1
+                      topic "committed"
+
+                      feed list "https://source.test/items?page=${page}" {
+                        start page = 0
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
+                        next page = jq '.next'
+                      }
+                    }
+                    """;
+            AtomicReference<Answer> answer = new AtomicReference<>(list("1", "2"));
+            engineCase.source().script(request -> answer.get());
+            engineCase.settings().stopAtNumberOfIterations(1);
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(feed).status());
+            assertEquals(List.of("1"), engineCase.positions(TOPIC));
+
+            answer.set(list("0", "1", "2"));
+            engineCase.settings().stopAtNumberOfIterations(null);
+            assertEquals(WorkerStatus.COMPLETED, engineCase.run(feed).status());
+
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
         }
     }

@@ -135,13 +135,15 @@ class CrashResumeTest {
     // the pages of the feed to 50, by their paging value
     static final List<String> PAGES = List.of("1", "11", "21", "31", "41");
 
-    // the paging value of each page kept on the topic's pages, in order
+    // the paging value of each page kept on the topic's pages, in order: the field page of each page record's mark
     static List<String> pages(ContentStore contentStore, String topic) throws InterruptedException, IOException {
         List<String> pages = new ArrayList<>();
         ContentStreamConsumer consumer = contentStore.contentStream().consumer(topic + "-pages");
         ContentStreamBuffer buffer;
         while ((buffer = consumer.receive(2, TimeUnit.SECONDS)) != null) {
-            pages.add(new ObjectMapper().readTree(buffer.position()).get("page").asText());
+            if (new ObjectMapper().readTree(buffer.position()).path("kind").asText().equals("page")) {
+                pages.add(new ObjectMapper().readTree(buffer.get("mark")).get("page").asText());
+            }
         }
         return pages;
     }

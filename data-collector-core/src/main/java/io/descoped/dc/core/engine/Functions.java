@@ -2,6 +2,7 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
@@ -70,7 +71,7 @@ final class Functions {
     private final Values values;
     private final ItemFanOut items;
     private final StreamWriter writer;
-    private final CommittedPositions committed;
+    private final TopicState committed;
     private final Processes processes;
     private final Secrets secrets;
     private final EngineEvents events;
@@ -83,7 +84,7 @@ final class Functions {
     private final StartRun start;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
-              ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
+              ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
               Rehearsal rehearsal, StartRun start) {
         this.functions = functions;
@@ -130,7 +131,7 @@ final class Functions {
      * @param start the frame of the start
      */
     void start(String id, Frame start) {
-        run(functions.get(id), start.variables(), start);
+        run(functions.get(id), start.variables(), start.startOf(id));
     }
 
     /**
@@ -142,7 +143,7 @@ final class Functions {
      * @param page       the page
      */
     void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
-        request((Request) functions.get(id), variables, Frame.start(variables, parameters), page, null);
+        request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null);
     }
 
     /**
@@ -337,32 +338,49 @@ final class Functions {
         }
     }
 
-    // the steps in order; the next value is read at the items; a response without items ends the steps
+    // the steps in order; the next value is read at the items; a response without items ends the steps. The items of a
+    // request function or a journey are a list (a listing of one page); those of a feed's page are the feed's
     private void runSteps(String id, List<Step> steps, Frame frame, TaskGroup group, Page page, Runnable next) {
-        for (Step step : steps) {
+        for (int index = 0; index < steps.size(); index++) {
+            Step step = steps.get(index);
+            int at = index;
             if (step instanceof Items itemsStep) {
-                if (!items.run(itemsStep, id, frame, group, page, next, item -> item(itemsStep, item))) {
+                Listing listing = page != null ? page.listing() : list(id, frame);
+                if (!items.run(itemsStep, id, frame, group, page, listing, next, item -> item(itemsStep, item, at))) {
                     return;
                 }
             } else {
-                step(step, frame);
+                step(step, frame, at);
             }
         }
     }
 
-    private void item(Items itemsStep, Frame item) {
-        for (Step step : itemsStep.steps()) {
-            step(step, item);
+    // the listing of the items of a request function or a journey, as its call path reaches them
+    private Listing list(String id, Frame frame) {
+        Function function = functions.get(id);
+        Map<String, List<Value>> headers = function instanceof Request request ? request.headers() : Map.of();
+        String values = Listing.values(function.parameters(), headers, frame.variables(), secrets.in(id));
+        try {
+            return Listing.of(Listing.LIST, frame.path(), id, values, committed);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
         }
     }
 
-    // a step starts only while the run is not stopped
-    private void step(Step step, Frame frame) {
+    private void item(Items itemsStep, Frame item, int at) {
+        for (Step step : itemsStep.steps()) {
+            step(step, item, at);
+        }
+    }
+
+    // a step starts only while the run is not stopped; a call's path names the index of the step it is in, at
+    private void step(Step step, Frame frame, int at) {
         control.check();
         switch (step) {
-            case Call call -> call(call, frame);
+            case Call call -> call(call, frame, at);
             case Store store -> store(store, frame);
-            case Each each -> each(each, frame);
+            case Each each -> each(each, frame, at);
             case ProcessStep process -> processes.run(process, frame);
             case Items _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
         }
@@ -370,10 +388,10 @@ final class Functions {
 
     // a call runs its function; in a dry run it is told, with the request its function would send first, and not
     // followed
-    private void call(Call call, Frame frame) {
+    private void call(Call call, Frame frame, int at) {
         Map<String, Object> arguments = arguments(call, frame);
         if (rehearsal == null) {
-            run(functions.get(call.target()), arguments, frame);
+            run(functions.get(call.target()), arguments, frame.called(at, call.target()));
         } else {
             rehearsal.called(call, arguments, firstRequest(call, arguments, frame.parameters()), frame.slot());
         }
@@ -412,13 +430,13 @@ final class Functions {
     }
 
     // the steps of an each run on each element of its split, in order, each element in a frame of its own
-    private void each(Each each, Frame frame) {
+    private void each(Each each, Frame frame, int at) {
         for (Doc part : queries.items(each.split(), frame.document(), frame.variables())) {
             // the element is written before its steps run, as it was split
             part.bytes();
             Frame element = frame.element(part);
             for (Step step : each.steps()) {
-                step(step, element);
+                step(step, element, at);
             }
         }
     }

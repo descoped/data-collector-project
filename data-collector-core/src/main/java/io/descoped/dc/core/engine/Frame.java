@@ -20,9 +20,12 @@ import java.util.Map;
  * @param isItem     whether the frame is the item itself, whose {@code store} stores the item; under a call or in an
  *                   {@code each}, a {@code store} stores the function's response
  * @param retry      the {@code retry while} rule of the nearest {@code get} on the path that has one, or {@code null}
+ * @param path       the call path of the frame's function from the start function: the start function's id, and for
+ *                   each call on the way, the index of its step and the function it calls ({@link #called}); the
+ *                   key of the function's listing is made from it ({@link Listing})
  */
 record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response, Slot slot,
-             boolean isItem, Retry retry) {
+             boolean isItem, Retry retry, String path) {
 
     /**
      * The frame of a run's start, before any request: its variables are the parameters.
@@ -42,7 +45,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @return the frame
      */
     static Frame start(Map<String, Object> variables, Map<String, Object> parameters) {
-        return new Frame(new LinkedHashMap<>(variables), parameters, null, null, null, false, null);
+        return new Frame(new LinkedHashMap<>(variables), parameters, null, null, null, false, null, "");
     }
 
     /**
@@ -55,7 +58,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      */
     Frame function(Map<String, Object> variables, Fetched response, Retry retry) {
         return new Frame(new LinkedHashMap<>(variables), parameters, response.document(), response, slot, false,
-                retry);
+                retry, path);
     }
 
     /**
@@ -67,7 +70,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @return the frame
      */
     Frame item(Map<String, Object> variables, Doc item, Slot itemSlot) {
-        return new Frame(new LinkedHashMap<>(variables), parameters, item, response, itemSlot, true, retry);
+        return new Frame(new LinkedHashMap<>(variables), parameters, item, response, itemSlot, true, retry, path);
     }
 
     /**
@@ -77,7 +80,29 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @return the frame, with a copy of the variables
      */
     Frame element(Doc element) {
-        return new Frame(new LinkedHashMap<>(variables), parameters, element, response, slot, false, retry);
+        return new Frame(new LinkedHashMap<>(variables), parameters, element, response, slot, false, retry, path);
+    }
+
+    /**
+     * The frame a function starts in as the start of a run, or alone: its call path is its id.
+     *
+     * @param function the function's id
+     * @return the frame, with the same variables
+     */
+    Frame startOf(String function) {
+        return new Frame(variables, parameters, document, response, slot, isItem, retry, function);
+    }
+
+    /**
+     * The frame a call is made from: the call path of the function it calls.
+     *
+     * @param step     the index of the call's step in the steps of its function, or of the items or each step it is in
+     * @param function the id of the function it calls
+     * @return the frame, with the same variables
+     */
+    Frame called(int step, String function) {
+        return new Frame(variables, parameters, document, response, slot, isItem, retry,
+                path + "#" + step + ">" + function);
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseRunner.CaseOutcome;
@@ -9,9 +10,10 @@ import io.descoped.dc.core.CrawlRunner.Commit;
 import io.descoped.dc.core.CrawlRunner.CrawlOutcome;
 import io.descoped.dc.core.CrawlRunner.CrawlRun;
 import io.descoped.dc.core.crawl.CrawlMark;
-import io.descoped.dc.core.engine.PageMark;
+import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.testkit.StreamGuarantees;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -49,6 +51,8 @@ import java.util.stream.IntStream;
  * </ul>
  */
 final class CaseGuarantees {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private CaseGuarantees() {
     }
@@ -96,28 +100,57 @@ final class CaseGuarantees {
                 .toList();
     }
 
-    // each kept page once, in order, under the mark of the feed, and every entry of it in the stream; one get keeps
+    // each kept page once, in order, as a record of the feed, and every entry of it in the stream; one get keeps
     // no page
     private static void pages(List<String> broken, String run, CaseShape shape, CaseRun result) {
+        List<StreamMessage> kept = result.pages().stream()
+                .filter(page -> kind(page.position()).equals(RecordPosition.PAGE)).toList();
         if (!shape.feeds()) {
-            check(broken, result.pages().isEmpty(), run + " keeps no pages: " + result.pagePositions());
+            check(broken, kept.isEmpty(), run + " keeps no pages: " + result.pagePositions());
             return;
         }
-        List<PageMark> marks = result.pagePositions().stream().map(PageMark::parse).toList();
-        check(broken, marks.stream().allMatch(mark -> mark != null && "page".equals(mark.feed())),
-                run + " keeps each page under the mark of the feed: " + result.pagePositions());
+        List<JsonNode> marks = kept.stream().map(CaseGuarantees::mark).toList();
+        check(broken, marks.stream().allMatch(mark -> mark != null && "page".equals(mark.path("function").asText())),
+                run + " keeps each page as a record of the feed: " + result.pagePositions());
         if (marks.contains(null)) {
             return;
         }
-        List<Integer> pages = marks.stream().map(mark -> Integer.valueOf(String.valueOf(mark.page()))).toList();
+        // a page read again whose entries were all written before is kept again, without its body
+        List<Integer> pages = kept.stream().filter(CaseGuarantees::hasPage)
+                .map(page -> mark(page).path("page").asInt()).toList();
         check(broken, IntStream.range(1, pages.size()).allMatch(i -> pages.get(i) > pages.get(i - 1)),
                 run + " keeps each page once, in order: " + pages);
         Set<String> written = new HashSet<>(result.positions());
-        for (int page : pages) {
+        for (int page : marks.stream().map(mark -> mark.path("page").asInt()).toList()) {
             List<String> entries = entries(shape, page).stream().map(String::valueOf).toList();
             check(broken, written.containsAll(entries),
                     run + " keeps the page " + page + " only when every entry of it is in the stream: " + entries);
         }
+    }
+
+    // the kind of a record of the page topic, or none when its position is not of layout 1
+    private static String kind(String position) {
+        RecordPosition record = RecordPosition.parse(position);
+        return record == null ? "" : record.kind();
+    }
+
+    // whether a record of the page topic has the page beside its mark
+    private static boolean hasPage(StreamMessage message) {
+        return message.contents().stream().anyMatch(content -> content.startsWith("page="));
+    }
+
+    // the mark of a record of the page topic, as a run read it, or null
+    private static JsonNode mark(StreamMessage message) {
+        for (String content : message.contents()) {
+            if (content.startsWith("mark=")) {
+                try {
+                    return JSON.readTree(content.substring("mark=".length()));
+                } catch (IOException _) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -196,9 +229,15 @@ final class CaseGuarantees {
     // each commit record at its mark, the crawl's, numbered from 1 in order, of one fingerprint; every entry of a
     // committed batch in the stream, and the stream at most one batch past the last commit
     private static void commits(List<String> broken, String run, CrawlRun result) {
-        List<CrawlMark> marks = result.commits().stream().map(commit -> CrawlMark.parse(commit.position())).toList();
+        List<CrawlMark> marks = result.commits().stream().map(commit -> CrawlMark.of(commit.mark())).toList();
+        List<RecordPosition> positions = result.commits().stream()
+                .map(commit -> RecordPosition.parse(commit.position())).toList();
         boolean atMarks = marks.stream().noneMatch(Objects::isNull) && result.commits().stream()
-                .noneMatch(commit -> commit.commitRecord() == null);
+                .noneMatch(commit -> commit.commitRecord() == null)
+                && positions.stream().noneMatch(Objects::isNull)
+                && IntStream.range(0, positions.size()).allMatch(i -> positions.get(i).n() == i + 1
+                && RecordPosition.COMMIT.equals(positions.get(i).kind())
+                && positions.get(i).key().equals(positions.getFirst().key()));
         check(broken, atMarks, run + " keeps each commit record at a mark of the crawl: " + result.commits());
         if (!atMarks) {
             return;

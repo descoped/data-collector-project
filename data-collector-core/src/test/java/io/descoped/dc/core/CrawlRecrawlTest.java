@@ -552,8 +552,8 @@ class CrawlRecrawlTest {
             crawl.store().publish(to, message.position());
         }
         for (Message message : crawl.messages(from + "-pages")) {
-            crawl.store().addPaginationDocument(to, message.position(), "commit",
-                    message.text("commit").getBytes(StandardCharsets.UTF_8), null);
+            crawl.store().addPaginationDocument(to, message.position(), "mark", message.contents().get("mark"),
+                    "commit", message.text("commit").getBytes(StandardCharsets.UTF_8), null);
         }
     }
 

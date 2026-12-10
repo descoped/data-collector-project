@@ -1,18 +1,18 @@
 package io.descoped.dc.core.crawl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
 import java.util.Objects;
 
 /**
- * The position of a commit record of a crawl in its topic's page topic ({@code <topic>-pages}): a JSON object with,
- * in this order, {@code crawl}, the id of the crawl, {@code fingerprint}, the crawl's {@link Fingerprint}, and
- * {@code commit}, the number of the commit, from 1. A feed's page mark has a {@code feed} and no {@code crawl}, so a
- * feed and a crawl never take the other's mark for their own.
+ * What the mark of a crawl's commit record holds of the crawl, in its topic's page topic ({@code <topic>-pages}): the
+ * fields {@code crawl}, the id of the crawl, {@code fingerprint}, the crawl's {@link Fingerprint}, and {@code commit},
+ * the number of the commit, from 1. The record's position holds none of them: it is the position of every record of
+ * the page topic, numbered, of the kind {@code commit} and the crawl's key.
  *
  * @param crawl       the id of the crawl
  * @param fingerprint the crawl's fingerprint
@@ -43,42 +43,47 @@ public record CrawlMark(String crawl, String fingerprint, long commit) {
     }
 
     /**
-     * The mark as a position of the page topic.
+     * The fields of the mark, in the order written.
      *
-     * @return the position
+     * @return the fields
      */
-    public String position() {
+    public ObjectNode fields() {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put(CRAWL, crawl);
         node.put(FINGERPRINT, fingerprint);
         node.put(COMMIT, commit);
+        return node;
+    }
+
+    /**
+     * The crawl's fields of the mark of a record.
+     *
+     * @param mark the mark, as the page topic holds it, or {@code null}
+     * @return the crawl's fields, or {@code null} when the mark is none, or not of a crawl's commit
+     */
+    public static CrawlMark of(byte[] mark) {
+        if (mark == null) {
+            return null;
+        }
         try {
-            return JSON.writeValueAsString(node);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A crawl mark is plain JSON", e);
+            return of(JSON.readTree(mark));
+        } catch (IOException _) {
+            return null;
         }
     }
 
     /**
-     * The mark a position of a page topic is.
+     * The crawl's fields of a mark.
      *
-     * @param position the position, or {@code null}
-     * @return the mark, or {@code null} when the position is none, or not a crawl's
+     * @param node the mark, or {@code null}
+     * @return the crawl's fields, or {@code null} when the mark is none, or not of a crawl's commit
      */
-    public static CrawlMark parse(String position) {
-        if (position == null || !position.startsWith("{")) {
+    public static CrawlMark of(JsonNode node) {
+        if (node == null || !node.isObject() || !node.path(CRAWL).isTextual() || !node.path(FINGERPRINT).isTextual()
+                || !node.path(COMMIT).canConvertToLong() || !node.path(COMMIT).isIntegralNumber()
+                || node.get(COMMIT).longValue() < 1) {
             return null;
         }
-        try {
-            JsonNode node = JSON.readTree(position);
-            if (!node.isObject() || !node.path(CRAWL).isTextual() || !node.path(FINGERPRINT).isTextual()
-                    || !node.path(COMMIT).canConvertToLong() || !node.path(COMMIT).isIntegralNumber()
-                    || node.get(COMMIT).longValue() < 1) {
-                return null;
-            }
-            return new CrawlMark(node.get(CRAWL).asText(), node.get(FINGERPRINT).asText(), node.get(COMMIT).longValue());
-        } catch (JsonProcessingException _) {
-            return null;
-        }
+        return new CrawlMark(node.get(CRAWL).asText(), node.get(FINGERPRINT).asText(), node.get(COMMIT).longValue());
     }
 }

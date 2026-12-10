@@ -104,8 +104,8 @@ final class DryRunStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content,
-                                      FetchInfo fetchInfo) {
+    public void addPaginationDocument(String topic, String position, String recordKey, byte[] record,
+                                      String contentKey, byte[] content, FetchInfo fetchInfo) {
         // a dry run keeps no page: the engine tells where it would
     }
 

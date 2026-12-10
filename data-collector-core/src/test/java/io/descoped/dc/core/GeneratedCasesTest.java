@@ -28,6 +28,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p>
  * Every made-up crawl that ends is recrawled on its unchanged site, and the recrawl is held to the crawl
  * ({@link CrawlRunner.Recrawls}).
+ * <p>
+ * Made-up cases of more than one listing ({@link ListingGenerator}: a list then a feed, two lists, two feeds, a job
+ * created again with a new id) run three times on one topic, with a fault, resumed, and after the source grew, each
+ * held to the reference ({@link ListingOracle}); {@code -Dcomparison.seed=... -Dcomparison.listing=...} runs one
+ * again alone, {@code -Dcomparison.listings=...} more.
  */
 @ExtendWith(TestServerExtension.class)
 class GeneratedCasesTest {
@@ -136,6 +141,20 @@ class GeneratedCasesTest {
             assertTrue(recrawled > CaseGenerator.CRAWLS / 2 && resumed > 5 && notModified > 100,
                     "the recrawls cover resumes and 304: " + recrawled + ", " + resumed + ", " + notModified);
         }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.MINUTES)
+    void thatEveryListingCaseWritesEachPositionOnceAcrossItsHandOvers() throws InterruptedException {
+        List<String> broken = new ArrayList<>();
+        for (int number : ListingGenerator.numbers()) {
+            ListingGenerator.ListingCase listingCase = ListingGenerator.generate(CaseGenerator.seed(), number);
+            List<String> wrong = ListingOracle.broken(testServer, listingCase);
+            if (!wrong.isEmpty() && broken.add(number + " " + wrong.getFirst()) && broken.size() == 1) {
+                broken.add(listingCase.describe() + "\n" + String.join("\n", wrong));
+            }
+        }
+        assertEquals(List.of(), broken);
     }
 
     private static boolean breaks(CrawlRunner runner, GeneratedCrawl generated) {

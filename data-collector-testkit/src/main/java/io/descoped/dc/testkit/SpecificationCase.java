@@ -1,6 +1,5 @@
 package io.descoped.dc.testkit;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -482,26 +481,35 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
-     * The paging values of the pages a feed completed, which dc keeps in {@code <topic>-pages}, in stream order, each as
-     * its text.
+     * The paging values of the pages the feeds completed, which dc keeps in {@code <topic>-pages}, in stream order,
+     * each as its text: the {@code page} of the mark of each record of a page.
      *
      * @param topic the topic of the entries
      * @return the paging values
      * @throws InterruptedException when the test is interrupted
      */
     public List<String> pages(String topic) throws InterruptedException {
-        return positions(topic + "-pages").stream().map(SpecificationCase::page).toList();
+        return pageMarks(messages(topic + "-pages")).stream().map(mark -> mark.path("page").asText()).toList();
     }
 
-    // the paging value of a page mark, the position of a page: {"feed":..,"values":..,"page":..,"next":..}
-    private static String page(String position) {
-        try {
-            JsonNode page = MAPPER.readTree(position).path("page");
-            assertTrue(page.isValueNode() && !page.isNull(), () -> "not the mark of a page of a feed: " + position);
-            return page.asText();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("not the mark of a page of a feed: " + position, e);
+    // the marks of the records of pages of a page topic, in stream order: the content mark of each message whose
+    // position is of the kind page
+    private static List<JsonNode> pageMarks(List<Message> records) {
+        List<JsonNode> marks = new ArrayList<>();
+        for (Message message : records) {
+            try {
+                if (!"page".equals(MAPPER.readTree(message.position()).path("kind").asText())) {
+                    continue;
+                }
+                JsonNode mark = MAPPER.readTree(message.contents().get("mark"));
+                assertTrue(mark != null && mark.path("page").isValueNode() && !mark.path("page").isNull(),
+                        () -> "not the record of a page of a feed: " + message.position());
+                marks.add(mark);
+            } catch (IOException e) {
+                throw new UncheckedIOException("not a record of a page topic: " + message.position(), e);
+            }
         }
+        return marks;
     }
 
     /**
@@ -540,8 +548,9 @@ public class SpecificationCase implements AutoCloseable {
                 StreamGuarantees.broken(reference, interrupted, Message.read(store, topic, Duration.ZERO)));
 
         Set<String> kept = new HashSet<>();
-        List<String> twice = Message.read(store, topic + "-pages", Duration.ZERO).stream().map(Message::position)
-                .filter(mark -> !kept.add(mark)).toList();
+        List<String> twice = pageMarks(Message.read(store, topic + "-pages", Duration.ZERO)).stream()
+                .map(mark -> mark.path("key").asText() + " " + mark.path("values").asText() + " " + mark.get("page"))
+                .filter(page -> !kept.add(page)).toList();
         assertEquals(List.of(), twice, "no page is kept twice");
     }
 

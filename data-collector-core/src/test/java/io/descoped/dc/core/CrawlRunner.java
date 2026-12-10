@@ -251,7 +251,9 @@ final class CrawlRunner {
             ContentStreamBuffer buffer;
             while ((buffer = consumer.receive(0, TimeUnit.MILLISECONDS)) != null) {
                 byte[] commit = buffer.get("commit");
-                commits.add(new Commit(buffer.position(), commit == null ? null : read(commit)));
+                byte[] mark = buffer.get("mark");
+                commits.add(new Commit(buffer.position(), mark == null ? null : read(mark),
+                        commit == null ? null : read(commit)));
             }
         }
         return commits;
@@ -268,10 +270,11 @@ final class CrawlRunner {
     /**
      * A message of the page topic.
      *
-     * @param position     its position, the crawl's mark
+     * @param position     its position, the record's
+     * @param mark         its mark, or {@code null} when it has none
      * @param commitRecord its commit record, or {@code null} when it has none
      */
-    record Commit(String position, JsonNode commitRecord) {
+    record Commit(String position, JsonNode mark, JsonNode commitRecord) {
     }
 
     /**

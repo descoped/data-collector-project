@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.PlanException;
+import io.descoped.dc.core.engine.MarkValues;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.WorkerStatus;
@@ -136,10 +137,11 @@ class DryRunTest {
                         mark("1", "3")), DryRunPrinter.print(result));
     }
 
-    // the page mark of the feed 'page' of PAGES: the feed reads no variable but its paging value, so the values are
-    // the hash of nothing
+    // the mark of the record of a page of the feed 'page' of PAGES: the feed reads no variable but its paging value,
+    // so the values are the hash of nothing; its key is that of the feed as the start of its run
     static String mark(String page, String next) {
-        return "{\"feed\":\"page\",\"values\":\"e3b0c44298fc1c14\",\"page\":\"" + page + "\",\"next\":"
+        return "{\"kind\":\"page\",\"key\":\"" + MarkValues.key("feed", "page")
+                + "\",\"function\":\"page\",\"values\":\"e3b0c44298fc1c14\",\"page\":\"" + page + "\",\"next\":"
                 + (next == null ? "null" : "\"" + next + "\"") + "}";
     }
 
@@ -181,8 +183,7 @@ class DryRunTest {
                 {"items": [{"id": "1"}], "next": "next-token"}"""));
 
         assertEquals("****", result.next());
-        assertEquals("{\"feed\":\"page\",\"values\":\"e3b0c44298fc1c14\",\"page\":\"****\",\"next\":\"****\"}",
-                result.keptPage());
+        assertEquals(mark("****", "****"), result.keptPage());
         String printed = DryRunPrinter.print(result);
         assertFalse(printed.contains("next-token"), printed);
     }

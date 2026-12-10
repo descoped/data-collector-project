@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.core.executor.DryRun;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -99,9 +100,15 @@ class DryRunGoldenTest {
         assertEquals(Boolean.FALSE, result.ends());
 
         Map<String, List<String>> pages = golden("enhetsregisteret-test", "pages.txt");
-        String mark = pages.keySet().iterator().next();
-        assertEquals(mark, result.keptPage(), "the first page's mark in the golden run's page topic");
-        String pageContent = pages.get(mark).getFirst();
+        // the first page record: the records before it are the feed's pass
+        List<String> record = pages.entrySet().stream().filter(entry -> entry.getKey().contains("\"kind\":\"page\""))
+                .findFirst().orElseThrow().getValue();
+        // the golden mark without what only a run knows: where the stream was, the positions the page released, and
+        // the state of every key
+        ObjectNode mark = (ObjectNode) MAPPER.readTree(record.getFirst().substring("mark ".length()));
+        mark.remove(List.of("layout", "streamAt", "last", "released", "state"));
+        assertEquals(mark.toString(), result.keptPage(), "the first page's mark in the golden run's page topic");
+        String pageContent = record.get(1);
         byte[] body = Files.readAllBytes(RECORDED.resolve("brreg-enheter/page-0.json"));
         assertEquals("page sha256:" + sha256(body) + " " + body.length + " bytes", pageContent,
                 "the page the dry run keeps is the golden run's page document");

@@ -80,15 +80,23 @@ public interface ContentStore extends AutoCloseable {
     Set<String> contentKeys(String topic, String position);
 
     /**
-     * Publishes a page document at once, to the topic's page topic.
+     * Publishes a message at once to the topic's page topic: a record dc writes itself under its key, a document
+     * beside it under its own key, or both in one message. The record's manifest entry has the resource type
+     * {@code record}; the document's has the resource type {@code page} with what dc records of its fetch, or
+     * {@code record} when it has no fetch. A key without its content, or a content without its key, is refused with a
+     * {@link NullPointerException}, and so is a message with neither, and nothing is written. A record and a document
+     * under one key are refused with an {@link IllegalArgumentException}, and nothing is written.
      *
-     * @param topic           the topic
-     * @param position        the page's position
-     * @param contentKey      the content key
-     * @param content         the content
-     * @param fetchInfo       what dc records of the fetch of the page, or {@code null} for a record dc writes itself
+     * @param topic      the topic
+     * @param position   the message's position
+     * @param recordKey  the content key of the record, or {@code null} for none
+     * @param record     the record, or {@code null} for none
+     * @param contentKey the content key of the document, or {@code null} for none
+     * @param content    the document, or {@code null} for none
+     * @param fetchInfo  what dc records of the fetch of the document, or {@code null} for a record dc writes itself
      */
-    void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo);
+    void addPaginationDocument(String topic, String position, String recordKey, byte[] record, String contentKey,
+                               byte[] content, FetchInfo fetchInfo);
 
     /**
      * Buffers a page entry's document under its position until the position is published.

@@ -31,9 +31,12 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * What a run published to a topic, as text that can be compared with a golden file: one block per message, in stream
  * order, with the position, each content key with the SHA-256 and length of its content, and the manifest entries
- * (from the store's manifest, or from a {@code manifest.json} content that is not encrypted).
+ * (from the store's manifest, or from a {@code manifest.json} content that is not encrypted); the mark of a record of
+ * a page topic ({@code mark}) is shown as its JSON, when it is not encrypted.
  * Values that differ between runs are masked: correlation ids, request durations, the {@code date} response header,
- * and the version in dc's own {@code User-Agent} ({@code data-collector/*}). Message ids are not printed.
+ * the version in dc's own {@code User-Agent} ({@code data-collector/*}), and in a mark where the stream was when its
+ * record was written ({@code streamAt}, and the {@code since} of each key of its state), which a run that resumes
+ * counts from its own start, with the length of the mark in its manifest entry. Message ids are not printed.
  */
 public final class StreamSnapshot {
 
@@ -43,6 +46,8 @@ public final class StreamSnapshot {
     public static final String UPDATE_PROPERTY = "golden.update";
 
     private static final String MANIFEST_KEY = "manifest.json";
+    private static final String MARK_KEY = "mark";
+    private static final String CONTENT_LENGTH = "content-length";
     private static final Set<String> MASKED_METADATA = Set.of("correlation-id", "request-duration-nano-time");
     private static final Set<String> MASKED_HEADERS = Set.of("date");
     private static final String USER_AGENT = "user-agent";
@@ -76,9 +81,13 @@ public final class StreamSnapshot {
         for (String key : new TreeSet<>(buffer.keys())) {
             byte[] content = buffer.get(key);
             Optional<List<String>> manifest = MANIFEST_KEY.equals(key) ? manifestEntries(content) : Optional.empty();
+            Optional<String> mark = MARK_KEY.equals(key) ? mark(content) : Optional.empty();
             if (manifest.isPresent()) {
                 // the rawdata store keeps the manifest as content: its entries, masked, not its bytes
                 manifest.get().forEach(entry -> text.append("  manifest ").append(entry).append('\n'));
+            } else if (mark.isPresent()) {
+                // the mark of a record of a page topic: its JSON, with where the stream was when the run started masked
+                text.append("  content ").append(key).append(' ').append(mark.get()).append('\n');
             } else {
                 text.append("  content ").append(key).append(" sha256:").append(sha256(content))
                         .append(' ').append(content.length).append(" bytes\n");
@@ -127,6 +136,9 @@ public final class StreamSnapshot {
         ObjectNode copy = element.deepCopy();
         if (copy.get("metadata") instanceof ObjectNode metadataNode) {
             MASKED_METADATA.stream().filter(metadataNode::has).forEach(name -> metadataNode.put(name, "*"));
+            if (MARK_KEY.equals(metadataNode.path("content-key").asText()) && metadataNode.has(CONTENT_LENGTH)) {
+                metadataNode.put(CONTENT_LENGTH, "*");
+            }
         }
         if (copy.get("http-info") instanceof ObjectNode httpInfoNode) {
             for (String headers : List.of("request-headers", "response-headers")) {
@@ -172,6 +184,33 @@ public final class StreamSnapshot {
             entries.add(masked(objectNode));
         }
         return Optional.of(entries);
+    }
+
+    // the mark of a record of a page topic as its JSON, where the stream was masked; none when the content is not a
+    // JSON object (encrypted)
+    static Optional<String> mark(byte[] content) {
+        JsonNode mark;
+        try {
+            mark = MAPPER.readTree(content);
+        } catch (IOException _) {
+            return Optional.empty();
+        }
+        if (!(mark instanceof ObjectNode object)) {
+            return Optional.empty();
+        }
+        maskPlace(object.get("streamAt"));
+        if (object.get("state") instanceof ObjectNode state) {
+            state.forEach(summary -> maskPlace(summary.get("since")));
+        }
+        return Optional.of(object.toString());
+    }
+
+    // where the stream was: the id a run counts it from and its count since, both run by run
+    private static void maskPlace(JsonNode place) {
+        if (place instanceof ObjectNode streamAt) {
+            streamAt.put("after", "*");
+            streamAt.put("count", "*");
+        }
     }
 
     static String sha256(byte[] content) {

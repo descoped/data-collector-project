@@ -139,7 +139,8 @@ class EngineObserverMetricsTest {
         }
 
         Map<String, Double> expected = new LinkedHashMap<>();
-        List<Double> rises = List.of(1d, 1d, 3d, 3d, 3d, 0d, 0d, 3d, 30d, 30d, 0d, 30d, 3d, 3d);
+        // the page topic gets five records: the feed's pass, its three pages and its end
+        List<Double> rises = List.of(1d, 1d, 3d, 3d, 3d, 0d, 0d, 3d, 30d, 30d, 0d, 30d, 5d, 5d);
         for (int i = 0; i < samples.size(); i++) {
             expected.put(samples.get(i).toString(), rises.get(i));
         }

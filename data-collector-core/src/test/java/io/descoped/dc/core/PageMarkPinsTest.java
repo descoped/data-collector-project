@@ -1,6 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.engine.PageMark;
+import io.descoped.dc.core.engine.MarkValues;
+import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -168,8 +169,9 @@ class PageMarkPinsTest {
             assertEquals(files("a", 0, 1, 2), first);
             assertEquals(files("a", 2), again);
             assertEquals(files("b", 2), other);
-            String none = PageMark.hash(Map.of());
-            engineCase.positions(TOPIC + "-pages").forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
+            String none = MarkValues.hash(Map.of());
+            PageRecords.pages(engineCase.store(), TOPIC)
+                    .forEach(mark -> assertEquals(none, mark.get("values").asText(), mark::toString));
         }
     }
 
@@ -183,15 +185,16 @@ class PageMarkPinsTest {
 
             engineCase.settings().parameter("givenCredential", "first-credential").parameter("givenKey", "first-key");
             List<String> first = run(engineCase, SECRET);
-            List<String> marks = engineCase.positions(TOPIC + "-pages");
+            List<String> marks = PageRecords.pages(engineCase.store(), TOPIC).stream()
+                    .map(mark -> mark.get("values").asText()).toList();
             engineCase.settings().parameter("givenCredential", "second-credential").parameter("givenKey", "second-key");
             List<String> again = run(engineCase, SECRET);
 
             assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);
             assertEquals(concat(List.of(GET + "/folders"), files("a", 2)), again);
             assertEquals(2, marks.size());
-            String none = PageMark.hash(Map.of());
-            marks.forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
+            String none = MarkValues.hash(Map.of());
+            marks.forEach(values -> assertEquals(none, values));
         }
     }
 
@@ -224,14 +227,15 @@ class PageMarkPinsTest {
 
             engineCase.settings().configure("spec.api.key", "first-key");
             List<String> first = run(engineCase, text);
-            List<String> marks = engineCase.positions(TOPIC + "-pages");
+            List<String> marks = PageRecords.pages(engineCase.store(), TOPIC).stream()
+                    .map(mark -> mark.get("values").asText()).toList();
             engineCase.settings().configure("spec.api.key", "second-key");
             List<String> again = run(engineCase, text);
 
             assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);
             assertEquals(concat(List.of(GET + "/folders"), files("a", 2)), again);
-            String none = PageMark.hash(Map.of());
-            marks.forEach(mark -> assertEquals(none, PageMark.parse(mark).values(), mark));
+            String none = MarkValues.hash(Map.of());
+            marks.forEach(values -> assertEquals(none, values));
         }
     }
 
@@ -244,22 +248,24 @@ class PageMarkPinsTest {
             engineCase.source().script(request -> source(request, new AtomicReference<>("a")));
 
             run(engineCase, CALLED);
-            List<String> marks = engineCase.positions(TOPIC + "-pages");
+            List<String> marks = PageRecords.pages(engineCase.store(), TOPIC).stream()
+                    .map(mark -> mark.get("values").asText()).toList();
 
-            assertNotEquals(PageMark.hash(Map.of()), PageMark.parse(marks.getFirst()).values());
-            assertEquals(PageMark.hash(Map.of("folder", "a")), PageMark.parse(marks.getFirst()).values());
+            assertNotEquals(MarkValues.hash(Map.of()), marks.getFirst());
+            assertEquals(MarkValues.hash(Map.of("folder", "a")), marks.getFirst());
         }
     }
 
-    // a mark longer than a position of the store fails the feed at the page, with a message that names the feed and
-    // the limit, never the paging value: a later run could not resume from it
+    // the paging values are in the record's mark, not its position: a next value longer than a position of the store
+    // may be is kept, the feed goes on from it, and no position of the page topic holds it
     @Test
     @Timeout(120)
-    void thatAPageMarkLongerThanAPositionFailsTheFeed() throws Exception {
+    void thatAPagingValueLongerThanAPositionIsKeptInTheMark() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             String token = "t".repeat(2500);
-            engineCase.source().script(request -> Answer.json(
-                    "{\"items\": [{\"id\": \"1\"}], \"next\": \"" + token + "\"}"));
+            engineCase.source().script(request -> "first".equals(request.query("token"))
+                    ? Answer.json("{\"items\": [{\"id\": \"1\"}], \"next\": \"" + token + "\"}")
+                    : Answer.json("{\"items\": [{\"id\": \"2\"}]}"));
 
             Ending ending = engineCase.run("""
                     specification MARKS "long" {
@@ -276,12 +282,15 @@ class PageMarkPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
-            String causes = ending.causes().toString();
-            assertTrue(causes.contains("The page mark of the feed 'files' is "), causes);
-            assertTrue(causes.contains("a position of the content store is at most 2000 bytes"), causes);
-            assertFalse(causes.contains(token.substring(0, 100)), "the message never shows the token");
-            assertEquals(List.of(), engineCase.positions(TOPIC + "-pages"));
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
+            List<PageRecords> records = PageRecords.of(engineCase.store(), TOPIC);
+            assertEquals(List.of(token, token), records.stream()
+                    .filter(record -> RecordPosition.PAGE.equals(record.position().kind()))
+                    .map(record -> record.mark().get(record.mark().get("next").isNull() ? "page" : "next").asText())
+                    .toList());
+            assertTrue(records.stream().noneMatch(record -> record.position().position().contains("ttt")),
+                    "no position holds a paging value");
         }
     }
 

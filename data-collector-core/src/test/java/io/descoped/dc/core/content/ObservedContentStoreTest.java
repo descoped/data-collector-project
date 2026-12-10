@@ -41,7 +41,7 @@ class ObservedContentStoreTest {
         double positions = sample("dc_content_stream_pagination_entry_publish_position_count_total", topic);
 
         try (ContentStore contentStore = ObservedContentStore.of(rawdataStore())) {
-            contentStore.addPaginationDocument(topic, "1", "page", "PAGINATION_PAGE".getBytes(), FETCH_INFO);
+            contentStore.addPaginationDocument(topic, "1", null, null, "page", "PAGINATION_PAGE".getBytes(), FETCH_INFO);
             contentStore.bufferPaginationEntryDocument(topic, "1", "page", "PAGINATION_PAGE_ENTRY".getBytes(), FETCH_INFO, new LinkedHashMap<>());
             contentStore.bufferDocument(topic, "1", "entry", "PAYLOAD".getBytes(), FETCH_INFO);
             assertEquals(2, contentStore.contentKeys(topic, "1").size());
@@ -67,7 +67,7 @@ class ObservedContentStoreTest {
         byte[] page = "PAGE".getBytes();
         byte[] entry = "ENTRY".getBytes();
         Map<String, Object> state = new LinkedHashMap<>();
-        assertThrows(RuntimeException.class, () -> contentStore.addPaginationDocument(topic, "1", "page", page, FETCH_INFO));
+        assertThrows(RuntimeException.class, () -> contentStore.addPaginationDocument(topic, "1", null, null, "page", page, FETCH_INFO));
         assertThrows(RuntimeException.class, () -> contentStore.bufferPaginationEntryDocument(topic, "1", "page", entry, FETCH_INFO, state));
 
         assertEquals(pages + 1, sample("dc_content_stream_pagination_page_publish_count_total", topic));

@@ -712,8 +712,7 @@ class PaginationPinsTest {
 
             assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals(get(PAGE_1, "/items?page=2"), engineCase.source().lines());
-            assertEquals(List.of("{\"feed\":\"loop\",\"values\":\"e3b0c44298fc1c14\",\"page\":1,\"next\":2}"),
-                    engineCase.positions(TOPIC + "-pages"), "the page with items, under its paging value 1");
+            assertEquals(List.of("1"), engineCase.pages(TOPIC), "the page with items, under its paging value 1");
         }
     }
 

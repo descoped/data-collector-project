@@ -97,7 +97,7 @@ public final class ModelEngine {
                         CertificateFactory certificates, CredentialStore credentials,
                         Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
-                        boolean debug, CommittedPositions committed, Function<String, Processor> processors,
+                        boolean debug, TopicState committed, Function<String, Processor> processors,
                         EngineEvents events, HostLimiters limiters, AddressGuard guard, String previous,
                         Clock clock) {
 
@@ -300,19 +300,19 @@ public final class ModelEngine {
                 Frame start = Frame.start(variables, parameters);
                 Object value = arguments.containsKey(name) ? arguments.get(name)
                         : parts.functions().start(feed, variables, start);
-                page = new Page(variables, value, false, rehearsal);
+                page = new Page(variables, value, null, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    String values = FeedLoop.values(feed, variables, parts.secrets().in(feed.id()));
-                    kept = FeedLoop.mark(feed, values, page).position();
-                    FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
+                    String values = Listing.values(feed.parameters(), feed.headers(), variables,
+                            parts.secrets().in(feed.id()));
+                    kept = FeedLoop.fields(feed, FeedLoop.key(feed), values, page).toString();
                 }
                 if (!page.isEndOfStream()) {
                     ends = page.ends();
                 }
             } else {
                 variables.putAll(arguments);
-                page = new Page(variables, null, false, rehearsal);
+                page = new Page(variables, null, null, rehearsal);
                 parts.functions().alone(function, variables, parameters, page);
             }
             return rehearsal.outcome(page, ends, kept, null);

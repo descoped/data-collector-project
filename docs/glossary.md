@@ -197,13 +197,12 @@ so a later run writes the rest of it.
 
 ### Resume
 
-What a run does with a topic that an earlier run wrote to. Before it sends anything, it reads the last page mark of
-the page topic and the last position of the topic. A feed whose page mark it is starts from the mark's next page, or
-asks the last page again when the feed ended there. When the text has one `items` step, and its feed the values it
-had, no position the earlier run committed is written again; otherwise some are (see
-[Concepts](user/concepts.md#what-the-stream-guarantees)). A
-crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
-where it resumes. See [Concepts](user/concepts.md). Code: `CommittedPositions`, `CrawlReplay`.
+What a run does with a topic that an earlier run wrote to. Before it sends anything, it reads the last record of the
+page topic, whose mark holds the state of every key, and the last message of the topic. Each feed starts from the next
+page of its last page mark, or asks its last page again when the feed ended there; each [listing](#listing) resumes
+by its own records, so no position the earlier run committed is written again (see
+[Concepts](user/concepts.md#what-the-stream-guarantees)). A crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
+where it resumes. See [Concepts](user/concepts.md). Code: `TopicState`, `CrawlReplay`.
 
 ### Dry run
 
@@ -218,9 +217,8 @@ items would store, the requests with the headers dc would add, and the limits of
 ### Content stream
 
 The stream of topics that a content store writes to and reads from. dc publishes each position to it with the
-documents buffered there, in the order of the source, each position once, also after a resume (for a text with one
-`items` step whose feed keeps its values; see [Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing
-after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
+documents buffered there, in the order of the source, each position once, also after a resume (see
+[Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
 [Concepts](user/concepts.md). Code: `ContentStream`.
 
 ### Topic
@@ -233,28 +231,38 @@ with a letter or a digit. Each topic has a page topic, `<topic>-pages`. Code: `C
 
 The name of one message of a topic. The position of an item is the key its `items` step reads (an id, a sequence
 number); that of a crawl's entry is the first 128 bits of the SHA-256 of its canonical URL, as 32 hex digits; that of
-a page document is its [page mark](#page-mark). A position is at most `rawdata.limits.max-position-bytes` long
+a record of the page topic names its number, kind and key ([page mark](#page-mark)). A position is at most `rawdata.limits.max-position-bytes` long
 (2,000 bytes of UTF-8 by default).
 
 ### Page
 
 One answer of a feed, the source's page. A page is complete when its steps are done and every item of it, and of every
 page before it, is published. Each complete page with items is published to the page topic, `<topic>-pages`, with the
-content key `page`, under its page mark. A page without items, a failed page and a page the entry limit cut are not
+content key `page`, beside its page mark. A page without items, a failed page and a page the entry limit cut are not
 kept.
+
+### Listing
+
+An `items` step as a run reaches it: a [feed](#feed)'s, which has many pages, or that of a request function or a
+journey, a list of one page. Its positions are the keys of its items. Each listing has a key, made from its kind and
+its call path from the start function, and its records in the page topic: a `pass` before its first entry, a `page`
+after each page a feed keeps, and an `end` after its last entry. A later run resumes each listing by its own records.
+See [Concepts](user/concepts.md#pages-page-marks-and-resume). Code: `Listing`.
 
 ### Page mark
 
-The position of a page in the page topic, from which a later run of the same feed resumes. It is a JSON object:
-`feed`, the id of the feed; `values`, 16 hex digits of a SHA-256 of the values of the feed's own parameters, secret
-ones left out; `page`, the paging value of the page; and `next`, the paging value of the page after it, or `null` when
-the feed ended there.
+What says where a feed is: the mark of the record of a page in the page topic, under the content key `mark` beside the
+page, from which a later run of the same feed resumes. Of the feed it holds: `function`, the id of the feed; `values`,
+16 hex digits of a SHA-256 of the values of the feed's own parameters, secret ones left out; `page`, the paging value
+of the page; and `next`, the paging value of the page after it, or `null` when the feed ended there. Every mark also
+holds the state of every key, so the last record holds all a run reads. The record's position holds no value:
+`{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`.
 
 ```json
-{"feed":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
+{"function":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
 ```
 
-Code: `PageMark`. A crawl's commit records have a mark of their own (`CrawlMark`).
+Code: `PageTopic`, `RecordPosition`. A crawl's commit records have a mark of their own (`CrawlMark`).
 
 ### Content key
 

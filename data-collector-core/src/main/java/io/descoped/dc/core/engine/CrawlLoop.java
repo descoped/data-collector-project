@@ -1,5 +1,7 @@
 package io.descoped.dc.core.engine;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
@@ -93,7 +95,7 @@ import java.util.function.Predicate;
  * follow. The last record, when F is exhausted, says {@code ended}.
  * <p>
  * <b>Resume.</b> A resumed run starts at the batch after the last commit; when the topic's last position is in that
- * batch, its entries up to it are fetched again and not written ({@link CommittedPositions}); when it is in no batch
+ * batch, its entries up to it are fetched again and not written ({@link TopicState}); when it is in no batch
  * the records reach, the run fails. It goes on counting the entries in a row that failed from the number the last
  * commit record ends with, so a site that is still down fails the resume where the run before it would have gone on
  * failing, whatever the batch it stopped in. The task's {@code limit} counts entries started: at it no entry starts, and the
@@ -171,7 +173,7 @@ final class CrawlLoop implements StartRun {
     private final CrawlPlan plan;
     private final RequestSender sender;
     private final StreamWriter writer;
-    private final CommittedPositions committed;
+    private final TopicState committed;
     private final RunLimits limits;
     private final EntryLimit limit;
     private final EngineEvents events;
@@ -216,7 +218,7 @@ final class CrawlLoop implements StartRun {
      * @param queries   what reads the region of a page's links
      * @param clock     what a crawl with {@code revisit after} reads the time of its start from
      */
-    CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, CommittedPositions committed,
+    CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, TopicState committed,
               RunLimits limits, EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
               Predicate<String> loginGoes, QueryRunner queries, Clock clock) {
         this.plan = plan;
@@ -325,7 +327,7 @@ final class CrawlLoop implements StartRun {
     // the replay of an earlier run's records, or null when the page topic has none; a page topic of another crawl,
     // or one the topic's last position does not agree with, fails the run before anything is sent
     private CrawlReplay replay() throws InterruptedException {
-        String last = committed.lastPagePosition();
+        RecordPosition last = committed.lastRecord();
         String lastEntry = committed.lastEntry();
         if (last == null) {
             if (lastEntry != null) {
@@ -334,15 +336,17 @@ final class CrawlLoop implements StartRun {
             }
             return null;
         }
-        if (!isOwn(CrawlMark.parse(last))) {
+        if (!isOwn(last)) {
             throw otherCrawl();
         }
         CrawlReplay replay = new CrawlReplay(new Frontier(plan.most()), lastEntry);
-        writer.readPages(last, COMMIT, (position, content) -> {
-            CrawlMark mark = CrawlMark.parse(position);
-            if (!isOwn(mark)) {
+        writer.readPages(last.position(), (position, contents) -> {
+            RecordPosition at = RecordPosition.parse(position);
+            CrawlMark mark = CrawlMark.of(contents.apply(PageTopic.MARK));
+            if (at == null || !isOwn(at) || mark == null || !isOwn(mark)) {
                 throw otherCrawl();
             }
+            byte[] content = contents.apply(COMMIT);
             if (content == null) {
                 throw new IllegalStateException("A record of the page topic of the crawl " + id + " has no commit");
             }
@@ -368,22 +372,25 @@ final class CrawlLoop implements StartRun {
         String previous = plan.previous();
         String pages = previous + "-pages";
         String last = writer.lastPosition(pages);
-        CrawlMark mark = CrawlMark.parse(last);
-        if (mark == null || !mark.crawl().equals(id)) {
+        RecordPosition lastRecord = RecordPosition.parse(last);
+        if (lastRecord == null || !RecordPosition.COMMIT.equals(lastRecord.kind())) {
             throw noEarlierCrawl();
         }
         AtomicReference<CommitRecord> first = new AtomicReference<>();
         AtomicReference<CommitRecord> latest = new AtomicReference<>();
+        AtomicReference<CrawlMark> latestMark = new AtomicReference<>();
         writer.read(pages, last, (position, contents) -> {
-            CrawlMark of = CrawlMark.parse(position);
+            CrawlMark of = CrawlMark.of(contents.apply(PageTopic.MARK));
             byte[] content = contents.apply(COMMIT);
-            if (of == null || !of.crawl().equals(id) || content == null) {
+            if (RecordPosition.parse(position) == null || of == null || !of.crawl().equals(id) || content == null) {
                 throw noEarlierCrawl();
             }
             CommitRecord commitRecord = CommitRecord.parse(content);
             first.compareAndSet(null, commitRecord);
             latest.set(commitRecord);
+            latestMark.set(of);
         });
+        CrawlMark mark = latestMark.get();
         if (!latest.get().ended()) {
             throw new ExecutionException("The crawl in the earlier topic " + previous + " has not ended: a recrawl"
                     + " compares with an ended crawl. Run that crawl again until it ends, or name another topic");
@@ -418,13 +425,28 @@ final class CrawlLoop implements StartRun {
         return mark != null && mark.crawl().equals(id) && mark.fingerprint().equals(plan.fingerprint());
     }
 
+    // a commit record of this crawl, with this fingerprint: its key is the crawl's
+    private boolean isOwn(RecordPosition record) {
+        return RecordPosition.COMMIT.equals(record.kind()) && record.key().equals(key());
+    }
+
+    // the key of the crawl's records: its id and its fingerprint
+    private String key() {
+        return MarkValues.key(RECORD, id, plan.fingerprint());
+    }
+
     private ExecutionException otherCrawl() {
         return new ExecutionException("The topic holds another crawl than " + id + ", or this crawl with other"
                 + " values: give the run a new topic");
     }
 
-    private String mark(long number) {
-        return new CrawlMark(id, plan.fingerprint(), number).position();
+    // the record of a commit, with the commit record beside its mark
+    private PageRecord record(long number, CommitRecord commitRecord) {
+        ObjectNode fields = new CrawlMark(id, plan.fingerprint(), number).fields();
+        ObjectNode summary = JsonNodeFactory.instance.objectNode();
+        summary.put("kind", RECORD);
+        summary.setAll(fields);
+        return new PageRecord(RecordPosition.COMMIT, key(), fields, summary, COMMIT, commitRecord.json(), null);
     }
 
     // the request of a crawl to a URL through http, with the crawl's login when it goes there
@@ -611,7 +633,7 @@ final class CrawlLoop implements StartRun {
             boolean keeps = commit == 1 && (plan.previous() != null || plan.crawl().revisit() != null);
             CommitRecord commitRecord = new CommitRecord(commit, null, appended, List.of(), 0, seeded, reports,
                     seeded && frontier.size() == 0, keeps ? plan.base() : null, keeps ? started : null);
-            writer.record(mark(commit), COMMIT, commitRecord.json(), null);
+            writer.record(record(commit, commitRecord));
             appended.clear();
             reports.clear();
         }
@@ -1087,7 +1109,7 @@ final class CrawlLoop implements StartRun {
             }
             if (first) {
                 // the batch after the last commit: the entries up to the topic's last position are committed
-                committed.committedInPage(false, positions);
+                committed.committedInFirstBatch(positions);
                 first = false;
             }
             if (!cut.isEmpty()) {
@@ -1214,9 +1236,9 @@ final class CrawlLoop implements StartRun {
                     failedInARow, null, List.of(), ended);
             seen.clear();
             if (batch.record == null) {
-                writer.record(mark(commit), COMMIT, commitRecord.json(), null);
+                writer.record(record(commit, commitRecord));
             } else {
-                writer.write(batch.record, mark(commit), COMMIT, commitRecord.json(), null);
+                writer.write(batch.record, record(commit, commitRecord));
             }
             events.pageStepsDone(id);
             events.pageComplete(id);

@@ -16,7 +16,7 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.core.engine.CommittedPositions;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -176,7 +176,7 @@ final class ModelEngineRun {
      *
      * @return the positions
      */
-    CommittedPositions committed() {
+    TopicState committed() {
         return setup.committed();
     }
 

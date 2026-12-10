@@ -561,15 +561,16 @@ its answer, with the values of secret headers masked. An item stored with `store
 its fields.
 
 **Every complete page of a feed** is written to a second topic, `<topic>-pages`, here
-`enhetsregister-updates-pages`, under the content key `page`. Its position is its
-[page mark](../glossary.md#page-mark):
+`enhetsregister-updates-pages`, under the content key `page`, as a record. Beside it, under the content key `mark`, is
+its [page mark](../glossary.md#page-mark):
 
 ```json
-{"feed":"updates","values":"e3b0c44298fc1c14","page":25524906,"next":25524907}
+{"function":"updates","values":"e3b0c44298fc1c14","page":25524906,"next":25524907}
 ```
 
 It names the feed, a hash of the values of the feed's own parameters, the paging value of the page and that of the
-next one. A later run resumes from it ([How a run resumes](#how-a-run-resumes)).
+next one; the whole mark also holds the record's kind and key, where the stream was, and the state of every feed.
+The record's position holds no value: `{"layout":1,"n":1,"kind":"page","key":"034c06bdef040292"}`. A later run resumes from it ([How a run resumes](#how-a-run-resumes)).
 [Positions and the content stream](../language/api.md#positions-and-the-content-stream) has the rules, and
 [The body of an answer](../language/api.md#the-body-of-an-answer) tells how dc decides the kind of a document.
 
@@ -759,7 +760,7 @@ HTTP/1.1 200 OK
   "next": 25524907,
   "endOfStream": false,
   "ends": false,
-  "keptPage": "{\"feed\":\"updates\",\"values\":\"e3b0c44298fc1c14\",\"page\":25524906,\"next\":25524907}",
+  "keptPage": "{\"kind\":\"page\",\"key\":\"034c06bdef040292\",\"function\":\"updates\",\"values\":\"e3b0c44298fc1c14\",\"page\":25524906,\"next\":25524907}",
   "failure": null,
   "redirect": null,
   "crawl": null,
@@ -959,14 +960,15 @@ dropped. A failed run writes nothing after the failure. [Concepts](concepts.md) 
 A specification says nothing about where a run starts. dc decides it from the topic, and a run of the same
 specification on the same topic [resumes](../glossary.md#resume) where the last one stopped:
 
-- A feed starts from the last page mark of `<topic>-pages`: from the page after the last complete page, or from that
-  page itself when the feed ended there, to see whether the source has grown. A feed with no page mark starts from its
-  `start`.
-- When the text has one `items` step, and its feed has the values it had in the run before, a position the topic
-  already has is never written again. So a run that asks for a page again writes only the items after the topic's last
-  position. A text with more than one `items` step, or a feed whose values are new to the run, writes some positions
-  again, and may miss an entry a feed's last page gains
-  ([what the stream guarantees](concepts.md#what-the-stream-guarantees)).
+- Each feed starts from its last page mark, which the last record of `<topic>-pages` holds: from the page after its
+  last complete page, or from that page itself when the feed ended there, to see whether the source has grown. A feed
+  with no page mark, or with other values, starts from its `start`.
+- A position the topic already has is never written again. Each `items` step, a list or a feed, resumes by its own
+  records, so a run that asks for a page again writes only the items it has not written, and a list or a feed that
+  ended writes only what the source gained ([what the stream guarantees](concepts.md#what-the-stream-guarantees)),
+  wherever the source puts it. A page or a list of more than 10,000 entries is the exception: read again, it writes
+  only its entries after the last one it ended at
+  ([pages, page marks and resume](concepts.md#pages-page-marks-and-resume)).
 - A page the task's `limit` cut is not complete, and is not kept.
 
 The health above shows it, read from the bottom up. The tasks of `updates.dc` in this guide ran four times on one
@@ -978,7 +980,7 @@ topic, each page 20 updates long:
 3. With `limit=10`, the run started at 25524944, the page after the kept one.
 4. Without a limit, the run started at 25524944 again, since the third run kept no page, until it was stopped.
 
-Only the last page mark of the topic is read, so a specification with two feeds resumes the one that wrote last.
+Each feed resumes by its own page mark, so a specification with two feeds resumes each where it was.
 [Resuming](../language/api.md#resuming) has the rules, and [Concepts](concepts.md) tells what the stream guarantees
 across runs.
 
