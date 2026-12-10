@@ -120,12 +120,15 @@ class EngineEdgePinsTest {
             DOC_1001, DOC_1002, DOC_1003, "GET /doc/1004",
             FIRST_PAGE_REQUEST, SECOND_PAGE_REQUEST, "GET /items?page=2");
 
+    // a run resumed in the first page, after 1001 was written: 1001 is skipped and asks for no document
+    static final List<String> RESUMED_RUN = WHOLE_RUN.stream().filter(line -> !line.equals(DOC_1001)).toList();
+
     // ---- a failure in the middle of a page ----
 
     // the document of 1002 is refused on each of the three attempts (404). The source holds its first attempt until
     // 1001 is published and 1003 has asked for its document: 1001 stays in the stream, 1003 is fetched and not
     // published, the page is not committed and the run fails with the refusal, wrapped. The resume fetches the page
-    // again from its first entry: 1001 is fetched again and not written again, 1002 (now answered) and 1003 follow.
+    // again: 1001 is skipped as written and asks for no document, 1002 (now answered) and 1003 follow.
     @Test
     @Timeout(120)
     void thatARefusedEntryInTheMiddleOfAPageFailsTheRunAndTheResumeFetchesTheWholePageAgain() throws Exception {
@@ -154,7 +157,8 @@ class EngineEdgePinsTest {
             assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not committed");
 
             assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
-            assertEquals(WHOLE_RUN, requestsFrom(engineCase, failed), "the resume starts at the failed page's first entry");
+            assertEquals(RESUMED_RUN, requestsFrom(engineCase, failed),
+                    "the resume asks the failed page again, not 1001's document");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }
@@ -233,7 +237,8 @@ class EngineEdgePinsTest {
             assertEquals(List.of(), engineCase.pages(TOPIC));
 
             assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
-            assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()), "the resume fetches the stopped page again, 1001 too");
+            assertEquals(RESUMED_RUN, requestsFrom(engineCase, stopped.size()),
+                    "the resume fetches the stopped page again, not 1001's document");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
         }

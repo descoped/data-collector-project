@@ -87,9 +87,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records, so a later run writes no position twice, whatever the text's shape: a list or a feed that ended writes only
   what the source gained, wherever the source puts it (a page or list of more than 10,000 entries: only what comes
   after its last entry), the one the run stopped in goes on, and a pass with new values (a job created again) replaces
-  the one not ended and skips what it wrote. The paging values are in the mark, not the position, so a continuation
-  token may be of any length and an encrypting store encrypts it. A page topic of another layout, or a topic with
-  messages and no record, fails the run before anything is sent ([concepts]).
+  the one not ended and skips what it wrote. An entry a run skips as written makes no request (its detail, its
+  download), unless it calls a feed, which runs so its records go on. The paging values are in the mark, not the
+  position, so a continuation token may be of any length and an encrypting store encrypts it. A page topic of another
+  layout, or a topic with messages and no record, fails the run before anything is sent ([concepts]).
 - A feed carries a value from one pass to the next: `carry name = query`, read on the page where the pass ends and
   kept in its `end` record, starts the next pass at a carried paging value (a delta link), or with a carried parameter
   of the specification in its place; a value the task gives the parameter wins for that run ([carry]). A pass that ends

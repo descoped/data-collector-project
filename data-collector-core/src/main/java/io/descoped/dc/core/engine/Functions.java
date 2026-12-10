@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -463,13 +464,37 @@ final class Functions {
             int at = index;
             if (step instanceof Items itemsStep) {
                 Listing listing = page != null ? page.listing() : list(id, frame);
-                if (!items.run(itemsStep, id, frame, group, page, listing, next, item -> item(itemsStep, item, at))) {
+                boolean nested = reachesListing(itemsStep.steps(), new HashSet<>());
+                if (!items.run(itemsStep, id, frame, group, page, listing, nested, next,
+                        item -> item(itemsStep, item, at))) {
                     return;
                 }
             } else {
                 step(step, frame, at);
             }
         }
+    }
+
+    // whether steps reach a listing: items of their own, or a call, directly, in an each or through the requests it
+    // calls, to a feed or to a function with items. An item that reaches one runs even when its entry is skipped as
+    // written, so that its listing resumes; the others make no request then
+    private boolean reachesListing(List<Step> steps, Set<String> seen) {
+        for (Step step : steps) {
+            boolean reaches = switch (step) {
+                case Items _ -> true;
+                case Each each -> reachesListing(each.steps(), seen);
+                case Call call -> seen.add(call.target()) && switch (functions.get(call.target())) {
+                    case Feed _ -> true;
+                    case Request request -> reachesListing(request.steps(), seen);
+                    default -> false;
+                };
+                default -> false;
+            };
+            if (reaches) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the listing of the items of a request function or a journey, as its call path reaches them

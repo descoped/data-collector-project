@@ -342,7 +342,7 @@ class GetTest {
     }
 
     // a run the entry limit cuts, then a run without it. No page of the feed is complete, so the second run starts the
-    // feed again from its start: the entries of the cut page are fetched again and not written again
+    // feed again from its start: the cut page is fetched again, and its entries written are not written again
     @Test
     @Timeout(120)
     void thatARunCutByItsEntryLimitIsResumedAndWritesEachEntryOnce() throws Exception {

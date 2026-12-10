@@ -1,8 +1,9 @@
 package io.descoped.dc.core.engine;
 
 /**
- * The place of one item in the stream: its position, whether the item stored anything there, and whether it is done.
- * A record dc writes to the page topic has a place in the same order ({@link RecordSlot}).
+ * The place of one item in the stream: its position, whether the item stored anything there or was skipped as an
+ * earlier run's entry, and whether it is done. A record dc writes to the page topic has a place in the same order
+ * ({@link RecordSlot}).
  */
 sealed class Slot permits RecordSlot {
 
@@ -21,6 +22,7 @@ sealed class Slot permits RecordSlot {
     private final String position;
     private final Owner owner;
     private volatile boolean stored;
+    private volatile boolean skipped;
     private volatile boolean done;
 
     Slot(String position, Owner owner) {
@@ -43,6 +45,15 @@ sealed class Slot permits RecordSlot {
 
     boolean isStored() {
         return stored;
+    }
+
+    // the item did not run: an earlier run wrote its entry, which is released without being written again
+    void skipped() {
+        skipped = true;
+    }
+
+    boolean isSkipped() {
+        return skipped;
     }
 
     boolean isDone() {

@@ -282,8 +282,12 @@ of its key decides how it starts (`Listing.of`), and which positions each page s
 
 The released hashes are in the state only (the key's summary), never in a record's own fields, so a mark holds them
 once. Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
-in the open page. A skipped entry still runs its steps and holds its slot; the writer discards its content. A page
-every entry of which was skipped is kept without its document. A pass keeps the values carried into it in every summary but its `end`, so a pass that
+in the open page. A skipped entry holds its slot and makes no request: `ItemFanOut` takes its position
+(`TopicState.take`), counts it as started for the entry limit, and marks its slot skipped (`Slot.skipped`), which the
+writer releases without a write. An entry whose steps reach a listing of their own (`Functions.reachesListing`: a call
+to a feed, as no items step is reached inside another, `check.nested-items`) still runs its steps, so that listing's
+records go on as they would; the writer discards its content. A page every entry of which was skipped is kept without
+its document. A pass keeps the values carried into it in every summary but its `end`, so a pass that
 goes on sees them again.
 
 **Carried values.** `Functions` reads a feed's `carry` queries on the page whose pass ends there (`Page.endsPass`:

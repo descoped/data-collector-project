@@ -45,8 +45,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * wrote ({@link #writtenSince}).
  * <p>
  * The positions a run does not write again are committed ({@link #commit}) when a page meets them, and each is taken
- * once by the entry that would publish it ({@link #take}). A committed position that buffers no content is never
- * taken, and a repeat of it later in the same run is then not written either. Positions are compared by equality and
+ * once by the entry that would publish it ({@link #take}): when the entry is skipped without running, or when one
+ * that runs is written. A committed position whose entry runs and buffers no content is never taken, and a repeat of
+ * it later in the same run is then not written either. Positions are compared by equality and
  * order only. One worker uses an instance.
  */
 public final class TopicState {

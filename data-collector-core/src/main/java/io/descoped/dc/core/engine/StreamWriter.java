@@ -197,8 +197,9 @@ final class StreamWriter {
         return released;
     }
 
-    // the slots in order: a committed one is discarded, one that stored nothing is passed over, and the others are
-    // published, those between two records in one publish; a record is written in its place, once
+    // the slots in order: a committed one is discarded, a skipped one released without a write, one that stored
+    // nothing is passed over, and the others are published, those between two records in one publish; a record is
+    // written in its place, once
     private void write(List<Slot> head) {
         List<Slot> entries = new ArrayList<>();
         for (Slot slot : head) {
@@ -219,15 +220,17 @@ final class StreamWriter {
         if (entries.isEmpty()) {
             return;
         }
-        List<String> stored = new ArrayList<>();
+        List<String> released = new ArrayList<>();
         contentStore.lock(topic);
         try {
             List<String> discarded = new ArrayList<>();
             List<String> published = new ArrayList<>();
             for (Slot slot : entries) {
                 if (slot.isStored()) {
-                    stored.add(slot.position());
+                    released.add(slot.position());
                     (committed.take(slot.position()) ? discarded : published).add(slot.position());
+                } else if (slot.isSkipped()) {
+                    released.add(slot.position());
                 }
             }
             if (!discarded.isEmpty()) {
@@ -240,8 +243,8 @@ final class StreamWriter {
         } finally {
             contentStore.unlock(topic);
         }
-        if (!stored.isEmpty()) {
-            events.positionsReleased(topic, stored.getFirst(), stored.getLast());
+        if (!released.isEmpty()) {
+            events.positionsReleased(topic, released.getFirst(), released.getLast());
         }
     }
 
