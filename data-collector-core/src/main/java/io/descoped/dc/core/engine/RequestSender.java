@@ -1060,7 +1060,8 @@ final class RequestSender {
         // whether a URL the request ended at is a hop to another origin than the request's, of a request that is not a
         // crawl's: a redirect there (a pre-signed download, its signature in its path or its query, a credential while
         // it lasts) is stored and shown by its origin alone. A crawl's final URL is the document's identity: a crawl
-        // follows a redirect only within its scope, and a recrawl reads the final URL back (EarlierCrawl)
+        // follows a redirect only within its scope, and a recrawl reads the final URL back (EarlierCrawl). It compares
+        // with the request's own URL, not the hop before: a chain that ends back at the request's origin is kept whole
         private boolean elsewhere(String at) {
             return crawling == null && !Origins.sameOrigin(at, url);
         }
