@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -359,10 +360,12 @@ class StorePinsTest {
 
             assertEquals(WorkerStatus.COMPLETED, ending.status());
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
-            List<Message> pages = engineCase.messages(PAGES_TOPIC);
+            Message page = engineCase.messages(PAGES_TOPIC).stream()
+                    .filter(message -> RecordPosition.PAGE.equals(RecordPosition.parse(message.position()).kind()))
+                    .findFirst().orElseThrow();
             assertEquals(List.of("0"), engineCase.pages(TOPIC));
-            assertArrayEquals(new byte[0], pages.getFirst().contents().get("page"));
-            assertTrue(pages.getFirst().contents().containsKey(MANIFEST));
+            assertArrayEquals(new byte[0], page.contents().get("page"));
+            assertTrue(page.contents().containsKey(MANIFEST));
         }
     }
 }

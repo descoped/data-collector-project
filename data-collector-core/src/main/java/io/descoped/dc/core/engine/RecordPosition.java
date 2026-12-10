@@ -27,9 +27,19 @@ public record RecordPosition(long n, String kind, String key) {
     public static final int LAYOUT = 1;
 
     /**
+     * The start of a pass of a listing, before its first entry.
+     */
+    public static final String PASS = "pass";
+
+    /**
      * A feed's page: the record of a complete page, with the page as the source sent it.
      */
     public static final String PAGE = "page";
+
+    /**
+     * The end of a pass of a listing, after its last entry.
+     */
+    public static final String END = "end";
 
     /**
      * A crawl's commit.

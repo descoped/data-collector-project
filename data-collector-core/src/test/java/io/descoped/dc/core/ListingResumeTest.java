@@ -7,7 +7,6 @@ import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,19 +19,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Pins of the positions a later run writes again when its text has more than one items step, or when the values of
- * its feed change, on the engine as it is (F3 and F4 of the design of state between runs). A run reads two marks when
- * it starts: the page topic's last position, which resumes the one feed it names with the same values, and the topic's
- * last position, the entry mark. Of the items steps the run reaches that are not the resumed feed's own last page,
- * only the first skips the entries up to the entry mark, and only when the mark is in it; every later one skips
- * nothing. So an items step before the resumed feed, a feed before another, and a feed whose values are new (a job the
- * start made again) write again what an earlier run wrote, and once a list was written again, an entry the last page of
- * the feed after it gains is lost. Each test is the text of a specification (EngineCase) against
- * a source it scripts; an interrupted run is one whose store refuses the publish of a position (RefusingContentStore),
- * which writes exactly the positions before it.
+ * A later run of a text with more than one items step, or whose feed gets new values, writes each position once (F3
+ * and F4 of the design of state between runs, closed). Every items step a run reaches is a listing with a key of its
+ * own, made from its call path, and resumes by its own records: a list that ended lists again and skips its entries up
+ * to its last one, a feed that ended reads its last page again and skips what that page released, the listing the run
+ * stopped in goes on and skips the entries of its open page up to the topic's last entry, and a pass with new values
+ * (a job the start made again) replaces the one it did not end and skips what that one wrote. Each test is the text of
+ * a specification (EngineCase) against a source it scripts; an interrupted run is one whose store refuses the publish
+ * of a position (RefusingContentStore), which writes exactly the positions before it.
  */
 @ExtendWith(TestServerExtension.class)
-class ListingResumePinsTest {
+class ListingResumeTest {
 
     static final String TOPIC = "listings";
 
@@ -119,6 +116,12 @@ class ListingResumePinsTest {
 
         private final AtomicInteger jobs = new AtomicInteger();
         private volatile boolean grown;
+        private volatile boolean moreAccounts;
+
+        // the accounts gain a3
+        void moreAccounts() {
+            moreAccounts = true;
+        }
 
         // the last page of the transactions gains t7
         void grow() {
@@ -128,7 +131,8 @@ class ListingResumePinsTest {
         Answer answer(Received request) {
             String path = request.path();
             return switch (path) {
-                case "/accounts" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}]}");
+                case "/accounts" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}"
+                        + (moreAccounts ? ", {\"id\": \"a3\"}" : "") + "]}");
                 case "/lists" -> Answer.json("{}");
                 case "/extracts" -> Answer.json("{\"jobId\": \"job-" + jobs.incrementAndGet() + "\"}");
                 case "/transactions", "/first", "/second" -> page(path, Integer.parseInt(request.query("page")));
@@ -172,13 +176,11 @@ class ListingResumePinsTest {
         assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
-    // F3: the resumed run creates a second job, whose id makes the feed another feed, so it starts at batch 0; its
-    // batch 0 is the run's first items step, and the entry mark, c3, is in batch 1, so nothing is skipped: c1, c2 and
-    // c3 are written again
+    // F3: the resumed run creates a second job, whose id gives the feed new values: its pass replaces the one the
+    // interrupted run did not end, so it starts at batch 0 and skips c1, c2 and c3, which that pass wrote
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatAResumedExtractJobWithANewJobWritesTheEarlierBatchesAgain() throws Exception {
+    void thatAResumedExtractJobWithANewJobWritesEachCustomerOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
             interrupted(engineCase, EXTRACT_JOB, "c4");
@@ -186,17 +188,48 @@ class ListingResumePinsTest {
 
             completed(engineCase, EXTRACT_JOB);
 
-            assertEquals(List.of("c1", "c2", "c3", "c1", "c2", "c3", "c4", "c5", "c6"), engineCase.positions(TOPIC));
+            assertEquals(List.of("c1", "c2", "c3", "c4", "c5", "c6"), engineCase.positions(TOPIC));
             assertTrue(engineCase.source().lines().contains("GET /extracts/job-2/batches/0"), "job 2 starts at batch 0");
+            assertEquals(List.of("0", "0", "1", "2"), engineCase.pages(TOPIC),
+                    "batch 0 of job 1, then batches 0 to 2 of job 2, whose batch 0 has no entry it wrote");
         }
     }
 
-    // F4a: the run stopped in the feed, at the start of its page 1; the list before it is the first items step of the
-    // resumed run, the entry mark (t2) is not in it, so a1 and a2 are written again. The feed resumes at page 1
+    // a pass the source gives again with new values after the pass before ended is a new pass, which writes its
+    // positions again: that is the rule, as a key with a version makes it the normal case
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatAListBeforeAResumedFeedIsWrittenAgain() throws Exception {
+    void thatANewJobAfterAnEndedOneWritesItsCustomersAgain() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            scripted(engineCase);
+            completed(engineCase, EXTRACT_JOB);
+            completed(engineCase, EXTRACT_JOB);
+
+            assertEquals(List.of("c1", "c2", "c3", "c4", "c5", "c6", "c1", "c2", "c3", "c4", "c5", "c6"),
+                    engineCase.positions(TOPIC));
+        }
+    }
+
+    // the run stopped in the list, after a1: the list goes on, and its open page skips a1
+    @Test
+    @Timeout(60)
+    void thatAListTheRunStoppedInGoesOn() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            scripted(engineCase);
+            interrupted(engineCase, LIST_THEN_FEED, "a2");
+            assertEquals(List.of("a1"), engineCase.positions(TOPIC));
+
+            completed(engineCase, LIST_THEN_FEED);
+
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // F4a: the run stopped in the feed, at the start of its page 1; the list before it ended, so it lists again and
+    // skips a1 and a2, and the feed resumes at page 1
+    @Test
+    @Timeout(60)
+    void thatAListBeforeAResumedFeedIsNotWrittenAgain() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "t3");
@@ -204,18 +237,16 @@ class ListingResumePinsTest {
 
             completed(engineCase, LIST_THEN_FEED);
 
-            assertEquals(List.of("a1", "a2", "t1", "t2", "a1", "a2", "t3", "t4", "t5", "t6"),
-                    engineCase.positions(TOPIC));
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }
     }
 
-    // F4b: the run stopped in the feed's page 1 after t3; the list took the one skip of the resumed run, so the feed's
-    // page 1, where the entry mark is, skips nothing and t3 is written again, besides a1 and a2 (F4a)
+    // F4b: the run stopped in the feed's page 1 after t3; the page is the open page, whose entries up to t3 the
+    // resumed run skips, though the list wrote records after the feed's last page
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatTheResumedPageOfAFeedAfterAListWritesItsWrittenEntriesAgain() throws Exception {
+    void thatTheResumedPageOfAFeedAfterAListSkipsItsWrittenEntries() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "t4");
@@ -223,38 +254,51 @@ class ListingResumePinsTest {
 
             completed(engineCase, LIST_THEN_FEED);
 
-            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "a1", "a2", "t3", "t4", "t5", "t6"),
-                    engineCase.positions(TOPIC));
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
         }
     }
 
-    // F4c, with no fault: after a run that ended, the next run asks the feed's last page again and skips its entries,
-    // but the list before the feed is the first items step and the entry mark (t6) is not in it, so a1 and a2 are
-    // written again. That moves the entry mark to a2: the run after it takes a1 and a2 as written, and the feed's last
-    // page, where a2 is not, as written whole, so t7, which that page has gained, is never written
+    // F4b over two runs: the second run is stopped in the list it lists again, before the feed; the third still
+    // skips t3, as the open entry stays with the feed's key until the feed writes a record
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatTheRunAfterAnEndedFeedWritesTheListBeforeItAgain() throws Exception {
+    void thatTheOpenPageOutlivesARunThatStoppedBeforeIt() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Source source = scripted(engineCase);
+            interrupted(engineCase, LIST_THEN_FEED, "t4");
+            source.moreAccounts();
+            interrupted(engineCase, LIST_THEN_FEED, "t4");
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "a3"), engineCase.positions(TOPIC));
+
+            completed(engineCase, LIST_THEN_FEED);
+
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "a3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // F4c, with no fault: after a run that ended, the next run lists the accounts again and skips them, and reads the
+    // feed's last page again and skips what it released; once that page gains t7, the run after writes t7 alone
+    @Test
+    @Timeout(60)
+    void thatTheRunAfterAnEndedFeedWritesOnlyWhatTheSourceGained() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Source source = scripted(engineCase);
             completed(engineCase, LIST_THEN_FEED);
             assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
 
             completed(engineCase, LIST_THEN_FEED);
-            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6", "a1", "a2"),
-                    engineCase.positions(TOPIC));
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
             assertEquals(List.of("GET /accounts", "GET /transactions?page=2"),
                     engineCase.source().lines().subList(4, 6));
 
             source.grow();
             completed(engineCase, LIST_THEN_FEED);
 
-            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6", "a1", "a2"),
-                    engineCase.positions(TOPIC));
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6", "t7"), engineCase.positions(TOPIC));
             assertEquals(List.of("GET /accounts", "GET /transactions?page=2"),
                     engineCase.source().lines().subList(6, 8));
-            assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
+            assertEquals(List.of("0", "1", "2", "2", "2"), engineCase.pages(TOPIC),
+                    "the last page, kept each time it is read again: without its body when nothing of it was new");
         }
     }
 
@@ -272,7 +316,24 @@ class ListingResumePinsTest {
             completed(engineCase, TWO_FEEDS);
 
             assertEquals(List.of("f1", "f2", "f3", "f4", "s1", "s2", "s3", "s4"), engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1", "0", "1"), engineCase.pages(TOPIC));
+            assertEquals(List.of("0", "1", "0", "1", "1"), engineCase.pages(TOPIC));
+        }
+    }
+
+    // the records of a list then a feed, in the stream's order: the list's pass and end around its entries, then the
+    // feed's pass, a page record after each page and its end
+    @Test
+    @Timeout(60)
+    void thatEachListingWritesItsPassAndItsEnd() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            scripted(engineCase);
+            completed(engineCase, LIST_THEN_FEED);
+
+            List<String> kinds = PageRecords.of(engineCase.store(), TOPIC).stream()
+                    .map(record -> record.position().kind() + " " + record.mark().path("function").asText())
+                    .toList();
+            assertEquals(List.of("pass accounts", "end accounts", "pass transactions", "page transactions",
+                    "page transactions", "page transactions", "end transactions"), kinds);
         }
     }
 }

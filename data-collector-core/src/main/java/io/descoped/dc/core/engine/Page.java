@@ -36,10 +36,11 @@ final class Page implements Slot.Owner {
 
     private final Map<String, Object> variables;
     private final Object value;
-    private final boolean committed;
+    private final Listing listing;
     private final Listener listener;
     private volatile Fetched fetched;
-    private volatile int expected;
+    private volatile List<String> positions = List.of();
+    private volatile int skipped;
     private volatile boolean endOfStream;
     private volatile boolean cut;
     private volatile Object next;
@@ -55,13 +56,13 @@ final class Page implements Slot.Owner {
      *
      * @param variables the variables the page started with, without its paging value
      * @param value     its paging value
-     * @param committed whether an earlier run completed and kept the page last, so that the feed resumed at it
+     * @param listing   the listing of its feed, or {@code null} for a page of a dry run, which writes no record
      * @param listener  told what happens to the page
      */
-    Page(Map<String, Object> variables, Object value, boolean committed, Listener listener) {
+    Page(Map<String, Object> variables, Object value, Listing listing, Listener listener) {
         this.variables = variables;
         this.value = value;
-        this.committed = committed;
+        this.listing = listing;
         this.listener = listener;
     }
 
@@ -84,13 +85,12 @@ final class Page implements Slot.Owner {
     }
 
     /**
-     * Whether an earlier run completed and kept the page last: its document is not kept again, and its entries up to
-     * the last committed one are not written again.
+     * The listing of the page's feed.
      *
-     * @return whether it is committed
+     * @return the listing, or {@code null} for a page of a dry run
      */
-    boolean isCommitted() {
-        return committed;
+    Listing listing() {
+        return listing;
     }
 
     Fetched fetched() {
@@ -102,12 +102,37 @@ final class Page implements Slot.Owner {
     }
 
     int expected() {
-        return expected;
+        return positions.size();
     }
 
-    void expected(List<String> positions) {
-        this.expected = positions.size();
-        listener.expected(positions);
+    /**
+     * The positions of the page's items, in its order, once they are counted.
+     *
+     * @return the positions
+     */
+    List<String> positions() {
+        return positions;
+    }
+
+    /**
+     * How many of the page's items an earlier run wrote, which this one does not write again.
+     *
+     * @return the count
+     */
+    int skipped() {
+        return skipped;
+    }
+
+    /**
+     * The page's items are counted.
+     *
+     * @param itemPositions their positions, in the page's order
+     * @param skippedCount  how many of them are not written again
+     */
+    void expected(List<String> itemPositions, int skippedCount) {
+        this.positions = List.copyOf(itemPositions);
+        this.skipped = skippedCount;
+        listener.expected(itemPositions);
     }
 
     boolean isEndOfStream() {

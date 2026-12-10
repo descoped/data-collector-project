@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -28,9 +29,11 @@ import java.util.function.Consumer;
  * order, and starts each item on a thread of its own once it has a place.
  * <p>
  * The items are counted first: a response without items ends the stream, and the function's later steps do not run.
- * The positions an earlier run committed are found in the page now. Then the function's {@code next} values are read,
- * and the items start, each with its key as {@code key} and its own variables, read from the item. The entry
- * limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
+ * The positions an earlier run wrote are found in the page now, by its listing ({@link Listing#skips}). The items of a
+ * request function or a journey are a list: its {@code pass} record goes in the stream before its entries, when it
+ * starts a pass, and its {@code end} record after them, which is written once every entry of it is. Then the
+ * function's {@code next} values are read, and the items start, each with its key as {@code key} and its own
+ * variables, read from the item. The entry limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
  * file twice, once to count and once to start the items, so its items are never all in memory; the items it started
  * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
  * failed, or the entry limit has ended the stream, no item starts any more and the rest of the response is not read.
@@ -94,12 +97,13 @@ final class ItemFanOut {
      * @param frame     the frame of the function
      * @param group     the group the items start in, owned by the calling thread
      * @param page      the page of a feed, or {@code null}
+     * @param listing   the listing of the step: its feed's, or a list's; {@code null} in a dry run
      * @param nexts     reads the function's {@code next} values, once the items are counted
      * @param itemSteps what each item does
      * @return {@code false} when the response has no items, which ends the stream
      */
-    boolean run(Items items, String function, Frame frame, TaskGroup group, Page page, Runnable nexts,
-                ItemSteps itemSteps) {
+    boolean run(Items items, String function, Frame frame, TaskGroup group, Page page, Listing listing,
+                Runnable nexts, ItemSteps itemSteps) {
         DocumentParserFeature parser = items.split() instanceof StreamItems stream ? QueryRunner.stream(stream) : null;
         boolean streamed = parser != null;
         List<Doc> parts = new ArrayList<>();
@@ -117,11 +121,20 @@ final class ItemFanOut {
             }
             return false;
         }
+        Set<String> skipped = listing == null ? Set.of() : listing.skips(positions);
+        committed.commit(skipped);
         if (page != null) {
-            page.expected(positions);
+            page.expected(positions, skipped.size());
         }
-        committed.committedInPage(page != null && page.isCommitted(), positions);
+        // a list's pass is in the stream before its entries, and its end after them
+        boolean list = page == null && listing != null;
+        if (list && listing.startsPass()) {
+            writer.record(listing.pass(null));
+        }
         List<Slot> slots = writer.expect(positions, page);
+        if (list) {
+            writer.record(listing.end(positions.getLast()));
+        }
         nexts.run();
         limit.itemsStep();
         Starter starter = new Starter(items, function, frame, group, page, slots, itemSteps,

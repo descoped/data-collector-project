@@ -11,7 +11,7 @@ the positions released, in order:
   positionsReleased events 1003 1003
   positionsReleased events 1004 1004
 every other event, counted:
-  2 x addingPage events
+  4 x addingPage events
   4 x entryBuffered events
   4 x entryFannedOut
   1 x feedStarted Feed loop 1

@@ -1428,8 +1428,10 @@ become one message. A position that stands twice, in a page or across pages, is 
 
 ### Page documents
 
-Each complete page of a feed is published to `<topic>-pages` as a record, when every item of it, and of every page
-before it, is published: the page under the content key `page`, and its page mark under the content key `mark`. The
+Each complete page of a feed is published to `<topic>-pages` as a `page` record, when every item of it, and of every
+page before it, is published: the page under the content key `page`, and its page mark under the content key `mark`.
+The feed's pass has a `pass` record before its first page and an `end` record after its last, as the items of a
+request function have before and after their entries. The
 record's position names it and holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)):
 `{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`. The page mark is a JSON object; of the feed it holds:
 
@@ -1448,6 +1450,8 @@ record's position names it and holds no value ([pages, page marks and resume](..
   (`topic "sirius-person-${event}"`). One whose topic does not read them resumes the feed as the same feed.
 - `page` is the paging value of the page, with its type: a number is a number, a text a text.
 - `next` is the paging value of the page after it, or `null` when the feed ended at the page.
+- `last` is the page's last position, and `released` a hash of each of its positions: a later run that asks for the
+  page again does not write them again.
 
 A page without items, a failed page and a page that the entry limit cut are not kept. So the last page mark of a
 feed is always that of its last complete page.
@@ -1463,19 +1467,23 @@ of the topic. A feed whose values are those of its last page mark starts from th
 itself when the feed ended at that page. A feed with other values, or with no page mark, starts from its `start`. So a feed resumes from the page after the last one it completed, and a feed that ended
 asks for its last page again to see whether the source has grown.
 
-When the text has one `items` step, and its feed has the values it had in the run before, a position that a run
-committed is never written again. A resumed run that asks for its last complete page again does not write its page
-document again. It writes only the entries after the topic's last position, which are those the page gained since,
-when the source's last page grows. The page topic keeps the document as it was first written. In the first page that
-holds the topic's last position, the entries up to and including it are not written again either.
+A position that a run committed is never written again. Every `items` step a run reaches is a
+[listing](../glossary.md#listing), with a key of its call path, and resumes by its own records, whatever comes before
+or after it in the text:
 
-Each feed resumes by its own page mark, so a specification with two feeds resumes each where it was.
+- A feed that ended asks for its last complete page again, and writes only the entries that page did not release
+  before: those it gained since, when the source's last page grows. The page is kept again, without its document when
+  it gained nothing.
+- A list that ended (the items of a request function) is listed again, and writes only its entries after the last one
+  it ended at.
+- The listing the run stopped in goes on: a feed from the page after its last kept page, a list from its start. The
+  first page it reads is the open page, the one the topic may hold entries of; its entries up to and including the
+  topic's last position are not written again.
+- A feed whose values are new while its pass was not ended (a start that creates a job again, with a new id) starts a
+  new pass that replaces the one not ended: it skips every position that pass wrote, read back from the topic.
 
-Not finished: a later run of a text with more than one `items` step writes positions again: the entries of a list
-before a feed, those of the first of two feeds, and those of the page the run resumes at, when the run before stopped
-in it. So does a feed whose values are new to the run, as when a start that creates a job gets a new job id. After a
-run that wrote a list before a feed again, the next run takes the feed's last page as written, and an entry that page
-has gained is never written ([what the stream guarantees](../user/concepts.md#what-the-stream-guarantees)).
+A pass that starts after the pass before ended, with other values, is a new pass and writes its positions again: a
+position a source gives again in a new pass is written again, which a key with a version makes the normal case.
 
 ## Configuration keys that affect a specification
 

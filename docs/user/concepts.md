@@ -381,25 +381,27 @@ These hold for every run, also one that is stopped, fails or crashes, and one th
   the page gives them, and pages in the order they come. An entry that stored nothing is no message, and holds nothing
   back.
 - **Each position once, also after a resume.** A position a run wrote is never written again by a later run of the
-  same feed. When the text has one `items` step, and its feed has the values it had in the run before, a resumed run
-  writes only the entries after the topic's last position.
+  same text. Each `items` step resumes by its own records ([resume](#pages-page-marks-and-resume)): a list or a feed
+  that ended writes only what the source gained, the one the run stopped in goes on, and a pass with new values (a
+  job created again) replaces the one that did not end and skips what it wrote.
 - **Nothing after a refused publish.** When the content store refuses a write, the run writes nothing more and fails.
   The topic ends before the refused positions, with no gap, and a run that resumes writes them.
 
-Not finished: a position the source gives twice, on one page or on two, is written twice. A later run of a text with
-more than one `items` step writes positions again: the entries of a list before a feed, those of the first of two
-feeds, and those of the page the run resumes at, when the run before stopped in it. So does a feed whose values are
-new to the run, as when a start that creates a job gets a new job id. After a run that wrote a list before a feed
-again, the next run takes the feed's last page as written, and an entry that page has gained is never written.
+A position the source gives twice, on one page or on two, is written twice. So is a position a source gives again in
+a new pass: one that starts after the pass before ended, with other values, as a job created again after one that
+ended.
 
 How the engine keeps these guarantees is in [the engine](../developer/engine.md).
 
 ## Pages, page marks and resume
 
-A feed keeps each [page](../glossary.md#page) it completes. A page is complete when every entry of it, and of every
-page before it, is written. Its answer is then written to `<topic>-pages` as a record: the page under the content key
-`page`, and beside it, under the content key `mark`, its [page mark](../glossary.md#page-mark), a JSON object that says
-where the feed is. A crawl writes its commit records to `<topic>-pages` the same way.
+Every `items` step a run reaches is a [listing](../glossary.md#listing): a feed's, or the items of a request function
+or a journey, a list. Each listing writes records to `<topic>-pages`, in the stream's order: a `pass` before its first
+entry, when it starts a pass, and an `end` after its last. A feed also keeps each [page](../glossary.md#page) it
+completes. A page is complete when every entry of it, and of every page before it, is written. Its answer is then
+written as a `page` record: the page under the content key `page`, and beside it, under the content key `mark`, its
+[page mark](../glossary.md#page-mark), a JSON object that says where the feed is. A crawl writes its commit records
+to `<topic>-pages` the same way.
 
 Every record of `<topic>-pages` has a position of one form, layout 1, which numbers it and says whose it is. No value
 of the source or of the text is in it:
@@ -412,8 +414,8 @@ of the source or of the text is in it:
 |---|---|
 | `layout` | 1, the form of the page topic. A run on a page topic of another form fails before it sends anything: give the run a new topic. |
 | `n` | The record's number, from 1, one more than the record before it. |
-| `kind` | `page`, a feed's page; `commit`, a crawl's commit. |
-| `key` | Whose record it is: a hash of the feed, or of the crawl and its values. |
+| `kind` | `pass`, the start of a listing's pass; `page`, a feed's page; `end`, the end of a listing's pass; `commit`, a crawl's commit. |
+| `key` | Whose record it is: a hash of the listing's kind and its call path from the start function, or of the crawl and its values. |
 
 The mark holds the rest:
 
@@ -429,6 +431,7 @@ The mark holds the rest:
 | `values` | A hash of the values of the feed's own parameters, so the same feed for another folder or account is another feed. A secret value is left out. |
 | `page` | The paging value of the page. |
 | `next` | The paging value of the page after it, or `null` when the feed ended at this page. |
+| `last`, `released` | The page's last position, and a hash of each of its positions (128 bits each): what a later run that reads the page again does not write again. |
 | `state` | The latest of every key: so the last record of the page topic holds all a run needs. |
 
 The paging values are in the mark, not in the position, so no limit of a position touches them: a feed may page by a
@@ -436,14 +439,20 @@ continuation token of any length. A store that encrypts its content encrypts the
 
 A page in flight, a page that failed, a page without entries and a page the limit cut are not kept. So the last record
 of a feed is always that of its last complete page, and no entry of a page is written before the record of the page
-before it. The topic is never more than one page past its last record.
+before it. The topic is never more than one page past its last record: the page after it is the open page.
 
 To [resume](../glossary.md#resume), a run reads the last record of `<topic>-pages` and the topic's last message when it
-starts. Each feed resumes by its own key, from the state the last record holds: a feed whose values are those of its
-last page starts from that page's `next`. A feed that ended at that page starts from the page itself, so it asks for
-its last page again to see whether the source has grown, and writes only the entries the page gained. A feed with
-other values, or with no record, starts from its `start`. The specification has no say in where a run resumes, and
-needs nothing to do it.
+starts. Each listing resumes by its own key, from the state the last record holds:
+
+| The listing's last record | Its values are the same | Its values are other |
+|---|---|---|
+| none | It starts from its start. | |
+| its `pass`, or a `page` with a `next` | It goes on: a feed from the `next`, a list from its start. Its first page is the open page, whose entries up to the topic's last message it does not write again. | A new pass from the start replaces the one that did not end, and skips every position that one wrote, read back from the topic. |
+| its `end`, or a `page` without a `next` | A feed asks for its last page again to see whether the source has grown, and writes only the entries that page did not release; a list lists again and writes only its entries after its last one. | A new pass from the start, which writes its positions again. |
+
+The open page belongs to the listing the last record names, and stays its own until it writes a record of its own,
+so a run that stops again before it reaches that listing leaves it as it was. The specification has no say in where a
+run resumes, and needs nothing to do it.
 
 Resume needs a content store that keeps the topic. The `discarding` store keeps nothing, so a run on it starts from
 nothing, and the `rawdata` store's `memory` provider keeps a topic only while the server runs

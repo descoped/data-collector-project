@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,9 +41,12 @@ class TopicStateTest {
         return ContentStoreInitializer.open("rawdata", Map.of("rawdata.client.provider", "memory"));
     }
 
-    // a state whose topic's last entry is the one given
+    // a state whose topic's last entry is the one given, after a record of the page topic
     static TopicState lastEntry(String entry) throws InterruptedException {
         ContentStore store = memory();
+        TopicState empty = new TopicState();
+        empty.read(store, "topic");
+        new PageTopic(store, "topic", empty).write(record("a", 1L, null), 0);
         store.bufferDocument("topic", entry, "entry", new byte[1], REQUEST);
         store.publish("topic", entry);
         TopicState state = new TopicState();
@@ -50,61 +54,58 @@ class TopicStateTest {
         return state;
     }
 
-    // the feed ended at the page 2 (entries 11-20); the last entry is 13: the page has grown since, so what follows 13
-    // is new
+    // the entries of a page up to one, in the page's order; none when it is not in the page
     @Test
-    void thatAPageTheFeedEndedAtIsCommittedUpToTheLastEntry() throws InterruptedException {
-        TopicState state = lastEntry("13");
-        assertEquals(Set.of("11", "12", "13"), state.committedInPage(true, page(11)));
-        // the mark is used: a later page is not affected
-        assertEquals(Set.of(), state.committedInPage(false, List.of("13", "21")));
+    void thatAPageIsCommittedUpToAnEntry() {
+        assertEquals(Set.of("11", "12", "13"), TopicState.upTo("13", page(11)));
+        assertEquals(Set.of(), TopicState.upTo("23", page(11)));
+        assertEquals(Set.of(), TopicState.upTo(null, page(11)));
     }
 
-    // a page the feed ended at whose entries the topic has all, its last entry later: every entry is committed
+    // a crawl's first batch after the last commit meets the topic's last entry; a later batch does not
     @Test
-    void thatAPageWhoseLastEntryIsLaterIsCommittedWhole() throws InterruptedException {
+    void thatTheFirstBatchOfACrawlMeetsTheLastEntry() throws InterruptedException {
         TopicState state = lastEntry("23");
-        assertEquals(Set.copyOf(page(11)), state.committedInPage(true, page(11)));
-        assertEquals(Set.of("21", "22", "23"), state.committedInPage(false, page(21)));
-        assertEquals(Set.of(), state.committedInPage(false, List.of("23", "31")));
-    }
-
-    // the feed resumes at the page after its last complete page: that page meets the entry mark
-    @Test
-    void thatTheFirstPageOfAResumedFeedMeetsTheEntryMark() throws InterruptedException {
-        TopicState state = lastEntry("23");
-        assertEquals(Set.of("21", "22", "23"), state.committedInPage(false, page(21)));
-        // the marks are used once
-        assertEquals(Set.of(), state.committedInPage(false, List.of("23", "31")));
+        assertEquals(Set.of("21", "22", "23"), state.committedInFirstBatch(page(21)));
+        assertEquals(Set.of(), state.committedInFirstBatch(List.of("23", "31")));
     }
 
     @Test
-    void thatNothingIsCommittedWhenTheLastEntryIsNotInTheFirstPage() throws InterruptedException {
+    void thatNothingIsCommittedWhenTheLastEntryIsNotInTheFirstBatch() throws InterruptedException {
         TopicState state = lastEntry("23");
-        assertEquals(Set.of(), state.committedInPage(false, page(24)));
-        assertEquals(Set.of(), state.committedInPage(false, List.of("23", "34")));
+        assertEquals(Set.of(), state.committedInFirstBatch(page(24)));
+        assertEquals(Set.of(), state.committedInFirstBatch(List.of("23", "34")));
     }
 
     @Test
     void thatACommittedPositionIsTakenOnce() throws InterruptedException {
         TopicState state = lastEntry("23");
-        state.committedInPage(false, page(21));
+        state.commit(List.of("21", "22"));
         assertTrue(state.take("22"));
         assertFalse(state.take("22"));
         assertFalse(state.take("24"));
+    }
+
+    // the hash a record keeps of a position: 128 bits, 22 characters, the same for the same position
+    @Test
+    void thatAPositionIsHashedTo128Bits() {
+        assertEquals(22, TopicState.hash("1").length());
+        assertEquals(TopicState.hash("1"), TopicState.hash("1"));
+        assertNotEquals(TopicState.hash("1"), TopicState.hash("2"));
     }
 
     // the last record's mark holds the state of every key; the topic's last message is the last entry
     @Test
     void thatTheStateIsReadFromTheLastRecord() throws InterruptedException {
         try (ContentStore store = memory()) {
-            store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
-            store.publish("topic", "23");
             TopicState empty = new TopicState();
             empty.read(store, "topic");
-            PageTopic pages = new PageTopic(store, "topic", empty);
-            pages.write(record("a", 1L, 2L), 1);
-            pages.write(record("b", "x", null), 1);
+            new PageTopic(store, "topic", empty).write(record("a", 1L, 2L), 0);
+            store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
+            store.publish("topic", "23");
+            TopicState first = new TopicState();
+            first.read(store, "topic");
+            new PageTopic(store, "topic", first).write(record("b", "x", null), 0);
 
             TopicState state = new TopicState();
             state.read(store, "topic");
@@ -114,10 +115,57 @@ class TopicStateTest {
             assertEquals(2L, MarkValues.value(state.summary("a").get("next")));
             assertEquals("x", MarkValues.value(state.summary("b").get("page")));
             assertNull(state.summary("c"), "a key the state does not have");
-            assertEquals(1, state.lastMark().path("streamAt").path("count").asInt());
-            assertEquals(empty.lastEntryId().toString(), state.lastMark().path("streamAt").path("after").asText(),
+            assertEquals(0, state.lastMark().path("streamAt").path("count").asInt());
+            assertEquals(first.lastEntryId().toString(), state.lastMark().path("streamAt").path("after").asText(),
                     "the id of the topic's last message when the run started");
-            assertEquals(empty.lastEntryId(), state.lastEntryId());
+            assertEquals(first.lastEntryId(), state.lastEntryId());
+            assertEquals("23", first.summary("a").path("open").asText(),
+                    "the key of the last record, in a pass, has the topic's last entry as its open entry");
+            assertEquals("23", state.summary("a").path("open").asText(),
+                    "the open entry stays with its key until the key writes a record");
+            assertTrue(state.summary("b").path("open").isMissingNode(),
+                    "a key whose page the last record does not leave open has no open entry");
+        }
+    }
+
+    // a topic with messages whose page topic has no record fails the run before anything is sent
+    @Test
+    void thatATopicWithoutARecordIsRefused() {
+        try (ContentStore store = memory()) {
+            store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
+            store.publish("topic", "23");
+            ExecutionException refused = assertThrows(ExecutionException.class,
+                    () -> new TopicState().read(store, "topic"));
+            assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
+        }
+    }
+
+    // a pass that replaces one not ended reads back what that pass wrote: the messages after its place in the stream
+    @Test
+    void thatWhatAPassWroteIsReadBack() throws InterruptedException {
+        try (ContentStore store = memory()) {
+            TopicState before = new TopicState();
+            before.read(store, "topic");
+            new PageTopic(store, "topic", before).write(record("b", 1L, null), 0);
+            for (String position : List.of("1", "2", "3", "4", "5")) {
+                store.bufferDocument("topic", position, "entry", new byte[1], REQUEST);
+                store.publish("topic", position);
+            }
+            UUID after = null;
+            ObjectNode pass = JsonNodeFactory.instance.objectNode();
+            pass.put("kind", "feed");
+            pass.put("at", RecordPosition.PASS);
+            new PageTopic(store, "topic", before).write(new PageRecord(RecordPosition.PASS, "a",
+                    JsonNodeFactory.instance.objectNode(), pass, null, null, null), 3);
+            TopicState state = new TopicState();
+            state.read(store, "topic");
+
+            ObjectNode since = JsonNodeFactory.instance.objectNode();
+            since.put("after", after == null ? null : after.toString());
+            since.put("count", 3);
+            assertEquals(Set.of(TopicState.hash("4"), TopicState.hash("5")), state.writtenSince(since));
+            assertEquals(state.writtenSince(since), state.writtenSince(state.summary("a").get("since")),
+                    "the place of a key's pass is the streamAt of its pass record");
         }
     }
 
@@ -126,7 +174,10 @@ class TopicStateTest {
         fields.put("values", VALUES);
         fields.set("page", MarkValues.json(page));
         fields.set("next", MarkValues.json(next));
-        return new PageRecord(RecordPosition.PAGE, key, fields, fields.deepCopy(), "page",
+        ObjectNode summary = fields.deepCopy();
+        summary.put("kind", "feed");
+        summary.put("at", RecordPosition.PAGE);
+        return new PageRecord(RecordPosition.PAGE, key, fields, summary, "page",
                 "a page".getBytes(StandardCharsets.UTF_8), REQUEST);
     }
 
@@ -152,7 +203,7 @@ class TopicStateTest {
             state.read(store, "topic");
             assertNull(state.lastEntry());
             assertNull(state.lastRecord());
-            assertEquals(Set.of(), state.committedInPage(false, page(21)));
+            assertEquals(Set.of(), state.committedInFirstBatch(page(21)));
         }
     }
 

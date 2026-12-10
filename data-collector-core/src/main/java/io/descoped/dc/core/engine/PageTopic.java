@@ -18,7 +18,10 @@ import java.util.UUID;
  * run started ({@code null} for a topic that had none), and {@code count}, the messages the run has published to the
  * topic since, so the record's place in the stream is known exactly, by a message id and not by a position, which a
  * topic may hold twice; then the fields of its kind; and {@code state}, the latest summary of every key, so the last
- * record holds the whole state and a run reads no other ({@link TopicState}). Paging values and the like are in the
+ * record holds the whole state and a run reads no other ({@link TopicState}). A key's summary holds, from its
+ * {@code pass} record on, where its pass started ({@value #SINCE}, the {@code streamAt} of that record), so a later
+ * pass that replaces it knows what it wrote; the summary a record gives its key replaces the one before, the open
+ * entry of the key with it. Paging values and the like are in the
  * mark, never in the position: no limit of a position touches them, and a store that encrypts its content encrypts
  * them.
  * <p>
@@ -31,6 +34,12 @@ final class PageTopic {
      * The content key of a record's mark.
      */
     static final String MARK = "mark";
+
+    /**
+     * The field of a summary that holds where its pass started in the stream: the {@code streamAt} of its
+     * {@code pass} record.
+     */
+    static final String SINCE = "since";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -65,15 +74,24 @@ final class PageTopic {
      */
     RecordPosition write(PageRecord record, long published) {
         RecordPosition position = new RecordPosition(last + 1, record.kind(), record.key());
+        ObjectNode streamAt = JsonNodeFactory.instance.objectNode();
+        streamAt.put("after", after == null ? null : after.toString());
+        streamAt.put("count", published);
+        // the key's summary: where its pass started, from its pass record on; its open entry goes with its record
+        ObjectNode summary = record.summary().deepCopy();
+        summary.remove(TopicState.OPEN);
+        if (RecordPosition.PASS.equals(record.kind())) {
+            summary.set(SINCE, streamAt.deepCopy());
+        } else if (state.get(record.key()) instanceof ObjectNode before && before.has(SINCE)) {
+            summary.set(SINCE, before.get(SINCE).deepCopy());
+        }
         ObjectNode next = state.deepCopy();
-        next.set(record.key(), record.summary());
+        next.set(record.key(), summary);
         ObjectNode mark = JsonNodeFactory.instance.objectNode();
         mark.put("layout", RecordPosition.LAYOUT);
         mark.put("kind", record.kind());
         mark.put("key", record.key());
-        ObjectNode streamAt = mark.putObject("streamAt");
-        streamAt.put("after", after == null ? null : after.toString());
-        streamAt.put("count", published);
+        mark.set("streamAt", streamAt);
         mark.setAll(record.fields());
         mark.set("state", next);
         contentStore.addPaginationDocument(topic, position.position(), MARK, bytes(mark), record.documentKey(),

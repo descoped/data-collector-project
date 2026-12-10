@@ -115,11 +115,13 @@ final class CaseGuarantees {
         if (marks.contains(null)) {
             return;
         }
-        List<Integer> pages = marks.stream().map(mark -> mark.path("page").asInt()).toList();
+        // a page read again whose entries were all written before is kept again, without its body
+        List<Integer> pages = kept.stream().filter(CaseGuarantees::hasPage)
+                .map(page -> mark(page).path("page").asInt()).toList();
         check(broken, IntStream.range(1, pages.size()).allMatch(i -> pages.get(i) > pages.get(i - 1)),
                 run + " keeps each page once, in order: " + pages);
         Set<String> written = new HashSet<>(result.positions());
-        for (int page : pages) {
+        for (int page : marks.stream().map(mark -> mark.path("page").asInt()).toList()) {
             List<String> entries = entries(shape, page).stream().map(String::valueOf).toList();
             check(broken, written.containsAll(entries),
                     run + " keeps the page " + page + " only when every entry of it is in the stream: " + entries);
@@ -130,6 +132,11 @@ final class CaseGuarantees {
     private static String kind(String position) {
         RecordPosition record = RecordPosition.parse(position);
         return record == null ? "" : record.kind();
+    }
+
+    // whether a record of the page topic has the page beside its mark
+    private static boolean hasPage(StreamMessage message) {
+        return message.contents().stream().anyMatch(content -> content.startsWith("page="));
     }
 
     // the mark of a record of the page topic, as a run read it, or null

@@ -1109,7 +1109,7 @@ final class CrawlLoop implements StartRun {
             }
             if (first) {
                 // the batch after the last commit: the entries up to the topic's last position are committed
-                committed.committedInPage(false, positions);
+                committed.committedInFirstBatch(positions);
                 first = false;
             }
             if (!cut.isEmpty()) {

@@ -300,10 +300,11 @@ public final class ModelEngine {
                 Frame start = Frame.start(variables, parameters);
                 Object value = arguments.containsKey(name) ? arguments.get(name)
                         : parts.functions().start(feed, variables, start);
-                page = new Page(variables, value, false, rehearsal);
+                page = new Page(variables, value, null, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
-                    String values = FeedLoop.values(feed, variables, parts.secrets().in(feed.id()));
+                    String values = Listing.values(feed.parameters(), feed.headers(), variables,
+                            parts.secrets().in(feed.id()));
                     kept = FeedLoop.fields(feed, FeedLoop.key(feed), values, page).toString();
                 }
                 if (!page.isEndOfStream()) {
@@ -311,7 +312,7 @@ public final class ModelEngine {
                 }
             } else {
                 variables.putAll(arguments);
-                page = new Page(variables, null, false, rehearsal);
+                page = new Page(variables, null, null, rehearsal);
                 parts.functions().alone(function, variables, parameters, page);
             }
             return rehearsal.outcome(page, ends, kept, null);

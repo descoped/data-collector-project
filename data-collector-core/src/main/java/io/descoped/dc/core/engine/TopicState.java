@@ -9,12 +9,20 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * What an earlier run of a worker's topic left, read when the worker starts, and the positions a run does not write
@@ -23,39 +31,44 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * The worker reads two messages ({@link #read}): the last record of the page topic ({@code <topic>-pages}), whose
  * mark holds the state of every key ({@link PageTopic}), and the topic's last message, whose position is the last
  * committed entry and whose id is where the run's records count the stream from. A page topic whose last record is not
- * of layout {@value RecordPosition#LAYOUT} fails the run before anything is sent: give the run a new topic. A store
- * that keeps no content gives neither, and every run on it starts from nothing.
- * <ul>
- * <li>A feed resumes from the summary of its key when it has the same values ({@link #summary}). It starts from the
- * next page, or from the page itself when the feed ended there; the page itself is then committed.</li>
- * <li>The entries of a committed page are committed up to and including the last committed entry, in the page's
- * order, when that entry is in the page: entries after it are new, as when the source's last page has grown since.
- * When that entry is not in the page, every entry of the page is committed.</li>
- * <li>In the first page of the run that has not met the entry mark, the entries up to and including the last committed
- * entry, in the page's order, are committed. If that entry is not in the page, none is.</li>
- * </ul>
- * The rules rest on the order of the stream: the record of a page is written before any entry of a later page is
- * published (the engine's feed and writer), so a stop or a crash leaves the last committed entry in the page of the
- * last record or in the page after it, which is the first page a resumed feed reads.
+ * of layout {@value RecordPosition#LAYOUT}, and a topic with messages whose page topic has no record, fail the run
+ * before anything is sent: give the run a new topic. A store that keeps no content gives neither, and every run on it
+ * starts from nothing.
  * <p>
- * Once a page has met the entry mark, it is not used again, so a source that repeats a position later is not
- * affected. A committed position that buffers no content is never taken, and a repeat of it later in the same run is
- * then not written either. Positions are compared by equality and page order only. One worker uses an instance; its
- * pages are fetched in order.
+ * Each listing resumes by the summary of its own key ({@link #summary}, {@link Listing}). The topic may hold entries
+ * after the last record for one page only, the <em>open page</em>: the page after the last record of a listing in a
+ * pass, which the last record names. Its key gets the last committed entry as its {@code open} entry in the state the
+ * run starts with ({@link #initialState}), and keeps it until it writes a record, so a later run that writes other
+ * listings first still knows it. A listing that replaces a pass an earlier run did not end reads back what that pass
+ * wrote ({@link #writtenSince}).
+ * <p>
+ * The positions a run does not write again are committed ({@link #commit}) when a page meets them, and each is taken
+ * once by the entry that would publish it ({@link #take}). A committed position that buffers no content is never
+ * taken, and a repeat of it later in the same run is then not written either. Positions are compared by equality and
+ * order only. One worker uses an instance.
  */
 public final class TopicState {
+
+    /**
+     * The field of a summary that holds the open entry of its key.
+     */
+    static final String OPEN = "open";
 
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_LONG_FOR_INTS)
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
     private static final String STATE = "state";
+    // the bytes of the hash a record keeps of a position: 128 bits
+    private static final int HASH_BYTES = 16;
 
+    private volatile ContentStore contentStore;
+    private volatile String topic;
     private volatile String lastEntry;
     private volatile UUID lastEntryId;
     private volatile RecordPosition lastRecord;
     private volatile ObjectNode lastMark;
     private volatile ObjectNode state = JsonNodeFactory.instance.objectNode();
-    private final AtomicBoolean firstOtherPageSeen = new AtomicBoolean();
+    private final AtomicBoolean firstBatchSeen = new AtomicBoolean();
     // the committed positions of the pages seen, each taken once by the entry that would publish it
     private final Set<String> committed = ConcurrentHashMap.newKeySet();
 
@@ -71,16 +84,19 @@ public final class TopicState {
      *
      * @param contentStore the content store
      * @param topic        the topic, or {@code null} if the worker publishes to none
-     * @throws ExecutionException   when the page topic's last record is not of layout {@value RecordPosition#LAYOUT}
+     * @throws ExecutionException   when the page topic's last record is not of layout {@value RecordPosition#LAYOUT},
+     *                              or the topic has messages and its page topic has no record
      * @throws InterruptedException when the thread is interrupted while it reads
      */
     public void read(ContentStore contentStore, String topic) throws InterruptedException {
+        this.contentStore = contentStore;
+        this.topic = topic;
         lastEntry = null;
         lastEntryId = null;
         lastRecord = null;
         lastMark = null;
         state = JsonNodeFactory.instance.objectNode();
-        firstOtherPageSeen.set(false);
+        firstBatchSeen.set(false);
         committed.clear();
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
@@ -96,6 +112,10 @@ public final class TopicState {
             mark[0] = message.content(PageTopic.MARK);
         });
         if (position[0] == null) {
+            if (lastEntry != null) {
+                // every entry is of a listing or a crawl, whose record comes before it
+                throw otherLayout(topic);
+            }
             return;
         }
         RecordPosition record = RecordPosition.parse(position[0]);
@@ -178,51 +198,108 @@ public final class TopicState {
     }
 
     /**
-     * The state the run starts with: the summary of every key, as the last record holds it.
+     * The state the run starts with: the summary of every key, as the last record holds it, and the open entry of the
+     * key whose page the last record leaves open: a listing in a pass whose last record is its {@code pass}, or a
+     * feed's {@code page} with a next page. Its open entry is the topic's last entry.
      *
      * @return a copy of the state
      */
     ObjectNode initialState() {
-        return state.deepCopy();
+        ObjectNode initial = state.deepCopy();
+        if (lastRecord != null && initial.get(lastRecord.key()) instanceof ObjectNode summary
+                && !summary.has(OPEN) && Listing.isOpen(summary)) {
+            summary.put(OPEN, lastEntry);
+        }
+        return initial;
     }
 
     /**
-     * The summary of a key, as the last record holds it.
+     * The summary of a key, as the run starts with it ({@link #initialState}).
      *
      * @param key the key
      * @return a copy of the summary, or {@code null} when the state has none
      */
     ObjectNode summary(String key) {
-        return state.get(key) instanceof ObjectNode summary ? summary.deepCopy() : null;
+        return initialState().get(key) instanceof ObjectNode summary ? summary : null;
     }
 
     /**
-     * The committed positions among a page's entries.
+     * The hashes of the positions the topic holds after a place in its stream, to its last message as the worker read
+     * it: what a pass wrote that a later pass replaces. The place is where a record was written ({@code streamAt}): the
+     * messages after the message {@code after} (all, when it is {@code null}), less the first {@code count} of them.
      *
-     * @param committedPage     whether the page is the last complete page of an earlier run, which a feed resumed at
-     * @param expectedPositions the page's entry positions, in the page's order
+     * @param since the place
+     * @return the hashes ({@link #hash})
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    Set<String> writtenSince(JsonNode since) throws InterruptedException {
+        Set<String> written = new HashSet<>();
+        if (lastEntryId == null || since == null || !since.isObject()) {
+            return written;
+        }
+        UUID after = since.path("after").isTextual() ? UUID.fromString(since.get("after").asText()) : null;
+        if (lastEntryId.equals(after)) {
+            return written;
+        }
+        AtomicLong skip = new AtomicLong(since.path("count").asLong());
+        contentStore.read(topic, after, lastEntryId, message -> {
+            if (skip.getAndDecrement() <= 0) {
+                written.add(hash(message.position()));
+            }
+        });
+        return written;
+    }
+
+    /**
+     * The hash a record keeps of a position: the first 128 bits of its SHA-256, in base64 without padding.
+     *
+     * @param position the position
+     * @return the hash, 22 characters
+     */
+    static String hash(String position) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(position.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HASH_BYTES));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The JDK has no SHA-256", e);
+        }
+    }
+
+    /**
+     * Commits positions of a page: each is taken once by the entry that would publish it.
+     *
+     * @param positions the positions
+     */
+    void commit(Collection<String> positions) {
+        committed.addAll(positions);
+    }
+
+    /**
+     * The committed positions among the entries of a crawl's first batch: those up to and including the topic's last
+     * entry, in the batch's order, when the entry is in it; none when it is not, and none in any later batch.
+     *
+     * @param expectedPositions the batch's positions, in its order
      * @return the committed positions, empty if none
      */
-    public Set<String> committedInPage(boolean committedPage, List<String> expectedPositions) {
-        Set<String> inPage;
-        String entry = lastEntry;
-        int index = entry == null ? -1 : expectedPositions.indexOf(entry);
-        if (committedPage) {
-            if (index < 0) {
-                // the last committed entry is in the next page
-                inPage = new LinkedHashSet<>(expectedPositions);
-            } else {
-                // the page may have grown: what follows the last committed entry is new
-                inPage = new LinkedHashSet<>(expectedPositions.subList(0, index + 1));
-                firstOtherPageSeen.set(true);
-            }
-        } else if (!firstOtherPageSeen.compareAndSet(false, true)) {
-            inPage = Set.of();
-        } else {
-            inPage = index < 0 ? Set.of() : new LinkedHashSet<>(expectedPositions.subList(0, index + 1));
+    Set<String> committedInFirstBatch(List<String> expectedPositions) {
+        if (!firstBatchSeen.compareAndSet(false, true)) {
+            return Set.of();
         }
-        committed.addAll(inPage);
-        return inPage;
+        Set<String> inBatch = upTo(lastEntry, expectedPositions);
+        committed.addAll(inBatch);
+        return inBatch;
+    }
+
+    /**
+     * The positions of a page up to and including one, in the page's order.
+     *
+     * @param entry     the position, or {@code null}
+     * @param positions the page's positions, in its order
+     * @return the positions, empty when the entry is not in the page
+     */
+    static Set<String> upTo(String entry, List<String> positions) {
+        int index = entry == null ? -1 : positions.indexOf(entry);
+        return index < 0 ? Set.of() : new LinkedHashSet<>(positions.subList(0, index + 1));
     }
 
     /**

@@ -47,7 +47,7 @@ rest is not exported.
 |---|---|
 | `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), `CrawlChecks`, `HiddenValues` (what a crawl's and a journey's checks share) and the code classes (`LimitCodes`, `VariableCodes`, `CrawlCodes`, `FunctionCodes`, `SignerCodes`, `FetchCodes`). |
 | `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. |
-| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `PageMark`, `CommittedPositions`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
+| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
 | `journey` | The journey: `JourneyRun`, which `ModelEngine` makes and `Functions` calls through `engine.StartRun`, `JourneyChecks` and `JourneyCodes`. It takes from `engine` and `compile`; the engine names it only in `ModelEngine`. |
 | `crawl` | What a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
 | `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Spending`, `UnitWindow`, `BudgetHeaders`, `Leases`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
@@ -106,7 +106,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 
 `Worker.newBuilder()` gives a `WorkerBuilder`; `specification(model)` takes the model. `build()` does, in order:
 
-1. Registers the `ConfigurationMap` and a new `CommittedPositions` in the worker's `Services`.
+1. Registers the `ConfigurationMap` and a new `TopicState` in the worker's `Services`.
 2. Runs `SpecificationCheck.of(model, parameters)`. An error throws `PlanException` with the diagnostics. With
    `printConfiguration()` it logs the model's text with secret values masked (`MaskedModel`).
 3. Registers the compiled queries, and resolves each processor a `process` step names among the
@@ -131,7 +131,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 2. Opens the producer of the topic, and of `<topic>-pages` when the start function reaches a feed or is a crawl
    (`ModelEngineRun.keepsPages`). The producers come first: the content store's last message is exact once a producer
    of the topic exists, also after a crash.
-3. Reads what earlier runs committed (`CommittedPositions.read`): the page topic's last position and the topic's.
+3. Reads what earlier runs committed (`TopicState.read`): the page topic's last record and the topic's last message.
 4. Runs the engine. It returns when nothing of the run runs.
 5. Sets the `WorkerStatus` (`COMPLETED`, `CANCELED` on a `TerminationException`, else `FAILED`), tells the engine
    observers (`runEnded`), closes the client and the `CredentialStore`, discards what the run buffered and did not
@@ -212,12 +212,13 @@ stream, and fewer positions than the read-ahead are counted and not released ove
 not the read-ahead, bound how much runs at once.
 
 **Pages complete in order.** A page is complete when its items are done, and the loop completes only the oldest page.
-A complete page is kept when it has items, the entry limit did not cut it, and an earlier run did not keep it last
-(`FeedLoop.isKept`). A kept page's document goes to `<topic>-pages` under its `PageMark`. A failed page fails the feed,
+A complete page is kept when it has items and the entry limit did not cut it (`FeedLoop.isKept`). A kept page goes to
+`<topic>-pages` as a `page` record with its mark (`Listing.page`), without its document when every entry of it was
+written before. A failed page fails the feed,
 in a `CompletionException`, when it is the oldest page not complete.
 
-**Records are slots of the writer.** A record dc writes to `<topic>-pages`, a page's mark or a crawl's commit
-record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and before every entry after
+**Records are slots of the writer.** A record dc writes to `<topic>-pages`, a listing's `pass` or `end`, a feed's
+`page` or a crawl's commit record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and before every entry after
 it. When the feed asks for a page before the page before it is complete, it puts that page's record slot in the stream
 first (`StreamWriter.record()`), and the entries of the new page come after it. When the page before is complete, the
 feed writes its mark into the slot (`StreamWriter.write`), or leaves it empty when the page is not kept, tells that the
@@ -260,24 +261,35 @@ over.
 
 **Resume.** `TopicState` holds what the worker read at its start: the page topic's last record, with its mark and
 state, and the topic's last message (`ContentStore.last`, so a store that keeps no content gives neither). A last
-record of another layout fails the run before anything is sent. Each feed looks up its key in the state: with the same
-values, it starts from the summary's `next`, or from the page itself when the feed ended there. The entries a resumed
-run must not write again:
+record of another layout, and a topic with messages and no record, fail the run before anything is sent. The key of
+the last record, when it leaves its page open (its `pass`, or a `page` with a `next`), gets the topic's last message as
+its `open` entry in the state the run starts with; the entry stays with the key, record after record, until the key
+writes a record of its own.
 
-- In a page at the mark, the entries up to and including the last committed entry, when that entry is in the page, so
-  entries a grown last page gained are written; all of them when it is not.
-- In the first page the run reads that holds the last committed entry, the entries up to and including it, in the
-  page's order.
+**Listings.** Every items step a run reaches is a `Listing`, of a feed or a list (a request function's or a journey's
+items), keyed by its kind and its call path from the start function (`Frame.path`: the start's id, then for each call
+the index of its step and the function it calls). A listing that starts a pass writes a `pass` record before its first
+entry; a list writes its `end` after its entries as soon as they are counted (its slot waits behind them); a feed
+writes a `page` record for each page it keeps and its `end` when its paging ends, unless the limit cut it. The summary
+of its key decides how it starts (`Listing.of`), and which positions each page skips (`Listing.skips`):
 
-Positions are compared by equality and page order only, never sorted. The pages are not searched further: the
-record slots leave the last committed entry in the page at the mark or in the page after it. A skipped entry still
-runs its steps and holds its slot; the writer discards its content.
+| Summary | Same values | Other values |
+|---|---|---|
+| none | a new pass from the start | |
+| in a pass | it goes on, at the `next`, or at the page its pass started at; the first page skips up to its `open` entry | `REPLACES`: a new pass; every page skips each position the pass not ended wrote, once, read back from the topic from the `since` of its `pass` record (`TopicState.writtenSince`) |
+| ended | a new pass: a feed reads its last page again and skips the hashes it released (or up to its `last`, past 10,000 positions); a list skips up to its `last` | a new pass from the start |
+
+Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
+in the open page. A skipped entry still runs its steps and holds its slot; the writer discards its content. A page
+every entry of which was skipped is kept without its document.
 
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
-a paging value longer than a position), `CommittedPositionsPinsTest`, `engine/TopicStateTest`, `PaginationPinsTest`,
+a paging value longer than a position), `CommittedPositionsPinsTest`, `ListingResumeTest` (every hand-over between
+listings), `engine/TopicStateTest`, `PaginationPinsTest`,
 `ConcurrencyPinsTest.thatTheReadAheadAsksForPagesUntilItsCountOfUnpublishedPositions`, and `GeneratedCasesTest`, the
-400 made-up specifications held to the stream's guarantees ([build](build.md)).
+400 made-up specifications held to the stream's guarantees and 200 made-up listings held to `ListingOracle`
+([build](build.md)).
 
 ## The one writer of the stream
 
@@ -587,7 +599,7 @@ nothing of has the limits of `data.collector.limits.crawl-default.*`.
    the fetcher. The run fails at the `data.collector.crawl.failures-in-a-row`th failed entry in a row.
 
 **Resume.** A resumed run starts at the batch after the last commit. When the topic's last position is in that batch,
-its entries up to it are fetched again and not written (`CommittedPositions`); when it is in no batch the records
+its entries up to it are fetched again and not written (`TopicState.committedInFirstBatch`); when it is in no batch the records
 reach, the run fails. The count of failures in a row goes on from the last record. The task's `limit` counts entries
 started, and the batch it cut does not commit.
 
@@ -659,8 +671,9 @@ Tests: `DryRunTest`, `DryRunGoldenTest`, `CrawlDryRunTest`, `RedirectsTest.thatA
 ## Rules to keep
 
 - **One writer of the stream.** Only `StreamWriter` calls a writing method of the content store.
-- **A mark before the next page's entries.** A page read ahead keeps its gate until the page before it is complete; a
-  crawl's batch keeps its gate until the batch before it commits.
+- **A record before the next page's entries.** The entries of a page read ahead wait behind the record slot of the
+  page before it; a crawl's batch waits behind the commit record of the batch before it; a listing's entries come
+  after its `pass` and before its `end`.
 - **Structured concurrency in one class.** `StructuredTaskScope` is named only in `TaskGroup`, by its full name, each
   use with `@SuppressWarnings("preview")`. Long work in main code runs on `OwnThread`, never on the common pool.
 - **Nothing outlives the run.** Every task is in a group under the run's, and every wait ends on its interrupt.
@@ -688,8 +701,8 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
 | `*GoldenRunTest` (`BrregGoldenRunTest`, `FregGoldenRunTest`, `SiteCrawlGoldenRunTest` and others) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
-| `GeneratedCasesTest` | 400 made-up specifications and 200 made-up crawls, each kept to the stream's guarantees, resumed after its fault. |
-| `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest` | Page marks, resume and the committed positions. |
+| `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings, each kept to the stream's guarantees, resumed after its fault. |
+| `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |
 | `RedirectsTest`, `AddressGuardRunTest`, `http/AddressGuardTest` | Redirects and the address guard. |
 | `limits/*Test`, `HostLimiterTest`, `PolitenessTest` | The host limiter. |

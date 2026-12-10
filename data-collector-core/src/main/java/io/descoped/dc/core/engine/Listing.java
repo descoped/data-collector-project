@@ -1,0 +1,413 @@
+package io.descoped.dc.core.engine;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.model.Value;
+import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.value.ValueText;
+import io.descoped.dc.core.value.Values;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * A listing as a run reaches it: an {@code items} step, of a feed (many pages) or of a request function or a journey
+ * (one page, a list). Its positions are the keys of its items. A listing runs once a run on its call path (an items
+ * step under items is refused), so its key is the hash of its kind and its call path from the start function
+ * ({@link Frame#path()}); the values its function reads (the hash of its parameters, as {@link #values} gives it) are a
+ * field of its records.
+ * <p>
+ * A pass of a listing is one traversal of it from its start to its end, possibly over several runs. It writes a
+ * {@code pass} record before its first entry and an {@code end} record after its last; a feed writes a {@code page}
+ * record after each page it keeps ({@link RecordPosition}). How a listing starts is decided by the summary of its key
+ * in the state the run starts with ({@link TopicState#summary}):
+ * <table>
+ * <caption>How a listing starts</caption>
+ * <tr><th>Its summary</th><th>The same values</th><th>Other values</th></tr>
+ * <tr><td>none</td><td colspan="2">a new pass from the start, which skips nothing</td></tr>
+ * <tr><td>in a pass: its last record is its {@code pass}, or a {@code page} with a next page</td><td>it resumes: a
+ * feed at the next page, or at the page its pass started at; a list lists again. Its first page skips the entries up
+ * to its open entry (the open page)</td><td>a new pass that replaces the one not ended: every page skips the positions
+ * that pass wrote, each once, read back from the topic</td></tr>
+ * <tr><td>ended: its {@code end}, or a {@code page} without a next page</td><td>a new pass: a feed reads its last page
+ * again and skips the positions that page released, or starts at the page after it when the feed ended at a page
+ * without items; a list lists again and skips its entries up to the last one it ended at</td><td>a new pass from the
+ * start, which skips nothing</td></tr>
+ * </table>
+ * A new pass after one that ended keeps in its {@code pass} record what that pass ended at, so a run that stops before
+ * the new pass's first page is kept reads that page again the same way. A position a source gives again in a later,
+ * new pass is written again: that is the rule, as a key with a version makes it the normal case.
+ * <p>
+ * A listing that a feed's page calls outside its items step runs once for each page, on one call path: its pages share
+ * one key, and a later run skips by the records of the last of them (an odd behaviour of the engine).
+ */
+final class Listing {
+
+    /**
+     * The kind of a feed's listing.
+     */
+    static final String FEED = "feed";
+
+    /**
+     * The kind of a list: the items of a request function or a journey.
+     */
+    static final String LIST = "list";
+
+    // the most positions a page record lists as released; past it, a page read again skips up to its last entry
+    static final int MOST_RELEASED = 10_000;
+
+    private static final String KIND = "kind";
+    private static final String AT = "at";
+    private static final String FUNCTION = "function";
+    private static final String VALUES = "values";
+    private static final String FROM = "from";
+    private static final String START = "start";
+    private static final String REREAD = "reread";
+    private static final String PAGE = "page";
+    private static final String NEXT = "next";
+    private static final String LAST = "last";
+    private static final String RELEASED = "released";
+    // the fields of a feed's last page, which a summary keeps from one record of its pass to the next
+    private static final List<String> PAGE_FIELDS = List.of(PAGE, NEXT, LAST, RELEASED);
+
+    /**
+     * How a pass of a listing starts.
+     */
+    enum From {
+        /**
+         * A new pass from the start.
+         */
+        START,
+        /**
+         * A new pass after a pass that ended.
+         */
+        END,
+        /**
+         * A new pass that replaces a pass an earlier run did not end, with other values.
+         */
+        REPLACES,
+        /**
+         * The pass an earlier run did not end, with the same values, goes on.
+         */
+        RESUMES;
+
+        String text() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private final String kind;
+    private final String key;
+    private final String function;
+    private final String values;
+    private final ObjectNode summary;
+    private final From from;
+    // the first page skips its entries up to each of these, in its order, and those whose hash is released
+    private final List<String> upTo = new ArrayList<>();
+    private Set<String> released;
+    // whether the first page is the last page of the pass before, read again
+    private boolean rereads;
+    // every page skips the positions a replaced pass wrote, each once
+    private final Set<String> replaced = ConcurrentHashMap.newKeySet();
+    private boolean first = true;
+    // the fields of the last page the pass kept, in this run or in one before
+    private ObjectNode lastPage;
+
+    private Listing(String kind, String key, String function, String values, ObjectNode summary, From from) {
+        this.kind = kind;
+        this.key = key;
+        this.function = function;
+        this.values = values;
+        this.summary = summary;
+        this.from = from;
+    }
+
+    /**
+     * The listing of an items step as the run reaches it, and how its pass starts.
+     *
+     * @param kind     {@link #FEED} or {@link #LIST}
+     * @param path     the call path of its function from the start function
+     * @param function the id of its function
+     * @param values   the hash of the values its function reads ({@link #values})
+     * @param state    what the run read when it started
+     * @return the listing
+     * @throws InterruptedException when the thread is interrupted while a replaced pass is read back
+     */
+    static Listing of(String kind, String path, String function, String values, TopicState state)
+            throws InterruptedException {
+        String key = key(kind, path);
+        ObjectNode summary = state.summary(key);
+        if (summary == null || !kind.equals(summary.path(KIND).asText())) {
+            return new Listing(kind, key, function, values, null, From.START);
+        }
+        boolean inPass = isOpen(summary);
+        if (!values.equals(summary.path(VALUES).asText(null))) {
+            if (!inPass) {
+                return new Listing(kind, key, function, values, null, From.START);
+            }
+            Listing replacing = new Listing(kind, key, function, values, null, From.REPLACES);
+            replacing.replaced.addAll(state.writtenSince(summary.get(PageTopic.SINCE)));
+            return replacing;
+        }
+        boolean feed = FEED.equals(kind);
+        if (!inPass && feed && summary.path(PAGE).isNull()) {
+            // the pass before kept no page: nothing to go on from
+            return new Listing(kind, key, function, values, null, From.START);
+        }
+        Listing listing = new Listing(kind, key, function, values, summary, inPass ? From.RESUMES : From.END);
+        if (summary.path(TopicState.OPEN).isTextual()) {
+            listing.upTo.add(summary.get(TopicState.OPEN).asText());
+        }
+        listing.rereads = inPass ? summary.path(REREAD).asBoolean() : !feed || summary.path(NEXT).isNull();
+        if (listing.rereads) {
+            listing.released = released(summary);
+            if (listing.released == null && summary.path(LAST).isTextual()) {
+                listing.upTo.add(summary.get(LAST).asText());
+            }
+        }
+        if (feed && summary.has(PAGE)) {
+            listing.lastPage = pageFields(summary);
+        }
+        return listing;
+    }
+
+    // the hashes a summary lists as released, or none
+    private static Set<String> released(ObjectNode summary) {
+        if (!(summary.get(RELEASED) instanceof ArrayNode hashes)) {
+            return null;
+        }
+        Set<String> released = new HashSet<>();
+        hashes.forEach(hash -> released.add(hash.asText()));
+        return released;
+    }
+
+    /**
+     * The key of a listing: the hash of its kind and its call path.
+     *
+     * @param kind the kind
+     * @param path the call path of its function
+     * @return the key, 16 hex digits
+     */
+    static String key(String kind, String path) {
+        return MarkValues.key(kind, path);
+    }
+
+    /**
+     * Whether a summary is of a listing in a pass, whose page after its last record is open: its last record is its
+     * {@code pass}, or a {@code page} with a next page.
+     *
+     * @param summary the summary
+     * @return whether it is in a pass
+     */
+    static boolean isOpen(ObjectNode summary) {
+        String at = summary.path(AT).asText();
+        return RecordPosition.PASS.equals(at)
+                || RecordPosition.PAGE.equals(at) && !summary.path(NEXT).isNull() && summary.has(NEXT);
+    }
+
+    /**
+     * The hash of the values a function reads, which the records of its listing hold: each parameter it declares, in
+     * order, by its name and its value as text ({@code null} for none). A value under a secret name is left out: a
+     * parameter whose name is secret ({@link Masking#isSecret}, which holds for every header a login gives), and one
+     * that a header of the function whose name is secret reads, so no digest of a secret reaches the stream and a new
+     * key or token does not start the pass over. Nothing else counts: the parameters of the specification are not the
+     * function's, and a run with other ones resumes the listing as the same, unless its topic reads them. The same
+     * function with other parameters (another folder, another job) starts another pass.
+     *
+     * @param parameters the names of the function's parameters
+     * @param headers    the function's headers
+     * @param variables  the variables the function starts with, its parameters among them
+     * @param masking    what tells a secret name
+     * @return the hash ({@link MarkValues#hash})
+     */
+    static String values(List<String> parameters, Map<String, List<Value>> headers, Map<String, Object> variables,
+                         Masking masking) {
+        Set<String> underASecret = new HashSet<>();
+        headers.forEach((header, headerValues) -> {
+            if (masking.isSecret(header)) {
+                headerValues.forEach(value -> underASecret.addAll(Values.names(value)));
+            }
+        });
+        Map<String, String> read = new LinkedHashMap<>();
+        for (String name : parameters) {
+            if (!masking.isSecret(name) && !underASecret.contains(name)) {
+                read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
+            }
+        }
+        return MarkValues.hash(read);
+    }
+
+    String key() {
+        return key;
+    }
+
+    From from() {
+        return from;
+    }
+
+    /**
+     * Whether the listing writes a {@code pass} record: a new pass does, one that goes on does not.
+     *
+     * @return whether it starts a pass
+     */
+    boolean startsPass() {
+        return from != From.RESUMES;
+    }
+
+    /**
+     * The paging value a feed's first page has when the feed does not start from its start: the next page of its last
+     * page; the page its pass started at, when it kept none; or, after a pass that ended, its last page again, or the
+     * page after it when the pass ended at a page without items.
+     *
+     * @return the value, or {@code null} when the feed starts from its start
+     */
+    Object firstPage() {
+        if (summary == null) {
+            return null;
+        }
+        if (RecordPosition.PASS.equals(summary.path(AT).asText())) {
+            return MarkValues.value(summary.get(START));
+        }
+        Object next = MarkValues.value(summary.get(NEXT));
+        return next != null ? next : MarkValues.value(summary.get(PAGE));
+    }
+
+    /**
+     * The positions of a page of the listing that are not written again, in the page's order: in its first page, the
+     * entries up to its open entry, or up to the last entry its pass before ended at, and those its last page
+     * released; in every page, those a replaced pass wrote, each once.
+     *
+     * @param positions the page's positions, in its order
+     * @return the positions skipped
+     */
+    synchronized Set<String> skips(List<String> positions) {
+        Set<String> skip = new LinkedHashSet<>();
+        if (first) {
+            first = false;
+            upTo.forEach(entry -> skip.addAll(TopicState.upTo(entry, positions)));
+            if (released != null) {
+                positions.stream().filter(position -> released.contains(TopicState.hash(position)))
+                        .forEach(skip::add);
+            }
+        }
+        if (!replaced.isEmpty()) {
+            positions.stream().filter(position -> replaced.remove(TopicState.hash(position))).forEach(skip::add);
+        }
+        return skip;
+    }
+
+    /**
+     * The {@code pass} record that starts a new pass.
+     *
+     * @param page a feed's first paging value; none for a list
+     * @return the record
+     */
+    PageRecord pass(Object page) {
+        ObjectNode fields = common();
+        fields.put(FROM, from.text());
+        if (FEED.equals(kind)) {
+            fields.set(START, MarkValues.json(page));
+        }
+        ObjectNode passSummary = summary(RecordPosition.PASS, fields);
+        if (rereads) {
+            passSummary.put(REREAD, true);
+        }
+        if (this.summary != null) {
+            // what the pass before ended at, so that the pass, when it goes on, knows its first page and its last
+            for (String field : PAGE_FIELDS) {
+                if (this.summary.has(field)) {
+                    passSummary.set(field, this.summary.get(field).deepCopy());
+                }
+            }
+        }
+        return new PageRecord(RecordPosition.PASS, key, fields, passSummary, null, null, null);
+    }
+
+    /**
+     * The {@code page} record of a feed's complete page, with the page as the source sent it, or without it when every
+     * entry of the page was written before.
+     *
+     * @param page the page
+     * @return the record
+     */
+    synchronized PageRecord page(Page page) {
+        ObjectNode fields = common();
+        fields.set(PAGE, MarkValues.json(page.value()));
+        fields.set(NEXT, MarkValues.json(page.ends() ? null : page.next()));
+        List<String> positions = page.positions();
+        fields.put(LAST, positions.getLast());
+        if (positions.size() <= MOST_RELEASED) {
+            ArrayNode hashes = fields.putArray(RELEASED);
+            new LinkedHashSet<>(positions).forEach(position -> hashes.add(TopicState.hash(position)));
+        }
+        lastPage = pageFields(fields);
+        boolean written = page.skipped() >= page.expected();
+        return new PageRecord(RecordPosition.PAGE, key, fields, summary(RecordPosition.PAGE, fields),
+                written ? null : PAGE, written ? null : page.fetched().body(),
+                written ? null : page.fetched().info());
+    }
+
+    /**
+     * The {@code end} record of a feed whose paging ended: its last page, as the last page record of the pass gave it.
+     *
+     * @return the record
+     */
+    synchronized PageRecord end() {
+        ObjectNode fields = common();
+        if (lastPage == null) {
+            fields.putNull(PAGE);
+            fields.putNull(NEXT);
+        } else {
+            fields.setAll(lastPage.deepCopy());
+        }
+        return new PageRecord(RecordPosition.END, key, fields, summary(RecordPosition.END, fields), null, null, null);
+    }
+
+    /**
+     * The {@code end} record of a list: its last entry.
+     *
+     * @param last the last position of the list, in its order
+     * @return the record
+     */
+    PageRecord end(String last) {
+        ObjectNode fields = common();
+        fields.put(LAST, last);
+        return new PageRecord(RecordPosition.END, key, fields, summary(RecordPosition.END, fields), null, null, null);
+    }
+
+    private ObjectNode common() {
+        ObjectNode fields = JsonNodeFactory.instance.objectNode();
+        fields.put(FUNCTION, function);
+        fields.put(VALUES, values);
+        return fields;
+    }
+
+    private ObjectNode summary(String at, ObjectNode fields) {
+        ObjectNode summary = JsonNodeFactory.instance.objectNode();
+        summary.put(KIND, kind);
+        summary.put(AT, at);
+        summary.setAll(fields.deepCopy());
+        return summary;
+    }
+
+    // the fields of a feed's last page as a summary holds them
+    private static ObjectNode pageFields(ObjectNode summary) {
+        ObjectNode fields = JsonNodeFactory.instance.objectNode();
+        for (String field : PAGE_FIELDS) {
+            JsonNode value = summary.get(field);
+            if (value != null) {
+                fields.set(field, value.deepCopy());
+            }
+        }
+        return fields;
+    }
+}

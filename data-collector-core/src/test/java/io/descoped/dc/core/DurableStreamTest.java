@@ -253,7 +253,8 @@ class DurableStreamTest {
 
             List<Long> entries = numbers(engineCase.positions(TOPIC));
             assertEquals(LongStream.rangeClosed(1, 44).boxed().toList(), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
-            assertEquals(List.of(1L, 11L, 21L, 41L), numbers(engineCase.pages(TOPIC)));
+            // the last page, 21, is kept again when it is read again: it has gained entries and a next page
+            assertEquals(List.of(1L, 11L, 21L, 21L, 41L), numbers(engineCase.pages(TOPIC)));
         }
     }
 

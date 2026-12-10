@@ -34,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  * (from the store's manifest, or from a {@code manifest.json} content that is not encrypted); the mark of a record of
  * a page topic ({@code mark}) is shown as its JSON, when it is not encrypted.
  * Values that differ between runs are masked: correlation ids, request durations, the {@code date} response header,
- * and the version in dc's own {@code User-Agent} ({@code data-collector/*}). Message ids are not printed.
+ * the version in dc's own {@code User-Agent} ({@code data-collector/*}), and in a mark where the stream was when its
+ * record was written ({@code streamAt}, and the {@code since} of each key of its state), which a run that resumes
+ * counts from its own start, with the length of the mark in its manifest entry. Message ids are not printed.
  */
 public final class StreamSnapshot {
 
@@ -45,6 +47,7 @@ public final class StreamSnapshot {
 
     private static final String MANIFEST_KEY = "manifest.json";
     private static final String MARK_KEY = "mark";
+    private static final String CONTENT_LENGTH = "content-length";
     private static final Set<String> MASKED_METADATA = Set.of("correlation-id", "request-duration-nano-time");
     private static final Set<String> MASKED_HEADERS = Set.of("date");
     private static final String USER_AGENT = "user-agent";
@@ -133,6 +136,9 @@ public final class StreamSnapshot {
         ObjectNode copy = element.deepCopy();
         if (copy.get("metadata") instanceof ObjectNode metadataNode) {
             MASKED_METADATA.stream().filter(metadataNode::has).forEach(name -> metadataNode.put(name, "*"));
+            if (MARK_KEY.equals(metadataNode.path("content-key").asText()) && metadataNode.has(CONTENT_LENGTH)) {
+                metadataNode.put(CONTENT_LENGTH, "*");
+            }
         }
         if (copy.get("http-info") instanceof ObjectNode httpInfoNode) {
             for (String headers : List.of("request-headers", "response-headers")) {
@@ -180,8 +186,8 @@ public final class StreamSnapshot {
         return Optional.of(entries);
     }
 
-    // the mark of a record of a page topic as its JSON, the id it counts the stream from masked; none when the content
-    // is not a JSON object (encrypted)
+    // the mark of a record of a page topic as its JSON, where the stream was masked; none when the content is not a
+    // JSON object (encrypted)
     static Optional<String> mark(byte[] content) {
         JsonNode mark;
         try {
@@ -192,10 +198,19 @@ public final class StreamSnapshot {
         if (!(mark instanceof ObjectNode object)) {
             return Optional.empty();
         }
-        if (object.get("streamAt") instanceof ObjectNode streamAt && streamAt.hasNonNull("after")) {
-            streamAt.put("after", "*");
+        maskPlace(object.get("streamAt"));
+        if (object.get("state") instanceof ObjectNode state) {
+            state.forEach(summary -> maskPlace(summary.get("since")));
         }
         return Optional.of(object.toString());
+    }
+
+    // where the stream was: the id a run counts it from and its count since, both run by run
+    private static void maskPlace(JsonNode place) {
+        if (place instanceof ObjectNode streamAt) {
+            streamAt.put("after", "*");
+            streamAt.put("count", "*");
+        }
     }
 
     static String sha256(byte[] content) {

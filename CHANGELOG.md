@@ -52,14 +52,16 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - A task has settings: `limit` (end early), `read-ahead` (how far a feed asks ahead), `debug` (log each response) and
   `previous` (the crawl to compare with).
-- Resuming is dc's: a specification says nothing about it. Each complete page of a feed is kept in `<topic>-pages` as a
-  record of layout 1: a position that numbers it and names its kind and key, and beside the page a mark with the feed,
-  a hash of its parameters, the page, the next and the state of every feed, so a run reads the last record alone. A
-  later run goes on after each feed's last page, writing no position twice for a text with one `items` step. The paging
-  values are in the mark, not the position, so a continuation token may be of any length and an encrypting store
-  encrypts it. A page topic of another layout fails the run before anything is sent. A text with more than one `items`
-  step, or a feed whose values are new to the run (a job created again), writes some positions again, and a run after
-  a completed one may miss an entry a feed's last page gains ([concepts]).
+- Resuming is dc's: a specification says nothing about it. Every `items` step a run reaches is a listing, keyed by its
+  call path, which keeps records in `<topic>-pages`, layout 1: a `pass` before its first entry, a `page` for each
+  complete page of a feed (the page beside a mark with the feed, a hash of its parameters, the page, the next and the
+  hashes of its positions) and an `end` after its last entry. A record's position numbers it and names its kind and
+  key; its mark holds the state of every key, so a run reads the last record alone. Each listing resumes by its own
+  records, so a later run writes no position twice, whatever the text's shape: a list or a feed that ended writes only
+  what the source gained, the one the run stopped in goes on, and a pass with new values (a job created again) replaces
+  the one not ended and skips what it wrote. The paging values are in the mark, not the position, so a continuation
+  token may be of any length and an encrypting store encrypts it. A page topic of another layout, or a topic with
+  messages and no record, fails the run before anything is sent ([concepts]).
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.
@@ -228,6 +230,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The stream no longer loses or repeats entries when a run is stopped or fails and is resumed: a page is kept only when
   all of it is published, nothing is published after a refused publish, and a resumed run writes no committed position
   again.
+- A later run no longer writes again the positions of a list before a feed, of the first of two feeds, or of the page
+  it resumes at after another listing, and no longer writes again the batches of an extract job whose start gives a new
+  job id; and an entry a feed's last page gains after a list was listed again is no longer lost. These were odd
+  behaviours of the engine.
 - Stopping a task, or the server, ends everything the run does. A failure cancels the requests in flight.
 - The server no longer hangs on a machine with one or two processors, with a read-ahead of 0, or on an entry that
   stores nothing.

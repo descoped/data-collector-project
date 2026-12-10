@@ -361,7 +361,10 @@ The golden runs hold the feature set: what every example specification in `examp
 the example's text, read into the model, runs it with the task settings the example has (`ExampleSettings`: its
 read-ahead and its limit) against recorded or simulated answers, and compares what it published with the files in
 `src/test/resources/golden/<example>/`. Most runs are also made as a stop and a continue on one store, which must
-publish what one run does.
+publish what one run does. A golden file (`StreamSnapshot`) shows each message's position, its contents by hash and
+length, its manifest, and a record's mark as JSON; what differs from run to run is masked, among it where the stream
+was when a record was written (`streamAt`, each key's `since`, and so the mark's length), which a run that continues
+counts from its own start.
 
 | Test | Examples |
 |---|---|
@@ -394,8 +397,11 @@ have a fault, and each of those is [resumed](../glossary.md#resume) after it. Ev
 the stream (`CaseGuarantees`, with the kit's `StreamGuarantees`). It also runs 200 made-up crawls
 (`CaseGenerator.crawl`, from `CrawlGenerator`), half of them with a fault, each held message for message to
 `CrawlOracle`, which works the crawl out on one thread from the site and the text alone. Each crawl that ends is
-recrawled on its unchanged site, and the recrawl is held to the crawl. The same seed and number give the same case on
-every machine.
+recrawled on its unchanged site, and the recrawl is held to the crawl. And it runs 200 made-up specifications of more than
+one listing (`ListingGenerator`, from a random of its own, so the 400 cases stay as they are): a list then a feed, two
+lists, two feeds, a job created again with a new id. Each runs three times on one topic, with a fault, resumed, and
+after its source grew, held message for message to `ListingOracle`; `-Dcomparison.listing=…` runs one,
+`-Dcomparison.listings=…` more. The same seed and number give the same case on every machine.
 
 A case that breaks a guarantee is made smaller (`CaseShrinker`) and printed with its seed and number, its text, the
 script of its source and its outcome. These system properties run other cases:

@@ -376,9 +376,7 @@ assertEquals(List.of(), events.source().lines());
 
 dc guarantees of the stream of a topic, however a run ends, that it holds one message per position, in the source's
 order, each position once, also after a resume ([concepts](../user/concepts.md#what-the-stream-guarantees) tells
-what they mean to a user). Each position once after a resume holds for a text with one `items` step whose feed keeps
-its values. Until that is fixed, `assertResumes` fails for a text with a list before a feed, or with two feeds, when
-the position it refuses comes after the first `items` step: the resumed run writes positions again.
+what they mean to a user).
 `assertResumes(text, topic, position)` checks this for a specification. It runs the text three times:
 
 1. undisturbed, on a store of its own, as the reference;

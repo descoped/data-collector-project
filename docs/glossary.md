@@ -199,10 +199,9 @@ so a later run writes the rest of it.
 
 What a run does with a topic that an earlier run wrote to. Before it sends anything, it reads the last record of the
 page topic, whose mark holds the state of every key, and the last message of the topic. Each feed starts from the next
-page of its last page mark, or asks its last page again when the feed ended there. When the text has one `items` step, and its feed the values it
-had, no position the earlier run committed is written again; otherwise some are (see
-[Concepts](user/concepts.md#what-the-stream-guarantees)). A
-crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
+page of its last page mark, or asks its last page again when the feed ended there; each [listing](#listing) resumes
+by its own records, so no position the earlier run committed is written again (see
+[Concepts](user/concepts.md#what-the-stream-guarantees)). A crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
 where it resumes. See [Concepts](user/concepts.md). Code: `TopicState`, `CrawlReplay`.
 
 ### Dry run
@@ -218,9 +217,8 @@ items would store, the requests with the headers dc would add, and the limits of
 ### Content stream
 
 The stream of topics that a content store writes to and reads from. dc publishes each position to it with the
-documents buffered there, in the order of the source, each position once, also after a resume (for a text with one
-`items` step whose feed keeps its values; see [Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing
-after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
+documents buffered there, in the order of the source, each position once, also after a resume (see
+[Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
 [Concepts](user/concepts.md). Code: `ContentStream`.
 
 ### Topic
@@ -242,6 +240,14 @@ One answer of a feed, the source's page. A page is complete when its steps are d
 page before it, is published. Each complete page with items is published to the page topic, `<topic>-pages`, with the
 content key `page`, beside its page mark. A page without items, a failed page and a page the entry limit cut are not
 kept.
+
+### Listing
+
+An `items` step as a run reaches it: a [feed](#feed)'s, which has many pages, or that of a request function or a
+journey, a list of one page. Its positions are the keys of its items. Each listing has a key, made from its kind and
+its call path from the start function, and its records in the page topic: a `pass` before its first entry, a `page`
+after each page a feed keeps, and an `end` after its last entry. A later run resumes each listing by its own records.
+See [Concepts](user/concepts.md#pages-page-marks-and-resume). Code: `Listing`.
 
 ### Page mark
 

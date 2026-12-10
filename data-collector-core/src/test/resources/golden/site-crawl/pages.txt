@@ -1,20 +1,20 @@
 position {"layout":1,"n":1,"kind":"commit","key":"310026061c4da01b"}
   content commit sha256:b0ae5c529e632b509063bf00e30457ba88a018e119f4ed628f1180a63120f335 2389 bytes
-  manifest {"metadata":{"content-key":"mark","content-length":253,"position":"{\"layout\":1,\"n\":1,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
+  manifest {"metadata":{"content-key":"mark","content-length":"*","position":"{\"layout\":1,\"n\":1,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
   manifest {"metadata":{"content-key":"commit","content-length":2389,"position":"{\"layout\":1,\"n\":1,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
-  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":null,"count":0},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":1,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":1}}}
+  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":"*","count":"*"},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":1,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":1}}}
 position {"layout":1,"n":2,"kind":"commit","key":"310026061c4da01b"}
   content commit sha256:83eeb39e772fb71374553264df99fc14ba244b1b103c18cf2673b16e7b9d2d69 438 bytes
-  manifest {"metadata":{"content-key":"mark","content-length":254,"position":"{\"layout\":1,\"n\":2,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
+  manifest {"metadata":{"content-key":"mark","content-length":"*","position":"{\"layout\":1,\"n\":2,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
   manifest {"metadata":{"content-key":"commit","content-length":438,"position":"{\"layout\":1,\"n\":2,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
-  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":null,"count":16},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":2,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":2}}}
+  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":"*","count":"*"},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":2,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":2}}}
 position {"layout":1,"n":3,"kind":"commit","key":"310026061c4da01b"}
   content commit sha256:04ca672c1a02073ded38c9a05059f3ca302c12be00b63af693d0bb5c9620f800 285 bytes
-  manifest {"metadata":{"content-key":"mark","content-length":254,"position":"{\"layout\":1,\"n\":3,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
+  manifest {"metadata":{"content-key":"mark","content-length":"*","position":"{\"layout\":1,\"n\":3,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
   manifest {"metadata":{"content-key":"commit","content-length":285,"position":"{\"layout\":1,\"n\":3,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
-  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":null,"count":24},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":3,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":3}}}
+  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":"*","count":"*"},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":3,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":3}}}
 position {"layout":1,"n":4,"kind":"commit","key":"310026061c4da01b"}
   content commit sha256:e2637c36a7baa5f10ee6ea725976d0b18267ae371a2774450e586b303598f88f 64 bytes
-  manifest {"metadata":{"content-key":"mark","content-length":287,"position":"{\"layout\":1,\"n\":4,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
+  manifest {"metadata":{"content-key":"mark","content-length":"*","position":"{\"layout\":1,\"n\":4,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
   manifest {"metadata":{"content-key":"commit","content-length":64,"position":"{\"layout\":1,\"n\":4,\"kind\":\"commit\",\"key\":\"310026061c4da01b\"}","resource-type":"record","topic":"site-pages"}}
-  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":"*","count":1},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":4,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":4}}}
+  content mark {"layout":1,"kind":"commit","key":"310026061c4da01b","streamAt":{"after":"*","count":"*"},"crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":4,"state":{"310026061c4da01b":{"kind":"crawl","crawl":"site","fingerprint":"79ac1a9de71f9ae7","commit":4}}}
