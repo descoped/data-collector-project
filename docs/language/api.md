@@ -85,7 +85,17 @@ source-line
 limit-line = "at" "most" integer ( "at" "once" | "per" ( "second" | "minute" ) )
            | "start" "with" integer "at" "once"
            | "busy" "when" "status" integer
-           | "blocked" "when" ( "status" integer | "body" "under" integer "KB" ) ;
+           | "blocked" "when" ( "status" integer | "body" "under" integer "KB" )
+           | "budget" integer "per" duration [ "fixed" ] [ "{" { budget-line } "}" ]
+           | "cost" integer [ "plus" integer "per" "item" query | "or" ( "header" string | query ) ]
+             [ "for" [ cost-method ] string ] ;
+budget-line
+           = "left" "from" header-read
+           | "renews" "from" header-read "as" ( "seconds" | "epoch" "seconds" | "date" ) ;
+header-read
+           = "header" string [ "item" string "key" string ] ;
+cost-method
+           = "get" | "head" | "post" | "put" | "delete" ;
 signed     = "signed" "by" name "." name "(" [ signer-arg { "," signer-arg } ] ")" ;
 signer-arg = name [ "=" call-argument ] ;
 fetch      = "fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")" ;
@@ -284,6 +294,60 @@ host slows down or stops together.
 Requests are spaced evenly and never sent in a burst. A request waits for its turn in the order the requests come,
 and the wait ends at once when the run is stopped. A dry run sends nothing and waits for no limit. It shows the limits
 that would hold for its request's host ([A dry run of one page](#a-dry-run-of-one-page)).
+
+#### Budgets and costs
+
+Many APIs give a client a quota: so many requests, points or units in an hour or a day, and a `429` once they are
+spent. `at most n per minute` cannot say that. It spaces requests evenly within the minute, and knows nothing of what
+was spent an hour ago, by another task or before a restart. A budget does:
+
+```dc
+limits {
+  at most 4 at once
+  budget 5000 per 1h {
+    left from header "x-ratelimit-remaining"
+    renews from header "x-ratelimit-reset" as epoch seconds
+  }
+  budget 100000 per 24h fixed
+  cost 1 plus 1 per item jq '.results[]'
+  cost 0 or jq '.data.rateLimit.cost' for post "/graphql"
+  cost 5 for get "/v1/search/**"
+}
+```
+
+- `budget n per window` is at most `n` units in any window of that length: the units spent in the last window,
+  counted in sixtieths of it, never pass `n`. With `fixed`, the windows start at multiples of the length from
+  midnight UTC, as a quota that renews each hour or each day does, and the length divides a day. The window is whole
+  minutes from `1m` to `24h` (`limits.budget-window`), and a block has one budget for each window
+  (`limits.duplicate-budget`). A block may have several, and each holds.
+- A request costs 1 unit unless a `cost` line says otherwise, so a budget without cost lines counts requests. Every
+  attempt spends: a retry, a redirect hop to the host and a login's request too.
+- `cost n` is spent before the attempt starts. With `plus m per item query`, `m` more for each item the query splits
+  the answer into are spent when the answer is in. With `or header "name"` or `or query`, the whole number the answer
+  gives replaces `n` once the answer is in; `n` is what dc holds back until then. With `for`, the line holds only for
+  an attempt of that method (any without one) whose path matches: `*` is any characters within one segment, `**` the
+  rest of the path, and the query of a URL is never matched (`limits.cost-path`). The first line that holds, in the
+  order written, gives the cost. A login's answer is never read for its cost. A cost line needs a budget
+  (`limits.cost-without-budget`), and no cost is above the smallest budget (`limits.cost-above-budget`).
+- `left from header "name"` reads what the source says is left of the budget, a whole number. `renews from header
+  "name" as seconds` (or `epoch seconds`, or `date`, ISO 8601 or an HTTP date) reads when it renews. A header may be
+  a structured list (RFC 9651): `header "RateLimit" item "default" key "r"` reads the parameter `r` of the item
+  `default`. What the source says lowers what dc may spend until the budget renews, and never raises it. When the
+  renewal comes, every unit spent before it is free. No budget or cost reads `Authorization`, `Cookie` or another
+  header that carries credentials (`limits.secret-header`).
+
+dc spends the units evenly: at most a sixtieth of a budget at once, and then as the window allows. While the answers
+of requests that read their cost are out, dc holds back what the largest of them cost lately, so that they cannot
+take the budget past its end. A request whose units are spent waits for them to come free, in its turn, within
+`data.collector.limits.budget-wait` (1 hour). A wait longer than that ends the run's work on the host: the request
+fails with a message that names the budget and that key, and the run ends `FAILED`. A `429` or a `503` with a
+`Retry-After` longer than `data.collector.http.retry-after.max` from a host with a budget is the source's word that
+its quota is spent. It holds the host's budget until that time, it does not halve how many requests go to the host
+at once, and the requests to the host wait within `budget-wait`.
+
+With several tasks on one host, each budget of one window holds at the lowest `n` that a running task names, and what
+was spent is the host's: every task spends of the same count. The count outlives a restart of the server in the
+[store of host state](../glossary.md#store-of-host-state).
 
 #### A busy source
 
@@ -1487,7 +1551,8 @@ column is the word and what follows it, in the notation of the [grammar](#gramma
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
 | `source` | The headers every request to the origin of its URL sends, the signer of those requests, the certificate bundle of its TLS, and the limits of the hosts a run reaches: what each allows and how it speaks. | the headers, then the signer, then the certificate, then the limits |  |
-| `limits` | What a host allows (its caps), where the limiter starts it, and how it says it is busy or has blocked dc; how the limiter learns and backs off is dc's. | the lines |  |
+| `limits` | What a host allows (its caps and budgets), where the limiter starts it, how it says it is busy or has blocked dc, and what a request to it costs; how the limiter learns and backs off is dc's. | the lines |  |
+| `budget` | What the source's answers say of the budget: what is left of it, and when it renews; each once. | the lines |  |
 | `request` | The lines of a request, then the steps that run on its response. | the request lines, then the steps |  |
 | `feed` | The lines of the feed's request, its start, the steps of each page, its next and its stop. | the request lines, then the start, then the steps, then the next line, then the stop line |  |
 | `items` | The variables of an item, then the steps that run for it. | the variables, then the steps |  |
@@ -1531,6 +1596,10 @@ Besides [the core's](core.md#slots):
 | `start` | `limits`, the lines | `"start" "with" number "at" "once"` | once | Where the limiter starts the host when it knows nothing of it yet, and learns from there; at most the cap at once. Without it, a host with a cap at once starts at the cap, and one without at the run's threads. |
 | `busy` | `limits`, the lines | `"busy" "when" "status" number` |  | A status the host answers to say slow down, besides 429 and 503, which dc reads as busy already: the limiter cuts the host, and pauses it until a Retry-After the answer gives. |
 | `blocked` | `limits`, the lines | `"blocked" "when" ( "status" number \| "body" "under" number "KB" )` |  | What tells that the host has blocked dc: an answer with the status, or a 2xx answer (but a 204 or a 205, which has no body) whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content; the size holds for every request of the run to the host but a login's. The request fails, and the host is stopped until its cool-down ends; the size once. |
+| `budget` | `limits`, the lines | `"budget" number "per" duration [ "fixed" ] [ "{" budget-block "}" ]` |  | A budget of the host: at most so many units in any window of the length, or with fixed in each window that starts at a multiple of the length from midnight UTC (a length that divides a day). A request costs 1 unit unless a cost line says otherwise, so a budget without cost lines counts requests. dc spends its units evenly, with a burst of a sixtieth of it; a request whose units are spent waits for them to renew within data.collector.limits.budget-wait, and else the run's work on the host ends. Every attempt spends: a retry, a redirect hop to the host, a login's request. With several tasks on one host the lower budget of one window holds, and what was spent is the host's. |
+| `cost` | `limits`, the lines | `"cost" number [ ( "plus" number "per" "item" query \| "or" ( "header" string \| query ) ) ] [ "for" [ ( "get" \| "head" \| "post" \| "put" \| "delete" ) ] string ]` |  | The units an attempt to the host spends of its budgets: so many before it starts; with plus, so many for each item of the answer when it is in; with or, the whole number the answer gives in place of the fixed cost, when it gives one. With for, only an attempt of the method (any without one) whose path matches; the query of a URL is never matched. The first line that matches, in the order written, gives the cost; an attempt no line matches costs 1. A login's answer is never read for its cost. |
+| `left` | `budget`, the lines | `"left" "from" "header" string [ "item" string "key" string ]` | once | What the source says is left of the budget: a whole number in the header of an answer, or in the parameter of an item of a structured list (RFC 9651). The lower of dc's count and the source's holds until the budget renews; it never raises what dc may spend. |
+| `renews` | `budget`, the lines | `"renews" "from" "header" string [ "item" string "key" string ] "as" ( "seconds" \| "epoch" "seconds" \| "date" )` | once | When the source says the budget renews: in so many seconds from the answer, at so many seconds since the epoch, or at a date (ISO 8601 or an HTTP date). Once it has come, every unit spent before it is free. |
 | `header` | `request`, the request lines | `"header" data-name "=" value` |  | A header of the request. |
 | `signed` | `request`, the request lines | `"signed" "by" name "." signer "(" [ signer-argument { "," signer-argument } ] ")"` | once | The signer of the request, in place of the source's; the request goes to the origin of the source's URL. Called before each attempt, it adds the headers that sign the request, after every other header. |
 | `fetch` | `request`, the request lines | `"fetch" "with" name "(" [ fetch-option { "," fetch-option } ] ")"` | once | The fetcher the request fetches through, with its options, in place of http, dc's own; without the line a request fetches through http. A request through another fetcher has no login, no signer and no secret header, the source's signer does not sign it, and only its own headers go to the fetcher, never the source's. |
@@ -1619,6 +1688,12 @@ a fetcher (`fetch.*`), what dc cannot run (`lower.*`), and whether a feed's URL 
 | `limits.success-status` | A status 2xx or 3xx in busy when or blocked when. |
 | `limits.built-in-busy` | 429 or 503 in busy when: dc reads both as busy already. |
 | `limits.reserved-status` | 401, 404 or 410 in busy when or blocked when: dc reads them itself, a 401 by the login it renews, a 404 or 410 as an answer. |
+| `limits.budget-window` | The window of a budget under 1m, over 24h or not whole minutes, or fixed with a length that does not divide a day. |
+| `limits.duplicate-budget` | Two budgets of one window in one block of limits. |
+| `limits.cost-without-budget` | A cost line in a block of limits without a budget: it would do nothing. |
+| `limits.cost-above-budget` | A cost above the smallest budget of its block: the request could never start. |
+| `limits.cost-path` | The path of a cost line that is not a path: not led by /, with a ? or a #, or a \*\* not at its end. |
+| `limits.secret-header` | A cost or a budget that reads a header that carries credentials: Authorization, Proxy-Authorization, Cookie, Set-Cookie, WWW-Authenticate or Proxy-Authenticate. |
 | `fetch.unknown` | A fetch with that names http, which is never named, or a name that is not a fetcher dc has. |
 | `fetch.credentials` | A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own. |
 | `lower.body-not-sent` | A get or a delete with a body. |

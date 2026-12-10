@@ -78,7 +78,7 @@ final class DiagnosticPlaces {
         if (field.equals("uses")) {
             return sourceMap.uses();
         }
-        if (field.equals("source.limits")) {
+        if (field.equals("source.limits") || field.startsWith("source.limits.")) {
             return sourceMap.limits();
         }
         Matcher limitsFor = LIMITS_FOR.matcher(field);

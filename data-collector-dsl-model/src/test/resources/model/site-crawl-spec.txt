@@ -25,6 +25,8 @@ Specification
           busyWhen []
           blockedWhen []
           blockedUnder 1
+          budgets []
+          costs []
       limitsFor
         LimitsFor
           origin
@@ -37,6 +39,8 @@ Specification
               busyWhen []
               blockedWhen []
               blockedUnder null
+              budgets []
+              costs []
       signer null
   logins []
   functions

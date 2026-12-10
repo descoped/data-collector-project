@@ -4,10 +4,12 @@ import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
@@ -31,6 +33,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
@@ -227,9 +230,14 @@ final class Models {
                 new Source(new Template("http://${host}/api"), ordered(entry("accept", List.of(new Template("application/json"), new Template("application/xml"))),
                         entry("X-Trace", List.of(new FunctionCall("trace", "id", List.of(new Reference("host"),
                                 new Literal(2L), new Literal(true), new Template("x"), new Setting("trace.key")))))),
-                "client-certs", new Limits(4, new Rate(10, ChronoUnit.SECONDS), 2, List.of(420), List.of(451), 2),
+                "client-certs", new Limits(4, new Rate(10, ChronoUnit.SECONDS), 2, List.of(420), List.of(451), 2,
+                List.of(new UnitBudget(5000, Duration.ofHours(1), true, new HeaderRead("RateLimit", "default", "r"),
+                        new UnitBudget.Renews(HeaderRead.of("X-Reset"), UnitBudget.Renews.Form.EPOCH_SECONDS))),
+                List.of(new Cost(1, new Cost.PerItem(1, jq(".results[]")), null, null),
+                        new Cost(0, new Cost.Told(new Cost.HeaderNumber("X-Cost")), "post", "/graphql"),
+                        new Cost(1, new Cost.Told(new Cost.BodyNumber(jq(".cost"))), null, "/v1/**"))),
                 List.of(new LimitsFor(new Template("https://files.${host}"), new Limits(1, null, null, List.of(),
-                        List.of(), null))), new Signer("hmac", "sha256", ordered(
+                        List.of(), null, List.of(), List.of()))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
                 List.of(signer, login, new JourneyLogin("bank", "walk", List.of(new Template("https://files.example")))),
                 functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk()), "sign-in");

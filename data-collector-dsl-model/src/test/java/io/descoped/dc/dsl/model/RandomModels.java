@@ -17,10 +17,12 @@ import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
@@ -45,6 +47,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
@@ -409,7 +412,44 @@ final class RandomModels {
         return new Limits(optional(() -> 1 + random.nextInt(8)),
                 optional(() -> new Rate(1 + random.nextInt(100), random.nextBoolean() ? ChronoUnit.SECONDS
                         : ChronoUnit.MINUTES)), optional(() -> 1 + random.nextInt(8)), statuses(), statuses(),
-                optional(() -> 1 + random.nextInt(64)));
+                optional(() -> 1 + random.nextInt(64)), budgets(), costs());
+    }
+
+    // the budgets of a block: none to two, each with what the source says of it or not
+    private List<UnitBudget> budgets() {
+        List<UnitBudget> budgets = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            Duration window = List.of(Duration.ofMinutes(1), Duration.ofSeconds(90), Duration.ofHours(1),
+                    Duration.ofHours(24)).get(random.nextInt(4));
+            HeaderRead left = optional(this::headerRead);
+            UnitBudget.Renews renews = optional(() -> new UnitBudget.Renews(headerRead(),
+                    UnitBudget.Renews.Form.values()[random.nextInt(3)]));
+            budgets.add(new UnitBudget(1 + random.nextInt(100_000), window, random.nextBoolean(), left, renews));
+        }
+        return budgets;
+    }
+
+    private HeaderRead headerRead() {
+        return random.nextBoolean() ? HeaderRead.of(text(CHARACTERS, 8) + "h")
+                : new HeaderRead(text(CHARACTERS, 8) + "h", text(CHARACTERS, 6) + "i", text(CHARACTERS, 3) + "k");
+    }
+
+    // the cost lines of a block: none to three, each fixed, per item or told, for any request or one path
+    private List<Cost> costs() {
+        List<Cost> costs = new ArrayList<>();
+        for (int i = random.nextInt(4); i > 0; i--) {
+            Cost.CostReading reading = switch (random.nextInt(4)) {
+                case 0 -> null;
+                case 1 -> new Cost.PerItem(random.nextInt(5), query());
+                case 2 -> new Cost.Told(new Cost.HeaderNumber(text(CHARACTERS, 8) + "h"));
+                default -> new Cost.Told(new Cost.BodyNumber(query()));
+            };
+            String path = optional(() -> "/" + text(CHARACTERS, 6) + "/*");
+            String method = path == null || random.nextBoolean() ? null
+                    : List.of("get", "head", "post", "put", "delete").get(random.nextInt(5));
+            costs.add(new Cost(random.nextInt(10), reading, method, path));
+        }
+        return costs;
     }
 
     private List<Integer> statuses() {

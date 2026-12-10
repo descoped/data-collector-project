@@ -104,9 +104,9 @@ class PrintDiagnosticsTest {
                         "print.unknown-start - (start): the start 'g' is not a function of the specification; the"
                                 + " text starts at its first function"),
                 new Case(PrintCodes.DUPLICATE_LIMIT, withSource(new Source(Models.URL, Map.of(), null,
-                        new Limits(null, null, null, List.of(420, 420), List.of(), null),
+                        new Limits(null, null, null, List.of(420, 420), List.of(), null, List.of(), List.of()),
                         List.of(new LimitsFor(new Template("https://files.example.org"), new Limits(null, null, null,
-                                List.of(), List.of(451, 451), null))), null)), """
+                                List.of(), List.of(451, 451), null, List.of(), List.of()))), null)), """
                         print.duplicate-limit - (source.limits): the status 420 is twice in busy when of the limits \
                         of the source; the text names it once
                         print.duplicate-limit - (source.limitsFor[0]): the status 451 is twice in blocked when of the \

@@ -61,6 +61,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.
+- A host's quota in a `limits` block: `budget 5000 per 1h` (rolling, or `fixed` from midnight UTC), what a request
+  costs (`cost 1 plus 1 per item jq '.results[]'`, `cost 0 or header "X-Cost" for post "/graphql"`), and what the
+  source says is left and when it renews (`left from header`, `renews from header`, structured headers too). dc
+  spends the units evenly, waits for them within `data.collector.limits.budget-wait`, and else ends the run's work
+  on the host ([limits]).
 - What the limiter learned, and a block, outlive a restart. Several instances of dc can share a host's budget through
   PostgreSQL, with the plug-in `data-collector-limits-postgres`, which is not in the image ([instances]).
 

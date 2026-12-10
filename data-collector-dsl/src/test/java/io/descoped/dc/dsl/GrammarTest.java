@@ -4,6 +4,13 @@ import io.descoped.dc.dsl.api.Accept;
 import io.descoped.dc.dsl.api.AtMost;
 import io.descoped.dc.dsl.api.Binding;
 import io.descoped.dc.dsl.api.BlockedBody;
+import io.descoped.dc.dsl.api.Budget;
+import io.descoped.dc.dsl.api.Cost;
+import io.descoped.dc.dsl.api.CostAnswer;
+import io.descoped.dc.dsl.api.HeaderRead;
+import io.descoped.dc.dsl.api.LeftFrom;
+import io.descoped.dc.dsl.api.RenewsForm;
+import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.BlockedStatus;
 import io.descoped.dc.dsl.api.Body;
 import io.descoped.dc.dsl.api.BodyEncoding;
@@ -143,6 +150,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>feature-use</td><td>{@link #featureUse()}</td><td>version</td><td>{@link #version()}</td></tr>
  *     <tr><td>signed</td><td>{@link #signed()}</td><td>signer-arg</td><td>{@link #signerArg()}</td></tr>
  *     <tr><td>limit-line</td><td>{@link #limitLine()}</td><td>crawl</td><td>{@link #crawl()}</td></tr>
+ *     <tr><td>budget-line</td><td>{@link #budgetLine()}</td><td>header-read</td><td>{@link #headerRead()}</td></tr>
+ *     <tr><td>cost-method</td><td>{@link #costMethod()}</td><td></td><td></td></tr>
  *     <tr><td>crawl-line</td><td>{@link #crawlLine()}</td><td>sitemap</td><td>{@link #sitemap()}</td></tr>
  *     <tr><td>journey</td><td>{@link #journey()}</td><td>journey-step</td><td>{@link #journeyStep()}</td></tr>
  * </table>
@@ -333,6 +342,125 @@ class GrammarTest {
         assertEquals(420, assertInstanceOf(BusyStatus.class, lines.get(4)).status().value());
         assertEquals(451, assertInstanceOf(BlockedStatus.class, lines.get(5)).status().value());
         assertEquals(2, assertInstanceOf(BlockedBody.class, lines.get(6)).kilobytes().value());
+
+        List<?> budgets = assertInstanceOf(Limits.class, ((Source) specification(wrap("""
+                source "u" {
+                 limits {
+                  budget 1250 per 1m
+                  budget 65000 per 1h fixed {
+                  }
+                  cost 2
+                  cost 1 plus 1 per item jq '.results[]'
+                  cost 1 or header "X-Cost"
+                  cost 1 or jq '.cost' for "/graphql"
+                  cost 2 for get "/v1/pages/*"
+                 }
+                }
+                get f "u" {}""")).headers().getFirst()).lines().getFirst()).lines();
+        Budget rolling = assertInstanceOf(Budget.class, budgets.get(0));
+        assertEquals(1250, rolling.units().value());
+        assertEquals("1m", rolling.window().written());
+        assertFalse(rolling.fixed());
+        assertNull(rolling.close());
+        Budget fixed = assertInstanceOf(Budget.class, budgets.get(1));
+        assertTrue(fixed.fixed());
+        assertEquals(List.of(), fixed.lines());
+        assertNotNull(fixed.close());
+        Cost plain = assertInstanceOf(Cost.class, budgets.get(2));
+        assertNull(plain.answer());
+        assertNull(plain.path());
+        CostAnswer.PerItem perItem = assertInstanceOf(CostAnswer.PerItem.class,
+                assertInstanceOf(Cost.class, budgets.get(3)).answer());
+        assertEquals(1, perItem.units().value());
+        assertEquals("\"X-Cost\"", assertInstanceOf(CostAnswer.ToldByHeader.class,
+                assertInstanceOf(Cost.class, budgets.get(4)).answer()).header().written());
+        Cost told = assertInstanceOf(Cost.class, budgets.get(5));
+        assertInstanceOf(CostAnswer.ToldByQuery.class, told.answer());
+        assertNull(told.method());
+        assertEquals("\"/graphql\"", told.path().written());
+        assertEquals("get", assertInstanceOf(Cost.class, budgets.get(6)).method());
+    }
+
+    @Test
+    void budgetLine() {
+        Budget budget = assertInstanceOf(Budget.class, assertInstanceOf(Limits.class, ((Source) specification(
+                wrap("""
+                        source "u" {
+                         limits {
+                          budget 5000 per 1h {
+                           left from header "x-ratelimit-remaining"
+                           renews from header "x-ratelimit-reset" as epoch seconds
+                          }
+                          budget 10 per 1m {
+                           renews from header "Retry" as seconds
+                          }
+                          budget 10 per 2m {
+                           renews from header "Reset" as date
+                          }
+                         }
+                        }
+                        get f "u" {}""")).headers().getFirst()).lines().getFirst()).lines().getFirst());
+        LeftFrom left = assertInstanceOf(LeftFrom.class, budget.lines().getFirst());
+        assertEquals("\"x-ratelimit-remaining\"", left.header().name().written());
+        RenewsFrom renews = assertInstanceOf(RenewsFrom.class, budget.lines().get(1));
+        assertEquals(RenewsForm.EPOCH_SECONDS, renews.form());
+        Source source = (Source) specification(wrap("""
+                source "u" {
+                 limits {
+                  budget 10 per 1m {
+                   renews from header "Retry" as seconds
+                  }
+                  budget 10 per 2m {
+                   renews from header "Reset" as date
+                  }
+                 }
+                }
+                get f "u" {}""")).headers().getFirst();
+        List<?> lines = assertInstanceOf(Limits.class, source.lines().getFirst()).lines();
+        assertEquals(RenewsForm.SECONDS, assertInstanceOf(RenewsFrom.class, ((Budget) lines.get(0)).lines()
+                .getFirst()).form());
+        assertEquals(RenewsForm.DATE, assertInstanceOf(RenewsFrom.class, ((Budget) lines.get(1)).lines()
+                .getFirst()).form());
+    }
+
+    @Test
+    void headerRead() {
+        Budget budget = assertInstanceOf(Budget.class, assertInstanceOf(Limits.class, ((Source) specification(
+                wrap("""
+                        source "u" {
+                         limits {
+                          budget 65000 per 1h fixed {
+                           left from header "RateLimit" item "global-app-quota" key "r"
+                           renews from header "RateLimit" as seconds
+                          }
+                         }
+                        }
+                        get f "u" {}""")).headers().getFirst()).lines().getFirst()).lines().getFirst());
+        HeaderRead item = assertInstanceOf(LeftFrom.class, budget.lines().getFirst()).header();
+        assertEquals("\"RateLimit\"", item.name().written());
+        assertEquals("\"global-app-quota\"", item.item().written());
+        assertEquals("\"r\"", item.key().written());
+        HeaderRead whole = assertInstanceOf(RenewsFrom.class, budget.lines().get(1)).header();
+        assertNull(whole.item());
+        assertNull(whole.key());
+    }
+
+    @Test
+    void costMethod() {
+        List<?> lines = assertInstanceOf(Limits.class, ((Source) specification(wrap("""
+                source "u" {
+                 limits {
+                  budget 100 per 1m
+                  cost 1 for get "/a"
+                  cost 1 for head "/a"
+                  cost 1 for post "/a"
+                  cost 1 for put "/a"
+                  cost 1 for delete "/a"
+                 }
+                }
+                get f "u" {}""")).headers().getFirst()).lines().getFirst()).lines();
+        assertEquals(List.of("get", "head", "post", "put", "delete"), lines.subList(1, 6).stream()
+                .map(line -> ((Cost) line).method()).toList());
     }
 
     @Test
@@ -1373,7 +1501,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(49, productions.size(), productions::toString);
+        assertEquals(52, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

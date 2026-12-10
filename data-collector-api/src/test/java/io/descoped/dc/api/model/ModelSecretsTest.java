@@ -4,10 +4,12 @@ import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
@@ -30,6 +32,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
@@ -125,6 +128,8 @@ class ModelSecretsTest {
                 specification.uses().get("api"), SIGNER, FETCH,
                 // the name of a secret or of a credential is not the secret: the provider holds what it names
                 new Secret("password"), new ClientProof(ClientProof.Kind.KEY, "client-key")));
+        records.addAll(List.of(new UnitBudget(10, Duration.ofMinutes(1), false, HeaderRead.of("left"), null),
+                new HeaderRead("h", "item", "key"), new Cost(1, new Cost.PerItem(1, QUERY), "get", "/a")));
         records.addAll(request.steps());
         Within within = new Within(TEMPLATE, List.of(TEMPLATE));
         SitemapUrl sitemap = new SitemapUrl(TEMPLATE);
@@ -179,8 +184,8 @@ class ModelSecretsTest {
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates",
-                        new Limits(2, new Rate(1, ChronoUnit.MINUTES), 1, List.of(420), List.of(451), 2),
-                        List.of(new LimitsFor(TEMPLATE, new Limits(1, null, null, List.of(), List.of(), null))),
+                        new Limits(2, new Rate(1, ChronoUnit.MINUTES), 1, List.of(420), List.of(451), 2, List.of(), List.of()),
+                        List.of(new LimitsFor(TEMPLATE, new Limits(1, null, null, List.of(), List.of(), null, List.of(), List.of()))),
                         SIGNER),
                 List.of(login, identity),
                 Models.functions(request, feed), REQUEST);

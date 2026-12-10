@@ -110,6 +110,30 @@ public final class ApiFeature {
     public static final String BLOCKED = "blocked";
 
     /**
+     * The word of a budget of units of a host, in a block of limits: <code>budget 65000 per 1h fixed</code>; it opens
+     * the block of what the source's answers say of the budget.
+     */
+    public static final String BUDGET = "budget";
+
+    /**
+     * The word of the cost of an attempt in units of the host's budgets, in a block of limits: <code>cost 2 for get
+     * "/v1/pages/*"</code>.
+     */
+    public static final String COST = "cost";
+
+    /**
+     * The word of what the source says is left of a budget, in the block of a budget: <code>left from header
+     * "X-RateLimit-Remaining"</code>.
+     */
+    public static final String LEFT = "left";
+
+    /**
+     * The word of when the source says a budget renews, in the block of a budget: <code>renews from header
+     * "X-RateLimit-Reset" as epoch seconds</code>.
+     */
+    public static final String RENEWS = "renews";
+
+    /**
      * The word of a signer: <code>signed by provider.signer(name = argument, ...)</code>, in the block of the source
      * and as a line of a request.
      */
@@ -145,6 +169,12 @@ public final class ApiFeature {
 
     private static final String HEADER = "header";
     private static final String LIMIT_GROUP = "limit";
+    private static final String NUMBER = "number";
+    private static final String A_HEADER = "the name of a header of the answer; plain text";
+    private static final String AN_ITEM = "an item of the header, read as a structured list; plain text";
+    private static final String ITS_PARAMETER = "the parameter of the item; plain text";
+    // the methods a cost line may hold for: a crawl asks with head besides a request's methods
+    private static final List<String> METHODS_AND_HEAD = List.of("get", "head", "post", "put", "delete");
     private static final String REQUEST_LINE = "request line";
     private static final String STEP = "step";
     private static final String STRING = "string";
@@ -247,6 +277,59 @@ public final class ApiFeature {
                         + " cool-down ends; the size once.")
                 .codes("model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked",
                         "limits.success-status", "limits.reserved-status").build());
+        words.add(word(BUDGET, LIMITS, LIMIT_GROUP, 0)
+                .follows(slot(NUMBER, "the units of a window, a whole number from 1"), keyword("per"),
+                        slot("duration", "the window, whole minutes from 1m to 24h"), option(keyword("fixed")),
+                        option(opens(BUDGET)))
+                .means("A budget of the host: at most so many units in any window of the length, or with fixed in"
+                        + " each window that starts at a multiple of the length from midnight UTC (a length that"
+                        + " divides a day). A request costs 1 unit unless a cost line says otherwise, so a budget"
+                        + " without cost lines counts requests. dc spends its units evenly, with a burst of a"
+                        + " sixtieth of it; a request whose units are spent waits for them to renew within"
+                        + " data.collector.limits.budget-wait, and else the run's work on the host ends. Every"
+                        + " attempt spends: a retry, a redirect hop to the host, a login's request. With several"
+                        + " tasks on one host the lower budget of one window holds, and what was spent is the"
+                        + " host's.")
+                .codes("model.out-of-range", "limits.budget-window", "limits.duplicate-budget").build());
+        words.add(word(COST, LIMITS, LIMIT_GROUP, 0)
+                .follows(slot(NUMBER, "the units an attempt spends before it starts, a whole number of 0 or"
+                        + " more"), option(choice(
+                                List.of(keyword("plus"), slot(NUMBER, "the units of an item"), keyword("per"),
+                                        keyword("item"), slot(QUERY_SLOT, "the items of the answer, as items"
+                                                + " splits it")),
+                                List.of(keyword("or"), choice(
+                                        List.of(keyword(HEADER), slot(STRING, "the name of a header of the"
+                                                + " answer; plain text")),
+                                        List.of(slot(QUERY_SLOT, "a whole number of the answer")))))),
+                        option(keyword(FOR), option(choice(METHODS_AND_HEAD.stream()
+                                .map(method -> List.of(keyword(method))).toList())), slot(STRING, "a path; plain"
+                                + " text: * is any characters within one segment, ** the rest of the path, only"
+                                + " at its end")))
+                .means("The units an attempt to the host spends of its budgets: so many before it starts; with plus,"
+                        + " so many for each item of the answer when it is in; with or, the whole number the answer"
+                        + " gives in place of the fixed cost, when it gives one. With for, only an attempt of the"
+                        + " method (any without one) whose path matches; the query of a URL is never matched. The"
+                        + " first line that matches, in the order written, gives the cost; an attempt no line"
+                        + " matches costs 1. A login's answer is never read for its cost.")
+                .codes("model.out-of-range", "limits.cost-without-budget", "limits.cost-above-budget",
+                        "limits.cost-path", "limits.secret-header").build());
+        // the block of a budget
+        words.add(word(LEFT, BUDGET, "budget line", 0).once()
+                .follows(keyword("from"), keyword(HEADER), slot(STRING, A_HEADER), option(keyword("item"),
+                        slot(STRING, AN_ITEM), keyword("key"), slot(STRING, ITS_PARAMETER)))
+                .means("What the source says is left of the budget: a whole number in the header of an answer, or"
+                        + " in the parameter of an item of a structured list (RFC 9651). The lower of dc's count"
+                        + " and the source's holds until the budget renews; it never raises what dc may spend.")
+                .codes("limits.secret-header").build());
+        words.add(word(RENEWS, BUDGET, "budget line", 0).once()
+                .follows(keyword("from"), keyword(HEADER), slot(STRING, A_HEADER), option(keyword("item"),
+                        slot(STRING, AN_ITEM), keyword("key"), slot(STRING, ITS_PARAMETER)), keyword("as"),
+                        choice(List.of(List.of(keyword("seconds")), List.of(keyword("epoch"), keyword("seconds")),
+                                List.of(keyword("date")))))
+                .means("When the source says the budget renews: in so many seconds from the answer, at so many"
+                        + " seconds since the epoch, or at a date (ISO 8601 or an HTTP date). Once it has come,"
+                        + " every unit spent before it is free.")
+                .codes("limits.secret-header").build());
         // a request
         words.addAll(requestLines(REQUEST, true));
         words.addAll(steps(REQUEST, 1));
@@ -442,9 +525,11 @@ public final class ApiFeature {
                         + " signer of those requests, the certificate bundle of its TLS, and the limits of the hosts a"
                         + " run reaches: what each allows and how it speaks.",
                         List.of("the headers", "the signer", "the certificate", "the limits"), null, List.of()),
-                new Block(LIMITS, "the limits", "What a host allows (its caps), where the limiter starts it, and how"
-                        + " it says it is busy or has blocked dc; how the limiter learns and backs off is dc's.",
-                        List.of("the lines"), null, List.of()),
+                new Block(LIMITS, "the limits", "What a host allows (its caps and budgets), where the limiter"
+                        + " starts it, how it says it is busy or has blocked dc, and what a request to it costs; how"
+                        + " the limiter learns and backs off is dc's.", List.of("the lines"), null, List.of()),
+                new Block(BUDGET, "the budget", "What the source's answers say of the budget: what is left of it,"
+                        + " and when it renews; each once.", List.of("the lines"), null, List.of()),
                 new Block(REQUEST, "the request", "The lines of a request, then the steps that run on its"
                         + " response.", List.of("the request lines", "the steps"), null, List.of()),
                 new Block(FEED, "the feed", "The lines of the feed's request, its start, the steps of each page,"
@@ -545,6 +630,18 @@ public final class ApiFeature {
                         + " already."),
                 new DiagnosticCode("limits.reserved-status", "401, 404 or 410 in busy when or blocked when: dc reads"
                         + " them itself, a 401 by the login it renews, a 404 or 410 as an answer."),
+                new DiagnosticCode("limits.budget-window", "The window of a budget under 1m, over 24h or not whole"
+                        + " minutes, or fixed with a length that does not divide a day."),
+                new DiagnosticCode("limits.duplicate-budget", "Two budgets of one window in one block of limits."),
+                new DiagnosticCode("limits.cost-without-budget", "A cost line in a block of limits without a budget:"
+                        + " it would do nothing."),
+                new DiagnosticCode("limits.cost-above-budget", "A cost above the smallest budget of its block: the"
+                        + " request could never start."),
+                new DiagnosticCode("limits.cost-path", "The path of a cost line that is not a path: not led by /,"
+                        + " with a ? or a #, or a ** not at its end."),
+                new DiagnosticCode("limits.secret-header", "A cost or a budget that reads a header that carries"
+                        + " credentials: Authorization, Proxy-Authorization, Cookie, Set-Cookie, WWW-Authenticate or"
+                        + " Proxy-Authenticate."),
                 new DiagnosticCode("fetch.unknown", "A fetch with that names http, which is never named, or a name"
                         + " that is not a fetcher dc has."),
                 new DiagnosticCode("fetch.credentials", "A request through another fetcher than http that names a"
