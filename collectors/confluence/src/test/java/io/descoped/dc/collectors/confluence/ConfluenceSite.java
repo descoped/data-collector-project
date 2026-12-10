@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * The made-up Confluence Cloud site the simulator serves: 3 spaces, 12 pages (one with three versions, one archived,
- * one trashed, one with 55 labels), 2 blog posts, 6 attachments (one archived, one that claims 300 MiB), 5 footer
+ * one trashed, one with 55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one that gives no size), 5 footer
  * comments and 3 inline comments. Every name, text and id is invented; nothing is read from a real site.
  *
  * <p>The shapes are those of Atlassian's REST API v2 ({@code openapi-v2.v3.json}): the fields of {@code SpaceBulk},
@@ -182,6 +182,10 @@ public final class ConfluenceSite {
         Attachment large = new Attachment("att600006", "300002", false, "site-backup.zip", "application/zip", "current", 1, 6, 450);
         large.declaredSize = LARGE_SIZE;
         attachments.add(large);
+        // a listing that gives no fileSize, which the text must not take for a small file
+        Attachment unsized = new Attachment("att600007", "300004", false, "scan.pdf", "application/pdf", "current", 1, 7, 460);
+        unsized.sizeUnknown = true;
+        attachments.add(unsized);
 
         comments.add(new Comment("500001", false, "300001", null, null, null, 1, 500, "<p>Thanks for writing this down.</p>"));
         comments.add(new Comment("500002", false, "300001", null, null, "500001", 1, 510, "<p>Agreed, it was needed.</p>"));
@@ -548,6 +552,7 @@ public final class ConfluenceSite {
         String versionAt;
         final String createdAt;
         Long declaredSize;
+        boolean sizeUnknown;
 
         Attachment(String id, String containerId, boolean onBlogPost, String title, String mediaType, String status,
                    int versionNumber, int number, int atMinute) {
@@ -604,7 +609,9 @@ public final class ConfluenceSite {
             json.put("mediaTypeDescription", mediaType);
             json.put("comment", "");
             json.put("fileId", fileId());
-            json.put("fileSize", fileSize());
+            if (!sizeUnknown) {
+                json.put("fileSize", fileSize());
+            }
             json.put("webuiLink", "/pages/viewpageattachments.action?pageId=" + containerId);
             json.put("downloadLink", "/download/attachments/" + containerId + "/" + title + "?version=" + versionNumber);
             json.put("version", versionOf(versionNumber, versionAt, "sim-account-2"));

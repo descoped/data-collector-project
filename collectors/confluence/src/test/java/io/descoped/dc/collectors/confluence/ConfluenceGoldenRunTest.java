@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * Golden runs: the full harvest of the made-up site (ConfluenceSite: 3 spaces, 12 pages, 2 blog posts, 6 attachments,
+ * Golden runs: the full harvest of the made-up site (ConfluenceSite: 3 spaces, 12 pages, 2 blog posts, 7 attachments,
  * 8 comments, listed 4 to a page) by the specification of the service account's OAuth 2.0 login and by the one of its
  * scoped API token, against the simulated Atlassian (ConfluenceSources, built from Atlassian's published OpenAPI files
  * and metadata). Each run takes the text of its specification (Specifications), read into the model.
@@ -146,7 +146,8 @@ class ConfluenceGoldenRunTest {
             String snapshot = Harvest.snapshot(contentStore, "confluence-" + ConfluenceSite.CLOUD_ID + "-window");
             List<String> positions = snapshot.lines().filter(line -> line.startsWith("position ")).map(line -> line.substring(9)).toList();
             assertEquals(List.of("space/10001/current/ENG", "space/10002/current/HR", "space/10003/archived/OLD",
-                    "attachment/att600002/2/current", "attachment/att600006/1/current", "attachment/att600005/1/current",
+                    "attachment/att600002/2/current", "attachment/att600007/1/current", "attachment/att600006/1/current",
+                    "attachment/att600005/1/current",
                     "footer-comment/500003/2/current", "footer-comment/500005/1/current", "footer-comment/500004/1/current",
                     "footer-comment/500002/1/current", "footer-comment/500001/1/current", "inline-comment/510003/1/current",
                     "inline-comment/510002/1/current", "inline-comment/510001/1/current"), positions);

@@ -87,7 +87,7 @@ specification CONFLUENCE "Every space, page, blog post, comment and attachment o
     items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"attachment/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
       store attachment
       // a file over the most of a body (256 MiB) would fail the run: its entry is stored, its file is not
-      each jq 'select(.fileSize <= 268435456 and (.pageId // .blogPostId // .customContentId) != null)' {
+      each jq 'select((.fileSize // 268435457) <= 268435456 and (.pageId // .blogPostId // .customContentId) != null)' {
         call download(
           container = jq '.pageId // .blogPostId // .customContentId',
           attachment = jq '.id',

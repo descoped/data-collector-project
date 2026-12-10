@@ -99,6 +99,10 @@ class ConfluenceDownloadTest {
         assertNotNull(large);
         assertFalse(large.contains("content file "), large);
         assertTrue(large.contains("content attachment "));
+        // so has the one whose listing gives no size, which is not taken for a small file
+        String unsized = blocks.get("attachment/att600007/1/current");
+        assertNotNull(unsized);
+        assertFalse(unsized.contains("content file "), unsized);
         // the other five have the bytes of their version, and say where they came from
         Map<String, String> expected = Map.of(
                 "attachment/att600001/1/current", "Simulated file architecture.png, version 1\n",

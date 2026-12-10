@@ -31,7 +31,8 @@ gives that account read access to every space. The topic holds one message for e
   /wiki/rest/api/content/<page, blog post or other>/child/attachment/<id>/download?version=<n>&status=<s>`, which
   answers `302`; dc follows it, and the bearer token goes to the gateway only, never to the host of the file. A file
   over 256 MiB (the most of a body, `data.collector.http.max-body-bytes`) would fail the run, so the text downloads
-  only a file of at most that size. An attachment over it is stored without `file`, and its `fileSize` tells why.
+  only a file of at most that size, and takes an attachment whose listing gives no `fileSize` for one over it. Such an
+  attachment is stored without `file`, and its `fileSize` tells why when it has one.
 - **A position holds the id, the version and the status**, and never a name or a title, which are free text. A new
   version or a new status is a new position, so a later harvest into the same topic never takes it for one already
   written. A space has no version in the API, so its position holds its status and its key, and a harvest lists all of
@@ -173,7 +174,7 @@ the three origins the texts reach to them:
 - `ConfluenceFiles`, a made-up file host that the download leads to, which keeps what each request carried.
 
 `ConfluenceSite` is the made-up site: 3 spaces, 12 pages (one with three versions, one archived, one trashed, one with
-55 labels), 2 blog posts, 6 attachments (one archived, one that claims 300 MiB), 5 footer and 3 inline comments. A test
+55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one whose listing gives no size), 5 footer and 3 inline comments. A test
 changes it (edit, status, purge, a new file, a comment, a renamed space), and `ConfluenceSources.reset()` makes it
 again.
 
@@ -183,7 +184,7 @@ again.
 | `SpecificationTextsTest` | each text is in the formatter's layout and prints back to its model |
 | `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since` |
 | `ConfluenceDownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
-| `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and a later run finishes the harvest |
+| `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the harvest run again into a new topic gives the golden stream |
 
 The golden files are rewritten with `-Dgolden.update=true`; read their diff. The manifest of a downloaded file holds the
 final URL as the file host gave it, with its token in the query: dc will write it without the query in a later version.

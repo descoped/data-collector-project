@@ -51,7 +51,8 @@ public final class Points {
 
     /**
      * Makes the hour end where a request is refused: the simulator's clock goes to the top of the next hour, as it does
-     * for a client that waits the {@code Retry-After}, so that a test does not depend on how fast the run is. The
+     * for a client that waits the {@code Retry-After}, so that a test does not depend on how fast the run is (a clock that
+     * stands still is moved by nothing else). The
      * client still waits the seconds the refusal tells.
      *
      * @param value {@code true} for an hour that ends at the refusal
@@ -104,7 +105,7 @@ public final class Points {
             Instant resetAt = window.plus(1, ChronoUnit.HOURS);
             long seconds = Math.max(1, (Duration.between(clock.now(), resetAt).toMillis() + 999) / 1000);
             if (hourEndsAtRefusal) {
-                clock.set(resetAt);
+                clock.moveTo(resetAt);
             }
             return new Refusal(seconds, budget, resetAt);
         }

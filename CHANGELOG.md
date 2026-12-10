@@ -105,7 +105,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
   contract test for each kind of plug-in.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
-  sources (MOVEit, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
+  sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
   with a simulator of its source and its golden runs ([collectors]).
 
 **Operating**

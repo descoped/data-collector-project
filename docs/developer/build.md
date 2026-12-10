@@ -91,7 +91,7 @@ nothing more. The samples and the simulators are neither installed nor deployed 
 `SdkBoundaryTest` runs there.
 
 `collectors` is an aggregator of the collectors (group `io.descoped.dc.collectors`), one submodule each: `freg`,
-`sirius`, `toll-tvinn`, `altinn3` and `moveit`. A collector is the specifications of one domain, in its `specs`
+`sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
 ([the collectors](../../collectors/README.md)).
 The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.

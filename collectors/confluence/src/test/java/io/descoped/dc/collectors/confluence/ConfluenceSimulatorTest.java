@@ -163,7 +163,7 @@ class ConfluenceSimulatorTest {
         assertEquals(List.of("10003"), walk("/wiki/api/v2/spaces?status=archived"));
         assertEquals(400, get("/wiki/api/v2/spaces?status=current&status=archived").statusCode());
         // attachments: current and archived by default
-        assertEquals(6, walk("/wiki/api/v2/attachments?sort=-modified-date").size());
+        assertEquals(7, walk("/wiki/api/v2/attachments?sort=-modified-date").size());
         assertEquals(List.of(), walk("/wiki/api/v2/attachments?status=trashed"));
         // a blog post has no archived status, a comment no status at all
         assertEquals(400, get("/wiki/api/v2/blogposts?status=archived").statusCode());
