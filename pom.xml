@@ -77,6 +77,8 @@
         <test.fork.timeout>900</test.fork.timeout>
         <surefire.groups/>
         <surefire.excludedGroups>live</surefire.excludedGroups>
+        <!-- java.io.tmpdir of every module's tests -->
+        <test.tmpdir>${project.build.directory}/tmp</test.tmpdir>
 
         <!-- Dependency versions. Kept as properties, not in dependencyManagement, so that importing
              data-collector-bom (which inherits this POM) manages the data collector modules only. -->
@@ -709,6 +711,12 @@
                     <version>3.6.1</version>
                     <configuration>
                         <argLine>@{argLine} ${preview.argLine} ${native-access.argLine}</argLine>
+                        <!-- every module's tests have a temporary directory of their own, so builds that run at once
+                             never see each other's files (the antrun execution below makes it; a module's own argLine
+                             or configuration adds to this and does not replace it) -->
+                        <systemPropertyVariables>
+                            <java.io.tmpdir>${test.tmpdir}</java.io.tmpdir>
+                        </systemPropertyVariables>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                         <!-- a hung test fails with its name and a thread dump instead of running until CI cancels the
@@ -777,6 +785,26 @@
         </pluginManagement>
 
         <plugins>
+            <plugin>
+                <!-- makes the temporary directory of the tests (surefire's java.io.tmpdir), which the JDK does not create -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <execution>
+                        <id>test-tmpdir</id>
+                        <phase>process-test-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${test.tmpdir}"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <!-- release:prepare only: release:perform is never used (docs/releasing.md). Every module shares one
                      version. -->
