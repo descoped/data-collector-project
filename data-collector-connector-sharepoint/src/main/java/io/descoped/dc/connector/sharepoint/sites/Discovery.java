@@ -2,10 +2,12 @@ package io.descoped.dc.connector.sharepoint.sites;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.connector.Answer;
+import io.descoped.dc.api.connector.WalkFailedException;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.graph.Graph;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -77,6 +79,11 @@ public final class Discovery {
             }
         } else {
             for (String url : wanted.urls()) {
+                if (!isSite(url)) {
+                    // filled at run time: the value is not in the message, it may be anything
+                    throw new WalkFailedException(Codes.NOT_A_SITE + ": a listed site, filled at run time, is not"
+                            + " an https URL with a host and no query or fragment");
+                }
                 Answer answer = graph.get(byPath(url));
                 if (answer.status() == 404) {
                     throw Graph.failed(Codes.SITE_NOT_FOUND, "a listed site", answer);
@@ -121,6 +128,22 @@ public final class Discovery {
     private static void add(TreeMap<String, Site> found, Deque<Site> unread, Site site) {
         if (!site.id().isEmpty() && found.putIfAbsent(site.id(), site) == null) {
             unread.push(site);
+        }
+    }
+
+    /**
+     * Whether a text is a site's URL: an https URL with a host and no query, fragment or user.
+     *
+     * @param text the text
+     * @return whether it is
+     */
+    public static boolean isSite(String text) {
+        try {
+            URI uri = new URI(text);
+            return "https".equals(uri.getScheme()) && uri.getHost() != null && uri.getRawQuery() == null
+                    && uri.getRawFragment() == null && uri.getRawUserInfo() == null;
+        } catch (URISyntaxException _) {
+            return false;
         }
     }
 

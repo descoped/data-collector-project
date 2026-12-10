@@ -18,11 +18,15 @@ public interface StreamSlot {
     String position();
 
     /**
-     * Whether the place is at a position the walk asked for before in the pass, in this run or in one before it that
-     * wrote it: such a place stores nothing, since dc writes a position once in a pass, at its first place. The walk
-     * skips what it would fetch only to store here, such as a file's content, and finishes the place.
+     * Whether the place is at a position the walk asked for before in this run: such a place stores nothing, since dc
+     * writes a position once in a pass, at its first place. The walk skips what it would fetch only to store here, such
+     * as a file's content, and finishes the place.
+     * <p>
+     * A position a run before this one wrote in the pass, which a resumed run asks for again, is not repeated: dc
+     * gives a place as it did then and does not write it twice, and the walk does what it did then, so the places it
+     * asks for after it, such as the next parts of a document, are asked for again in the same order.
      *
-     * @return whether the place repeats a position of the pass
+     * @return whether the place repeats a position asked for before in this run
      */
     boolean repeated();
 

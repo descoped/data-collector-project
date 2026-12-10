@@ -154,6 +154,9 @@ public final class DriveWalk {
         stored.remove(Graph.DOWNLOAD_URL);
         StreamSlot slot = context.expect(position);
         slot.entry("item", Graph.bytes(stored), page);
+        // repeated: asked for before in this run. A position a run before wrote in the pass is a place as it was
+        // then, not repeated: a resumed run downloads the file again and asks for its parts again, which dc does not
+        // write twice
         if (slot.repeated() || deleted || !item.has("file") || most == 0) {
             slot.done();
             return;

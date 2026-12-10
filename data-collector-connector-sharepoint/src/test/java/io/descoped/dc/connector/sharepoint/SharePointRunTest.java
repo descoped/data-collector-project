@@ -282,6 +282,51 @@ class SharePointRunTest {
     }
 
     @Test
+    void aRunStoppedAmongTheFirstPartsOfAFileGoesOnWithThemInTheNextRun() throws InterruptedException {
+        String large = "0123456789".repeat(1000);
+        tenant.file("hr-docs", "large.bin", large);
+        String text = example().replace("files up to 2048 MB", "files up to 2 MB");
+        List<Message> reference;
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.configure("data.collector.http.max-body-bytes", "4096");
+            engineCase.run(text).assertCompleted();
+            reference = engineCase.messages(TOPIC);
+        }
+        String position = reference.stream().map(Message::position)
+                .filter(each -> each.contains(tenant.itemId("hr-docs", "large.bin") + ":")).findFirst().orElseThrow();
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.configure("data.collector.http.max-body-bytes", "4096");
+            Ending refused = engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    position + "/part/1"));
+            assertEquals(WorkerStatus.FAILED, refused.status());
+            List<Message> interrupted = engineCase.messages(TOPIC);
+            assertTrue(interrupted.stream().anyMatch(message -> message.position().equals(position)));
+            // the next run downloads the file again, and asks for its parts again: the first is not written twice
+            engineCase.run(text).assertCompleted();
+            List<Message> resumed = engineCase.messages(TOPIC);
+            assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted, resumed));
+            assertEquals(large, String.join("", resumed.stream()
+                    .filter(message -> message.position().startsWith(position))
+                    .map(message -> message.text("content")).toList()));
+        }
+    }
+
+    @Test
+    void aSiteGivenAtRunTimeThatIsNoSiteFailsTheRunWithoutItsValue() throws InterruptedException {
+        for (String site : List.of("http://contoso.sharepoint.com/sites/hr", "https:///sites/hr",
+                "https://contoso.sharepoint.com/sites/hr?secret=1", "not a url at all")) {
+            String text = example().replace("sites all", "sites \"${site}\"")
+                    .replace("  parameter tenant", "  parameter site = \"" + site + "\"\n  parameter tenant");
+            try (SpecificationCase engineCase = tenantCase()) {
+                Ending ending = engineCase.run(text).assertFailed(Codes.NOT_A_SITE);
+                assertTrue(ending.causes().stream().noneMatch(cause -> cause.contains(site)), () -> ending.causes().toString());
+                assertTrue(engineCase.source().requests().stream().noneMatch(request -> request.path()
+                        .startsWith("/v1.0/sites/")), site);
+            }
+        }
+    }
+
+    @Test
     void aFileLargerThanAMessageIsStoredInPartsAndOneAboveTheMostGetsARecord() throws InterruptedException {
         String large = "0123456789".repeat(1000);
         tenant.file("hr-docs", "large.bin", large).file("hr-docs", "huge.bin", "x".repeat(3 << 20));

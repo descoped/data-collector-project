@@ -10,9 +10,8 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
+import io.descoped.dc.connector.sharepoint.sites.Discovery;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -87,22 +86,12 @@ public final class SharePointConnector implements ConnectorProvider {
             if (!(site instanceof Template(String text)) || text.contains("${")) {
                 continue;
             }
-            if (!isSite(text)) {
+            if (!Discovery.isSite(text)) {
                 problems.add(new Problem(line, "site", Codes.NOT_A_SITE, "A listed site is not an https URL with a"
                         + " host and no query or fragment"));
             } else if (!seen.add(text.replaceAll("/+$", ""))) {
                 problems.add(new Problem(line, "site", Codes.SITE_TWICE, "A site is listed twice"));
             }
-        }
-    }
-
-    private static boolean isSite(String text) {
-        try {
-            URI uri = new URI(text);
-            return "https".equals(uri.getScheme()) && uri.getHost() != null && uri.getRawQuery() == null
-                    && uri.getRawFragment() == null && uri.getRawUserInfo() == null;
-        } catch (URISyntaxException _) {
-            return false;
         }
     }
 
