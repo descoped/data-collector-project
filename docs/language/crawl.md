@@ -197,6 +197,12 @@ crawl without a source writes each URL whole.
 
 **A crawl is the only function of its specification** (`crawl.not-alone`). A crawl decides the order of its topic
 and of its page topic, and a feed beside it would mix them. A site and an API are collected by two specifications.
+One function may stand beside it: a browser [journey](journey.md), the specification's start, with no steps on its
+page, that gives the crawl's login its session (`auth site from signin`, and `auth site` in the crawl). The
+journey only logs in and writes nothing; the crawl then runs with the session's cookies, which go to the login's
+origins only, and the browser's rules hold (the operator's allowed origins, an encrypted topic). Each run, a resume
+too, runs the journey again, so it needs the person again; a crawl that outlives the session ends with
+`login.expired`. The crawl's fingerprint counts the name of its login.
 
 **Parameters.** A crawl takes no parameters of its own. The specification's parameters fill its values, and a task
 gives them their values ([Start a task](../user/rest-api.md#start-a-task)). A topic that a parameter fills, as
@@ -447,7 +453,8 @@ feature the server does not have is refused there (`spec.unknown-feature`), and 
   of its own, which dc cannot sign.
 - **The limiter** counts the `HEAD` and the fetch, each an attempt at the host's [gate](../glossary.md#gate). What a
   fetcher asks for on its own, such as a page's scripts and images, is the fetcher's to bound.
-- The fetcher is part of the crawl's fingerprint, so a crawl resumes only with the same `fetch with` line.
+- The fetcher is part of the crawl's fingerprint, so a crawl resumes only with the same `fetch with` line. So is the
+  name of its login.
 
 ### `auth`
 
@@ -723,7 +730,7 @@ when it starts with `/`, with the source's URL written whole. A value a paramete
 starts. A text whose reading finds an error (a `syntax.*` or a `model.*` code) is not checked further, so a second
 fault may show only once the first is mended.
 
-- **`crawl.not-alone`**: a crawl beside another function.
+- **`crawl.not-alone`**: a crawl beside another function, but a browser journey that gives its login its session.
 - **`crawl.not-a-prefix`**: a `within`, an `except` or a `robots allow` that is not an absolute `http` or `https` URL
   with a host, without user information and without a fragment; or an `except` that does not start with its
   `within`.
@@ -805,7 +812,7 @@ specification SITE "Out of scope" {
 | `model.duplicate-sitemap` | A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it. |
 | `model.out-of-range` | A pages at most, a depth of follow links, or the days of a revisit after, below 1. |
 | `check.no-source` | A URL or a prefix written with / first in a specification without a source. |
-| `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification. |
+| `crawl.not-alone` | A crawl beside another function: a crawl is the only function of its specification, but for a browser journey, its start, with no steps on its page, that gives the crawl's login its session. |
 | `crawl.not-a-prefix` | A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within. |
 | `crawl.out-of-scope` | The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope. |
 | `crawl.region-not-css` | A follow links in whose query is not one query of css: the regions of a page are read as HTML. |

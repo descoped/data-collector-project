@@ -231,7 +231,8 @@ public final class CrawlFeature {
                 new DiagnosticCode("check.no-source", "A URL or a prefix written with / first in a specification"
                         + " without a source."),
                 new DiagnosticCode(NOT_ALONE, "A crawl beside another function: a crawl is the only"
-                        + " function of its specification."),
+                        + " function of its specification, but for a browser journey, its start, with no steps on"
+                        + " its page, that gives the crawl's login its session."),
                 new DiagnosticCode(NOT_A_PREFIX, "A within, an except or a robots allow, written in full,"
                         + " that is not an absolute http or https URL with a host, without user information and"
                         + " without a fragment; or an except that does not start with its within."),

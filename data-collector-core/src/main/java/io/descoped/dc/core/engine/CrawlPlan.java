@@ -136,7 +136,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
         int depth = crawl.follow() == null ? 0 : crawl.follow().depth();
         String fetch = crawl.fetch() == null ? null : crawl.fetch().text();
         Fingerprint identity = new Fingerprint(crawl.id(), url, scope, sources, depth, region, crawl.keep(), most,
-                robotsAllow, fetch);
+                robotsAllow, fetch, crawl.login());
         return new CrawlPlan(crawl, url, scope, List.copyOf(sitemaps), most, List.copyOf(robotsAllow),
                 identity.full(crawl.revisit(), previous), settings, previous, identity.base());
     }

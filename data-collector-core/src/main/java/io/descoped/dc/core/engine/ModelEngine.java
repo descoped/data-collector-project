@@ -51,6 +51,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * The engine, which runs the model of a specification directly. The worker keeps everything around the run (its
@@ -405,7 +406,9 @@ public final class ModelEngine {
         // and one the text says nothing of has the crawl's defaults
         CrawlPlan plan = null;
         Set<String> written = new HashSet<>(Origins.written(setup.model()));
-        if (setup.model().functions().get(setup.model().start()) instanceof Crawl crawl) {
+        Crawl crawl = setup.model().functions().values().stream().filter(Crawl.class::isInstance)
+                .map(Crawl.class::cast).findFirst().orElse(null);
+        if (crawl != null) {
             CrawlSettings crawling = CrawlSettings.of(setup.configuration());
             plan = CrawlPlan.of(crawl, source, values, setup.parameters(), crawling, setup.previous());
             written.addAll(plan.hosts());
@@ -458,18 +461,18 @@ public final class ModelEngine {
         EntryLimit limit = new EntryLimit(setup.limit(), setup.entryCount());
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(), limit, new Places(settings.places()),
                 events, settings.batch());
-        CrawlLoop crawl = null;
+        CrawlLoop crawling = null;
         if (plan != null) {
             String login = plan.crawl().login();
-            crawl = new CrawlLoop(plan, sender, writer, setup.committed(), limits, limit, events, control,
+            crawling = new CrawlLoop(plan, sender, writer, setup.committed(), limits, limit, events, control,
                     settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url), queries,
                     setup.clock());
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl, setup.given(),
-                setup.clock());
-        return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
+                setup.readAhead(), setup.debug(), rehearsal,
+                Stream.of(journey, crawling).filter(Objects::nonNull).toList(), setup.given(), setup.clock());
+        return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawling);
     }
 
     // whether a request a fetcher of a provider makes of its own may go to a URL: an http or https URL whose host the

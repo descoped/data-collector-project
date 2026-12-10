@@ -864,7 +864,7 @@ public class Worker {
 
         // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name
         private void requirePrevious(String runTopic) {
-            if (!(model.functions().get(model.start()) instanceof Crawl)) {
+            if (model.functions().values().stream().noneMatch(Crawl.class::isInstance)) {
                 throw new ParameterException("The setting previous is a crawl's: the specification crawls nothing",
                         null);
             }

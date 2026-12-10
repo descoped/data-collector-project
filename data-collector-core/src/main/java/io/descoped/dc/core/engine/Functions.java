@@ -117,13 +117,14 @@ final class Functions {
     private final Set<String> given;
     // what the time a pass starts is read from
     private final Clock clock;
-    // the run of the specification's crawl or journey, its start, or null when it has neither
-    private final StartRun start;
+    // the runs of the specification's journey, its start, and of its crawl, which a journey that gives the crawl's
+    // login its session stands beside; empty when it has neither
+    private final List<StartRun> runs;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, StartRun start, Set<String> given, Clock clock) {
+              Rehearsal rehearsal, List<StartRun> runs, Set<String> given, Clock clock) {
         this.given = given;
         this.clock = clock;
         this.functions = functions;
@@ -140,7 +141,7 @@ final class Functions {
         this.readAhead = readAhead;
         this.debug = debug;
         this.rehearsal = rehearsal;
-        this.start = start;
+        this.runs = List.copyOf(runs);
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
             switch (function) {
@@ -249,7 +250,8 @@ final class Functions {
     // a journey, the start function of its specification: its steps in the browser, then its steps on the page the
     // browser ended on, as a request function's on its response
     private void journey(Journey function, Map<String, Object> variables, Frame caller) {
-        if (start == null || !start.isOf(function)) {
+        StartRun start = startRun(function);
+        if (start == null) {
             throw new IllegalStateException("The journey " + function.id() + " runs only as its specification's"
                     + " start");
         }
@@ -267,11 +269,23 @@ final class Functions {
         } finally {
             page.deleteFile();
         }
+        // a crawl beside the journey, whose login the journey gave its session, runs once the journey has ended
+        for (Function other : functions.values()) {
+            if (other instanceof Crawl crawl) {
+                crawl(crawl);
+            }
+        }
+    }
+
+    // the run of a function that is not api's own, or null when there is none
+    private StartRun startRun(Function function) {
+        return runs.stream().filter(run -> run.isOf(function)).findFirst().orElse(null);
     }
 
     // a crawl, the start function of its specification, the only one
     private void crawl(Crawl function) {
-        if (start == null || !start.isOf(function)) {
+        StartRun start = startRun(function);
+        if (start == null) {
             throw new IllegalStateException("The crawl " + function.id() + " runs only as its specification's start");
         }
         try {

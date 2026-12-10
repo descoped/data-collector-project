@@ -223,7 +223,7 @@
     {"code": "model.duplicate-sitemap", "meaning": "A source written twice in sitemaps from: robots, or a sitemap's URL written in full whose canonical form is that of one before it."},
     {"code": "model.out-of-range", "meaning": "A pages at most, a depth of follow links, or the days of a revisit after, below 1."},
     {"code": "check.no-source", "meaning": "A URL or a prefix written with / first in a specification without a source."},
-    {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification."},
+    {"code": "crawl.not-alone", "meaning": "A crawl beside another function: a crawl is the only function of its specification, but for a browser journey, its start, with no steps on its page, that gives the crawl's login its session."},
     {"code": "crawl.not-a-prefix", "meaning": "A within, an except or a robots allow, written in full, that is not an absolute http or https URL with a host, without user information and without a fragment; or an except that does not start with its within."},
     {"code": "crawl.out-of-scope", "meaning": "The crawl's URL, a sitemap's URL (its origin) or a robots allow, written in full, outside the scope."},
     {"code": "crawl.region-not-css", "meaning": "A follow links in whose query is not one query of css: the regions of a page are read as HTML."},
