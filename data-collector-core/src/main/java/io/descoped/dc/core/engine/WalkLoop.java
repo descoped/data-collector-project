@@ -862,6 +862,11 @@ final class WalkLoop implements StartRun {
         }
 
         @Override
+        public boolean repeated() {
+            return false;
+        }
+
+        @Override
         public void entry(String contentKey, byte[] json, Answer from) {
             open(contentKey);
             writer.entry(slot, contentKey, json.clone(), own(from).info(), new LinkedHashMap<>());
@@ -921,6 +926,11 @@ final class WalkLoop implements StartRun {
         @Override
         public String position() {
             return position;
+        }
+
+        @Override
+        public boolean repeated() {
+            return true;
         }
 
         @Override

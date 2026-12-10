@@ -163,7 +163,8 @@ final class CatalogWalk implements Walk {
                 : book.path("version").asText());
         StreamSlot slot = context.expect(position);
         slot.entry("book", book.toString().getBytes(StandardCharsets.UTF_8), page);
-        if (deleted || wanted.most() == 0 && !wanted.pages()) {
+        // a book the pass has: nothing is fetched again
+        if (slot.repeated() || deleted || wanted.most() == 0 && !wanted.pages()) {
             slot.done();
             return;
         }

@@ -484,14 +484,22 @@ class ConnectorRunTest {
     @Test
     void aPositionAskedForAgainInThePassIsWrittenOnceAtItsFirstPlace() throws InterruptedException {
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            List<Boolean> repeated = new ArrayList<>();
             probe(engineCase, context -> {
-                record(context.expect("a"), "first");
-                record(context.expect("a"), "again in the batch");
+                for (String position : List.of("a", "a")) {
+                    StreamSlot slot = context.expect(position);
+                    repeated.add(slot.repeated());
+                    record(slot, repeated.size() == 1 ? "first" : "again in the batch");
+                }
                 context.commit(PartChanges.none());
-                record(context.expect("b"), "b");
-                record(context.expect("a"), "again in the next batch");
+                for (String position : List.of("b", "a")) {
+                    StreamSlot slot = context.expect(position);
+                    repeated.add(slot.repeated());
+                    record(slot, position);
+                }
                 context.commit(PartChanges.none());
             }).assertCompleted();
+            assertEquals(List.of(false, true, false, true), repeated);
             List<Message> messages = engineCase.messages("probe");
             assertEquals(List.of("a", "b"), messages.stream().map(Message::position).toList());
             assertEquals("\"first\"", messages.getFirst().text("note"));

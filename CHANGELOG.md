@@ -58,7 +58,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records in `<topic>-pages` (`pass`, `walk` at each commit, `checkpoint` and `end`): a run that stopped goes on from
   the last commit, and a position is written once in a pass, at the first place the walk asks for it, also when the
   source gives it twice with a stop between or a part the source started over (`WalkContext.restarted`) lists it
-  again; the next pass starts from the state the last one left. A walk that breaks a rule, or leaves a group of work
+  again, and a place that repeats a position says so (`StreamSlot.repeated()`), so the walk fetches nothing for it; the next pass starts from the state the last one left. A walk that breaks a rule, or leaves a group of work
   open, fails the run with its code (`connector.position`, `.batch`, `.part`, `.state`, `.open-slot`, `.open-group`,
   `.thread`), also when it catches the refusal and goes on: every call after it is refused. New keys:
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under

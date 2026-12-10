@@ -36,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the test kit ({@link SpecificationCase}), against a source the test answers at {@link SpecificationCase#ORIGIN}, and
  * asserts only what a caller of dc sees: the stream, its page topic, the requests and the logs.
  * <ul>
+ * <li>A run nothing disturbed sends each request once: a place that repeats a position of the pass
+ * ({@code StreamSlot.repeated()}) fetches nothing again.</li>
  * <li>A run stopped anywhere, by a publish the store refuses, and the run after it write each position once: the
  * stream of one run nothing disturbed ({@link StreamGuarantees}).</li>
  * <li>A run stopped when asked ends, and the run after it completes the stream.</li>
@@ -172,6 +174,9 @@ public abstract class ConnectorContract {
             specificationCase.run(text()).assertCompleted();
             List<Message> messages = specificationCase.messages(topic());
             assertTrue(messages.size() >= 2, "the text writes two entries at least: " + messages.size());
+            List<String> again = specificationCase.source().requests().stream()
+                    .filter(request -> request.repeat() > 0).map(ScriptedSource.Received::line).toList();
+            assertEquals(List.of(), again, "a run nothing disturbed sends each request once");
             return messages;
         }
     }
@@ -274,7 +279,7 @@ public abstract class ConnectorContract {
                 return answer(request);
             });
             specificationCase.source().answerHeaders(request -> request == busy.get()
-                    ? Map.of("Retry-After", "0") : Map.of());
+                    ? Map.of("Retry-After", "0") : answerHeaders(request));
             specificationCase.run(text()).assertCompleted();
             change();
             specificationCase.run(text()).assertCompleted();

@@ -18,6 +18,15 @@ public interface StreamSlot {
     String position();
 
     /**
+     * Whether the place is at a position the walk asked for before in the pass, in this run or in one before it that
+     * wrote it: such a place stores nothing, since dc writes a position once in a pass, at its first place. The walk
+     * skips what it would fetch only to store here, such as a file's content, and finishes the place.
+     *
+     * @return whether the place repeats a position of the pass
+     */
+    boolean repeated();
+
+    /**
      * Stores the source's record of the entry, as an element of an answer: the manifest keeps the fetch of the answer
      * it is from.
      *
