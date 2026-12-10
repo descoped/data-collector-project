@@ -14,11 +14,11 @@ public final class FeatureTables {
     /**
      * The tables a document may hold: {@code about} (the feature, its version and kind, its uses line, the features it
      * builds on and its JSON document), {@code blocks}, {@code slots}, {@code words}, {@code takes} (the words of
-     * features it builds on that its blocks take), {@code reserved}, {@code queries} (a query language only) and
-     * {@code codes}.
+     * features it builds on that its blocks take), {@code reserved}, {@code queries} (a query language only),
+     * {@code options} (a fetcher only) and {@code codes}.
      */
     public static final List<String> SECTIONS = List.of("about", "blocks", "slots", "words", "takes", "reserved",
-            "queries", "codes");
+            "queries", "options", "codes");
 
     private FeatureTables() {
     }
@@ -63,6 +63,7 @@ public final class FeatureTables {
             case "takes" -> takes(feature, language);
             case "reserved" -> reserved(feature);
             case "queries" -> queries(feature);
+            case "options" -> options(feature);
             case "codes" -> codes(feature);
             default -> throw new IllegalArgumentException("no table is named " + section + ": the tables are "
                     + SECTIONS);
@@ -93,6 +94,9 @@ public final class FeatureTables {
         }
         if (feature.queries() != null) {
             sections.add("queries");
+        }
+        if (!feature.options().isEmpty()) {
+            sections.add("options");
         }
         sections.add("codes");
         return List.copyOf(sections);
@@ -242,6 +246,16 @@ public final class FeatureTables {
         row(out, "Bindings", queries.takesBindings() ? "yes: `with { name }`, read as `$name`" : "no");
         row(out, "Splits", queries.splits() ? "yes: it can be the split of `items` and `each`"
                 : "no: it gives one value");
+        return out.toString();
+    }
+
+    private static String options(Feature feature) {
+        notEmpty(feature.options(), "options", feature);
+        StringBuilder out = new StringBuilder("| Option | Type | Required | What it is |\n|---|---|---|---|\n");
+        for (FeatureOption option : feature.options()) {
+            row(out, code(option.name()), cell(option.type()), option.required() ? "yes" : "no",
+                    cell(option.meaning()));
+        }
         return out.toString();
     }
 

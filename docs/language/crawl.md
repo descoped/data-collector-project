@@ -83,7 +83,7 @@ specification SITE "A site with sitemaps of its own" {
 
 A site without sitemaps is crawled from its URL and the links of its pages. With `in css 'main'` the crawl reads only
 the links inside the page's `main` element, so the links of its menus are not followed. The query is a query of
-[`css`](css.md), so the uses line names `css 1`:
+[`css`](../../data-collector-query-css/docs/css.md), so the uses line names `css 1`:
 
 ```dc
 specification SITE "A site without sitemaps" {

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import GithubSlugger from 'github-slugger'
 import { createHighlighter, type Highlighter, type LanguageRegistration } from 'shiki'
@@ -49,6 +49,25 @@ const dcGrammar = (): Promise<LanguageRegistration> =>
     (text) => JSON.parse(text) as LanguageRegistration,
   )
 
+// The grammars of the plug-ins' features, which each plug-in keeps in its module's docs/ and data-collector-dsl writes
+// from the plug-in's tables: injection grammars into source.dc, which colour what a plug-in adds to the language
+const pluginGrammars = async (): Promise<LanguageRegistration[]> => {
+  const folders = async (parent: string): Promise<string[]> =>
+    (await readdir(parent, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(parent, entry.name))
+  const root = join(process.cwd(), '..')
+  const grammars: LanguageRegistration[] = []
+  for (const module of [...(await folders(root)), ...(await folders(join(root, 'plugins')))].sort()) {
+    const docs = join(module, 'docs')
+    const files = await readdir(docs).catch(() => [] as string[])
+    for (const file of files.filter((name) => name.endsWith('.tmLanguage.json')).sort()) {
+      grammars.push(JSON.parse(await readFile(join(docs, file), 'utf8')) as LanguageRegistration)
+    }
+  }
+  return grammars
+}
+
 // The grammar of the EBNF that the language documents write their grammars in; Shiki has none of its own
 const ebnfGrammar = (): Promise<LanguageRegistration> =>
   readFile(join(process.cwd(), 'lib', 'ebnf.tmLanguage.json'), 'utf8').then(
@@ -61,11 +80,13 @@ const ownGrammars = new Set(['dc', 'ebnf'])
 // One highlighter for the whole build: loading the grammars and the themes is the slow part
 let highlighter: Promise<Highlighter> | undefined
 function getHighlighter(): Promise<Highlighter> {
-  highlighter ??= Promise.all([dcGrammar(), ebnfGrammar()]).then((own) =>
+  highlighter ??= Promise.all([dcGrammar(), ebnfGrammar(), pluginGrammars()]).then(([dc, ebnf, plugins]) =>
     createHighlighter({
       themes: ['github-light', 'github-dark'],
       langs: [
-        ...own,
+        dc,
+        ebnf,
+        ...plugins,
         ...new Set(Object.keys(languages).map((lang) => grammarOf[lang] ?? lang).filter((lang) => !ownGrammars.has(lang))),
       ],
     }),

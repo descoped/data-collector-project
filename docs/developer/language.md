@@ -620,7 +620,7 @@ The documents a tool and an author read are written from the same tables the par
   `docs/language/feature.schema.json`. The server serves the same documents at `GET /language` and
   `GET /language/<feature>/<version>`.
 - **`FeatureTables.section(section, feature, language)`** writes a table of a feature in Markdown: `about`, `blocks`, `slots`,
-  `words`, `takes`, `reserved`, `queries` and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
+  `words`, `takes`, `reserved`, `queries`, `options` (a fetcher's) and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
   table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`
   (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
   examples, and the grammar under the heading `## Grammar`. `FeatureTables.fill(document, feature, language)` writes
@@ -641,9 +641,12 @@ The documents a tool and an author read are written from the same tables the par
   features of the providers it installs with it, once it has checked them, and a plug-in's tests write the documents
   of its own feature with it, through the test kit.
 
-`LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of
-`LanguageFeatures.installed()`. data-collector-query-css is on the path of core's tests, so the features are `core`,
-`api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex` and `xpath`.
+`LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of dc itself:
+those of `LanguageFeatures.installed()` that are built in or given by core, `core`, `api`, `crawl`, `journey`, `auth`,
+`jq`, `regex` and `xpath`. A plug-in's feature is documented in the plug-in's module: its tests hold its documents
+to its tables with the test kit's `FeatureDocuments` ([Plug-ins](plugins.md#the-documents-of-a-plug-ins-feature)),
+as `css` and `browser` do. data-collector-query-css is on the path of core's tests, so `dc.tmLanguage.json` is written
+from dc's features without it, and `css.tmLanguage.json`, in its module, colours its queries.
 
 - `everyFeatureOfDcHasItsJsonDocument`: each `<name>-<version>.json` is the document `FeatureDocument` writes, and
   has the form of the schema (`FeatureDocuments.assertDocument`, data-collector-testkit-base, with `JsonSchemaCheck`).

@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.FeatureOption;
 import io.descoped.dc.dsl.language.FeatureTables;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.Version;
@@ -28,6 +29,14 @@ class FeatureTablesTest {
         Feature css = Feature.queryLanguage("css", Version.of(1), "CSS selector", "A selector.",
                 new Feature.Queries("HTML", false, false, true), List.of());
         assertEquals(List.of("about", "words", "queries", "codes"), FeatureTables.sections(css));
+        Feature browser = Feature.fetcher("browser", Version.of(1), "Renders a page.",
+                List.of(new FeatureOption("wait", "text", "When the page is taken.", false)), List.of());
+        assertEquals(List.of("about", "words", "options", "codes"), FeatureTables.sections(browser));
+        assertEquals("""
+                | Option | Type | Required | What it is |
+                |---|---|---|---|
+                | `wait` | text | no | When the page is taken. |
+                """, FeatureTables.section("options", browser, LANGUAGE));
     }
 
     @Test

@@ -1,9 +1,3 @@
----
-title: "css 1"
-description: "CSS selectors on HTML documents: what a query reads and gives, attributes with ::attr, and its codes."
-order: 9
----
-
 # css 1: CSS selectors on HTML
 
 <!-- generated about -->
@@ -21,21 +15,21 @@ reads, what a selector gives as a split and as a value, how an attribute is read
 is for people who write specifications that read web pages, and for crawls whose links are found with a selector.
 
 A query in `css` is a CSS selector, as [jsoup](https://jsoup.org/cookbook/extracting-data/selector-syntax) reads it,
-on the HTML document at hand. The language is a [plug-in](../glossary.md#plug-in) that the server image ships. A
+on the HTML document at hand. The language is a [plug-in](../../docs/glossary.md#plug-in) that the server image ships. A
 text that writes a CSS query names it on its `uses` line, as in `uses api 1, css 1`. How a query is used in a
-pipeline, as a split or as a value, is in [`api 1`](api.md#queries). A crawl's `follow links in css '...'` takes a
-selector of this language too ([crawl 1](crawl.md)).
+pipeline, as a split or as a value, is in [`api 1`](../../docs/language/api.md#queries). A crawl's `follow links in css '...'` takes a
+selector of this language too ([crawl 1](../../docs/language/crawl.md)).
 
 ## Grammar
 
-A term of a query ([api 1](api.md#grammar)):
+A term of a query ([api 1](../../docs/language/api.md#grammar)):
 
 ```ebnf
 term       = "css" raw ;
 ```
 
 The raw literal is the selector, which may end with `::attr(name)`. A `'` in it is written `''`, as in every raw
-literal ([Raw literals](core.md#raw-literals)), so `css 'a[title=''next'']'` holds the selector `a[title='next']`.
+literal ([Raw literals](../../docs/language/core.md#raw-literals)), so `css 'a[title=''next'']'` holds the selector `a[title='next']`.
 Double quotes need no escape: `css 'a[title="next"]'`.
 
 ## What a query reads and gives
@@ -60,7 +54,7 @@ Double quotes need no escape: `css 'a[title="next"]'`.
   failure, never its content.
 
 When CSS queries are all that read a response, dc sends `Accept: text/html, application/xhtml+xml;q=0.9` with the
-request, unless the text sets that header itself ([api 1](api.md#the-headers-dc-adds)).
+request, unless the text sets that header itself ([api 1](../../docs/language/api.md#the-headers-dc-adds)).
 
 <!-- generated queries -->
 | | |
@@ -87,7 +81,7 @@ takes no input.
 ## Examples
 
 This specification reads a list of books, page by page. Each `li.book` is an item, keyed by its `data-id`. The title
-is the text of its `h2`, and a [regular expression](regex.md) takes the year out of the text of `span.year`. The next
+is the text of its `h2`, and a [regular expression](../../docs/language/regex.md) takes the year out of the text of `span.year`. The next
 page is the `href` of the link marked `rel=next`:
 
 ```dc

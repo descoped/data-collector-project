@@ -55,7 +55,7 @@ reference of its own, with the JSON document of each feature that tools read.
 | [crawl 1](language/crawl.md) | Crawling a web site. |
 | [journey 1](language/journey.md) | Steps in a real browser. |
 | [auth 1](language/auth.md) | Logins. |
-| [jq 1](language/jq.md), [xpath 1](language/xpath.md), [regex 1](language/regex.md), [css 1](language/css.md) | The query languages. |
+| [jq 1](language/jq.md), [xpath 1](language/xpath.md), [regex 1](language/regex.md), [css 1](../data-collector-query-css/docs/css.md) | The query languages. |
 
 ## For those who build on dc or change it
 

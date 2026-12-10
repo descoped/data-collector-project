@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc-css",
+  "scopeName": "dc.injection.css",
+  "injectionSelector": "L:source.dc -comment -string -meta.query -meta.named",
+  "injectTo": ["source.dc"],
+  "patterns": [
+    {"include": "#query"}
+  ],
+  "repository": {
+    "query": {
+      "begin": "(?<![A-Za-z0-9_-])(css)\\s*(')",
+      "beginCaptures": {
+        "1": {"name": "support.function.query.dc.css"},
+        "2": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "'(?!')|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "meta.query.dc.css",
+      "contentName": "string.regexp.query.dc.css",
+      "patterns": [
+        {"match": "''", "name": "constant.character.escape.dc"}
+      ]
+    }
+  }
+}

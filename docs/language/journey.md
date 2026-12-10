@@ -123,7 +123,7 @@ the authorization code grant goes through it, and only such a journey has `wait 
   [setting](../glossary.md#setting) or a call, directly or through a parameter (`journey.secret`). Its URLs, the
   option of a `select` and the text of a `wait for` go where the browser takes them, so they are never secret.
 - **A selector is one css query.** The selector of a `type`, a `click`, a `select` and a `wait for` is one query of
-  [`css`](css.md), without `|` and without an input (`journey.selector-not-css`). The browser evaluates it against the
+  [`css`](../../data-collector-query-css/docs/css.md), without `|` and without an input (`journey.selector-not-css`). The browser evaluates it against the
   page as it stands. The queries of the steps on the page are `api`'s, in any query language the `uses` line names, and
   dc evaluates them on the page the browser ends on.
 - **A wait has a bound.** `up to` is a duration: a whole number and `ms`, `s`, `m` or `h`, such as `15s` or `2m`. A

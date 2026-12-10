@@ -15,7 +15,7 @@ who write specifications and run them on the server.
 
 The guide shows how. The rules of each word are in the documents of the language, and every section links to its
 rule: [the core](../language/core.md), [`api`](../language/api.md) and the query languages [`jq`](../language/jq.md),
-[`xpath`](../language/xpath.md), [`regex`](../language/regex.md) and [`css`](../language/css.md). A crawl of a web
+[`xpath`](../language/xpath.md), [`regex`](../language/regex.md) and [`css`](../../data-collector-query-css/docs/css.md). A crawl of a web
 site is told in [Crawling](crawling.md), and a login in [Logins](logins.md).
 
 ## About the examples
@@ -325,7 +325,7 @@ line names each language the text uses. Choose the language by what the source a
 What each language reads and gives, and its mistakes, is in its document:
 [`jq`](../language/jq.md#what-a-query-reads-and-gives), [`xpath`](../language/xpath.md#what-a-query-reads-and-gives),
 [`regex`](../language/regex.md#what-a-query-reads-and-gives) and
-[`css`](../language/css.md#what-a-query-reads-and-gives). [Queries](../language/api.md#queries) has the rules they
+[`css`](../../data-collector-query-css/docs/css.md#what-a-query-reads-and-gives). [Queries](../language/api.md#queries) has the rules they
 share.
 
 ## Values

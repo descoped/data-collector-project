@@ -1,5 +1,6 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.Block;
@@ -44,9 +45,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 class LanguageDocumentsTest {
 
-    // the features dc has, in the order LanguageFeatures gives them: data-collector-query-css is on the path of these
-    // tests, as it is in the server
-    private static final List<String> FEATURES = List.of("core", "api", "crawl", "journey", "auth", "css", "jq", "regex",
+    // the features of dc itself, in the order LanguageFeatures gives them: the built-in ones and core's query languages.
+    // data-collector-query-css is on the path of these tests, as it is in the server; css is a plug-in, which keeps its
+    // documents in its own module
+    private static final List<String> FEATURES = List.of("core", "api", "crawl", "journey", "auth", "jq", "regex",
             "xpath");
 
     // the directory of the language's documents, docs/language of the repository: the first directory above the
@@ -61,8 +63,17 @@ class LanguageDocumentsTest {
         throw new IllegalStateException("docs/language not found above " + Path.of("").toAbsolutePath());
     }
 
+    // the features of dc itself: those of the language and of the providers in core, not those of a plug-in
     private static List<Feature> features() {
-        return LanguageFeatures.installed().features();
+        return LanguageFeatures.installed().features().stream().filter(LanguageDocumentsTest::dcs).toList();
+    }
+
+    private static boolean dcs(Feature feature) {
+        if (feature.kind() != Feature.Kind.QUERY_LANGUAGE) {
+            return BuiltIn.LANGUAGE.feature(feature.name()) != null;
+        }
+        return QueryLanguages.installed().find(feature.name()).getClass().getModule()
+                == LanguageFeatures.class.getModule();
     }
 
     @Test
