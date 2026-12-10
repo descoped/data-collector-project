@@ -833,6 +833,121 @@ public final class GraphTenant {
     }
 
     /**
+     * What the tenant holds at the end of a pass, for {@link #expected}: its sites with their drives and lists, the
+     * last change of each drive and list, and each page's version.
+     */
+    public static final class Mark {
+        private final Map<String, Long> drives = new LinkedHashMap<>();
+        private final Map<String, Long> lists = new LinkedHashMap<>();
+        private final Map<String, Map<String, Long>> pages = new LinkedHashMap<>();
+        private final Map<String, List<String>> sites = new LinkedHashMap<>();
+
+        private Mark() {
+        }
+    }
+
+    /**
+     * Marks what the tenant holds now.
+     *
+     * @return the mark
+     */
+    public synchronized Mark mark() {
+        Mark mark = new Mark();
+        for (Site site : sites.values()) {
+            List<String> parts = new ArrayList<>();
+            site.drives.forEach(drive -> parts.add("drive:" + drives.get(drive).id));
+            site.lists.forEach(list -> parts.add("list:" + site.id + "/" + lists.get(list).id));
+            mark.sites.put(site.id, parts);
+            Map<String, Long> versions = new LinkedHashMap<>();
+            site.pages.values().forEach(page -> versions.put(page.id, page.version));
+            mark.pages.put(site.id, versions);
+        }
+        drives.values().forEach(drive -> mark.drives.put(drive.id, drive.changes.seq));
+        lists.values().forEach(list -> mark.lists.put(list.id, list.changes.seq));
+        return mark;
+    }
+
+    /**
+     * The positions a pass of {@code sites all} with every drive, list and page, and no versions, must write, worked
+     * out from the tenant alone: a record of each site, drive and list new since the mark ({@code site:{id}:*}, the
+     * hash of its JSON left out); the items of each drive and list, all of them when it is new or its delta link was
+     * forgotten, else those changed since the mark, a deleted one at {@code deleted:{pass}}; each page new or changed
+     * since the mark; and a {@code gone} record of each site, list and page gone since, and of each drive and list of
+     * a site gone.
+     *
+     * @param before the mark of the pass before, or {@code null} for the first
+     * @param pass   the pass
+     * @return the positions, sorted
+     */
+    public synchronized List<String> expected(Mark before, long pass) {
+        Mark mark = before == null ? new Mark() : before;
+        List<String> positions = new ArrayList<>();
+        for (Site site : sites.values()) {
+            boolean newSite = !mark.sites.containsKey(site.id);
+            if (newSite) {
+                positions.add("site:" + site.id + ":*");
+            }
+            List<String> had = mark.sites.getOrDefault(site.id, List.of());
+            for (String key : site.drives) {
+                Drive drive = drives.get(key);
+                Long since = mark.drives.get(drive.id);
+                if (!had.contains("drive:" + drive.id)) {
+                    positions.add("drive:" + drive.id + ":*");
+                }
+                boolean whole = since == null || forgetDeltaLinks;
+                for (Item item : drive.items.values()) {
+                    if (whole ? !item.deleted : item.changed > since) {
+                        positions.add("item:" + drive.id + "/" + item.id() + ":" + (item.deleted ? "deleted:" + pass
+                                : item.json(drive).path("eTag").asText().replace("\"", "")));
+                    }
+                }
+            }
+            for (String key : site.lists) {
+                SiteList list = lists.get(key);
+                Long since = mark.lists.get(list.id);
+                String part = "list:" + site.id + "/" + list.id;
+                if (!had.contains(part)) {
+                    positions.add(part + ":*");
+                }
+                boolean whole = since == null || forgetDeltaLinks;
+                for (ListItem item : list.items.values()) {
+                    if (whole ? !item.deleted : item.changed > since) {
+                        positions.add("listitem:" + site.id + "/" + list.id + "/" + item.id + ":" + (item.deleted
+                                ? "deleted:" + pass : item.json(list).path("eTag").asText().replace("\"", "")));
+                    }
+                }
+            }
+            for (String gone : had) {
+                if (gone.startsWith("list:") && site.lists.stream().noneMatch(list -> gone.equals("list:" + site.id
+                        + "/" + lists.get(list).id))) {
+                    positions.add(gone + ":gone:" + pass);
+                }
+            }
+            Map<String, Long> versions = mark.pages.getOrDefault(site.id, Map.of());
+            for (Page page : site.pages.values()) {
+                if (!Long.valueOf(page.version).equals(versions.get(page.id))) {
+                    positions.add("page:" + site.id + "/" + page.id + ":" + page.json(false).path("eTag").asText()
+                            .replace("\"", ""));
+                }
+            }
+            if (!newSite) {
+                for (String id : versions.keySet()) {
+                    if (site.pages.values().stream().noneMatch(page -> page.id.equals(id))) {
+                        positions.add("page:" + site.id + "/" + id + ":gone:" + pass);
+                    }
+                }
+            }
+        }
+        for (Map.Entry<String, List<String>> site : mark.sites.entrySet()) {
+            if (byId(site.getKey()) == null) {
+                positions.add("site:" + site.getKey() + ":gone:" + pass);
+                site.getValue().forEach(part -> positions.add(part + ":gone:" + pass));
+            }
+        }
+        return positions.stream().sorted().toList();
+    }
+
+    /**
      * The answer to a request.
      *
      * @param request the request

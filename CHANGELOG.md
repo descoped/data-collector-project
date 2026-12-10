@@ -77,7 +77,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`site-pages all|none`), each page a part of the state of its own so a site may have any number, and with
   `versions all` each file's versions and the bytes of each previous version, once, by the same rule as its content
   (above the most a record, above one message in parts). `specs/sharepoint.dc` is the example, with Graph's budgets
-  and costs; `docs/user/sharepoint.md` the guide.
+  and costs; `docs/user/sharepoint.md` the guide. Made-up walks of a simulated tenant, each pass held to what the
+  tenant says it must write and each stopped pass resumed to the same stream, test it.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
