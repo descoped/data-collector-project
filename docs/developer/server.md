@@ -34,7 +34,7 @@ the image as an operator runs it in [operations](../user/operations.md), and eve
 `data-collector-server` (JPMS module `io.descoped.dc.server`) adds what dc does over HTTP. It requires
 `io.descoped.dc.core` for the engine, `io.descoped.dc.dsl` and `io.descoped.dc.dsl.model` for the text of a
 specification, and the application. Through its runtime dependencies it puts on the module path the content store
-connector `rawdata`, the query language `css`, the fetcher `browser`, the providers of rawdata-client (`filesystem`,
+`rawdata`, the query language `css`, the fetcher `browser`, the providers of rawdata-client (`filesystem`,
 `gcs`, `postgres`, `s3`) and the secrets providers (`safe-configuration`, `mounted`, `google-secret-manager`,
 `aws-secrets-manager`). None of them is `requires`d: the API modules declare `uses`, so they resolve.
 
@@ -149,7 +149,7 @@ UndertowApplication - Listening on 0.0.0.0:9990
 Server - Server started in 1292ms..
 ```
 
-The `rawdata` connector logs twice, once for each content store component. The authenticator is chosen after the
+The `rawdata` content store logs twice, once for each content store component. The authenticator is chosen after the
 controllers are made, so a server without its token has opened its stores before it fails.
 
 ## The configuration

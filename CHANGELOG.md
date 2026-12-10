@@ -184,6 +184,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   dc's client and content store metrics keep their names.
 - server-base's `CORSHandler` takes what it allows (origins, credentials, the preflight status, max age, methods and
   headers) as one `CorsPolicy`, whose `CorsPolicy.of(origins)` gives the defaults.
+- The content store modules are named for what they are: `data-collector-content-store-rawdata` and
+  `data-collector-content-store-discarding` (the words `connector` and `content-stream` left their
+  names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
 
 ### Removed
 

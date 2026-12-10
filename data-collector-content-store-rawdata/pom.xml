@@ -9,10 +9,10 @@
         <version>4.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
+    <artifactId>data-collector-content-store-rawdata</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector Connector Content Stream Rawdata</name>
+    <name>Data Collector Content Store Rawdata</name>
     <description>Content store provider `rawdata`: writes the collected content to rawdata-client topics, optionally encrypted.</description>
 
     <dependencies>

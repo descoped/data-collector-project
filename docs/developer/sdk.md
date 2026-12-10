@@ -57,7 +57,7 @@ repository of its own ([The build](build.md#snapshots)); how released versions o
 decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
 `data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testutils`, and what
 their POMs need: the parent POM `data-collector-project`, `data-collector-server-base` (testutils depends on it) and
-`data-collector-connector-content-stream-rawdata` (the test kit's content store). The server and the plug-ins it
+`data-collector-content-store-rawdata` (the test kit's content store). The server and the plug-ins it
 ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
 `descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
 `discarding` and the store of host state `postgres` are built from the tag of the version, for example
@@ -72,9 +72,9 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
 | `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
 | `data-collector-testutils` | the tests of a plug-in: the contracts | the classes whose Javadoc says they are stable as part of the test kit (`ScriptedSource`, `RecordedSource`, `RefusingContentStore`, `TestServer`, `TestServerExtension`, `TestUriResolver`); the rest is what dc's own tests need |
-| `data-collector-connector-content-stream-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
+| `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
 | `data-collector-server-base` | the Undertow application that the test server of testutils runs on | no part of the SDK; not stable in 4.x |
-| `data-collector-connector-content-stream-discarding` | the content store `discarding`, the default of a `Worker` built without a connector setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
+| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
 | `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |
 

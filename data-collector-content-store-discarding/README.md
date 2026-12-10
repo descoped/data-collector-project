@@ -1,4 +1,4 @@
-# Data Collector Connector: Discarding Content Stream
+# Data Collector Content Store: Discarding
 
 Content store provider `discarding`, the engine's default. It keeps the last published position in memory and drops the content.
 

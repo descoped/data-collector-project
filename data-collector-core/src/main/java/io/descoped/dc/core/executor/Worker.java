@@ -602,7 +602,7 @@ public class Worker {
         }
 
         /**
-         * Sets the content store; when none is set, each {@link #build()} makes one from the configured connector. The
+         * Sets the content store; when none is set, each {@link #build()} makes one from the configured content store. The
          * worker never closes a store set here (it may be shared, as the server's is); it closes a store it made when it
          * ends, unless {@link #keepContentStoreOpenOnWorkerCompletion(boolean)} is set.
          *
@@ -759,7 +759,7 @@ public class Worker {
          * topic with them, resolves the processors the start function reaches, and registers the services
          * (configuration, the compiled texts and queries of the specification, processors, HTTP client, certificate
          * factory, content store and committed positions, and the limiters of the hosts). The defaults are an HTTP
-         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
+         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} content store.
          *
          * @return the worker
          * @throws PlanException            when the check finds an error in the model: the checks on the model, the
@@ -946,7 +946,7 @@ public class Worker {
             }
         }
 
-        // the content store set, or one made from the configured connector; true when it was made here
+        // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
             if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
                 configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");

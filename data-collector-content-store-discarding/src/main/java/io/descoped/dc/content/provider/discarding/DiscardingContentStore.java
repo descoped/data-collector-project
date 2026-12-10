@@ -5,7 +5,7 @@ import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 
 /**
- * The content store {@code discarding}, the default of a {@code Worker} built without a connector setting: it
+ * The content store {@code discarding}, the default of a {@code Worker} built without a content store setting: it
  * behaves as a store that keeps the content does ({@link BufferingContentStore}), and drops the content. It checks
  * topic names, positions, entry state and the limits of a publish, counts what it is given, and keeps the last
  * position written to each topic, in memory, for as long as the store lives.

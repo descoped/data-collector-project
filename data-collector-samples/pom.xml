@@ -34,7 +34,7 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
+            <artifactId>data-collector-content-store-rawdata</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -44,7 +44,7 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-connector-content-stream-discarding</artifactId>
+            <artifactId>data-collector-content-store-discarding</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

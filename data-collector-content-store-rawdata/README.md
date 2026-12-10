@@ -1,4 +1,4 @@
-# Data Collector Connector: Rawdata Content Stream
+# Data Collector Content Store: Rawdata
 
 Content store provider `rawdata`: dc publishes content to [rawdata-client](https://github.com/descoped/rawdata-client-project)
 topics, optionally encrypted. The rawdata provider dc ships with (`filesystem`, `postgres`, `gcs`, `s3`, and the built-in `memory` and `discard`) is chosen

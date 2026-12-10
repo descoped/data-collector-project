@@ -9,7 +9,7 @@ Data Collector (dc) is a specification-driven HTTP crawler. A specification desc
 which requests to make, how to split each response into entries (XPath, jq, regular expressions, CSS selectors), how
 to find the next page, and what to publish. A specification can also log in to the source (OAuth 2.0 among other
 ways), crawl a web site, or log in through a browser. dc runs the specification and publishes each entry as a position
-on a content stream, which the rawdata connector writes to
+on a content stream, which the rawdata content store writes to
 [rawdata-client](https://github.com/descoped/rawdata-client-project) topics (PostgreSQL, filesystem, Google Cloud
 Storage or Amazon S3), optionally encrypted.
 
@@ -91,8 +91,8 @@ server and its plug-ins are in the image only. Import `data-collector-bom` to al
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification, the functions and the request signers a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
-| [data-collector-connector-content-stream-discarding](data-collector-connector-content-stream-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a connector setting: behaves as `rawdata`, drops the content |
-| [data-collector-connector-content-stream-rawdata](data-collector-connector-content-stream-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
+| [data-collector-content-store-discarding](data-collector-content-store-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a content store setting: behaves as `rawdata`, drops the content |
+| [data-collector-content-store-rawdata](data-collector-content-store-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
 | [data-collector-query-css](data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |
 | [data-collector-limits-postgres](data-collector-limits-postgres) | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: several instances of dc share each host's limits; not in the image ([Running dc](docs/user/operations.md#several-instances-postgres)) |
 | [data-collector-fetcher-browser](data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |

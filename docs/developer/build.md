@@ -68,8 +68,8 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
 | `data-collector-simulators` | none (class path) | no | no |
-| `data-collector-connector-content-stream-discarding` | `io.descoped.dc.content.discarding` | no | yes |
-| `data-collector-connector-content-stream-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
+| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | no | yes |
+| `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | no | yes |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | no | yes |
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
@@ -123,7 +123,7 @@ plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar sca
 ### The BOM
 
 `data-collector-bom` manages the 8 artifacts of the SDK, all at
-`${project.version}`: the API, the DSL, the DSL model, core, the content store connector `rawdata`, the server base,
+`${project.version}`: the API, the DSL, the DSL model, core, the content store `rawdata`, the server base,
 the test utilities and the test kit. It manages no library of another project, and none of the modules that are in
 the image only or built from the tag. A module added to the SDK is the owner's decision, and goes into `<modules>` of
 the root POM and the BOM in one pull request.
@@ -228,7 +228,7 @@ The secrets client keeps secret values in guarded native memory, which safe-buff
 the Foreign Function and Memory API, and the client refuses to start without native access. The property
 `native-access.argLine` is `--enable-native-access=io.descoped.safe` in the root POM and comes after
 `${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
-API, the DSL, the DSL model, the discarding connector, the CSS query language, the browser fetcher, testutils, testkit,
+API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit,
 simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
 set it to `--enable-native-access=ALL-UNNAMED`.
 
