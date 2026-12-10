@@ -24,10 +24,7 @@ import java.util.List;
  * ({@link CrawlFeature}): a crawl, and the lines of its block that are {@code crawl}'s own. The {@code auth} line of a
  * crawl is {@code auth}'s, and goes to its grammar.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class CrawlGrammar implements Grammar {
+final class CrawlGrammar implements Grammar {
 
     // what a value may be, after what it says it is: "a prefix (a string, ...)"
     private static final String KINDS_OF_VALUE = " (" + Parser.A_VALUE.substring("a value (".length());
@@ -41,7 +38,7 @@ public final class CrawlGrammar implements Grammar {
      * @param parser the parser it reads through
      * @param api    the grammar of api, which reads the queries and the fetcher of a crawl
      */
-    public CrawlGrammar(Parser parser, ApiGrammar api) {
+    CrawlGrammar(Parser parser, ApiGrammar api) {
         this.p = parser;
         this.api = api;
     }

@@ -1,10 +1,9 @@
 package io.descoped.dc.dsl.auth;
 
-import io.descoped.dc.dsl.api.ApiPrinting;
-import io.descoped.dc.dsl.auth.Audience;
+import io.descoped.dc.dsl.api.ApiLines;
 import io.descoped.dc.dsl.core.FeaturePrinting;
-import io.descoped.dc.dsl.core.Line;
 import io.descoped.dc.dsl.core.Printer;
+import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.Value;
 
@@ -12,21 +11,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import static io.descoped.dc.dsl.core.Line.EQUALS;
-import static io.descoped.dc.dsl.core.Line.OPEN;
 import static io.descoped.dc.dsl.core.Printer.required;
+import static io.descoped.dc.dsl.syntax.Line.EQUALS;
+import static io.descoped.dc.dsl.syntax.Line.OPEN;
 
 /**
  * The printing of the statements of {@code auth}: a login of either kind, the lines of an {@code oauth} login, the
  * {@code expires} line of a login's request, and the {@code auth} line of a request.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class AuthPrinting implements FeaturePrinting {
+final class AuthPrinting implements FeaturePrinting {
 
     /** Prints the statements of {@code auth}. */
-    public AuthPrinting() {
+    AuthPrinting() {
     }
 
     @Override
@@ -55,7 +51,7 @@ public final class AuthPrinting implements FeaturePrinting {
             }
             case AuthRequest request -> authRequest(request, printer);
             case OAuthLine line -> oauthLine(line, printer);
-            case Expires expires -> printer.line(expires.trivia(), ApiPrinting.query(new Line().word("expires")
+            case Expires expires -> printer.line(expires.trivia(), ApiLines.query(new Line().word("expires")
                     .word("after"), expires.seconds()).word("seconds"));
             case RequestAuth auth -> printer.line(auth.trivia(), new Line().word("auth").name(auth.name()));
             default -> {

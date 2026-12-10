@@ -31,10 +31,7 @@ import java.util.Locale;
  * and the lines of a login that are {@code auth}'s own. The lines of a login by requests that are {@code api}'s words
  * (its requests, their lines, its headers) go to the grammar of {@code api}, which owns them.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class AuthGrammar implements Grammar {
+final class AuthGrammar implements Grammar {
 
     /** How a message names the block of a request of a login. */
     public static final String THE_LOGIN_REQUEST = "the request of the login";
@@ -50,7 +47,7 @@ public final class AuthGrammar implements Grammar {
      * @param parser the parser it reads through
      * @param api    the grammar of api, whose lines the blocks of a login take
      */
-    public AuthGrammar(Parser parser, ApiGrammar api) {
+    AuthGrammar(Parser parser, ApiGrammar api) {
         this.p = parser;
         this.api = api;
     }

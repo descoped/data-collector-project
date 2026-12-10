@@ -1,15 +1,6 @@
-package io.descoped.dc.dsl.core;
+package io.descoped.dc.dsl.syntax;
 
-import io.descoped.dc.dsl.syntax.BooleanLiteral;
-import io.descoped.dc.dsl.syntax.CallArgument;
-import io.descoped.dc.dsl.syntax.CallValue;
-import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.SecretValue;
-import io.descoped.dc.dsl.syntax.SettingValue;
-import io.descoped.dc.dsl.syntax.StringLiteral;
-import io.descoped.dc.dsl.syntax.Value;
+import io.descoped.dc.dsl.core.Printer;
 
 import java.util.List;
 
@@ -20,7 +11,7 @@ import java.util.List;
 public final class Line {
 
     /** The indent of one level. */
-    static final String INDENT = "  ";
+    public static final String INDENT = "  ";
 
     /** The token that opens a block. */
     public static final String OPEN = "{";
@@ -34,6 +25,10 @@ public final class Line {
     private final StringBuilder text = new StringBuilder();
     private int tokens;
     private boolean lineStart = true;
+
+    /** An empty line. */
+    public Line() {
+    }
 
     /**
      * A token, one space after the one before it on its line.
@@ -170,7 +165,7 @@ public final class Line {
      *
      * @return the text
      */
-    String text() {
+    public String text() {
         return text.toString();
     }
 
@@ -179,7 +174,7 @@ public final class Line {
      *
      * @return the count
      */
-    int tokens() {
+    public int tokens() {
         return tokens;
     }
 }

@@ -15,7 +15,6 @@ import io.descoped.dc.dsl.api.StateEntry;
 import io.descoped.dc.dsl.api.Step;
 import io.descoped.dc.dsl.api.Store;
 import io.descoped.dc.dsl.model.ModelCodes;
-import io.descoped.dc.dsl.model.SourceMap;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Name;
@@ -33,6 +32,7 @@ import java.util.Map;
  */
 public final class StepReader {
 
+    private static final String STEPS = "steps";
     private static final String KEY = "key";
     private static final String SPLIT = "split";
 
@@ -50,7 +50,7 @@ public final class StepReader {
     public List<io.descoped.dc.api.model.api.Step> steps(List<Step> steps, StepAddress parent) {
         List<io.descoped.dc.api.model.api.Step> read = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
-            read.add(step(steps.get(i), parent.step(SourceMap.STEPS, i)));
+            read.add(step(steps.get(i), parent.step(STEPS, i)));
         }
         return read;
     }

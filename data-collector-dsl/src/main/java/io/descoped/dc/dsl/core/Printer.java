@@ -5,6 +5,7 @@ import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;

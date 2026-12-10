@@ -1,6 +1,8 @@
 package io.descoped.dc.dsl.crawl;
 
 import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.api.ApiGrammar;
+import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -104,6 +106,14 @@ public final class CrawlFeature {
      * The feature.
      */
     public static final Feature FEATURE = feature();
+
+    // the grammar and the printing are package-private: the module's code gets them through the core's seam
+    static {
+        Features.install(NAME, (parser, handles) -> {
+            CrawlGrammar grammar = new CrawlGrammar(parser, (ApiGrammar) handles.get(ApiFeature.NAME));
+            return new Features.Built(grammar, grammar);
+        }, new CrawlPrinting());
+    }
 
     private CrawlFeature() {
     }

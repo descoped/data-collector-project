@@ -2,7 +2,6 @@ package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.model.ModelCodes;
-import io.descoped.dc.dsl.model.SourceMap;
 import io.descoped.dc.dsl.model.SourcePlace;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
@@ -73,8 +72,31 @@ public final class Reading {
         functions.add(functionId);
     }
 
-    public SourceMap sourceMap() {
-        return new SourceMap(file, places, functions);
+    /**
+     * The name of the file being read.
+     *
+     * @return the name
+     */
+    public String file() {
+        return file;
+    }
+
+    /**
+     * The places found so far, by their keys: a {@code StepAddress} or a key of the source map.
+     *
+     * @return the places
+     */
+    public Map<Object, SourcePlace> places() {
+        return places;
+    }
+
+    /**
+     * The ids of the functions found so far.
+     *
+     * @return the ids
+     */
+    public Set<String> functions() {
+        return functions;
     }
 
     /**

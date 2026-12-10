@@ -63,7 +63,7 @@ public final class SpecificationReader {
         if (!diagnostics.isEmpty()) {
             return new ReadResult(null, diagnostics, null);
         }
-        return new ReadResult(specification, List.of(), reading.sourceMap());
+        return new ReadResult(specification, List.of(), new SourceMap(reading.file(), reading.places(), reading.functions()));
     }
 
     private static Specification specification(Reading reading, io.descoped.dc.dsl.syntax.Specification syntax) {

@@ -1,28 +1,25 @@
 package io.descoped.dc.dsl.journey;
 
-import io.descoped.dc.dsl.api.ApiPrinting;
+import io.descoped.dc.dsl.api.ApiLines;
 import io.descoped.dc.dsl.core.FeaturePrinting;
-import io.descoped.dc.dsl.core.Line;
 import io.descoped.dc.dsl.core.Printer;
 import io.descoped.dc.dsl.syntax.JourneyLine;
+import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Statement;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static io.descoped.dc.dsl.core.Line.OPEN;
+import static io.descoped.dc.dsl.syntax.Line.OPEN;
 
 /**
  * The printing of the statements of {@code journey}: the journey and the steps in the browser. Its fetcher is
  * printed by {@code api}.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class JourneyPrinting implements FeaturePrinting {
+final class JourneyPrinting implements FeaturePrinting {
 
     /** Prints the statements of {@code journey}. */
-    public JourneyPrinting() {
+    JourneyPrinting() {
     }
 
     @Override
@@ -56,16 +53,16 @@ public final class JourneyPrinting implements FeaturePrinting {
     private static boolean journeyLine(JourneyLine line, Printer printer) {
         switch (line) {
             case GoTo go -> printer.line(go.trivia(), new Line().word("go").word("to").value(go.url()));
-            case TypeSecret type -> printer.line(type.trivia(), ApiPrinting.query(new Line().word("type"),
+            case TypeSecret type -> printer.line(type.trivia(), ApiLines.query(new Line().word("type"),
                     type.target()).word("from").value(type.secret()));
-            case Click click -> printer.line(click.trivia(), ApiPrinting.query(new Line().word("click"),
+            case Click click -> printer.line(click.trivia(), ApiLines.query(new Line().word("click"),
                     click.target()));
-            case SelectOption select -> printer.line(select.trivia(), ApiPrinting.query(new Line().word("select"),
+            case SelectOption select -> printer.line(select.trivia(), ApiLines.query(new Line().word("select"),
                     select.target()).word("option").value(select.option()));
             case WaitFor wait -> {
                 Line text = new Line().word("wait").word("for");
                 if (wait.kind() == WaitKind.ELEMENT) {
-                    ApiPrinting.query(text, wait.element());
+                    ApiLines.query(text, wait.element());
                 } else if (wait.kind() == WaitKind.REDIRECT) {
                     text.word(wait.kind().word());
                 } else {

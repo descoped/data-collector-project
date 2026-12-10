@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.api;
 
+import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -156,6 +157,14 @@ public final class ApiFeature {
      * The feature.
      */
     public static final Feature FEATURE = feature();
+
+    // the grammar and the printing are package-private: the module's code gets them through the core's seam
+    static {
+        Features.install(NAME, (parser, handles) -> {
+            ApiGrammar grammar = new ApiGrammar(parser);
+            return new Features.Built(grammar.asGrammar(), grammar);
+        }, new ApiPrinting());
+    }
 
     private ApiFeature() {
     }

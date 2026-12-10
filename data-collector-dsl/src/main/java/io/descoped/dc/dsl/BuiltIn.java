@@ -1,25 +1,17 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.api.ApiFeature;
-import io.descoped.dc.dsl.api.ApiGrammar;
-import io.descoped.dc.dsl.api.ApiPrinting;
 import io.descoped.dc.dsl.auth.AuthFeature;
-import io.descoped.dc.dsl.auth.AuthGrammar;
-import io.descoped.dc.dsl.auth.AuthPrinting;
 import io.descoped.dc.dsl.core.FeaturePrinting;
+import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.core.Grammar;
 import io.descoped.dc.dsl.core.Parser;
 import io.descoped.dc.dsl.crawl.CrawlFeature;
-import io.descoped.dc.dsl.crawl.CrawlGrammar;
-import io.descoped.dc.dsl.crawl.CrawlPrinting;
 import io.descoped.dc.dsl.journey.JourneyFeature;
-import io.descoped.dc.dsl.journey.JourneyGrammar;
-import io.descoped.dc.dsl.journey.JourneyPrinting;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.Tokens;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +32,10 @@ public final class BuiltIn {
     private BuiltIn() {
     }
 
+    // the names of the features that have a grammar and a printing, those a feature builds on first
+    private static final List<String> FEATURES = List.of(ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME,
+            AuthFeature.NAME);
+
     /**
      * The grammars of the built-in features for a parser, each built on the grammars it builds on.
      *
@@ -47,13 +43,7 @@ public final class BuiltIn {
      * @return the grammars by the name of their feature
      */
     static Map<String, Grammar> grammars(Parser parser) {
-        ApiGrammar api = new ApiGrammar(parser);
-        Map<String, Grammar> grammars = new LinkedHashMap<>();
-        grammars.put(ApiFeature.NAME, api);
-        grammars.put(CrawlFeature.NAME, new CrawlGrammar(parser, api));
-        grammars.put(JourneyFeature.NAME, new JourneyGrammar(parser, api));
-        grammars.put(AuthFeature.NAME, new AuthGrammar(parser, api));
-        return grammars;
+        return Features.grammars(parser, FEATURES);
     }
 
     /**
@@ -62,7 +52,7 @@ public final class BuiltIn {
      * @return the printings
      */
     static List<FeaturePrinting> printings() {
-        return List.of(new ApiPrinting(), new CrawlPrinting(), new JourneyPrinting(), new AuthPrinting());
+        return Features.printings(FEATURES);
     }
 
     /**

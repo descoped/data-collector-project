@@ -1,5 +1,8 @@
 package io.descoped.dc.dsl.model;
 
+import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -9,9 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>{@code core} holds the state of a reading and of a printing and the readers and writers of values; it names no
  *   feature.</li>
  *   <li>A feature package takes from {@code core}, the root's value types and the features it builds on, and from no
- *   other feature.</li>
+ *   other feature; the features and what they build on are those of the built-in language's tables.</li>
  *   <li>Only the root is exported.</li>
  * </ul>
  */
@@ -34,19 +39,18 @@ class DslModelBoundTest {
 
     static final Path SOURCES = Path.of("src/main/java/io/descoped/dc/dsl/model");
 
-    // each feature and the features it builds on (as in data-collector-dsl)
-    static final Map<String, Set<String>> BUILDS_ON = Map.of(
-            "api", Set.of(),
-            "crawl", Set.of("api"),
-            "journey", Set.of("api"),
-            "auth", Set.of("api", "crawl"));
+    // each feature of the built-in language but the core, and the features it builds on, as its table says
+    static final Map<String, Set<String>> BUILDS_ON = BuiltIn.LANGUAGE.features().stream()
+            .filter(feature -> !feature.name().equals(CoreFeature.NAME))
+            .collect(Collectors.toMap(Feature::name, feature -> new TreeSet<>(feature.buildsOn()), (a, b) -> a,
+                    TreeMap::new));
 
     // the value types of the root, which name nothing, and which every package may name
     static final Set<String> ROOT_VALUES = Set.of(
             "ModelCodes", "PrintCodes", "ReadResult", "PrintResult", "SourceMap", "SourcePlace");
 
     static final Pattern PACKAGE_NAME = Pattern.compile(
-            "\\bio\\.descoped\\.dc\\.dsl\\.model\\.(api|crawl|journey|auth|core)\\.([A-Z]\\w*)");
+            "\\bio\\.descoped\\.dc\\.dsl\\.model\\.(" + alternatives() + ")\\.([A-Z]\\w*)");
     static final Pattern ROOT_NAME = Pattern.compile("\\bio\\.descoped\\.dc\\.dsl\\.model\\.([A-Z]\\w*)");
 
     @Test
@@ -153,5 +157,12 @@ class DslModelBoundTest {
             }
         }
         return classes;
+    }
+
+    // the packages of the module but the root: the features of the language and the core
+    private static String alternatives() {
+        Set<String> names = new TreeSet<>(BUILDS_ON.keySet());
+        names.add("core");
+        return String.join("|", names);
     }
 }

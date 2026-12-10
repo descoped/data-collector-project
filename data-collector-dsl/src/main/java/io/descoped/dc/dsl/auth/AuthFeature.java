@@ -1,6 +1,8 @@
 package io.descoped.dc.dsl.auth;
 
 import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.api.ApiGrammar;
+import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.crawl.CrawlFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
@@ -214,6 +216,14 @@ public final class AuthFeature {
      * The feature.
      */
     public static final Feature FEATURE = feature();
+
+    // the grammar and the printing are package-private: the module's code gets them through the core's seam
+    static {
+        Features.install(NAME, (parser, handles) -> {
+            AuthGrammar grammar = new AuthGrammar(parser, (ApiGrammar) handles.get(ApiFeature.NAME));
+            return new Features.Built(grammar, grammar);
+        }, new AuthPrinting());
+    }
 
     private AuthFeature() {
     }

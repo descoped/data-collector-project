@@ -27,10 +27,7 @@ import java.util.List;
  * owns ({@link JourneyFeature}): a journey, and the steps of its block that run in the browser. The {@code fetch} line
  * and the steps on the page of a journey are {@code api}'s, and go to its grammar.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class JourneyGrammar implements Grammar {
+final class JourneyGrammar implements Grammar {
 
     // what a value may be, after what it says it is: "the URL (a string, ...)"
     private static final String KINDS_OF_VALUE = " (" + Parser.A_VALUE.substring("a value (".length());
@@ -44,7 +41,7 @@ public final class JourneyGrammar implements Grammar {
      * @param parser the parser it reads through
      * @param api    the grammar of api, which reads the queries, the fetcher and the steps of a journey
      */
-    public JourneyGrammar(Parser parser, ApiGrammar api) {
+    JourneyGrammar(Parser parser, ApiGrammar api) {
         this.p = parser;
         this.api = api;
     }

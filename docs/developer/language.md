@@ -50,10 +50,11 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `BuiltIn` (`io.descoped.dc.dsl`) | The composition: `BuiltIn.LANGUAGE`, the language of the core and the four domain features, and what the parser and the formatter are given with it, the grammar and the printing of each. The one class that names every feature. |
 | `Lexer`, `Token` (`io.descoped.dc.dsl.core`) | The modal lexer. It gives one token at a time when the parser asks, with the comments and blank lines before it and the comment after it on its line. |
 | `Parser`, `Grammar`, `Grammars` (`core`) | Recursive descent over the tokens. It reads the file, the specification, the `uses` line and the core's words, and gives every other line of a block to the `Grammar` of the feature that owns its word. It holds the conformance to the `uses` line and the recovery after a mistake. A `Grammar` also says where a block ends besides its `}` (`closes`, `continues`) and which words of another feature it reads in its own blocks (`takes`). |
-| `ApiGrammar`, `CrawlGrammar`, `JourneyGrammar`, `AuthGrammar` (in the package of the feature) | The grammar of each domain feature: the statement a word of the feature starts, and the blocks it opens, whose lines go back through `Parser`. `ApiGrammar` also reads queries. They are public for `BuiltIn` and are not API. |
+| `ApiGrammar`, `CrawlGrammar`, `JourneyGrammar`, `AuthGrammar` (in the package of the feature) | The grammar of each domain feature: the statement a word of the feature starts, and the blocks it opens, whose lines go back through `Parser`. `ApiGrammar` also reads queries. A grammar takes types of `core`, which is not exported, so it is package-private and the feature installs it through `core.Features` when its table class loads; only `ApiGrammar` is public, with a package-private constructor and only exported types in its signatures, since the grammars of the features that build on `api` read through it. |
+| `Features` (`core`) | The seam where each feature installs its grammar and its printing (`Features.install`), and `BuiltIn` asks for them by the names of the features. It names no feature. |
 | `Reporter` (`core`) | Collects the diagnostics of one parse, at most 100 and then one that says the rest are not reported. Shows a word, a name, a number or a sign in a message, at most 40 characters of it. |
 | `SyntaxDiagnostic`, `Tokens` (`io.descoped.dc.dsl.syntax`), `SyntaxCodes` (`language`) | A mistake in the text (code, file, `Span`, message), the `syntax.*` codes, and the writing of a text as a token. |
-| `SpecificationFormatter`, `FormatResult` (root), `Printer`, `Line`, `FeaturePrinting` (`core`) | Prints a tree in the one layout of the language. `Printer` prints the core's statements and the layout of lines and blocks; the `FeaturePrinting` of each feature (`ApiPrinting`, `CrawlPrinting`, `JourneyPrinting`, `AuthPrinting`) prints its own statements. |
+| `SpecificationFormatter`, `FormatResult` (root), `Printer`, `FeaturePrinting` (`core`), `Line` (`syntax`) | Prints a tree in the one layout of the language. `Printer` prints the core's statements and the layout of lines and blocks; the `FeaturePrinting` of each feature (`ApiPrinting`, `CrawlPrinting`, `JourneyPrinting`, `AuthPrinting`, package-private) prints its own statements, and `ApiLines` (public) writes a query, a signer, a fetcher and a `next` line as a `Line` for the features that build on `api`. |
 | `io.descoped.dc.dsl.syntax` | The syntax tree of the core: sealed interfaces and records, one kind for each production that carries meaning, with `Span`, `Trivia`, `Leading`, `Comment` and `InnerComment`. The records of a feature's words are in the feature's package; the sealed kinds that span features (`Statement`, `Function`, `Header`, `RequestLine`, `CrawlLine`, `JourneyLine`, `AuthStep`) stay here and permit them. |
 | `ApiFeature`, `CrawlFeature`, `JourneyFeature`, `AuthFeature` (in the package of the feature), `CoreFeature` (`io.descoped.dc.dsl.language`) | The tables of the built-in features: `core 1`, `api 1`, `crawl 1`, `journey 1` and `auth 1`. |
 | `Language` | The features the parser reads (`BuiltIn.LANGUAGE` is the built-in ones), indexed by where a word stands, with the checks that every word has one owner. It names no feature. |
@@ -149,8 +150,9 @@ A line ends at `\n` or `\r\n`. The lexical rules themselves are in
 
 `Parser` is recursive descent over the tokens, with one token of look-ahead and a second where it needs one
 (`peekSecond`). It is given the `Language` it reads and a `Grammars`, which makes the grammars of the features for it.
-`BuiltIn.grammars` makes the four domain grammars, each built on those it builds on (`new CrawlGrammar(parser, api)`),
-and the parser puts each in a map by the name of its feature, beside its own method for the core's words:
+`BuiltIn.grammars` asks `Features` for the four domain grammars, each made after those it builds on
+(`new CrawlGrammar(parser, api)`), and the parser puts each in a map by the name of its feature, beside its own method
+for the core's words:
 
 ```java
 grammars.put(CoreFeature.NAME, this::coreStatement);
@@ -719,11 +721,12 @@ A new domain, a feature with words of its own as `crawl` or `journey`, needs the
    `module-info`, with its `package-info`, and added to `DslBoundTest`), with `NAME`, `VERSION` (`Version.of(1)`)
    and `FEATURE`: its blocks, kinds of slot, words, what it builds on and what it takes, and its codes.
 2. Add `FEATURE` to `BuiltIn.LANGUAGE`, after the features it builds on.
-3. Write its grammar, a class `<Name>Grammar` in its package that implements `Grammar` with a method
-   `statement(Word)`, and make it in `BuiltIn.grammars` under the feature's name. A function word of the new feature
+3. Write its grammar, a package-private class `<Name>Grammar` in its package that implements `Grammar` with a method
+   `statement(Word)`, and install it from the static block of its table class with `Features.install`, and add the
+   feature's name to `BuiltIn`'s list of features. A function word of the new feature
    also joins the `function` group of the specification block, which the parser reads.
 4. Add the records of the syntax tree for its lines, with the sealed kinds that permit them, its printing, a class
-   `<Name>Printing` that implements `FeaturePrinting`, added to `BuiltIn.printings`, and the cases of `TokenWalk`.
+   `<Name>Printing` (package-private) that implements `FeaturePrinting`, installed with the grammar, and the cases of `TokenWalk`.
 5. Add the model's records in data-collector-api, their readers and writers in data-collector-dsl-model, and the check
    in `ModelFeatures` that the `uses` names the feature when the model has its function.
 6. Write its document `docs/language/<name>.md`, with the generated tables its feature has, a `## Grammar` block whose

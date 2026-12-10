@@ -33,10 +33,7 @@ import java.util.function.Supplier;
  * feature, which the parser checks against the {@code uses} line. The blocks of a login by requests of {@code auth}
  * take {@code api}'s request words, which stay {@code api}'s: their lines come here as well.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class ApiGrammar implements Grammar {
+public final class ApiGrammar {
 
     private static final String HEADER = "header";
     private static final String FEED = "feed";
@@ -59,12 +56,31 @@ public final class ApiGrammar implements Grammar {
      *
      * @param parser the parser it reads through
      */
-    public ApiGrammar(Parser parser) {
+    ApiGrammar(Parser parser) {
         this.p = parser;
     }
 
-    /** The statement a word of api starts, where it stands. */
-    @Override
+    // what the parser is given: this grammar, as the core's seam
+    Grammar asGrammar() {
+        return new Grammar() {
+            @Override
+            public Statement statement(Word word) {
+                return ApiGrammar.this.statement(word);
+            }
+
+            @Override
+            public boolean closes(Token open, Token token) {
+                return ApiGrammar.this.closes(open, token);
+            }
+        };
+    }
+
+    /**
+     * The statement a word of api starts, where it stands.
+     *
+     * @param word the word, as the tables have it
+     * @return the statement
+     */
     public Statement statement(Word word) {
         return switch (word.in()) {
             case CoreFeature.SPECIFICATION -> switch (word.word()) {
@@ -98,8 +114,7 @@ public final class ApiGrammar implements Grammar {
     // ---- where a block ends besides its '}'
 
     /** In a block inside a feed, a next or stop line first on its line belongs to the feed, and closes the block. */
-    @Override
-    public boolean closes(Token open, Token token) {
+    boolean closes(Token open, Token token) {
         return feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
                 && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !p.peekSecond().is(Kind.EQUALS);
     }

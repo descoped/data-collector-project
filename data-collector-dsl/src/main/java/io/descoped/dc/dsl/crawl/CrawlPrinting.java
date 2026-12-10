@@ -1,30 +1,27 @@
 package io.descoped.dc.dsl.crawl;
 
-import io.descoped.dc.dsl.api.ApiPrinting;
+import io.descoped.dc.dsl.api.ApiLines;
 import io.descoped.dc.dsl.core.FeaturePrinting;
-import io.descoped.dc.dsl.core.Line;
 import io.descoped.dc.dsl.core.Printer;
 import io.descoped.dc.dsl.syntax.CrawlLine;
+import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.Value;
 
 import java.util.List;
 
-import static io.descoped.dc.dsl.core.Line.COMMA;
-import static io.descoped.dc.dsl.core.Line.OPEN;
 import static io.descoped.dc.dsl.core.Printer.required;
+import static io.descoped.dc.dsl.syntax.Line.COMMA;
+import static io.descoped.dc.dsl.syntax.Line.OPEN;
 
 /**
  * The printing of the statements of {@code crawl}: the crawl and its own lines. The lines it takes from other
  * features, a fetcher and a login, are printed by their owners.
  */
-// Public for BuiltIn, which composes the features, and not part of the API: its signatures take types of
-// io.descoped.dc.dsl.core, which the module does not export.
-@SuppressWarnings("exports")
-public final class CrawlPrinting implements FeaturePrinting {
+final class CrawlPrinting implements FeaturePrinting {
 
     /** Prints the statements of {@code crawl}. */
-    public CrawlPrinting() {
+    CrawlPrinting() {
     }
 
     @Override
@@ -71,7 +68,7 @@ public final class CrawlPrinting implements FeaturePrinting {
             case FollowLinks follow -> {
                 Line text = new Line().word("follow").word("links");
                 if (follow.region() != null) {
-                    ApiPrinting.query(text.word("in"), follow.region());
+                    ApiLines.query(text.word("in"), follow.region());
                 }
                 printer.line(follow.trivia(), text.word("to").word("depth").word(follow.depth().written()));
             }

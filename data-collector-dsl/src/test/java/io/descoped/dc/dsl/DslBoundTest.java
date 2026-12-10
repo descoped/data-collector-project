@@ -1,5 +1,7 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -10,9 +12,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,20 +41,25 @@ class DslBoundTest {
     static final String ROOT = "io.descoped.dc.dsl";
     static final Path SOURCES = Path.of("src/main/java/io/descoped/dc/dsl");
 
-    // each feature and the features it builds on (the tables of the language: CrawlFeature, JourneyFeature and
-    // AuthFeature)
-    static final Map<String, Set<String>> BUILDS_ON = Map.of(
-            "api", Set.of(),
-            "crawl", Set.of("api"),
-            "journey", Set.of("api"),
-            "auth", Set.of("api", "crawl"));
+    // each feature of the built-in language, but the core, and the features it builds on, as its table says
+    static final Map<String, Set<String>> BUILDS_ON = BuiltIn.LANGUAGE.features().stream()
+            .filter(feature -> !feature.name().equals(CoreFeature.NAME))
+            .collect(Collectors.toMap(Feature::name, feature -> new TreeSet<>(feature.buildsOn()), (a, b) -> a,
+                    TreeMap::new));
 
     static final Set<String> SHARED = Set.of("core", "language", "syntax");
 
     static final Pattern PACKAGE_NAME = Pattern.compile(
-            "\\bio\\.descoped\\.dc\\.dsl\\.(api|crawl|journey|auth|core|language|syntax)\\.([A-Z]\\w*|\\*)");
+            "\\bio\\.descoped\\.dc\\.dsl\\.(" + alternatives() + ")\\.([A-Z]\\w*|\\*)");
     static final Pattern ROOT_NAME = Pattern.compile("\\bio\\.descoped\\.dc\\.dsl\\.([A-Z]\\w*)");
     static final Pattern PERMITS = Pattern.compile("\\bpermits\\s+([^{]*)\\{");
+
+    @Test
+    void thatEveryFeatureBuildsOnlyOnFeaturesOfTheLanguage() {
+        assertTrue(BUILDS_ON.size() > 1, "the features of the language are read");
+        BUILDS_ON.forEach((feature, builds) -> assertTrue(BUILDS_ON.keySet().containsAll(builds),
+                feature + " builds on " + builds));
+    }
 
     @Test
     void thatTheModuleHasOnePackageForEachFeatureAndThoseTheyShare() throws IOException {
@@ -95,6 +104,21 @@ class DslBoundTest {
                 }
                 rootNamed(file).forEach(named -> breaks.add(feature.getKey() + " names the root's " + named + ": "
                         + file.getFileName()));
+            }
+        }
+        assertEquals(List.of(), breaks);
+    }
+
+    @Test
+    void thatNoClassOfAnExportedPackageHidesAnExportsWarning() throws IOException {
+        // a feature's grammar and printing take types of the core, so they are package-private and installed through
+        // core.Features; a class that suppresses the exports lint would be public and unusable outside the module
+        List<String> breaks = new ArrayList<>();
+        for (String name : BUILDS_ON.keySet()) {
+            for (Path file : sources(name)) {
+                if (Files.readString(file).contains("@SuppressWarnings(\"exports\")")) {
+                    breaks.add(name + " suppresses the exports lint: " + file.getFileName());
+                }
             }
         }
         assertEquals(List.of(), breaks);
@@ -183,5 +207,12 @@ class DslBoundTest {
             classes.add(named.group(1));
         }
         return classes;
+    }
+
+    // the packages of the module but the root: the features of the language and those they share
+    private static String alternatives() {
+        Set<String> names = new TreeSet<>(BUILDS_ON.keySet());
+        names.addAll(SHARED);
+        return String.join("|", names);
     }
 }
