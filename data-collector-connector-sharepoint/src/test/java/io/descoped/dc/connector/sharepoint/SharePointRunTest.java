@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.closed.EntraShape;
+import io.descoped.dc.test.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider.Client;
@@ -14,6 +16,7 @@ import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -221,6 +224,35 @@ class SharePointRunTest {
             return JSON.readTree(bytes);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void anItemGraphGivesAgainOnALaterPageIsWrittenOnceAlsoWhenTheRunStopsBetween() throws InterruptedException {
+        tenant.again("hr-docs", "handbook.txt");
+        String handbook = "item:" + tenant.driveId("hr-docs") + "/" + tenant.itemId("hr-docs", "handbook.txt") + ":";
+        String forms = "item:" + tenant.driveId("hr-docs") + "/" + tenant.itemId("hr-docs", "forms") + ":";
+        List<Message> reference;
+        try (SpecificationCase engineCase = tenantCase()) {
+            engineCase.run(example()).assertCompleted();
+            reference = engineCase.messages(TOPIC);
+            List<String> positions = positions(engineCase);
+            assertEquals(1, positions.stream().filter(position -> position.startsWith(handbook)).count(),
+                    positions::toString);
+            // the second time, its file is not downloaded again
+            assertEquals(5, downloads(engineCase).size());
+        }
+        // the handbook's first page is committed, and the run stops at the page that gives it again
+        String stop = reference.stream().map(Message::position).filter(position -> position.startsWith(forms))
+                .findFirst().orElseThrow();
+        try (SpecificationCase engineCase = tenantCase()) {
+            Ending refused = engineCase.run(example(), RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    stop));
+            assertEquals(WorkerStatus.FAILED, refused.status());
+            List<Message> interrupted = engineCase.messages(TOPIC);
+            assertTrue(interrupted.stream().anyMatch(message -> message.position().startsWith(handbook)));
+            engineCase.run(example()).assertCompleted();
+            assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted, engineCase.messages(TOPIC)));
         }
     }
 

@@ -19,8 +19,6 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * A drive's part of a pass: its delta, page by page, each page a batch committed with the drive's next link, or at the
@@ -33,7 +31,7 @@ import java.util.Set;
  * <li>Each item of a page is an entry at {@code item:{driveId}/{itemId}:{eTag}}, with the item as Graph gave it under
  * {@code item}, less {@code @microsoft.graph.downloadUrl}, a credential; a deleted item is at
  * {@code item:{driveId}/{itemId}:deleted:{pass}}. An item Graph gives twice in a pass with the same eTag is written
- * once.</li>
+ * once, by dc's rule, and its content is not downloaded again ({@link StreamSlot#repeated()}).</li>
  * <li>A file's content is downloaded through {@code /content}, whose redirect to the file's host dc follows, without
  * the login: under {@code content}, as it came. A file above the text's most gets a record {@code content-skipped}; a
  * file larger than one message of the store is stored in parts, the first under the item, each next one at
@@ -53,7 +51,6 @@ public final class DriveWalk {
     private final String part;
     private final long pass;
     private final long most;
-    private final Set<String> written = new HashSet<>();
 
     private DriveWalk(Graph graph, String driveId, long pass, long most) {
         this.graph = graph;
@@ -106,7 +103,6 @@ public final class DriveWalk {
                 context.restarted(part, Codes.RESYNC);
                 restarted = true;
                 fromDeltaLink = false;
-                written.clear();
                 since = null;
                 url = start;
                 continue;
@@ -154,14 +150,11 @@ public final class DriveWalk {
         String version = deleted ? "deleted:" + pass
                 : eTag != null ? eTag.replace("\"", "") : Graph.hash(item);
         String position = "item:" + driveId + "/" + id + ":" + version;
-        if (!written.add(position)) {
-            return;
-        }
         ObjectNode stored = item.deepCopy();
         stored.remove(Graph.DOWNLOAD_URL);
         StreamSlot slot = context.expect(position);
         slot.entry("item", Graph.bytes(stored), page);
-        if (deleted || !item.has("file") || most == 0) {
+        if (slot.repeated() || deleted || !item.has("file") || most == 0) {
             slot.done();
             return;
         }

@@ -50,6 +50,8 @@ class SharePointConnectorContractTest extends ConnectorContract {
         tenant.file("hr-docs", "handbook.txt", "The handbook").folder("hr-docs", "forms")
                 .file("hr-docs", "leave.txt", "Leave").file("hr-policies", "travel.txt", "Travel")
                 .file("archive-docs", "old.txt", "Old").file("adele-docs", "notes.txt", "Notes");
+        // a file Graph's delta gives again on the next page: written once, downloaded once
+        tenant.again("hr-docs", "handbook.txt");
     }
 
     @Override

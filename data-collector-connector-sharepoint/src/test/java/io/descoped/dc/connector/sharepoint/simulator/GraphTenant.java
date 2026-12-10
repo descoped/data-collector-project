@@ -13,10 +13,12 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -67,6 +69,8 @@ public final class GraphTenant {
     private boolean forgetDeltaLinks;
     private boolean refuseTimes;
     private boolean downloadUrls;
+    // the ids of the items a delta gives again, on the page after their own, as Graph's delta may
+    private final Set<String> again = new HashSet<>();
     // the Location of the answer this thread gave last: a redirect's, or a 410's
     private final ThreadLocal<String> location = new ThreadLocal<>();
 
@@ -375,6 +379,19 @@ public final class GraphTenant {
     }
 
     /**
+     * Gives an item of a drive again in each delta that lists it, on the page after its own (or at the end): Graph's
+     * delta may give an item more than once.
+     *
+     * @param drive the drive
+     * @param key   the item
+     * @return this tenant
+     */
+    public synchronized GraphTenant again(String drive, String key) {
+        again.add(itemId(drive, key));
+        return this;
+    }
+
+    /**
      * Forgets every delta link given so far: each answers {@code 410}.
      *
      * @return this tenant
@@ -593,6 +610,7 @@ public final class GraphTenant {
         List<Item> items = drive.items.values().stream().filter(listed)
                 .sorted(whole ? (a, b) -> Long.compare(a.created, b.created)
                         : (a, b) -> Long.compare(a.changed, b.changed)).toList();
+        items = given(items);
         List<ObjectNode> page = items.stream().skip(offset).limit(pageSize).map(item -> item.json(drive)).toList();
         String base = graph + "/drives/" + drive.id + "/root/delta?token=";
         int next = offset + pageSize;
@@ -606,6 +624,18 @@ public final class GraphTenant {
             json.put("@odata.deltaLink", base + "d" + to);
         }
         return json(200, json);
+    }
+
+    // the items of a delta with each one given again on the page after its own
+    private List<Item> given(List<Item> items) {
+        List<Item> given = new ArrayList<>(items);
+        for (Item item : items) {
+            if (again.contains(item.id())) {
+                int at = given.indexOf(item);
+                given.add(Math.min(given.size(), (at / pageSize + 1) * pageSize), item);
+            }
+        }
+        return given;
     }
 
     private Answer page(List<ObjectNode> all, String skip, String nextBase, String context) {
