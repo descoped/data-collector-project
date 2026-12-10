@@ -348,7 +348,9 @@ wait within `budget-wait`. `DELETE /limits/<host>` ends a hold, as it ends a blo
 
 With several tasks on one host, each budget of one window holds at the lowest `n` that a running task names, and what
 was spent is the host's: every task spends of the same count. The count outlives a restart of the server in the
-[store of host state](../glossary.md#store-of-host-state).
+[store of host state](../glossary.md#store-of-host-state). Instances of dc that share a store share the count too, one
+for each host whatever address they send from, each spending from an [allotment](../glossary.md#allotment)
+([Operations](../user/operations.md#several-instances-postgres)).
 
 #### A busy source
 

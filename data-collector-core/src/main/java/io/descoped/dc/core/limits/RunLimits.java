@@ -258,7 +258,7 @@ public final class RunLimits implements AutoCloseable {
         joined.clear();
     }
 
-    private Gate gate(String host) {
+    Gate gate(String host) {
         Gate gate = joined.get(host);
         if (gate != null) {
             return gate;

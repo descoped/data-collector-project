@@ -545,8 +545,11 @@ data.collector.limits.postgres.secrets.mounted.directory=/secrets
 
 At its first start on a database the store makes its tables, `dc_host_budgets`, `dc_host_leases` and
 `dc_host_limits_version`. The user needs `CREATE` on the schema the first time, and `SELECT`, `INSERT`, `UPDATE` and
-`DELETE` on the tables after. A database whose tables are of another version stops the start. The plug-in with a
-setting left out stops the start too, naming the keys:
+`DELETE` on the tables after. A database whose tables are of another version stops the start. The tables are of
+version 2 since the leases carry the allotments of the budgets: a database made by an earlier build of 4.0.0 has
+tables of version 1. Stop every instance, drop the three tables once, and the store makes them anew at its next
+start. What the instances learned of the hosts is lost with them, as in a first start. The plug-in with a setting
+left out stops the start too, naming the keys:
 
 ```
 Exception in thread "main" java.lang.IllegalArgumentException: Provider 'postgres' is missing configuration:
@@ -557,7 +560,7 @@ A start with the store opened:
 
 ```
 22:49:25.727 [main] INFO  Plugins - Plug-in limits-postgres: store of host state postgres
-22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 1
+22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
 ```
 
 How the instances share:
@@ -578,6 +581,21 @@ How the instances share:
   clocks of the instances in step with NTP, with a difference well under the lease period.
 - **Several addresses.** The budget is per host. Instances that send from different addresses each set
   `data.collector.limits.egress` to the name of theirs, so each address has a budget of its own.
+- **The units of a host** (its [budgets](../language/api.md#budgets-and-costs) of units) are one count for each host,
+  whatever `data.collector.limits.egress` says: a quota is the account's, not the address's. Each instance spends
+  only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. An allotment is
+  at most what the budget allows on average in two lease periods, and a sixtieth of the budget at once, or more when
+  one request costs more. The allotments and what was spent never add up to more than the budget, and what is left
+  is divided by what each instance wants. What an instance spent reaches the store at its renewal. A request whose
+  allotment is spent waits for a renewal, which comes about a second after the last, and for the units within
+  `data.collector.limits.budget-wait`.
+- **An instance that crashes** may have spent its allotment: when its lease expires, its allotment counts as spent
+  in its window.
+- **When the store cannot be reached**, an instance spends only what is left of its allotment, until its lease would
+  have expired, and then nothing until the store answers again.
+- **What the source says** is left lowers the count for every instance, at the renewal of the instance that read it.
+  A hold (a long `Retry-After`) is written to the store at once, the others take it within one lease period, and
+  `DELETE /limits/<host>` on any instance ends it for all.
 
 In a run two instances shared one PostgreSQL. The database was stopped while a task ran, and started again 20 seconds
 later. The log of one instance:

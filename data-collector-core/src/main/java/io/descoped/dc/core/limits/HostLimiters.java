@@ -3,7 +3,6 @@ package io.descoped.dc.core.limits;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
-import io.descoped.dc.api.limits.Spent;
 import io.descoped.dc.api.limits.StoredHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.function.LongSupplier;
 
 /**
@@ -64,6 +64,11 @@ import java.util.function.LongSupplier;
  * the gate to the safe share ({@link Share#fallback}) until a renewal succeeds: an outage never makes dc press harder.
  * The first failure of an outage is logged at WARN, with the kind of failure alone, and its end at INFO; the health
  * shows whether the store is reached and how many hosts are in their safe share.
+ * <p>
+ * <b>Units.</b> On a shared store the units of a host's budgets are shared as well ({@link Allotments}): a lease on the
+ * host's units key, without the egress, renewed with the lease on its budget and at once on a hold, taken when a run
+ * that declares a budget joins the host, and given back with the other. A renewal that fails leaves the allotments as
+ * they were: the instance spends what is left of them until its lease ends, then holds.
  * <p>
  * <b>Locks.</b> The registry's monitor guards the gates by host, the states handed to be written that are not written
  * yet (a dropped gate's, a cleared block's: a gate made meanwhile starts from them, not from the store), the hosts
@@ -233,13 +238,18 @@ public final class HostLimiters {
     // starts from the budget's state with its share; a lease of the host being given back is given back first
     private Gate joinShared(Sharing on, String host, Object run, HostRules rules, int places, LimitSettings settings,
                             List<Gate.Change> tell) {
+        Gate existing;
         synchronized (this) {
-            Gate gate = gates.get(host);
-            if (gate != null) {
-                gate.register(run, rules, places, settings, tell);
-                return gate;
+            existing = gates.get(host);
+            if (existing != null) {
+                existing.register(run, rules, places, settings, tell);
+            } else {
+                awaitReleased(host);
             }
-            awaitReleased(host);
+        }
+        if (existing != null) {
+            firstUnits(existing, on, rules);
+            return existing;
         }
         HostStateStore into = store.get();
         Caps caps = rules.caps();
@@ -257,6 +267,7 @@ public final class HostLimiters {
                 Optional<StoredHost> kept = first == null || first.budget().state() == null ? Optional.empty()
                         : fresh(first.budget().state());
                 gate = made(host, rules, places, settings, kept);
+                gate.shareUnits(true);
                 gates.put(host, gate);
                 if (first == null) {
                     gate.fallback(told);
@@ -270,7 +281,23 @@ public final class HostLimiters {
         }
         logged(host, told);
         afterLock(dropped, sweep);
+        firstUnits(gate, on, rules);
         return gate;
+    }
+
+    // a run that declares a budget of a host on a shared store: an allotment of its units before its first attempt
+    private void firstUnits(Gate gate, Sharing on, HostRules rules) {
+        if (rules.budgets().isEmpty()) {
+            return;
+        }
+        ReentrantLock writing = gate.writing();
+        writing.lock();
+        try {
+            gate.shareUnits(true);
+            units(gate, on);
+        } finally {
+            writing.unlock();
+        }
     }
 
     // waits, holding the registry's monitor, until no lease of the host is being given back: a lease taken meanwhile
@@ -327,43 +354,9 @@ public final class HostLimiters {
         StoredHost state = kept.get();
         Gate gate = new Gate(host, rules, places, settings, seeds.split(), clocks, learned(state),
                 state.block() == null ? "" : state.block().reason());
-        gate.restore(state.spent().stream().map(HostLimiters::kept).toList(),
+        gate.restore(state.spent().stream().map(Spending.Kept::of).toList(),
                 state.holdUntil() == null ? Long.MIN_VALUE : state.holdUntil().toEpochMilli());
         return gate;
-    }
-
-    // what a store keeps of a budget, as the gate counts it
-    private static Spending.Kept kept(Spent spent) {
-        long millis = spent.bucket().toMillis();
-        long[] units = spent.units().stream().mapToLong(Long::longValue).toArray();
-        return new Spending.Kept(new Spending.Key(spent.window(), spent.fixed()),
-                new UnitWindow.Buckets(Math.floorDiv(spent.first().toEpochMilli(), millis), millis, units),
-                spent.sourceLeft() == null ? -1 : spent.sourceLeft(),
-                spent.sourceAt() == null ? 0 : spent.sourceAt().toEpochMilli(),
-                spent.sourceEnds() == null ? 0 : spent.sourceEnds().toEpochMilli());
-    }
-
-    // what a gate counts of a budget, as a store keeps it: the buckets from the first with units to the last
-    private static Spent spent(Spending.Kept kept) {
-        UnitWindow.Buckets buckets = kept.buckets();
-        long[] units = buckets.units();
-        int from = 0;
-        while (from < units.length && units[from] == 0) {
-            from++;
-        }
-        int to = units.length;
-        while (to > from && units[to - 1] == 0) {
-            to--;
-        }
-        List<Long> counted = new ArrayList<>(to - from);
-        for (int i = from; i < to; i++) {
-            counted.add(units[i]);
-        }
-        boolean said = kept.sourceLeft() >= 0;
-        return new Spent(kept.key().window(), kept.key().fixed(),
-                Instant.ofEpochMilli(Math.multiplyExact(buckets.first() + from, buckets.millis())),
-                Duration.ofMillis(buckets.millis()), counted, said ? kept.sourceLeft() : null,
-                said ? Instant.ofEpochMilli(kept.sourceAt()) : null, said ? Instant.ofEpochMilli(kept.sourceEnds()) : null);
     }
 
     // drops the gates idle for the time: on a shared store each has its lease given back, else each is handed to be
@@ -481,13 +474,23 @@ public final class HostLimiters {
                 inStore.set(budget.state() != null && budget.state().blockedAt(now));
                 return Leases.cleared(budget, now);
             });
+            // and a hold of the host's units, which the other instances take at their next renewal
+            into.update(Allotments.key(host), budget -> {
+                StoredHost units = budget.state();
+                if (units == null || units.holdUntil() == null || !units.holdUntil().isAfter(now)) {
+                    return new Budget(null, budget.leases());
+                }
+                inStore.set(true);
+                return new Budget(units.withoutHold().writtenAt(now), budget.leases());
+            });
         } catch (RuntimeException e) {
             failures.incrementAndGet();
             throw new IllegalStateException("The block of the host " + host + " cannot be ended in the store "
                     + into.name(), e);
         }
         if (cleared || inStore.get()) {
-            LOG.info("The block of the host {} is cleared, for every instance: its next attempt probes it", host);
+            LOG.info("The block or hold of the host {} is cleared, for every instance: its next attempt probes it",
+                    host);
             return true;
         }
         return false;
@@ -617,6 +620,10 @@ public final class HostLimiters {
         List<HostState> kept = new ArrayList<>();
         Sharing on = sharing.get();
         for (String name : names) {
+            if (Allotments.units(name)) {
+                // the units of a host's budgets: no host
+                continue;
+            }
             String host = on == null ? name : on.host(name);
             if (host != null && !inMemory.contains(host)) {
                 read(host, false).ifPresent(state -> kept.add(view(host, state)));
@@ -849,20 +856,51 @@ public final class HostLimiters {
             if (sharing.get() == null) {
                 // the store was left for one that is not shared meanwhile: the whole budget, as every gate has
                 gate.share(Share.WHOLE, told);
+                gate.shareUnits(false);
             } else if (renewed == null) {
                 gate.fallback(told);
             } else {
                 gate.renewed(renewed.share(), renewed.budget().state(), report.blocks(), told);
             }
             logged(gate.host(), told);
+            if (sharing.get() != null) {
+                gate.shareUnits(true);
+                if (gate.unitsDue()) {
+                    units(gate, on);
+                }
+            }
         } finally {
             writing.unlock();
         }
     }
 
-    // gives the lease of a gate back to a store, what it learned written with it; it reads the gate and changes
-    // nothing of it, so a gate still in use goes on as it is. In an outage's way (counted, logged once per outage), or
-    // else throwing what the store threw
+    // renews the lease of a gate on its host's units, holding the gate's writing lock: what it spent reported, its
+    // allotments, the count of every instance and a hold taken; a renewal that fails leaves its allotments
+    private void units(Gate gate, Sharing on) {
+        HostStateStore into = store.get();
+        Spending.Units report = gate.beginUnits();
+        Allotments.Report units = new Allotments.Report(instance, report);
+        Instant now = clocks.wall().instant();
+        AtomicReference<Allotments.Renewed> renewed = new AtomicReference<>();
+        try {
+            into.update(Allotments.key(gate.host()), budget -> {
+                Allotments.Renewed one = Allotments.renew(budget, units, now, on.lease());
+                renewed.set(one);
+                return one.budget();
+            });
+        } catch (RuntimeException e) {
+            gate.unitsFailed();
+            unreachable(into, e);
+            return;
+        }
+        reached(into);
+        gate.unitsRenewed(report, renewed.get());
+    }
+
+    // gives the lease of a gate back to a store, what it learned written with it, and its lease on the host's units
+    // with what it spent; it reads the gate and changes nothing of it but its sharing of units once it is given back,
+    // so a gate still in use goes on as it is. In an outage's way (counted, logged once per outage), or else throwing
+    // what the store threw
     private void release(Gate gate, HostStateStore into, Sharing on, boolean outage) {
         ReentrantLock writing = gate.writing();
         writing.lock();
@@ -876,7 +914,26 @@ public final class HostLimiters {
             } else {
                 into.update(on.key(gate.host()), budget -> change.apply(budget).budget());
             }
+            if (gate.unitsLeased()) {
+                Allotments.Report units = new Allotments.Report(instance, gate.unitsSnapshot());
+                UnaryOperator<Budget> giveBack = budget -> Allotments.release(budget, units, now);
+                if (outage) {
+                    try {
+                        into.update(Allotments.key(gate.host()), giveBack);
+                        gate.unitsReleased();
+                    } catch (RuntimeException e) {
+                        unreachable(into, e);
+                    }
+                } else {
+                    into.update(Allotments.key(gate.host()), giveBack);
+                    gate.unitsReleased();
+                }
+            }
         } finally {
+            if (sharing.get() == null) {
+                // left for a store that is not shared: the whole of every budget
+                gate.shareUnits(false);
+            }
             writing.unlock();
         }
     }
@@ -899,18 +956,28 @@ public final class HostLimiters {
                 return one.budget();
             });
         } catch (RuntimeException e) {
-            failures.incrementAndGet();
-            if (unreachable.compareAndSet(false, true)) {
-                LOG.warn("The shared store of host state {} cannot be reached: each host of this instance holds the"
-                        + " safe share, one at once, until its lease is renewed ({})", into.name(),
-                        e.getClass().getSimpleName());
-            }
+            unreachable(into, e);
             return null;
         }
+        reached(into);
+        return renewed.get();
+    }
+
+    // the shared store failed: counted, and the first failure of an outage logged
+    private void unreachable(HostStateStore into, RuntimeException e) {
+        failures.incrementAndGet();
+        if (unreachable.compareAndSet(false, true)) {
+            LOG.warn("The shared store of host state {} cannot be reached: each host of this instance holds the"
+                    + " safe share, one at once, and spends what is left of its allotments of units, until its lease"
+                    + " is renewed ({})", into.name(), e.getClass().getSimpleName());
+        }
+    }
+
+    // the shared store was reached: the end of an outage logged
+    private void reached(HostStateStore into) {
         if (unreachable.compareAndSet(true, false) && LOG.isInfoEnabled()) {
             LOG.info("The shared store of host state {} is reached again: the leases are renewed", into.name());
         }
-        return renewed.get();
     }
 
     // logs what a renewal decided for a gate, by the host's name alone: it has no run to tell it to
@@ -1147,7 +1214,7 @@ public final class HostLimiters {
                 learned.ceiling() == NONE ? null : Math.max(1, learned.ceiling()),
                 learned.baselineNanos() < 0 ? null : Duration.ofNanos(learned.baselineNanos()), kept,
                 Math.max(0, learned.blocks()), learned.blocked() ? clocks.wallOf(learned.lastBlockNanos()) : null,
-                clocks.wall().instant(), keep.spent().stream().map(HostLimiters::spent).toList(),
+                clocks.wall().instant(), keep.spent().stream().map(Spending.Kept::spent).toList(),
                 keep.holdUntil() == Long.MIN_VALUE ? null : Instant.ofEpochMilli(keep.holdUntil()));
     }
 

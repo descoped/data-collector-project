@@ -50,7 +50,7 @@ rest is not exported.
 | `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
 | `journey` | The journey: `JourneyRun`, which `ModelEngine` makes and `Functions` calls through `engine.StartRun`, `JourneyChecks` and `JourneyCodes`. It takes from `engine` and `compile`; the engine names it only in `ModelEngine`. |
 | `crawl` | What a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
-| `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Spending`, `UnitWindow`, `BudgetHeaders`, `Leases`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
+| `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Spending`, `UnitWindow`, `BudgetHeaders`, `Leases`, `Allotments`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
 | `http` | The client: `Client`, `Request`, `Response`, the delegates of `java.net.http`, `HostMappingClient`, `ObservedClient`, `AddressGuard`, `HeaderDefaults`, `HttpStatus`. |
 | `document` | Bodies and documents: `DecodingBodyHandler`, `MemoryBodyHandler`, `FileBodyHandler`, `TempFileBodyHandler`, `ResponseRefusedException`, `DocumentKind`, `XmlParsers`, the token parsers of item streams. |
 | `value` | Values: `Values`, `SecretText`, `WipedText`, `ValueText`, `FunctionProviders`. |
@@ -557,9 +557,27 @@ waits for a part its share holds back, and at once on a block. A gate applies it
 elsewhere, and drops a block cleared elsewhere. When the store cannot be reached, each host falls to the safe share
 (`Share.fallback`: one at once) until a renewal succeeds. The instances need clocks in step (NTP).
 
+**Shared units.** The units of a host's budgets are one count per host, whatever the egress, kept under the key
+`units <host>` (`Allotments.key`): a `StoredHost` whose spent windows and hold are the count, and a lease of each
+instance that carries an `Allotment` of each budget. `Allotments.renew` is, like `Leases`, a pure function applied in
+one `update`: it counts what the instance reports it spent since its last renewal (placed at the renewal, never before
+it was spent), the allotments of expired leases as spent, the source's `left` as a floor of the count, and frees only
+the buckets wholly before a renewal the source said; it then grants each budget at most the mean rate of two lease
+periods plus a burst, or the cost of the instance's next request when that is more, divided max-min fairly by what each
+wants (`Leases.divide`), with what no instance wants going to the one that renews. The count and the live allotments
+never pass the budget. When one budget cannot give the next request its cost, the instance is granted nothing of any,
+so no instance holds units it cannot use. `Spending` spends only within its allotment until the lease would expire;
+the reserve of the attempts in flight is reported as spent, and their answers within it are not counted again. A
+request held back by its allotment makes the gate's lease due a second later. A hold is written at once and taken by
+the others at their renewal; `HostLimiters.clearBlock` ends it in the store too. On a store that is not shared the
+units are the host's own `StoredHost`, as before.
+
 Tests: `limits/ControllerTest`, `limits/ControllerPropertyTest`, `limits/ControllerConvergenceTest`, `limits/GateTest`,
 `limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreTest`,
 `limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against `CapacityModel`),
+`limits/AllotmentsTest`, `limits/SharedBudgetsTest` (two registries sharing a host's units),
+`limits/SpendingCasesTest` (made-up cases of one to four instances, with crashes and outages of the store, held to an
+oracle of every budget's window),
 `HostLimiterTest` (the limit settles below a host's capacity, two runs share a host fairly, one place with a login and
 a `401` completes), `PolitenessTest`, `LimitPinsTest`, `HostStateFromTextTest`. The soak run against a public API is
 in [build](build.md).

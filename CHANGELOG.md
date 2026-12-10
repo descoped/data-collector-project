@@ -82,6 +82,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   run show the budgets and a request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total` count them.
 - What the limiter learned, and a block, outlive a restart. Several instances of dc can share a host's budget through
   PostgreSQL, with the plug-in `data-collector-limits-postgres`, which is not in the image ([instances]).
+- Instances of dc that share a store share the units of a host's budgets too, one count for each host whatever their
+  address: each spends from an allotment renewed with its lease, the allotments and what was spent never pass the
+  budget, the allotment of an instance that crashes counts as spent, and one that cannot reach the store spends only
+  what is left of its allotment ([instances]). The store `postgres` keeps its tables at version 2: a database made by
+  an earlier build has its three tables dropped once, and the store makes them anew.
 
 **Crawling** ([crawl], [crawl guide])
 
