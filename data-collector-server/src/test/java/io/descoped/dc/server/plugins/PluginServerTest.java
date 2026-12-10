@@ -68,7 +68,7 @@ class PluginServerTest {
     private Process java(String argumentsFile, Map<String, String> properties, Path output, String... arguments)
             throws IOException {
         List<String> command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java")
-                .toString()));
+                .toString(), "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir")));
         for (String line : Files.readAllLines(Path.of("docker", argumentsFile))) {
             if (line.startsWith("-XX:")) {
                 continue; // options of the JVM on Linux

@@ -461,6 +461,7 @@ class SitemapReaderTest {
         // a JVM of its own, whose heap cannot hold the document
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "--enable-preview", "-Xmx32m", "-XX:+ExitOnOutOfMemoryError",
+                "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                 "-cp", String.join(System.getProperty("path.separator"), classesOf(SitemapReader.class),
                 classesOf(SitemapHeapProbe.class),
                 Path.of(QueryException.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString()),

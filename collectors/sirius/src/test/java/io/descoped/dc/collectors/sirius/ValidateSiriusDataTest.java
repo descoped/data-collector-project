@@ -74,7 +74,8 @@ public class ValidateSiriusDataTest {
 
     static final String TARGET = "fastsatt";
     static final String TOPIC = "sirius-person-" + TARGET;
-    static final String JDBC_URL = "jdbc:h2:file:/tmp/siriusDb";
+    // the database file is in this module's target, so builds that run at once never share it
+    static final String JDBC_URL = "jdbc:h2:file:" + CommonUtils.currentPath().resolve("target").resolve("siriusDb");
 
     @Disabled("Developer tool: validates a Sirius export in target/sirius that a collection run leaves")
     @Order(2)

@@ -232,7 +232,10 @@ API, the DSL, the DSL model, the discarding content store, the CSS query languag
 simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
 set it to `--enable-native-access=ALL-UNNAMED`.
 
-The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine}`. A module that gives
+The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}`, where
+`tmpdir.argLine` is `-Djava.io.tmpdir=${project.build.directory}/tmp`: the tests of a module have a temporary directory
+of their own (an antrun execution makes it), so builds that run at once never see each other's files. It is an option
+of the JVM, because the JDK reads the property once, when it starts; a test that starts a JVM passes it on. A module that gives
 Surefire an `argLine` of its own starts it the same way. `@{argLine}` is where the profile `coverage` puts the JaCoCo
 agent, late, when the tests start; the root POM defines `argLine` empty for a build without it. A module that leaves
 out `@{argLine}` reports no coverage. The `argLine`s of the modules add what their tests need: `-Xmx1500m` in core,
