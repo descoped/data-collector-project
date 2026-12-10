@@ -1,13 +1,12 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.content.ContentStoreLimits;
-import io.descoped.dc.api.error.ExecutionException;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -23,23 +22,23 @@ import java.util.concurrent.locks.ReentrantLock;
  * One run of a feed: its pages, each on a thread of its own, read ahead, and completed in order on the thread that
  * runs the feed.
  * <p>
- * The first page starts from where an earlier run of the same feed, with the same parameters, stopped
- * ({@link CommittedPositions#resume}), or else from the feed's start; a start that gives nothing asks for no page. The
- * next page is asked for once the last page's steps are done, the feed does not end at it and it did not end the
- * stream, and the read-ahead wants it: when a page's items are counted, and again whenever positions are released,
- * while fewer positions than the read-ahead are counted and not released, over all pages so far, and no page is asked
- * for already. A page completes when its items are done: it is then kept, with its {@link PageMark}, when it has
- * items, the entry limit did not cut it and an earlier run did not keep it last. The paging ends at a complete page
- * that ended the stream or that the feed ends at: its next value is {@code null}, or its stop holds. When no page is
- * asked for once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A
- * page that failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
+ * The first page starts from where an earlier run of the same feed, with the same parameters, stopped (the summary of
+ * its key in the state the run read, {@link TopicState#summary}), or else from the feed's start; a start that gives
+ * nothing asks for no page. The next page is asked for once the last page's steps are done, the feed does not end at it
+ * and it did not end the stream, and the read-ahead wants it: when a page's items are counted, and again whenever
+ * positions are released, while fewer positions than the read-ahead are counted and not released, over all pages so
+ * far, and no page is asked for already. A page completes when its items are done: it is then kept, as a record of its
+ * key, when it has items, the entry limit did not cut it and an earlier run did not keep it last. The paging ends at a
+ * complete page that ended the stream or that the feed ends at: its next value is {@code null}, or its stop holds. When
+ * no page is asked for once the last page completes (read-ahead 0, or a page without items), the next one is asked for
+ * then. A page that failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
  * <p>
- * The mark of a page is kept before any entry of a page after it is published: when the page after it is asked for
+ * The record of a page is kept before any entry of a page after it is published: when the page after it is asked for
  * before the page is complete, the page's record has its slot in the stream before the entries of the page after it
  * ({@link StreamWriter#record()}), and the slot is done when the page is complete, after its mark is kept, or once it
  * is known not to be kept. So a stop leaves the
- * topic's last position at most in the page after the last page mark, where a resumed run looks for it
- * ({@link CommittedPositions}). The pages are still read ahead, and the entries of a page published as they are done:
+ * topic's last position at most in the page after the last record, where a resumed run looks for it
+ * ({@link TopicState}). The pages are still read ahead, and the entries of a page published as they are done:
  * only the page boundary waits, the entries of a page held until the page before it is complete.
  * <p>
  * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
@@ -47,14 +46,19 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 final class FeedLoop implements Page.Listener {
 
-    // the content key of a page's document in the page topic
+    // the kind of listing a feed is, and the fields of its records
+    private static final String KIND = "feed";
+    private static final String FUNCTION = "function";
+    private static final String VALUES = "values";
+    // the content key of a page's document in the page topic, and the field of its paging value
     private static final String PAGE = "page";
+    private static final String NEXT = "next";
 
     private final Feed feed;
     private final Frame caller;
     private final Functions functions;
     private final StreamWriter writer;
-    private final CommittedPositions committed;
+    private final TopicState committed;
     private final EngineEvents events;
     private final int readAhead;
     private final Masking masking;
@@ -64,13 +68,14 @@ final class FeedLoop implements Page.Listener {
     // the feed's thread alone: the record slot of a page the page after it waits behind, by page
     private final Map<Page, RecordSlot> records = new IdentityHashMap<>();
     private String values;
+    private String key;
     private Page last;
     private boolean prefetch;
     private long expectedTotal;
     private long releasedTotal;
     private int pending = 1;
 
-    FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, CommittedPositions committed,
+    FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, TopicState committed,
              EngineEvents events, int readAhead, Masking masking) {
         this.feed = feed;
         this.caller = caller;
@@ -90,13 +95,17 @@ final class FeedLoop implements Page.Listener {
      */
     void run(Map<String, Object> variables) throws InterruptedException {
         values = values(feed, variables, masking);
-        PageMark mark = committed.resume(feed.id(), values);
-        Object first = mark != null ? mark.resume() : functions.start(feed, variables, caller);
+        key = key(feed);
+        ObjectNode summary = committed.summary(key);
+        boolean resumes = summary != null && values.equals(summary.path(VALUES).asText(null));
+        Object next = resumes ? MarkValues.value(summary.get(NEXT)) : null;
+        Object first = !resumes ? functions.start(feed, variables, caller)
+                : next != null ? next : MarkValues.value(summary.get(PAGE));
         if (first == null) {
             return;
         }
         try (TaskGroup group = TaskGroup.independent()) {
-            start(group, variables, first, mark != null && mark.resumesAtItsPage());
+            start(group, variables, first, resumes && next == null);
             while (!step(group)) {
                 // the next page, or the next change
             }
@@ -105,8 +114,18 @@ final class FeedLoop implements Page.Listener {
     }
 
     /**
-     * The hash of the values of a feed's parameters, which {@link PageMark#values()} holds: each parameter the feed
-     * declares, in order, by its name and its value as text ({@code null} for none). A value under a secret name is
+     * The key of a feed: the records of its pages are under it.
+     *
+     * @param feed the feed
+     * @return the key, 16 hex digits
+     */
+    static String key(Feed feed) {
+        return MarkValues.key(KIND, feed.id());
+    }
+
+    /**
+     * The hash of the values of a feed's parameters, which the record of each of its pages holds: each parameter the
+     * feed declares, in order, by its name and its value as text ({@code null} for none). A value under a secret name is
      * left out: a parameter whose name is secret ({@link Masking#isSecret}, which holds for every header a login
      * gives), and one that a header of the feed whose name is secret reads, so no digest of a secret reaches the
      * stream and a new key or token does not start the feed over. Nothing else counts: the parameters of the
@@ -116,7 +135,7 @@ final class FeedLoop implements Page.Listener {
      * @param feed      the feed
      * @param variables the variables the feed starts with, its parameters among them
      * @param masking   what tells a secret name
-     * @return the hash ({@link PageMark#hash})
+     * @return the hash ({@link MarkValues#hash})
      */
     static String values(Feed feed, Map<String, Object> variables, Masking masking) {
         Set<String> underASecret = new HashSet<>();
@@ -131,7 +150,7 @@ final class FeedLoop implements Page.Listener {
                 read.put(name, variables.containsKey(name) ? ValueText.of(variables.get(name)) : null);
             }
         }
-        return PageMark.hash(read);
+        return MarkValues.hash(read);
     }
 
     // waits for a change; true when the paging has ended
@@ -269,12 +288,11 @@ final class FeedLoop implements Page.Listener {
     private void complete(Page page) {
         RecordSlot record = records.remove(page);
         if (isKept(page)) {
-            String position = mark(feed, values, page).position();
-            requireMarkFits(feed, position, writer.maxPositionBytes());
+            PageRecord kept = record(feed, key, values, page);
             if (record == null) {
-                writer.record(position, PAGE, page.fetched().body(), page.fetched().info());
+                writer.record(kept);
             } else {
-                writer.write(record, position, PAGE, page.fetched().body(), page.fetched().info());
+                writer.write(record, kept);
             }
         }
         events.pageComplete(feed.id());
@@ -284,24 +302,6 @@ final class FeedLoop implements Page.Listener {
             } catch (RuntimeException e) {
                 throw new CompletionException(e);
             }
-        }
-    }
-
-    /**
-     * Refuses a page mark that is longer than a position of the content store may be: a later run could not resume
-     * from it. The message names the feed and the limit, never the mark, whose paging values may be secret.
-     *
-     * @param feed     the feed
-     * @param position the mark's position
-     * @param limit    the most bytes a position holds, in UTF-8
-     * @throws ExecutionException if the mark is longer
-     */
-    static void requireMarkFits(Feed feed, String position, int limit) {
-        int bytes = position.getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > limit) {
-            throw new ExecutionException("The page mark of the feed '" + feed.id() + "' is " + bytes
-                    + " bytes, and a position of the content store is at most " + limit + " bytes ('"
-                    + ContentStoreLimits.MAX_POSITION_BYTES + "'): its paging values are too long to resume from");
         }
     }
 
@@ -317,15 +317,36 @@ final class FeedLoop implements Page.Listener {
     }
 
     /**
-     * The mark of a complete page: its next value, or none when the feed ends at it.
+     * The fields of a complete page's record: the feed, the values, its paging value and its next value, or none when
+     * the feed ends at it.
      *
      * @param feed   the feed
+     * @param key    the feed's key
      * @param values the hash of the values its request reads besides its paging value
      * @param page   the page
-     * @return the mark
+     * @return the fields, in the order written
      */
-    static PageMark mark(Feed feed, String values, Page page) {
-        return new PageMark(feed.id(), values, page.value(), page.ends() ? null : page.next());
+    static ObjectNode fields(Feed feed, String key, String values, Page page) {
+        ObjectNode fields = JsonNodeFactory.instance.objectNode();
+        fields.put("kind", RecordPosition.PAGE);
+        fields.put("key", key);
+        fields.put(FUNCTION, feed.id());
+        fields.put(VALUES, values);
+        fields.set(PAGE, MarkValues.json(page.value()));
+        fields.set(NEXT, MarkValues.json(page.ends() ? null : page.next()));
+        return fields;
+    }
+
+    // the record of a complete page, with the page as the source sent it
+    private static PageRecord record(Feed feed, String key, String values, Page page) {
+        ObjectNode fields = fields(feed, key, values, page);
+        fields.remove("kind");
+        fields.remove("key");
+        ObjectNode summary = JsonNodeFactory.instance.objectNode();
+        summary.put("kind", KIND);
+        summary.setAll(fields);
+        return new PageRecord(RecordPosition.PAGE, key, fields, summary, PAGE, page.fetched().body(),
+                page.fetched().info());
     }
 
     @Override

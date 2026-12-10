@@ -2,7 +2,6 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -77,8 +76,8 @@ class PageTestGoldenRunTest {
     void pageTest() throws Exception {
         try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration())) {
             run(contentStore);
-            assertEquals(List.of(1L, "11", "21"), positions(contentStore, "topic-pages").stream()
-                    .map(position -> PageMark.parse(position).page()).toList());
+            assertEquals(List.of("1", "\"11\"", "\"21\""), PageRecords.pages(contentStore, "topic").stream()
+                    .map(mark -> mark.get("page").toString()).toList());
             assertEquals(30, positions(contentStore, "topic").size());
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "topic"), Path.of("src/test/resources/golden/page-test/stream.txt"));
         }

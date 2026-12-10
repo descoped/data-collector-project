@@ -588,7 +588,7 @@ the default, the next page is asked for when the page before it is complete. Wit
 fewer than `n` positions, counted over all pages so far, are not yet published.
 
 **Every complete page is kept.** Its answer's body is written to the topic `<topic>-pages` under the content key
-`page`, with its [page mark](../glossary.md#page-mark) as its position. A later run resumes from it
+`page`, with its [page mark](../glossary.md#page-mark) beside it. A later run resumes from it
 ([Resuming](#resuming)). A page that the entry limit cut is not kept.
 
 **A feed gives nothing back** to its caller. The call gives it its parameters: the arguments are read once from the
@@ -1428,14 +1428,16 @@ become one message. A position that stands twice, in a page or across pages, is 
 
 ### Page documents
 
-Each complete page of a feed is published to `<topic>-pages`, with the content key `page`, when every item of it, and
-of every page before it, is published. Its position is its page mark, a JSON object written on one line:
+Each complete page of a feed is published to `<topic>-pages` as a record, when every item of it, and of every page
+before it, is published: the page under the content key `page`, and its page mark under the content key `mark`. The
+record's position names it and holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)):
+`{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`. The page mark is a JSON object; of the feed it holds:
 
 ```
-{"feed":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
+{"function":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
 ```
 
-- `feed` is the id of the feed.
+- `function` is the id of the feed.
 - `values` is a hash (16 hexadecimal digits of a SHA-256) of the values of the parameters the feed declares
   (`feed files(folderId) ...`), each by its name and its value as text, in order. So the same feed for another folder
   or another account is another feed. A parameter whose name is secret is left out: one that holds `key`, `token`,
@@ -1447,21 +1449,18 @@ of every page before it, is published. Its position is its page mark, a JSON obj
 - `page` is the paging value of the page, with its type: a number is a number, a text a text.
 - `next` is the paging value of the page after it, or `null` when the feed ended at the page.
 
-A page without items, a failed page and a page that the entry limit cut are not kept. So the last page mark is always
-that of the last complete page.
+A page without items, a failed page and a page that the entry limit cut are not kept. So the last page mark of a
+feed is always that of its last complete page.
 
-A page mark is a position, and it is at most as long as a position of the content store may be
-(`rawdata.limits.max-position-bytes`, 2 000 bytes in UTF-8 by default). It holds two paging values, so a feed that
-pages by a continuation token needs a token of less than about half that. A longer mark fails the feed at that page,
-with a message that names the feed and the limit, never the token. The page's entries are written, and the page and
-the pages after it are not. A later run that meets the same token fails the same way.
+The paging values are in the mark, never in the position, so no limit of a position touches them, and a store that
+encrypts its content encrypts them.
 
 ### Resuming
 
 Where a run [resumes](../glossary.md#resume) is dc's, and a specification says nothing about it. When a run starts,
-dc reads the last page mark of `<topic>-pages` and the last position of the topic. A feed whose id and values are
-those of the mark starts from the mark's `next`, or from the page itself when the feed ended at that page. Any other
-feed starts from its `start`. So a feed resumes from the page after the last one it completed, and a feed that ended
+dc reads the last record of `<topic>-pages`, whose mark holds the last page mark of every feed, and the last position
+of the topic. A feed whose values are those of its last page mark starts from the mark's `next`, or from the page
+itself when the feed ended at that page. A feed with other values, or with no page mark, starts from its `start`. So a feed resumes from the page after the last one it completed, and a feed that ended
 asks for its last page again to see whether the source has grown.
 
 When the text has one `items` step, and its feed has the values it had in the run before, a position that a run
@@ -1470,8 +1469,7 @@ document again. It writes only the entries after the topic's last position, whic
 when the source's last page grows. The page topic keeps the document as it was first written. In the first page that
 holds the topic's last position, the entries up to and including it are not written again either.
 
-Only the last page mark of the topic is read. A specification with two feeds resumes the one that wrote the last page,
-and starts the other from its start, which writes its entries again.
+Each feed resumes by its own page mark, so a specification with two feeds resumes each where it was.
 
 Not finished: a later run of a text with more than one `items` step writes positions again: the entries of a list
 before a feed, those of the first of two feeds, and those of the page the run resumes at, when the run before stopped

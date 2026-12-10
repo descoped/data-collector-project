@@ -70,7 +70,7 @@ final class Functions {
     private final Values values;
     private final ItemFanOut items;
     private final StreamWriter writer;
-    private final CommittedPositions committed;
+    private final TopicState committed;
     private final Processes processes;
     private final Secrets secrets;
     private final EngineEvents events;
@@ -83,7 +83,7 @@ final class Functions {
     private final StartRun start;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
-              ItemFanOut items, StreamWriter writer, CommittedPositions committed, Processes processes,
+              ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
               Rehearsal rehearsal, StartRun start) {
         this.functions = functions;

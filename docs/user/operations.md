@@ -302,7 +302,7 @@ three waits: `docker stop -t 100 <container>`, and `stop_grace_period: 100s` in 
 container ended by force has not closed its content store, and a topic may lose what was written last.
 
 A task that a stop cancels ends as a cancelled task. What it wrote stays in its topic, and every complete
-[page](../glossary.md#page) is kept under its [page mark](../glossary.md#page-mark). A later task of the same
+[page](../glossary.md#page) is kept with its [page mark](../glossary.md#page-mark). A later task of the same
 specification on the same topic [resumes](../glossary.md#resume) after the last complete page, and a crawl after its
 last commit record. [Concepts](concepts.md) tells what a resume keeps. The server does not start the tasks of an
 earlier run again by itself; whoever runs dc submits them again.

@@ -244,17 +244,25 @@ sequenceDiagram
     P2->>W: items done, released and published
 ```
 
-**The page mark.** `PageMark` is a JSON object, its fields in this order: `feed` (the feed's id), `values` (a hash of
-the feed's declared parameters by name and text, without the paging value, a parameter whose name is secret and a
-parameter a secret header reads), `page` and `next` (the paging values of the page and of the page after it, `null`
-when the feed ended there). A paging value keeps its type. The specification's parameters and headers do not count, so
-a new key or token does not start the feed over. A mark longer than a position of the content store may be fails the
-feed when the page is complete (`FeedLoop.requireMarkFits`); a later run could not resume from it.
+**The page topic, layout 1.** `PageTopic` is the one writer of `<topic>-pages`, called by `StreamWriter` under its
+lock. Each record has a position of one form (`RecordPosition`): `{"layout":1,"n":..,"kind":..,"key":..}`, numbered
+from 1, one more than the record before it, so every position is unique, and holding no value. Beside it, under the
+content key `mark`, its mark: `layout`, `kind`, `key`, `streamAt` (`after`, the id of the topic's last message when the
+run started, and `count`, the messages the run had published since: the record's place in the stream, by a message
+id), the fields of its kind, and `state`, the latest summary of every key. A feed's page (`kind` `page`, the key a hash
+of the feed) has the fields `function`, `values` (a hash of the feed's declared parameters by name and text, without
+the paging value, a parameter whose name is secret and a parameter a secret header reads), `page` and `next` (the
+paging values of the page and of the page after it, `null` when the feed ended there), and the page under `page`. A
+crawl's commit (`kind` `commit`, the key a hash of the crawl and its fingerprint) has `crawl`, `fingerprint` and
+`commit`, and its commit record under `commit`. A paging value keeps its type, and no limit of a position touches it.
+The specification's parameters and headers do not count in `values`, so a new key or token does not start the feed
+over.
 
-**Resume.** `CommittedPositions` holds what the worker read at its start: the page topic's last position and the
-topic's last position. `resume(feed, values)` gives the mark when it is the feed's own with the same values; the feed
-then starts from the mark's `next`, or from the page itself when the feed ended there. The entries a resumed run must
-not write again:
+**Resume.** `TopicState` holds what the worker read at its start: the page topic's last record, with its mark and
+state, and the topic's last message (`ContentStore.last`, so a store that keeps no content gives neither). A last
+record of another layout fails the run before anything is sent. Each feed looks up its key in the state: with the same
+values, it starts from the summary's `next`, or from the page itself when the feed ended there. The entries a resumed
+run must not write again:
 
 - In a page at the mark, the entries up to and including the last committed entry, when that entry is in the page, so
   entries a grown last page gained are written; all of them when it is not.
@@ -267,7 +275,7 @@ runs its steps and holds its slot; the writer discards its content.
 
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
-a mark too long), `CommittedPositionsPinsTest`, `engine/CommittedPositionsTest`, `PaginationPinsTest`,
+a paging value longer than a position), `CommittedPositionsPinsTest`, `engine/TopicStateTest`, `PaginationPinsTest`,
 `ConcurrencyPinsTest.thatTheReadAheadAsksForPagesUntilItsCountOfUnpublishedPositions`, and `GeneratedCasesTest`, the
 400 made-up specifications held to the stream's guarantees ([build](build.md)).
 
@@ -283,8 +291,7 @@ a mark too long), `CommittedPositionsPinsTest`, `engine/CommittedPositionsTest`,
    place of published.
 4. Once a publish is refused, nothing more is released, and every later item that is done fails. The topic ends before
    the refused positions, never with a gap.
-5. A record of the page topic, a feed's page mark with its page or a crawl's commit record, is a `RecordSlot` in the
-   same queue: written to `<topic>-pages` after every slot before it, and holding back every slot after it until it
+5. A record of the page topic, a feed's page or a crawl's commit, is a `RecordSlot` in the same queue: written to `<topic>-pages` after every slot before it, and holding back every slot after it until it
    is done. One that holds no record (a page that is not kept) is passed over.
 
 When the run ends, whatever its status, the worker calls `ContentStore.discard(topic)`, so a later run never publishes

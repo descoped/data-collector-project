@@ -500,7 +500,7 @@ function with a `process` step, and a saved response whose status `retry while` 
 | `items` | each item's position, what it would store (`Stored`: key, content type, size, SHA-256 and the text of up to `TEXT_LIMIT`, 4096, bytes) and the calls it made |
 | `calls` | the calls made outside the items |
 | `next`, `ends`, `endOfStream` | a feed's next paging value, whether the feed ends at the page, and whether the page found no items |
-| `keptPage` | the page mark the page would be kept under in `<topic>-pages` |
+| `keptPage` | the page mark the page would be kept with in `<topic>-pages`: its kind, key and fields, without the state |
 | `failure` | the failure that ended the steps, with its causes, or `null`; what the steps did before it is in the other components |
 | `limits` | the limits that would hold for the host of the request now (`HostLimitsPreview`, with the host limiter's `HostStatus`) |
 | `redirect` | the origin a saved redirect leads to |
@@ -508,7 +508,7 @@ function with a `process` step, and a saved response whose status `retry while` 
 
 For the sample's saved page, the items are `a` and `b`, each storing its entry (`{"id":"a","title":"first"}`), `next`
 is `2`, `ends` is `false`, and `keptPage` is
-`{"feed":"events","values":"e3b0c44298fc1c14","page":1,"next":2}`. The sample's test asserts the items, the URL
+`{"kind":"page","key":"e73b76a4b6540642","function":"events","values":"e3b0c44298fc1c14","page":1,"next":2}`. The sample's test asserts the items, the URL
 `https://api.example.com/events?page=1` and `next`, and that the scripted source got no request.
 
 ## Refusing destinations

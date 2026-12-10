@@ -97,7 +97,7 @@ public final class ModelEngine {
                         CertificateFactory certificates, CredentialStore credentials,
                         Map<String, Object> parameters,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
-                        boolean debug, CommittedPositions committed, Function<String, Processor> processors,
+                        boolean debug, TopicState committed, Function<String, Processor> processors,
                         EngineEvents events, HostLimiters limiters, AddressGuard guard, String previous,
                         Clock clock) {
 
@@ -304,8 +304,7 @@ public final class ModelEngine {
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {
                     String values = FeedLoop.values(feed, variables, parts.secrets().in(feed.id()));
-                    kept = FeedLoop.mark(feed, values, page).position();
-                    FeedLoop.requireMarkFits(feed, kept, setup.contentStore().limits().maxPositionBytes());
+                    kept = FeedLoop.fields(feed, FeedLoop.key(feed), values, page).toString();
                 }
                 if (!page.isEndOfStream()) {
                     ends = page.ends();

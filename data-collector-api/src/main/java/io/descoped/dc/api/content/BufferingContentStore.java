@@ -116,24 +116,45 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
+    public void addPaginationDocument(String topic, String position, String recordKey, byte[] record,
+                                      String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
         requireOpen();
         String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
-        requireDocument(position, contentKey, content);
-        MetadataContent manifest = metadata(paginationDocumentTopic, position, contentKey, content,
-                fetchInfo == null ? MetadataContent.ResourceType.RECORD : MetadataContent.ResourceType.PAGE, fetchInfo,
-                new LinkedHashMap<>());
-        byte[] stored = stored(paginationDocumentTopic, position, contentKey, content);
+        Objects.requireNonNull(position, POSITION);
+        if (recordKey == null && record == null) {
+            Objects.requireNonNull(contentKey, "contentKey");
+            Objects.requireNonNull(content, "content");
+        } else {
+            Objects.requireNonNull(recordKey, "recordKey");
+            Objects.requireNonNull(record, "record");
+            if (contentKey != null || content != null) {
+                Objects.requireNonNull(contentKey, "contentKey");
+                Objects.requireNonNull(content, "content");
+            }
+        }
         ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);
         ContentStreamBuffer.Builder bufferBuilder = producer.builder();
         bufferBuilder.position(position);
-        bufferBuilder.buffer(contentKey, stored, manifest);
+        int size = 0;
+        if (recordKey != null) {
+            byte[] storedRecord = stored(paginationDocumentTopic, position, recordKey, record);
+            bufferBuilder.buffer(recordKey, storedRecord, metadata(paginationDocumentTopic, position, recordKey, record,
+                    MetadataContent.ResourceType.RECORD, null, new LinkedHashMap<>()));
+            size += storedRecord.length;
+        }
+        if (contentKey != null) {
+            byte[] stored = stored(paginationDocumentTopic, position, contentKey, content);
+            bufferBuilder.buffer(contentKey, stored, metadata(paginationDocumentTopic, position, contentKey, content,
+                    fetchInfo == null ? MetadataContent.ResourceType.RECORD : MetadataContent.ResourceType.PAGE,
+                    fetchInfo, new LinkedHashMap<>()));
+            size += stored.length;
+        }
         producer.produce(bufferBuilder);
         producer.publish(position);
 
         monitor.incrementPaginationDocumentCount();
-        monitor.addPaginationDocumentSize(stored.length);
+        monitor.addPaginationDocumentSize(size);
         monitor.updateLastPaginationDocumentWriteDuration(System.currentTimeMillis() - past);
     }
 

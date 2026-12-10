@@ -32,12 +32,16 @@ class CrawlRecordsTest {
     }
 
     @Test
-    void aMarkIsReadBackAndAFeedsPositionIsNoMark() {
+    void aMarkIsReadBackAndAFeedsMarkIsNoCrawls() {
         CrawlMark mark = new CrawlMark("site", "0123456789abcdef", 3);
-        assertEquals(mark, CrawlMark.parse(mark.position()));
-        assertNull(CrawlMark.parse("{\"feed\":\"f\",\"page\":1}"));
-        assertNull(CrawlMark.parse("12"));
-        assertNull(CrawlMark.parse(null));
+        assertEquals("{\"crawl\":\"site\",\"fingerprint\":\"0123456789abcdef\",\"commit\":3}",
+                mark.fields().toString());
+        assertEquals(mark, CrawlMark.of(mark.fields()));
+        assertEquals(mark, CrawlMark.of(mark.fields().toString().getBytes(StandardCharsets.UTF_8)));
+        assertNull(CrawlMark.of("{\"function\":\"f\",\"page\":1}".getBytes(StandardCharsets.UTF_8)));
+        assertNull(CrawlMark.of("12".getBytes(StandardCharsets.UTF_8)));
+        assertNull(CrawlMark.of("{".getBytes(StandardCharsets.UTF_8)));
+        assertNull(CrawlMark.of((byte[]) null));
         assertThrows(IllegalArgumentException.class, () -> new CrawlMark("site", "f", 0));
     }
 

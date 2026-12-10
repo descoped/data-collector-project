@@ -620,7 +620,7 @@ The answer, 200 and `application/json`, has these fields:
 | `next` | The paging value of the feed's next page, or `null` when there is none or the function is no feed. |
 | `endOfStream` | `true` when the page found no items, which ends the stream. |
 | `ends` | Whether the feed ends at this page (its next value is `null`, or its `stop when` holds); `null` when the function is no feed, or the page ended the stream or failed. |
-| `keptPage` | The [page mark](../glossary.md#page-mark) the page would be kept under in the topic's page topic, or `null`. |
+| `keptPage` | The [page mark](../glossary.md#page-mark) the page would be kept with in the topic's page topic (its kind, key and fields, without the state), or `null`. |
 | `failure` | What ended the steps, with the messages of its causes, or `null`. What the steps did before it is in the other fields. |
 | `redirect` | The origin the saved response redirects to, which a run would follow, or `null`. |
 | `crawl` | What a crawl would do with its entry, or `null` when the function is no crawl. See below. |
@@ -720,7 +720,7 @@ Content-Type: application/json
   "next": 1,
   "endOfStream": false,
   "ends": false,
-  "keptPage": "{\"feed\":\"enheter\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}",
+  "keptPage": "{\"kind\":\"page\",\"key\":\"bc4b81da6435407d\",\"function\":\"enheter\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}",
   "failure": null,
   "redirect": null,
   "crawl": null,

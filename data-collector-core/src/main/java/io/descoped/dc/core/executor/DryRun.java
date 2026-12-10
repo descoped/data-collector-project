@@ -1,5 +1,8 @@
 package io.descoped.dc.core.executor;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
@@ -18,10 +21,9 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.engine.CommittedPositions;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
-import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.http.AddressGuard;
@@ -101,6 +103,7 @@ public final class DryRun {
      */
     public static final int TEXT_LIMIT = 4096;
 
+    private static final ObjectMapper KEPT = new ObjectMapper();
     private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
     private static final String NAP = "data.collector.http.request.napOnRetryInMillis";
 
@@ -298,8 +301,9 @@ public final class DryRun {
      * @param endOfStream whether the page found no items, which ends the stream
      * @param ends        whether the feed ends at the page (its next value is {@code null}, or its {@code stop}
      *                    holds), or {@code null} when the function is no feed, or the page ended the stream or failed
-     * @param keptPage    the position the page's document would be kept at in the page topic, its mark, with its
-     *                    {@code page} and {@code next} masked when the paging value's name is secret, or {@code null}
+     * @param keptPage    the mark the page's record would have in the page topic, its kind, key and fields without
+     *                    the state, with its {@code page} and {@code next} masked when the paging value's name is
+     *                    secret, or {@code null}
      * @param failure     the failure that ended the steps, its message and those of its causes, or {@code null}: what
      *                    the steps did before it is in the other fields
      * @param limits      the limits that would hold for the host of the function's request, or {@code null} when the
@@ -378,7 +382,7 @@ public final class DryRun {
         }
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
                 read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
-                new AtomicLong(-1), 0, false, new CommittedPositions(), DryRun::noProcessor, EngineEvents.NONE,
+                new AtomicLong(-1), 0, false, new TopicState(), DryRun::noProcessor, EngineEvents.NONE,
                 // a dry run takes no place at any host, and checks no address: it sends nothing
                 new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM), null, Clock.systemUTC());
         Rehearsal.Outcome outcome = new ModelEngine(setup).rehearse(function, new LinkedHashMap<>(arguments));
@@ -590,9 +594,16 @@ public final class DryRun {
         if (keptPage == null || !(function instanceof Feed feed) || !masking.isSecret(feed.start().name())) {
             return keptPage;
         }
-        PageMark mark = PageMark.parse(keptPage);
-        return new PageMark(mark.feed(), mark.values(), Masking.MASK, mark.next() == null ? null : Masking.MASK)
-                .position();
+        try {
+            ObjectNode mark = (ObjectNode) KEPT.readTree(keptPage);
+            mark.put("page", Masking.MASK);
+            if (!mark.path("next").isNull()) {
+                mark.put("next", Masking.MASK);
+            }
+            return KEPT.writeValueAsString(mark);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("The mark of a kept page is plain JSON", e);
+        }
     }
 
     // a request as a dry run shows it: its URL as the engine told it, with each name that is secret, each setting and

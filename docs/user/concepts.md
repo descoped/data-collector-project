@@ -397,39 +397,57 @@ How the engine keeps these guarantees is in [the engine](../developer/engine.md)
 ## Pages, page marks and resume
 
 A feed keeps each [page](../glossary.md#page) it completes. A page is complete when every entry of it, and of every
-page before it, is written. Its answer is then written to `<topic>-pages`, with the content key `page`, under its
-[page mark](../glossary.md#page-mark): a JSON object that says where the feed is.
+page before it, is written. Its answer is then written to `<topic>-pages` as a record: the page under the content key
+`page`, and beside it, under the content key `mark`, its [page mark](../glossary.md#page-mark), a JSON object that says
+where the feed is. A crawl writes its commit records to `<topic>-pages` the same way.
+
+Every record of `<topic>-pages` has a position of one form, layout 1, which numbers it and says whose it is. No value
+of the source or of the text is in it:
 
 ```json
-{"feed": "enheter", "values": "eb5f171d84bbe62d", "page": 4, "next": 5}
+{"layout": 1, "n": 7, "kind": "page", "key": "3f2a9c41d07e5b18"}
 ```
 
 | Field | What it is |
 |---|---|
-| `feed` | The name of the feed. |
+| `layout` | 1, the form of the page topic. A run on a page topic of another form fails before it sends anything: give the run a new topic. |
+| `n` | The record's number, from 1, one more than the record before it. |
+| `kind` | `page`, a feed's page; `commit`, a crawl's commit. |
+| `key` | Whose record it is: a hash of the feed, or of the crawl and its values. |
+
+The mark holds the rest:
+
+```json
+{"layout": 1, "kind": "page", "key": "3f2a9c41d07e5b18", "streamAt": {"after": null, "count": 80},
+ "function": "enheter", "values": "eb5f171d84bbe62d", "page": 4, "next": 5, "state": {"3f2a9c41d07e5b18": {...}}}
+```
+
+| Field | What it is |
+|---|---|
+| `streamAt` | Where the topic was when the record was written: `after`, the id of the topic's last message when the run started, and `count`, the messages the run had written since. |
+| `function` | The name of the feed. |
 | `values` | A hash of the values of the feed's own parameters, so the same feed for another folder or account is another feed. A secret value is left out. |
 | `page` | The paging value of the page. |
 | `next` | The paging value of the page after it, or `null` when the feed ended at this page. |
+| `state` | The latest of every key: so the last record of the page topic holds all a run needs. |
 
-A page in flight, a page that failed, a page without entries and a page the limit cut are not kept. So the last page
-mark is always that of the last complete page, and no entry of a page is written before the mark of the page before
-it. The topic is never more than one page past its last page mark.
+The paging values are in the mark, not in the position, so no limit of a position touches them: a feed may page by a
+continuation token of any length. A store that encrypts its content encrypts the mark with it.
 
-To [resume](../glossary.md#resume), a run reads the last page mark and the topic's last position when it starts. A
-feed whose name and values are those of the mark starts from the mark's `next`. A feed that ended at that page starts
-from the page itself, so it asks for its last page again to see whether the source has grown, and writes only the
-entries the page gained. Any other feed starts from its `start`. The specification has no say in where a run resumes,
-and needs nothing to do it.
+A page in flight, a page that failed, a page without entries and a page the limit cut are not kept. So the last record
+of a feed is always that of its last complete page, and no entry of a page is written before the record of the page
+before it. The topic is never more than one page past its last record.
 
-Only the last page mark of a topic is read: a specification with two feeds resumes the one that wrote the last page,
-and starts the other from its start, which writes its entries again.
+To [resume](../glossary.md#resume), a run reads the last record of `<topic>-pages` and the topic's last message when it
+starts. Each feed resumes by its own key, from the state the last record holds: a feed whose values are those of its
+last page starts from that page's `next`. A feed that ended at that page starts from the page itself, so it asks for
+its last page again to see whether the source has grown, and writes only the entries the page gained. A feed with
+other values, or with no record, starts from its `start`. The specification has no say in where a run resumes, and
+needs nothing to do it.
 
-A page mark holds two paging values, so a feed that pages by a continuation token needs a token shorter than about
-half of the longest position. A longer mark fails the feed at that page, with a message that names the feed and the
-limit.
-
-Resume needs a content store that keeps the topic. The `discarding` store keeps nothing, and the `rawdata` store's
-`memory` provider keeps a topic only while the server runs ([content stores](#content-stores-and-encryption)).
+Resume needs a content store that keeps the topic. The `discarding` store keeps nothing, so a run on it starts from
+nothing, and the `rawdata` store's `memory` provider keeps a topic only while the server runs
+([content stores](#content-stores-and-encryption)).
 
 ## Collection modes
 
@@ -460,7 +478,7 @@ host, the queries, the values, the signers, the processors and the content store
 | Order of the stream | The source's: pages in order, the entries of a page in the page's order, calls in the order of the steps. | The frontier's, which depends on the text and the site alone. | None of its own: its steps write nothing, and `api`'s steps on its page write in their order. |
 | Position | The `key` of an `items` step. | The first 128 bits of the SHA-256 of the canonical URL. | `api`'s, in the steps on its page. |
 | What it gives | One message per entry: the documents its steps store, and a manifest. | One message per URL: dc's record of it, and the document when it is kept. | A page for `api`'s steps, or a login's session. |
-| What a later run reads | The topic's last page mark, of one feed ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | Nothing: it runs again from its first step. |
+| What a later run reads | The last record of the topic's page topic, whose state holds each feed's last page ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | Nothing: it runs again from its first step. |
 | Rules of its own | `retry while`, `accept`. A request through a plug-in fetcher has no login and no signer. | `robots.txt`; the scope on every redirect; no secret in any value; a login only on its origins. | The origins the operator allows, the egress proxy, an encrypted topic for a session or a typed secret, a person's login never run again in a run. |
 
 A run passes from one mode to another at one place only: the end of a journey's steps. There `api`'s steps take over

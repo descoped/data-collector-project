@@ -14,7 +14,7 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.engine.CommittedPositions;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.http.AddressGuard;
@@ -307,7 +307,7 @@ public class Worker {
             openTopics();
 
             // what an earlier run of the topic committed is never written again (#71)
-            CommittedPositions committed = engine.committed();
+            TopicState committed = engine.committed();
             if (committed != null) {
                 committed.read(engine.contentStore(), engine.topic());
             }
@@ -783,8 +783,8 @@ public class Worker {
                 throw new IllegalStateException("The specification is undefined!");
             }
             int threads = ModelEngineRun.threads(configurationMap);
-            CommittedPositions committed = new CommittedPositions();
-            services.register(CommittedPositions.class, committed);
+            TopicState committed = new TopicState();
+            services.register(TopicState.class, committed);
 
             // the model checked, within the limits of dc, and its texts and queries compiled, by the check anyone can
             // run without a worker; one that does not pass every step does not run

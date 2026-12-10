@@ -57,8 +57,8 @@ public final class Rehearsal implements Page.Listener {
      * @param endOfStream whether the page found no items, which ends the stream
      * @param ends        whether the feed ends at the page: its next value is {@code null}, or its stop holds; or
      *                    {@code null} when the function is no feed, or the page ended the stream or failed
-     * @param keptPage    the position the page document would be kept at, its {@code PageMark}, or {@code null} when
-     *                    it is not kept
+     * @param keptPage    the mark the page's record would have in the page topic (its kind, key and fields, without
+     *                    the state), or {@code null} when it is not kept
      * @param failure     the failure that ended the steps, or {@code null}
      * @param urls        the URL of each request made, by the request (the same object), as a dry run shows it: the
      *                    URL filled in, with each name that is secret, each setting and each call of a function

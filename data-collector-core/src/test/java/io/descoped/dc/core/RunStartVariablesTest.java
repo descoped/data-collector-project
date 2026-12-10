@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.engine.PageMark;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerStatus;
@@ -243,8 +242,8 @@ class RunStartVariablesTest {
 
             assertEquals(List.of("GET /start", "GET /first?from=0", "GET /second?from=0"), engineCase.source().lines());
             assertEquals(List.of("1001", "1002"), engineCase.positions(TOPIC));
-            assertEquals(List.of("first"), engineCase.positions(TOPIC + "-pages").stream()
-                    .map(position -> PageMark.parse(position).feed()).toList());
+            assertEquals(List.of("first"), PageRecords.pages(engineCase.store(), TOPIC).stream()
+                    .map(mark -> mark.get("function").asText()).toList());
         }
     }
 }

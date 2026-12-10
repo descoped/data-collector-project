@@ -493,8 +493,8 @@ the integrity check.
 ## Run it again
 
 Run the same request again, when the first task has ended. The new task does not start from the first page. It
-[resumes](../glossary.md#resume): it reads the last [page mark](../glossary.md#page-mark) of `enhetsregister-pages`
-and goes on from there. The limit had cut the 24th page, so the task asks for that page again and writes only the
+[resumes](../glossary.md#resume): it reads the last record of `enhetsregister-pages`, which holds the feed's last
+[page mark](../glossary.md#page-mark), and goes on from there. The limit had cut the 24th page, so the task asks for that page again and writes only the
 organisations that are not on the topic yet. Its report, trimmed:
 
 ```http

@@ -18,39 +18,44 @@ import java.util.function.Function;
  * item stores is buffered in the store at its position at once, and the item is done when its steps are. A slot is
  * released when it and every slot before it are done, so the stream is in the source's order whatever order the
  * items finish in; the slots released together are published in one publish. A position an earlier run committed
- * ({@link CommittedPositions}) is discarded instead of published, and a slot that stored nothing is no message and
+ * ({@link TopicState}) is discarded instead of published, and a slot that stored nothing is no message and
  * holds nothing back. Once a release fails, nothing more is released and every later item that is done fails; what is
  * still buffered is the worker's to discard.
  * Each release that holds a stored position is told, in the order of the stream, with its first and last stored
  * position.
  * <p>
- * A record dc writes to the page topic, a feed's page mark with its page or a crawl's commit record, has a place in
- * the same order ({@link RecordSlot}): it is written after every slot before it, and holds back every slot after it
- * until it is done. A feed puts the record of a page in the stream when it asks for the page after it before the page
- * is complete ({@link #record()}), and a crawl the record of a batch when it cuts the batch after it: so no entry of a
- * page is published before the mark of the page before it, the stream is never more than one page past the last page
- * mark, and the resume of a stopped run finds the topic's last position in the first page it reads
- * ({@link CommittedPositions}). The record is written when it is known ({@link #write}), and the slots after it are
- * released once its writer has told what follows from it ({@link #done}); a record known when nothing waits for it is
- * written at once ({@link #record(String, String, byte[], FetchInfo)}). Only the page boundary waits: the entries of
- * a page are published as they are done, and the pages after it are still read ahead.
+ * A record dc writes to the page topic, a feed's page or a crawl's commit, has a place in the same order
+ * ({@link RecordSlot}): it is written after every slot before it, and holds back every slot after it until it is
+ * done. A feed puts the record of a page in the stream when it asks for the page after it before the page is complete
+ * ({@link #record()}), and a crawl the record of a batch when it cuts the batch after it: so no entry of a page is
+ * published before the record of the page before it, the stream is never more than one page past the last record,
+ * and the resume of a stopped run finds the topic's last position in the first page it reads ({@link TopicState}).
+ * The record is written when it is known ({@link #write}), and the slots after it are released once its writer has
+ * told what follows from it ({@link #done}); a record known when nothing waits for it is written at once
+ * ({@link #record(PageRecord)}). Only the page boundary waits: the entries of a page are published as they are done,
+ * and the pages after it are still read ahead. The page topic numbers each record and gives it the state, under the
+ * writer's lock, with the count of messages published before it ({@link PageTopic}).
  */
 final class StreamWriter {
 
     private final ContentStore contentStore;
     private final String topic;
-    private final CommittedPositions committed;
+    private final TopicState committed;
+    private final PageTopic pages;
     private final EngineEvents events;
     private final RunControl control;
     private final Object lock = new Object();
     private final ArrayDeque<Slot> slots = new ArrayDeque<>();
     private Throwable failure;
+    // the messages the run has published to the topic: where each record is in the stream
+    private long published;
 
-    StreamWriter(ContentStore contentStore, String topic, CommittedPositions committed, EngineEvents events,
+    StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
                  RunControl control) {
         this.contentStore = contentStore;
         this.topic = topic;
         this.committed = committed;
+        this.pages = new PageTopic(contentStore, topic, committed);
         this.events = events;
         this.control = control;
     }
@@ -92,17 +97,14 @@ final class StreamWriter {
      * Writes a record known now, after every slot made before it, when nothing is to wait for it: its slot is made
      * done, and it is written once every slot before it is.
      *
-     * @param position the record's position in the page topic
-     * @param key      its content key
-     * @param content  the record
-     * @param info     the request of a page, or {@code null} for a record of no request
+     * @param record the record
      * @throws IllegalStateException if a publish was refused before
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void record(String position, String key, byte[] content, FetchInfo info) {
+    void record(PageRecord record) {
         RecordSlot slot = record();
-        slot.record(position, key, content, info);
+        slot.record(record);
         done(slot);
     }
 
@@ -110,16 +112,13 @@ final class StreamWriter {
      * Writes the record of a slot whose slots before it are all done, with them: the slot still holds back the slots
      * after it until it is done ({@link #done}), and is then passed over.
      *
-     * @param slot     the record's slot
-     * @param position the record's position in the page topic
-     * @param key      its content key
-     * @param content  the record
-     * @param info     the request of a page, or {@code null} for a record of no request
+     * @param slot   the record's slot
+     * @param record the record
      * @throws IllegalStateException if a publish was refused before, or a slot before the record is not done
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void write(RecordSlot slot, String position, String key, byte[] content, FetchInfo info) {
+    void write(RecordSlot slot, PageRecord record) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             control.check();
@@ -139,7 +138,7 @@ final class StreamWriter {
             if (before == slots.size()) {
                 throw new IllegalStateException("A record is written only in its place in the stream");
             }
-            slot.record(position, key, content, info);
+            slot.record(record);
             List<Slot> head = new ArrayList<>();
             for (int i = 0; i < before; i++) {
                 head.add(slots.pollFirst());
@@ -207,9 +206,7 @@ final class StreamWriter {
                 publish(entries);
                 entries.clear();
                 if (record.isStored() && !record.isWritten()) {
-                    contentStore.addPaginationDocument(topic, record.position(), record.key(), record.content(),
-                            record.info());
-                    record.written();
+                    record.written(pages.write(record.record(), published));
                 }
             } else {
                 entries.add(slot);
@@ -238,6 +235,7 @@ final class StreamWriter {
             }
             if (!published.isEmpty()) {
                 contentStore.publish(topic, published.toArray(new String[0]));
+                this.published += published.size();
             }
         } finally {
             contentStore.unlock(topic);
@@ -291,13 +289,12 @@ final class StreamWriter {
      * resumed crawl replays its commit records so. Nothing is written.
      *
      * @param position the position of the last record read
-     * @param key      the content key read of each record
-     * @param each     given each record's position and its content under the key, or {@code null}
+     * @param each     given each record's position and what gives its content under a key
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
-    void readPages(String position, String key, BiConsumer<String, byte[]> each) throws InterruptedException {
-        contentStore.read(topic + "-pages", position, (at, contents) -> each.accept(at, contents.apply(key)));
+    void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
+        contentStore.read(topic + "-pages", position, each);
     }
 
     /**
@@ -323,14 +320,5 @@ final class StreamWriter {
      */
     String lastPosition(String other) {
         return contentStore.lastPosition(other);
-    }
-
-    /**
-     * The most bytes a position of the content store holds, in UTF-8.
-     *
-     * @return the limit
-     */
-    int maxPositionBytes() {
-        return contentStore.limits().maxPositionBytes();
     }
 }

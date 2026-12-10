@@ -258,13 +258,12 @@ class ListingResumePinsTest {
         }
     }
 
-    // F4d: the run stopped in the second of two feeds, after s3; the page topic's last mark is the second's, so the
-    // first starts at its start and writes f1 to f4, and keeps their pages, again; its page 0 took the one skip, so the
-    // second's resumed page skips nothing and s3 is written again (F4b)
+    // F4d: the run stopped in the second of two feeds, after s3; each feed resumes by its own key: the first ended, so
+    // it reads its last page again and finds it written, and the second resumes at its page 1, which meets the entry
+    // mark, so s3 is not written again and s4 is
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatTheFirstOfTwoFeedsIsWrittenAgainWhenTheSecondResumes() throws Exception {
+    void thatEachOfTwoFeedsResumesByItsOwnRecords() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
             interrupted(engineCase, TWO_FEEDS, "s4");
@@ -272,9 +271,8 @@ class ListingResumePinsTest {
 
             completed(engineCase, TWO_FEEDS);
 
-            assertEquals(List.of("f1", "f2", "f3", "f4", "s1", "s2", "s3", "f1", "f2", "f3", "f4", "s3", "s4"),
-                    engineCase.positions(TOPIC));
-            assertEquals(List.of("0", "1", "0", "0", "1", "1"), engineCase.pages(TOPIC));
+            assertEquals(List.of("f1", "f2", "f3", "f4", "s1", "s2", "s3", "s4"), engineCase.positions(TOPIC));
+            assertEquals(List.of("0", "1", "0", "1"), engineCase.pages(TOPIC));
         }
     }
 }

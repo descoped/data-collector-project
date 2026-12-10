@@ -44,8 +44,9 @@ The code has some words of its own:
 | compile | `CompiledModel.compile`: the checks of a model and the queries it runs, done once when a worker is built. |
 | `Diagnostic` | One finding of the reader or the compile, with a code (`check.store-outside-items`), a severity and an address in the model (`StepAddress`). |
 | slot | The place of one item in the stream (`Slot`), or of a record of the page topic (`RecordSlot`). The one writer releases the slots in the source's order. |
-| [page mark](../glossary.md#page-mark) | The key a complete page of a feed is kept under in `<topic>-pages` (`PageMark`), from which a later run resumes. |
-| commit record | What a crawl writes to `<topic>-pages` when a batch of 16 entries is complete (`CrawlMark`). |
+| [page mark](../glossary.md#page-mark) | What says where a feed is: the mark of the record of a complete page in `<topic>-pages`, from which a later run resumes. |
+| commit record | What a crawl writes to `<topic>-pages` when a batch of 16 entries is complete (`CommitRecord`, its mark's fields `CrawlMark`). |
+| record | A message of `<topic>-pages`, in layout 1 (`RecordPosition`, `PageTopic`): its position numbers it and names its kind and key; its mark holds its fields and the state of every key. |
 | [frontier](../glossary.md#frontier) | The URLs a crawl has seen and will fetch, in order (`Frontier`). |
 | [gate](../glossary.md#gate), place | The host limiter's door for one host (`Gate`); every attempt of a request takes a place at the gate of its host and gives it back. |
 | provider | A class that implements a service of the plug-in API, found through `Providers`. |
@@ -228,14 +229,14 @@ flowchart TB
    also resolves what the check does not: a processor, a certificate bundle, the values of the parameters, the
    content store and the topic.
 5. **The worker runs.** `Worker.run()` (or `runAsync()`, on a thread of its own) opens the producers of the topic,
-   then reads what an earlier run committed (`CommittedPositions`), then runs `ModelEngine`. The engine runs the start
+   then reads what an earlier run committed (`TopicState`), then runs `ModelEngine`. The engine runs the start
    function: a request, a feed in `FeedLoop`, a crawl in `CrawlLoop`, or a journey in `JourneyRun`. Each request goes
    through `RequestSender`: its login, its signer, its place at the gate of its host, the address guard on every hop,
    and the fetcher (`http`, or the plug-in fetcher `fetch with` names).
 6. **The stream is written.** Every item gets a slot in `StreamWriter`, in the order its page gives the items. What
    an item stores is buffered in the content store at its position at once. A slot is released when it and every
    slot before it are done, and the released slots go to the store in one `publish`. A feed's complete page goes to
-   `<topic>-pages` under its page mark; a crawl's complete batch under its commit record.
+   `<topic>-pages` with its page mark; a crawl's complete batch with its commit record.
 7. **The run ends.** When the engine returns, nothing of the run still runs. The worker tells the observers the
    outcome, closes the HTTP client and the credentials, discards what was buffered and not published, and closes the
    topics.
@@ -328,7 +329,7 @@ writer: nothing else of the engine calls a method of the content store that writ
 page mark or a commit record, is a slot of the writer like an entry (`RecordSlot`), written in the stream's order. A
 feed keeps a page in `<topic>-pages` only when it is complete, and no entry of a page is published before the page
 mark of the page before it, so the topic is never more than one page past its last mark. A later run of the same feed
-starts from the mark (`CommittedPositions`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
+starts from the mark (`TopicState`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
 resume and the crawl's frontier; [the concepts](../user/concepts.md) have the guarantees as a user meets them.
 
 ### Structured concurrency on virtual threads
@@ -458,7 +459,6 @@ where it is one test. One that is removed goes from this list and gets an entry 
 | Of the `items` steps a resumed run reaches, other than the last page of the feed it resumes at, only the first looks for the topic's last position, and only in its own entries. A feed whose values are new starts at its start: a start that creates a job again gives a new job id, so the resumed run writes the batches the interrupted one wrote again. | `ListingResumePinsTest.thatAResumedExtractJobWithANewJobWritesTheEarlierBatchesAgain` |
 | A list before a feed is written again when a run resumes in the feed, and so are the entries of the feed's resumed page that the interrupted run wrote. | `ListingResumePinsTest.thatAListBeforeAResumedFeedIsWrittenAgain`, `ListingResumePinsTest.thatTheResumedPageOfAFeedAfterAListWritesItsWrittenEntriesAgain` |
 | With no fault, the run after one that ended writes a list before its feed again. The run after that writes nothing, and an entry the feed's last page gains is then never written. | `ListingResumePinsTest.thatTheRunAfterAnEndedFeedWritesTheListBeforeItAgain` |
-| Only the page topic's last mark is read: of two feeds, a run that resumes in the second writes the first, and keeps its pages, again. | `ListingResumePinsTest.thatTheFirstOfTwoFeedsIsWrittenAgainWhenTheSecondResumes` |
 | The entry limit (task setting `limit`) counts each item and each page after the first, so a limit of 26 on pages of 10 writes 24 entries and a limit of 30 writes 28. | `StopPinsTest.thatALimitOf26WritesTwentyFourEntries`, `StopPinsTest.thatALimitOf30WritesTwentyEightEntries`, `IterationLimitPinsTest`, `ItemsFanOutTest.thatEachWorkerCountsItsOwnIterations` |
 | What a `store` stores depends on the path to it: an item in `items` stores itself with its state; a `store` under a call stores the function's response and drops the state; a `store` in an `each` without a call stores the page as the source sent it. | `StorePinsTest.thatAStoreUnderACallDropsItsState`, `StorePinsTest.thatAStoreInAnEachWithoutACallStoresThePage`, `EngineShapePinsTest.thatAStoreInAFeedStoresTheItem` |
 | A request under a `get` with `retry while` follows the rule too. | `EngineShapePinsTest.thatAGetUnderAGetWithRetryWhileFollowsTheRuleToo` |

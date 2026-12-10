@@ -45,7 +45,7 @@ final class ItemFanOut {
 
     private final QueryRunner queries;
     private final StreamWriter writer;
-    private final CommittedPositions committed;
+    private final TopicState committed;
     private final EntryLimit limit;
     private final Places places;
     private final EngineEvents events;
@@ -63,7 +63,7 @@ final class ItemFanOut {
      * @param batch     how many items of a response split by a query start before they are waited for, or 0 for
      *                  no wait ({@code data.collector.parallel.queueBuffer.threshold})
      */
-    ItemFanOut(QueryRunner queries, StreamWriter writer, CommittedPositions committed, EntryLimit limit, Places places,
+    ItemFanOut(QueryRunner queries, StreamWriter writer, TopicState committed, EntryLimit limit, Places places,
                EngineEvents events, int batch) {
         this.queries = queries;
         this.writer = writer;

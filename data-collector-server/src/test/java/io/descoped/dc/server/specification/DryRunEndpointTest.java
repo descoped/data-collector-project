@@ -122,7 +122,9 @@ class DryRunEndpointTest {
         assertEquals("11", answer.get("next").textValue());
         assertFalse(answer.get("ends").booleanValue());
         String mark = answer.get("keptPage").textValue();
-        assertTrue(mark.startsWith("{\"feed\":\"events\",\"values\":\"") && mark.endsWith("\",\"page\":1,\"next\":\"11\"}"),
+        assertTrue(mark.startsWith("{\"kind\":\"page\",\"key\":\"")
+                        && mark.contains(",\"function\":\"events\",\"values\":\"")
+                        && mark.endsWith("\",\"page\":1,\"next\":\"11\"}"),
                 "the page mark: " + mark);
         assertTrue(answer.get("failure").isNull());
         assertEquals(0, answer.get("diagnostics").size());

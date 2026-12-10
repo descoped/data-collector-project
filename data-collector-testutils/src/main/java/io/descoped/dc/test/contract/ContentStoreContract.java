@@ -150,14 +150,64 @@ public abstract class ContentStoreContract {
     @Test
     public void thatAPageDocumentMovesTheLastPositionOfThePageTopic() {
         try (ContentStore store = store()) {
-            store.addPaginationDocument(TOPIC, "1", "page", bytes("a page"), request());
-            store.addPaginationDocument(TOPIC, "11", "page", bytes("the next page"), request());
+            store.addPaginationDocument(TOPIC, "1", null, null, "page", bytes("a page"), request());
+            store.addPaginationDocument(TOPIC, "11", null, null, "page", bytes("the next page"), request());
 
             assertEquals("11", store.lastPosition(PAGES));
             assertEquals("11", store.contentStream().lastPosition(PAGES));
             assertNull(store.lastPosition(TOPIC));
             assertEquals(List.of(), keys(store, "1"), "a page document is not buffered");
         }
+    }
+
+    /**
+     * A record and a page are written at once in one message of the page topic, each under its key, the record of
+     * resource type {@code record} and the page of resource type {@code page}; a record may be written alone. Each is
+     * read back as the store was given it. A key without its content is refused, and nothing is written.
+     *
+     * @throws InterruptedException if the page topic cannot be read
+     */
+    @Test
+    public void thatARecordAndAPageAreOneMessageOfThePageTopic() throws InterruptedException {
+        try (ContentStore store = store()) {
+            refused(NullPointerException.class, "a record key without its record",
+                    () -> store.addPaginationDocument(TOPIC, "1", "mark", null, "page", bytes("x"), request()));
+            refused(NullPointerException.class, "a record without its key",
+                    () -> store.addPaginationDocument(TOPIC, "1", null, bytes("x"), null, null, null));
+            refused(NullPointerException.class, "a message with neither",
+                    () -> store.addPaginationDocument(TOPIC, "1", null, null, null, null, null));
+            assertNull(store.lastPosition(PAGES), "nothing refused is written");
+
+            store.addPaginationDocument(TOPIC, "1", "mark", bytes("the mark"), "page", bytes("a page"), request());
+            store.addPaginationDocument(TOPIC, "2", "mark", bytes("the end"), null, null, null);
+            assertEquals("2", store.lastPosition(PAGES));
+            if (!keepsContent()) {
+                return;
+            }
+            List<String> read = new ArrayList<>();
+            store.read(PAGES, "2", (position, contents) -> {
+                List<String> lines = new ArrayList<>();
+                for (JsonNode entry : manifest(contents.apply(MetadataContent.CONTENT_KEY))) {
+                    lines.add(line(entry));
+                }
+                read.add(position + " " + text(contents.apply("mark")) + " " + text(contents.apply("page")) + " "
+                        + lines);
+            });
+            assertEquals(List.of("1 the mark a page [mark record 8, page page 6]", "2 the end null [mark record 7]"),
+                    read);
+        }
+    }
+
+    private static JsonNode manifest(byte[] content) {
+        try {
+            return new ObjectMapper().readTree(content);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("The manifest is not JSON", e);
+        }
+    }
+
+    private static String text(byte[] content) {
+        return content == null ? null : new String(content, StandardCharsets.UTF_8);
     }
 
     /**
@@ -225,7 +275,7 @@ public abstract class ContentStoreContract {
                 refused(IllegalArgumentException.class, "bufferDocument " + shown, () -> store.bufferDocument(name, "1", DOCUMENT, bytes("x"), request()));
                 refused(IllegalArgumentException.class, "bufferPaginationEntryDocument " + shown,
                         () -> store.bufferPaginationEntryDocument(name, "1", ENTRY, bytes("x"), request(), Map.of()));
-                refused(IllegalArgumentException.class, "addPaginationDocument " + shown, () -> store.addPaginationDocument(name, "1", "page", bytes("x"), request()));
+                refused(IllegalArgumentException.class, "addPaginationDocument " + shown, () -> store.addPaginationDocument(name, "1", null, null, "page", bytes("x"), request()));
                 refused(IllegalArgumentException.class, "publish " + shown, () -> store.publish(name, "1"));
                 refused(IllegalArgumentException.class, "the stream's lastPosition " + shown, () -> stream.lastPosition(name));
                 refused(IllegalArgumentException.class, "the stream's lastMessage " + shown, () -> stream.lastMessage(name));
@@ -242,7 +292,7 @@ public abstract class ContentStoreContract {
             store.bufferDocument(longest, "1", DOCUMENT, bytes("x"), request());
             store.publish(longest, "1");
             assertEquals("1", store.lastPosition(longest));
-            refused(IllegalArgumentException.class, "a page of the longest topic", () -> store.addPaginationDocument(longest, "1", "page", bytes("x"), request()));
+            refused(IllegalArgumentException.class, "a page of the longest topic", () -> store.addPaginationDocument(longest, "1", null, null, "page", bytes("x"), request()));
 
             assertEquals(0, store.monitor().build().activePositionCount, "nothing is left of what was refused");
         }
@@ -264,9 +314,9 @@ public abstract class ContentStoreContract {
             refused(NullPointerException.class, "an entry without a content key", () -> store.bufferPaginationEntryDocument(TOPIC, "1", null, content, request, Map.of()));
             refused(NullPointerException.class, "an entry without content", () -> store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, null, request, Map.of()));
             refused(NullPointerException.class, "an entry without a request", () -> store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, content, null, Map.of()));
-            refused(NullPointerException.class, "a page without a position", () -> store.addPaginationDocument(TOPIC, null, "page", content, request));
-            refused(NullPointerException.class, "a page without a content key", () -> store.addPaginationDocument(TOPIC, "1", null, content, request));
-            refused(NullPointerException.class, "a page without content", () -> store.addPaginationDocument(TOPIC, "1", "page", null, request));
+            refused(NullPointerException.class, "a page without a position", () -> store.addPaginationDocument(TOPIC, null, null, null, "page", content, request));
+            refused(NullPointerException.class, "a page without a content key", () -> store.addPaginationDocument(TOPIC, "1", null, null, null, content, request));
+            refused(NullPointerException.class, "a page without content", () -> store.addPaginationDocument(TOPIC, "1", null, null, "page", null, request));
             refused(NullPointerException.class, "a publish of a missing position", () -> store.publish(TOPIC, (String) null));
 
             assertEquals(List.of(), keys(store, "1"));
@@ -384,7 +434,7 @@ public abstract class ContentStoreContract {
             assertEquals(List.of(), keys(store, LONG_POSITION));
             assertEquals("1234567890", store.lastPosition(TOPIC));
 
-            refused(IllegalArgumentException.class, "a page at a position too long", () -> store.addPaginationDocument(TOPIC, LONG_POSITION, "page", bytes("x"), request()));
+            refused(IllegalArgumentException.class, "a page at a position too long", () -> store.addPaginationDocument(TOPIC, LONG_POSITION, null, null, "page", bytes("x"), request()));
             assertNull(store.lastPosition(PAGES));
         }
     }
@@ -463,7 +513,7 @@ public abstract class ContentStoreContract {
             assertEquals("10", store.lastPosition(TOPIC));
             assertEquals(List.of(), keys(store, "11"));
 
-            refused(IllegalArgumentException.class, "a page of more than a write", () -> store.addPaginationDocument(TOPIC, "1", "page", new byte[1000], request()));
+            refused(IllegalArgumentException.class, "a page of more than a write", () -> store.addPaginationDocument(TOPIC, "1", null, null, "page", new byte[1000], request()));
             assertNull(store.lastPosition(PAGES));
             assertEquals(0L, store.monitor().build().paginationDocumentCount, "a refused page is not counted");
         }
@@ -480,7 +530,7 @@ public abstract class ContentStoreContract {
             assertSame(monitor, store.monitor());
             assertTrue(monitor.isUp(), "an open store is up");
 
-            store.addPaginationDocument(TOPIC, "1", "page", new byte[30], request());
+            store.addPaginationDocument(TOPIC, "1", null, null, "page", new byte[30], request());
             store.bufferPaginationEntryDocument(TOPIC, "1", ENTRY, new byte[4], request(), Map.of());
             store.bufferPaginationEntryDocument(TOPIC, "2", ENTRY, new byte[4], request(), Map.of());
             store.bufferDocument(TOPIC, "1", DOCUMENT, new byte[6], request());
@@ -540,7 +590,7 @@ public abstract class ContentStoreContract {
         refused(closed, "lastPosition", () -> store.lastPosition(TOPIC));
         refused(closed, "bufferDocument", () -> store.bufferDocument(TOPIC, "2", DOCUMENT, bytes("x"), request()));
         refused(closed, "bufferPaginationEntryDocument", () -> store.bufferPaginationEntryDocument(TOPIC, "2", ENTRY, bytes("x"), request(), Map.of()));
-        refused(closed, "addPaginationDocument", () -> store.addPaginationDocument(TOPIC, "2", "page", bytes("x"), request()));
+        refused(closed, "addPaginationDocument", () -> store.addPaginationDocument(TOPIC, "2", null, null, "page", bytes("x"), request()));
         refused(closed, "publish", () -> store.publish(TOPIC, "1"));
         refused(closed, "last", () -> store.last(TOPIC, message -> fail("no message")));
         UUID id = TimeOrderedIds.generate();
@@ -676,7 +726,7 @@ public abstract class ContentStoreContract {
             store.bufferDocument(TOPIC, "1", DOCUMENT, bytes("a document"), request());
             assertEquals(List.of("record", DOCUMENT), keys(store, "1"));
             store.publish(TOPIC, "1");
-            store.addPaginationDocument(TOPIC, "p1", "commit", bytes("{\"commit\":1}"), null);
+            store.addPaginationDocument(TOPIC, "p1", null, null, "commit", bytes("{\"commit\":1}"), null);
             assertEquals("1", store.lastPosition(TOPIC));
             assertEquals("p1", store.lastPosition(PAGES));
             store.closeTopic(TOPIC);
@@ -717,10 +767,10 @@ public abstract class ContentStoreContract {
     public void thatATopicIsReadToAPositionWhileItIsWritten() throws InterruptedException {
         try (ContentStore store = store()) {
             store.contentStream().producer(PAGES);
-            store.addPaginationDocument(TOPIC, "1", "commit", bytes("one"), null);
-            store.addPaginationDocument(TOPIC, "2", "commit", bytes("two"), null);
-            store.addPaginationDocument(TOPIC, "3", "other", bytes("three"), null);
-            store.addPaginationDocument(TOPIC, "4", "commit", bytes("four"), null);
+            store.addPaginationDocument(TOPIC, "1", null, null, "commit", bytes("one"), null);
+            store.addPaginationDocument(TOPIC, "2", null, null, "commit", bytes("two"), null);
+            store.addPaginationDocument(TOPIC, "3", null, null, "other", bytes("three"), null);
+            store.addPaginationDocument(TOPIC, "4", null, null, "commit", bytes("four"), null);
             List<String> read = new ArrayList<>();
             if (!keepsContent()) {
                 refused(IllegalStateException.class, "a topic of a store that keeps no content",
@@ -736,7 +786,7 @@ public abstract class ContentStoreContract {
             assertEquals(List.of("1 one true", "2 two true", "3 null true"), read, "to the position, each content and"
                     + " the manifest decrypted, a key it lacks null");
 
-            store.addPaginationDocument(TOPIC, "5", "commit", bytes("five"), null);
+            store.addPaginationDocument(TOPIC, "5", null, null, "commit", bytes("five"), null);
             assertEquals("5", store.lastPosition(PAGES), "the next write opens the producer again");
             read.clear();
             store.read(PAGES, "5", (position, contents) -> read.add(position));
@@ -762,7 +812,7 @@ public abstract class ContentStoreContract {
             store.bufferDocument(TOPIC, "1", DOCUMENT, bytes("one"), request());
             store.bufferDocument(TOPIC, "2", DOCUMENT, bytes("two"), request());
             store.publish(TOPIC, "1", "2");
-            store.addPaginationDocument(TOPIC, "p1", "commit", bytes("a record"), null);
+            store.addPaginationDocument(TOPIC, "p1", null, null, "commit", bytes("a record"), null);
             if (!keepsContent()) {
                 assertFalse(store.last(TOPIC, message -> read.add(message.position())), "no last message");
                 assertFalse(store.last(PAGES, message -> read.add(message.position())), "no last record");
@@ -874,7 +924,7 @@ public abstract class ContentStoreContract {
         try (ContentStore store = store()) {
             document(store, "1");
             store.publish(TOPIC, "1");
-            store.addPaginationDocument(TOPIC, "1", "page", bytes("a page"), request());
+            store.addPaginationDocument(TOPIC, "1", null, null, "page", bytes("a page"), request());
         }
         try (ContentStore again = store()) {
             assertEquals(keepsPositionsAfterClose() ? "1" : null, again.lastPosition(TOPIC));
