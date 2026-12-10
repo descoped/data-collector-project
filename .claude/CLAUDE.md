@@ -35,7 +35,11 @@ content store writes to rawdata-client topics. The server runs specifications as
 | `data-collector-coverage` | n/a (packaging `pom`) | build only, last in the reactor: with `-P coverage`, one JaCoCo report of every module's classes from every module's tests (`report-aggregate`), which SonarCloud imports (`sonar.coverage.jacoco.aggregateXmlReportPaths`); every module is its dependency, provided when SonarCloud analyses its main code, test when only its tests count (the test harness testutils, testkit-base, testkit and simulators, which SonarCloud analyses as tests, the samples and the collectors); a new module is added there too; not published |
 
 `docs/` holds the documentation (Markdown; diagrams in Mermaid) and `examples/` the compose setups, configuration
-profiles and real-world specifications; neither is a Maven module. `examples/compose/crawl` crawls a local site
+profiles and real-world specifications; neither is a Maven module. `examples/plugin-template` is a plug-in (the query language `lines`) written as an outsider writes one: no parent,
+no module of the reactor, of dc only the plug-in API, the test kit and the BOM at their published coordinates, its
+contract, its documents in its `docs` and a run of a text with the kit; CI installs the SDK and builds it after the
+reactor (step *Plug-in template*), and `docs/developer/plugins.md` starts from it; what it cannot do with the kit alone
+is a gap in the kit, closed there. `examples/compose/crawl` crawls a local site
 through two Lightpanda services (each reached only under its `--advertise-host` name), its `crawl.dc` checked by the
 server's `SpecificationAnswerTest`; `docs/user/crawling.md` is the guide. The example specifications are text,
 `examples/specs/*.dc`, with the server's `worker.config/page-test.dc`; the tests of data-collector-dsl,

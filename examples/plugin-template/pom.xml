@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- A plug-in of dc as someone outside this repository writes one: its own group, no parent, and of dc only the
+         plug-in API, the test kit and the BOM that gives them one version. Copy the folder, rename the group, the
+         artifact, the module and the package, and replace the language with your plug-in. -->
+    <groupId>org.example.dc</groupId>
+    <artifactId>dc-lines</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <name>dc plug-in template: the query language lines</name>
+
+    <properties>
+        <!-- the version of dc the plug-in is built and tested against -->
+        <dc.version>4.0.0-SNAPSHOT</dc.version>
+        <maven.compiler.release>27</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <!-- dc's SNAPSHOTs, which CI publishes; a released version of dc needs none -->
+    <repositories>
+        <repository>
+            <id>descoped-snapshots-public</id>
+            <url>https://maven.descoped.io/</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.descoped.dc</groupId>
+                <artifactId>data-collector-bom</artifactId>
+                <version>${dc.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- the plug-in API, which the server that loads the plug-in has -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- the test kit: the contracts, the documents of the plug-in's feature, and the case that runs a text with
+             dc against a scripted source -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.16.0</version>
+                <configuration>
+                    <compilerArgs>
+                        <arg>-Xlint:all</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.6.1</version>
+                <configuration>
+                    <!-- the kit runs on the class path, and dc finds the plug-in by its services file, as a server
+                         finds it in a plug-in's folder -->
+                    <useModulePath>false</useModulePath>
+                    <!-- dc runs with JDK 27's preview features on, for the structured concurrency of its engine -->
+                    <argLine>--enable-preview</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

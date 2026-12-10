@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc-lines",
+  "scopeName": "dc.injection.lines",
+  "injectionSelector": "L:source.dc -comment -string -meta.query -meta.named",
+  "injectTo": ["source.dc"],
+  "patterns": [
+    {"include": "#query"}
+  ],
+  "repository": {
+    "query": {
+      "begin": "(?<![A-Za-z0-9_-])(lines)\\s*(')",
+      "beginCaptures": {
+        "1": {"name": "support.function.query.dc.lines"},
+        "2": {"name": "punctuation.definition.string.begin.dc"}
+      },
+      "end": "'(?!')|$",
+      "endCaptures": {
+        "0": {"name": "punctuation.definition.string.end.dc"}
+      },
+      "name": "meta.query.dc.lines",
+      "contentName": "string.regexp.query.dc.lines",
+      "patterns": [
+        {"match": "''", "name": "constant.character.escape.dc"}
+      ]
+    }
+  }
+}

@@ -172,6 +172,16 @@ jobs:
           ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Djacoco.skip=true
           -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
 
+      # The plug-in template (examples/plugin-template), built as someone outside this repository builds a plug-in:
+      # against the coordinates of the plug-in API, the test kit and the BOM, which this step installs from this build
+      # into the runner's local repository. Only CI installs; the template is no module of the reactor and is published
+      # nowhere. Its contract, its documents and a run of a text that uses it must pass with the kit alone.
+      - name: Plug-in template
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress install -pl data-collector-bom,data-collector-testkit -am \
+            -DskipTests -Djacoco.skip=true
+          ./mvnw --batch-mode --no-transfer-progress -f examples/plugin-template/pom.xml verify
+
       # the reports of any of the Maven steps above say which test failed and why, also when the step's log is cut
       # short or the job times out
       - name: Keep the test reports of a failed build

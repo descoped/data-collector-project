@@ -221,6 +221,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   and their own code only; a case gives a parameter (`parameter`) and tells how a run ended (`Ending.isFailed()`,
   `isCompleted()`) without a class of core. SharePoint's tests run on the kit alone, against its own simulated tenant
   and Entra ID login, and its guide and reference are in its module (`docs/sharepoint.md`).
+- A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
+  repository writes a plug-in, on the published plug-in API, test kit and BOM alone, with its contract, its documents
+  and a run of a text that uses it. CI builds it after the reactor; [writing a plug-in] starts from it.
 - A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
   (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
   its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
@@ -395,6 +398,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
 
+[writing a plug-in]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/plugins.md#write-a-plug-in
 [documentation]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/README.md
 [concepts]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/concepts.md#what-the-stream-guarantees
 [Getting started]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/getting-started.md

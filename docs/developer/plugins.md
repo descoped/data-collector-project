@@ -15,6 +15,38 @@ reports a failure, and which contract its tests extend. It is for developers who
 change one of the plug-in interfaces. What the SDK is, where its artifacts come from and what a plug-in may require
 are in [The SDK](sdk.md); how an operator installs a plug-in is in [Operations](../user/operations.md).
 
+## Write a plug-in
+
+Start from the template, [`examples/plugin-template`](../../examples/plugin-template). It is a whole plug-in written as
+someone outside this repository writes one: a project of its own, with no parent and no module of the reactor, that
+depends on dc only through the published coordinates of the plug-in API, the test kit and the BOM. CI builds it after
+the reactor, against what that build installed, so it shows what an author needs and nothing more. Its plug-in is the
+query language `lines`, where a query is the start of a line:
+
+| File | What it is |
+|---|---|
+| `pom.xml` | the group, artifact and version of the plug-in; `dc.version`, the version of dc it is built against; the BOM imported, `data-collector-api` in scope `provided` (the server that loads the plug-in has it) and `data-collector-testkit` in scope `test`; Surefire on the class path with `--enable-preview`, which dc's engine needs |
+| `src/main/java/module-info.java` | the named module: it requires `io.descoped.dc.api` and provides `QueryLanguage` with `LinesLanguage` |
+| `src/main/java/org/example/dc/lines/LinesLanguage.java` | the language: its name, version and meaning, and the compile of a query |
+| `src/main/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage` | the same provider, for the class path |
+| `src/test/java/.../LinesLanguageContractTest.java` | the contract of a query language ([The contract](#the-contract)), which every query language passes |
+| `src/test/java/.../LinesDocumentsTest.java` | the documents of the feature, written from its tables ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)) |
+| `src/test/java/.../LinesSpecificationTest.java` | a text that uses `lines 1`, run with dc against a scripted source of the test kit ([The test kit](testkit.md)), and resumed after a stop |
+| `docs/lines.md`, `docs/lines-1.json`, `docs/lines.tmLanguage.json` | the reference, the JSON document for tools and the TextMate grammar of `lines 1` |
+
+To make a plug-in of it, copy the folder, rename the group, the artifact, the module and the package, replace
+`LinesLanguage` with your provider and its registration with your kind's (the kinds are below), and replace the
+contract test with your kind's. Run `-Dgolden.update=true` once to write the documents of your feature, write the
+text of its reference around the tables, and build:
+
+```sh
+mvn verify                          # the contract, the documents and the runs
+mvn verify -Dgolden.update=true     # writes the documents again from the tables
+```
+
+The jar `mvn package` makes is the plug-in: an operator puts it, with any library it needs that dc does not have, in a
+folder of its own under `data.collector.plugins.dir` ([Adding plug-ins](../user/operations.md#adding-plug-ins)).
+
 ## The kinds of plug-in
 
 A plug-in is a named Java module that requires `io.descoped.dc.api` and provides one or more of its services. dc
