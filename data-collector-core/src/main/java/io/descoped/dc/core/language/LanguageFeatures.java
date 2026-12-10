@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The features of the language dc has, each with its version: the core and the domains, which dc builds in, every
@@ -61,7 +62,7 @@ public final class LanguageFeatures {
         }
     }
 
-    private static volatile Installed installed;
+    private static final AtomicReference<Installed> INSTALLED = new AtomicReference<>();
 
     /**
      * The features of the installed providers, made once for each set of them and given again while the providers
@@ -75,12 +76,12 @@ public final class LanguageFeatures {
         FunctionProviders functions = FunctionProviders.installed();
         SignerProviders signers = SignerProviders.installed();
         FetcherProviders fetchers = FetcherProviders.installed();
-        Installed last = installed;
+        Installed last = INSTALLED.get();
         if (last != null && last.of(languages, functions, signers, fetchers)) {
             return last.features();
         }
         LanguageFeatures features = of(languages, functions, signers, fetchers);
-        installed = new Installed(languages, functions, signers, fetchers, features);
+        INSTALLED.set(new Installed(languages, functions, signers, fetchers, features));
         return features;
     }
 
