@@ -376,7 +376,11 @@ Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, c
   `data.collector.http.redirects.max`, a loop, `https` to `http`, or a body, URL or fetcher option that would carry a
   secret where it may not go fails the request (`redirect.*`). A fetcher of a provider follows none; dc follows what
   it gives with the same fetcher. dc's own requests for an `oauth` login follow none. The manifest keeps the URL asked
-  for, with `final-url` and `redirects`.
+  for, with `final-url` and `redirects`. A final URL at another origin than the request's is stored and shown by its
+  origin alone (`RequestSender.Prepared.stored` and `.shown`, `Origins.originAlone`), but for a crawl's request
+  (`Prepared.crawling`), whose final URL is the document's identity, which `EarlierCrawl` reads back; a journey's
+  page at another origin than the journey's the same way (`JourneyRun`). `Fetched.finalUrl` keeps it whole in memory,
+  for a login's cookies and a crawl's canonical URL.
 - **Conditions** of a recrawl (`RequestSender.Conditions`) go only to the URL that gave them.
 
 Tests: `RedirectsTest`, `RetryWhileTest`, `PolitenessTest`, `RequestStatusPinsTest`, `RequestPinsTest`,

@@ -141,7 +141,11 @@ import java.util.stream.Stream;
  * request's path and query, the options of a fetcher) to an origin the secret is not bound to fails the request before
  * it is sent. A fetcher of a provider follows no redirect: one it gives is followed with the same fetcher. The cookies
  * each hop of a login's request is given are the login's. Requests dc makes itself for an {@code oauth} login follow
- * none. The manifest keeps the URL the request asked for, with the URL of the answer and the count of hops.
+ * none. The manifest keeps the URL the request asked for, with the URL of the answer and the count of hops. A URL of
+ * the answer at another origin than the request's (a pre-signed download, whose signature in its path or its query
+ * works as a credential while it lasts) is stored and shown by its origin alone, {@code https://host/****}: in the
+ * manifest, the logs, a failure and {@code /health}. A crawl's request keeps it whole: it is the document's identity, a
+ * crawl follows a redirect only within its scope, and a recrawl reads it back.
  * <p>
  * <b>The headers dc adds</b> to a hop when the source's header lines (or the worker's), the login's, the request's own
  * and the signer give none of that name: {@code Accept-Encoding} (to {@code http} alone: a fetcher of a provider
@@ -1022,8 +1026,8 @@ final class RequestSender {
          * A URL of the request as a log, a message and the stream are given it: its own URL with what a secret name, a
          * setting or a call wrote in it masked, as a dry run shows it; any other URL of a request whose URL reads
          * such a value (a hop a redirect gave, which may carry it on) as its origin alone. A URL that reads none is
-         * given as it is. A log or a message masks the query's values on top (Masking.url). The stream keeps less
-         * masked: stored.
+         * given as it is, but for a hop to another origin than the request's (elsewhere). A log or a message masks the
+         * query's values on top (Masking.url). The stream keeps less masked: stored.
          */
         String shown(String at) {
             if (shownUrl == null) {
@@ -1031,27 +1035,34 @@ final class RequestSender {
                 shownUrl = RequestSender.this.url(Values.masked(function.url(), variables,
                         name -> names.isSecret(name) || variables.get(name) instanceof SecretText, "url"));
             }
-            if (at == null || shownUrl.equals(url)) {
-                return at;
+            if (at == null) {
+                return null;
             }
             if (at.equals(url)) {
                 return shownUrl;
             }
-            io.descoped.dc.api.plan.Origin origin = io.descoped.dc.api.plan.Origin.of(at);
-            return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
+            return shownUrl.equals(url) && !elsewhere(at) ? at : Origins.originAlone(at);
         }
 
         // a URL of the request as the stream keeps it: its own URL with what a secret wrote in it masked, any other URL
-        // of a request whose URL reads a secret as its origin alone, and every URL of one that reads none as it is
+        // of a request whose URL reads a secret as its origin alone, and every URL of one that reads none as it is,
+        // but for a hop to another origin than the request's (elsewhere)
         String stored(String at) {
-            if (at == null || storedUrl.equals(url)) {
-                return at;
+            if (at == null) {
+                return null;
             }
             if (at.equals(url)) {
                 return storedUrl;
             }
-            io.descoped.dc.api.plan.Origin origin = io.descoped.dc.api.plan.Origin.of(at);
-            return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
+            return storedUrl.equals(url) && !elsewhere(at) ? at : Origins.originAlone(at);
+        }
+
+        // whether a URL the request ended at is a hop to another origin than the request's, of a request that is not a
+        // crawl's: a redirect there (a pre-signed download, its signature in its path or its query, a credential while
+        // it lasts) is stored and shown by its origin alone. A crawl's final URL is the document's identity: a crawl
+        // follows a redirect only within its scope, and a recrawl reads the final URL back (EarlierCrawl)
+        private boolean elsewhere(String at) {
+            return crawling == null && !Origins.sameOrigin(at, url);
         }
 
         // the request as it goes to its own URL, with everything it has
@@ -1338,7 +1349,7 @@ final class RequestSender {
                 noMoreAttempts = true;
                 RuntimeException refusal = null;
                 try {
-                    acceptance.check(request, response, variables);
+                    acceptance.check(request, response, finalUrl, variables);
                 } catch (RuntimeException e) {
                     refusal = e;
                 }
@@ -1349,7 +1360,7 @@ final class RequestSender {
                     && (retry == null || retry.status() != status)) {
                 busy = busyWait(response, status);
             }
-            acceptance.check(request, response, variables);
+            acceptance.check(request, response, finalUrl, variables);
         }
 
         // 429, 503, or a status the text says its host answers to say it is busy (busy when status)
@@ -1372,7 +1383,7 @@ final class RequestSender {
                 noMoreAttempts = true;
                 RuntimeException refusal = null;
                 try {
-                    acceptance.check(request, response, variables);
+                    acceptance.check(request, response, finalUrl, variables);
                 } catch (RuntimeException e) {
                     refusal = e;
                 }

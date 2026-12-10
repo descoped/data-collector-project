@@ -285,6 +285,14 @@ so a redirect fails the request before the hop is sent (`redirect.secret`) when:
 - the hop repeats the request's path and query, which read a secret not bound to the hop's origin;
 - the request goes through a fetcher whose options read a secret not bound to the hop's origin.
 
+A redirect to another origin than the request's is stored and shown by its origin alone, `https://files.example/****`:
+in the manifest's `final-url`, the logs (`debug` too), a failure and `/health`. A pre-signed download (an object
+store's, a file service's) puts a signature in the path or the query of the URL it redirects to, and that URL gives the
+file to anyone who holds it while it lasts. A redirect to the request's own origin is kept as it is. A crawl keeps the final
+URL whole: it is the document's identity, a crawl follows a redirect only within its scope, and a recrawl reads it
+back. A journey stores the page its browser ends on the same way: by its origin alone when it is at another origin
+than the journey's.
+
 [api 1](../language/api.md) has the rules of redirects as a writer of specifications meets them.
 
 ## The address guard
@@ -352,7 +360,9 @@ answer of a dry run:
   whose security scheme uses a header of its own), when a login gives it, or when a signer adds it.
 - **URLs** in logs and messages keep the scheme, host, path and the names of query parameters. Query values and user
   information become `****`, and the fragment is left out. What a secret, a setting or a call wrote into a URL, its
-  path too, is `****` there. A manifest keeps the URL as it was sent, with `****` for what reads a secret.
+  path too, is `****` there. A manifest keeps the URL as it was sent, with `****` for what reads a secret. A redirect
+  to another origin is shown and stored by its origin alone, but for a crawl's
+  ([Redirects and credentials](#redirects-and-credentials)).
 - **Bodies and documents** are told by their length and content type, never their content: a failed status, a failed
   query, a retry. The body of a failed status is logged at `DEBUG` by one logger, which is off unless the operator
   turns it on. A token endpoint's error body can echo the credentials it was sent, so turn that logger on only where

@@ -22,7 +22,8 @@ import java.util.UUID;
  * @param fetcher             the name of the fetcher: {@link #HTTP}, or a provider's
  * @param correlationIds      the correlation ids
  * @param url                 the URL of the request, or {@code null}
- * @param finalUrl            the URL the fetch ended at, or {@code null}
+ * @param finalUrl            the URL the fetch ended at, or {@code null}; dc gives one at another origin than the
+ *                            request's by its origin alone ({@code https://host/****}), but for a crawl's request
  * @param redirects           the redirects dc followed from the URL to the final URL, 0 when it followed none
  * @param status              the status, or empty when the fetch has none
  * @param requestHeaders      the headers sent, masked, by name; a name given twice has two values

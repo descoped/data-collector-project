@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.Values;
 
 import java.net.URI;
@@ -157,6 +158,19 @@ final class Origins {
     static boolean sameOrigin(String url, String other) {
         Origin origin = Origin.of(url);
         return origin != null && origin.equals(Origin.of(other));
+    }
+
+    /**
+     * A URL by its origin alone, as dc stores and shows a URL that may hold what is not its to give: the origin
+     * followed by {@code /****}, or {@code ****} for a URL that has none. A redirect to another origin (a pre-signed
+     * download: a signature in its path or its query, which works as a credential while it lasts) is given so.
+     *
+     * @param url a URL
+     * @return its origin and a mask
+     */
+    static String originAlone(String url) {
+        Origin origin = Origin.of(url);
+        return origin == null ? Masking.MASK : origin + "/" + Masking.MASK;
     }
 
     /**

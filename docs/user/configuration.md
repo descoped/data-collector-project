@@ -349,7 +349,7 @@ These keys are read by each task, when it is made or when it starts.
 | `data.collector.http.contact` | none | How to reach whoever runs dc: an `http` or `https` URL, or a `mailto:` address. dc's `User-Agent` becomes `data-collector/<version> (+<contact>)`. Checked at the start. | `mailto:ops@example.no` |
 | `data.collector.http.accept-language` | none: no header | The `Accept-Language` dc sends, a list of language ranges. Checked at the start. | `nb-NO, nb;q=0.9, en;q=0.8` |
 | `data.collector.secret-headers` | none | More header names whose values are masked in logs and manifests, separated by commas. `Authorization`, `Cookie` and names with `key`, `token`, `secret`, `signature` or `password` are masked without it. | `X-Api-Ident` |
-| `data.collector.http.hostMapping` | none | Sends the requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`. The manifest keeps the URL the specification asked for. For tests against a recorded source; the server logs a warning when it is set. | `https://data.brreg.no=http://localhost:9999/recorded/brreg` |
+| `data.collector.http.hostMapping` | none | Sends the requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`. The manifest and a failure keep the URL the specification asked for. For tests against a recorded source; the server logs a warning when it is set. | `https://data.brreg.no=http://localhost:9999/recorded/brreg` |
 
 A header line of a source, a login or a request takes the place of the `User-Agent` and the `Accept-Language` above.
 dc sends `Accept` from what reads the answer and never poses as a browser.

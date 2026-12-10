@@ -17,7 +17,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import javax.inject.Inject;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,8 +100,8 @@ class RequestStatusPinsTest {
 
     // F12, D1, F19: without an accept line only 200 passes. Any other status, a redirect too, fails the attempt; the
     // request is tried three times in all and the run fails with "No response received", the last refusal as its
-    // cause. The refusal names the URL the request was sent to (after the host mapping), the status and its reason
-    // as RFC 9110 names it (302 is "Found"), after a no-break space. With data.collector.http.redirects.max 0 a
+    // cause. The refusal names the URL the request was sent to as the text gave it (not the base URL the host mapping
+    // sends it to), the status and its reason as RFC 9110 names it (302 is "Found"), after a no-break space. With data.collector.http.redirects.max 0 a
     // redirect is not followed: its target is never asked for
     @ParameterizedTest
     @CsvSource({"201, Created", "302, Found", "404, Not Found", "500, Internal Server Error"})
@@ -119,7 +118,7 @@ class RequestStatusPinsTest {
             List<String> causes = ending.causes();
             assertEquals(2, causes.size(), causes::toString);
             assertEquals(NO_RESPONSE, causes.get(0));
-            String refusal = "HttpErrorException: Error dealing with response: " + URI.create(testServer.testURL("/")).resolve("/simulated/scripted/items")
+            String refusal = "HttpErrorException: Error dealing with response: https://source.test/items"
                     + " [" + status + "]" + NO_BREAK_SPACE + reason + "\n";
             assertTrue(causes.get(1).startsWith(refusal), () -> refusal + " in " + causes);
             assertEquals(List.of(), engineCase.positions(TOPIC));

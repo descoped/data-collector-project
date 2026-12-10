@@ -284,6 +284,46 @@ class JourneyRunTest {
         assertEquals(List.of(), Simulator.site().requests());
     }
 
+    // a journey whose browser ends on a page of another origin than the journey's, with a ticket in its path and its
+    // query, stores that page's URL by its origin alone, as a redirect of a request to another origin is stored
+    @Test
+    void aPageAtAnotherOriginIsStoredByItsOriginAlone() throws Exception {
+        String portal = "https://portal.test";
+        String ended = portal + "/overview/ticket-in-the-path-5e2b?ticket=ticket-in-the-query-8a4c";
+        chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).onClick("button[type=submit]", ended))
+                .serve(ScriptedChromium.Page.of(ended, OVERVIEW));
+        Map<String, String> configuration = configuration();
+        configuration.put("data.collector.journey.allowed-origins", SITE + ", " + portal);
+        // the journey gives no login its session and types nothing: its topic need not be encrypted, and the
+        // snapshot reads the manifest
+        configuration.keySet().removeIf(key -> key.startsWith("rawdata.encryption."));
+        String text = """
+                specification BANK "Balances" {
+                  uses api 1, journey 1, css 1, browser 1
+                  topic "bank"
+                  source "https://www.bank.test"
+
+                  journey login "/login" {
+                    fetch with browser(engine = 'chromium')
+                    click css 'button[type=submit]'
+                    wait for url "https://portal.test/overview" up to 10s
+                    items css '.account' key css '.number' {
+                      store item
+                    }
+                  }
+                }
+                """;
+        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+            run(text, configuration, store);
+            assertEquals(List.of("1001", "1002"), positions(store));
+            String stream = StreamSnapshot.read(store, TOPIC);
+            assertTrue(stream.contains(portal + "/****"), stream);
+            assertFalse(stream.contains("ticket-in-the-path-5e2b") || stream.contains("ticket-in-the-query-8a4c"),
+                    stream);
+        }
+        assertEquals(List.of(SITE + "/login", ended), chromium.opened());
+    }
+
     // a stop while the journey waits for the person ends the wait, and closes the browser
     @Test
     void aStopWhileAJourneyWaitsClosesTheBrowser() throws Exception {

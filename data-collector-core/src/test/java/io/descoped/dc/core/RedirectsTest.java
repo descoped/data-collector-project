@@ -6,6 +6,7 @@ import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
+import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -163,6 +164,76 @@ class RedirectsTest {
             JsonNode manifest = manifest(engineCase);
             assertFalse(manifest.has("final-url"), manifest::toString);
             assertFalse(manifest.has("redirects"), manifest::toString);
+        }
+    }
+
+    // a download URL another origin signs, its signature in its path and in its query: while it lasts, it gives the
+    // file to whoever holds it
+    static final String SIGNED_PATH = "sig-in-the-path-7f3a";
+    static final String SIGNED_QUERY = "sig-in-the-query-9c1d";
+    static final String PRE_SIGNED = "/files/" + SIGNED_PATH + "/report.json?X-Amz-Expires=300&X-Amz-Signature="
+            + SIGNED_QUERY;
+
+    // whether a text holds the signature, in the path or the query
+    static boolean signed(String text) {
+        return text.contains(SIGNED_PATH) || text.contains(SIGNED_QUERY);
+    }
+
+    // a redirect to another origin, a pre-signed download, is stored and shown by its origin alone: the manifest's
+    // final URL, the debug log of the response, and every other line dc logs, at every level
+    @Test
+    @Timeout(60)
+    void thatAHopToAnotherOriginIsStoredAndShownByItsOriginAlone() throws Exception {
+        try (CapturedLog log = CapturedLog.open("io.descoped.dc.core");
+             EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
+                     Map.of("/items", OTHER + PRE_SIGNED))) {
+            engineCase.settings().debug();
+            Ending ending = engineCase.run(text("", "", "get", "/items", ""));
+
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("GET /items", "GET /other" + PRE_SIGNED), engineCase.source().lines(),
+                    "the hop is sent as the Location says");
+            JsonNode manifest = manifest(engineCase);
+            assertEquals("https://source.test/items", manifest.get("url").asText());
+            assertEquals(OTHER + "/****", manifest.get("final-url").asText());
+            assertEquals(1, manifest.get("redirects").asInt());
+            String stored = engineCase.messages(TOPIC).getFirst().text("manifest.json");
+            assertFalse(signed(stored), stored);
+            List<String> state = log.lines().stream().filter(line -> line.contains("State:")).toList();
+            assertTrue(state.stream().anyMatch(line -> line.contains(OTHER + "/****")), state::toString);
+            assertTrue(log.lines().stream().noneMatch(RedirectsTest::signed), log.lines()::toString);
+        }
+    }
+
+    // a pre-signed download at another origin that refuses the request fails the run, which names its origin alone:
+    // neither the causes, their stack trace nor a line of the log hold the signature
+    @Test
+    @Timeout(60)
+    void thatAFailureAtAHopToAnotherOriginNamesItsOriginAlone() throws Exception {
+        try (CapturedLog log = CapturedLog.open("io.descoped.dc.core");
+             EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302)
+                     : Answer.json(403, "{}"), Map.of("/items", OTHER + PRE_SIGNED))) {
+            Ending ending = engineCase.run(text("", "", "get", "/items", ""));
+
+            assertEquals(WorkerStatus.FAILED, ending.status());
+            String causes = ending.causes().toString();
+            assertTrue(causes.contains(OTHER + "/**** [403]"), causes);
+            assertFalse(signed(causes), causes);
+            assertFalse(signed(CommonUtils.captureStackTrace(ending.failure())));
+            assertTrue(log.lines().stream().noneMatch(RedirectsTest::signed), log.lines()::toString);
+        }
+    }
+
+    // a redirect to the request's own origin is kept as it is, its path and its query
+    @Test
+    @Timeout(60)
+    void thatAHopToTheSameOriginIsStoredAsItIs() throws Exception {
+        try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
+                Map.of("/items", "https://source.test" + PRE_SIGNED))) {
+            Ending ending = engineCase.run(text("", "", "get", "/items", ""));
+
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals("https://source.test" + PRE_SIGNED, manifest(engineCase).get("final-url").asText());
         }
     }
 
