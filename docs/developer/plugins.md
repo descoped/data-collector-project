@@ -905,6 +905,11 @@ word; `refused()`, a text for each code of its words; `document()`, its golden d
 (`src/test/resources/language/<name>-<version>.json`, which `-Dgolden.update=true` writes); `earlierDocuments()`, the
 documents of the earlier minors of its major; `loggers()`.
 
+The test connector `catalog 1` has its golden document in two places, each the copy its own test holds:
+`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test) and
+`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/catalog-1.json` (`ConnectorsDocumentTest`,
+the document a deployment's server gives). A change to its words changes both, and `-Dgolden.update=true` writes both.
+
 | Test | Holds |
 |---|---|
 | `itsGrammarIsAcceptedBesideDcs` | the language dc has includes the connector, of the kind `connector`, its function word its name, built on `api` |

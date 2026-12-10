@@ -8,8 +8,8 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.dsl.model.api.RequestWriter;
-import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.connector.ConnectorWriter;
+import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.crawl.CrawlWriter;
 import io.descoped.dc.dsl.model.journey.JourneyWriter;
 

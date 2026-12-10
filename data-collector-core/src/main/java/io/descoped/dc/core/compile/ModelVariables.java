@@ -29,7 +29,6 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.model.connector.Connector;
-import io.descoped.dc.core.connector.ConnectorValues;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -41,6 +40,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.core.connector.ConnectorValues;
 import io.descoped.dc.core.value.Values;
 
 import java.util.ArrayDeque;
@@ -416,7 +416,6 @@ final class ModelVariables {
         steps(journey.steps(), at, scope);
     }
 
-    // a crawl's values, which see the specification's parameters only
     // a connector: its login, and the values of its block, which see the specification's parameters only
     private void connector(Connector connector, Scope scope) {
         if (connector.login() != null) {
@@ -428,6 +427,7 @@ final class ModelVariables {
         }
     }
 
+    // a crawl's values, which see the specification's parameters only
     private void crawl(Crawl crawl, StepAddress at, Scope scope) {
         if (crawl.login() != null) {
             logins.add(crawl.login());

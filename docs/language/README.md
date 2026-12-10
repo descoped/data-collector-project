@@ -143,8 +143,12 @@ dc finds a connector among the plug-ins as it finds a fetcher (a `ConnectorProvi
 model (a `Connector`, whose lines are a tree of values) and prints it back. It checks what dc keeps for itself in a
 connector's block: no value reads a `secret '...'`, directly or through a parameter (`connector.secret`), since a
 connector's credentials are its login's, and a value reads a `setting '...'` or a call only in a slot the connector
-keeps hidden (`connector.hidden-value`). Then the connector checks the block itself, and dc gives each problem it
-finds at its line, with one of the connector's own codes. A dry run refuses a connector.
+keeps hidden (`connector.hidden-value`). It checks every line, whatever made the model: a line of a model built in
+code whose word is not one of its block (`connector.unknown-word`), a field that is no slot of its word
+(`connector.unknown-slot`), and lines under a word that opens no block (`connector.no-block`) are refused, and the
+values of every line are checked all the same. Then the connector checks the block itself, and dc gives each problem it
+finds at its line, with one of the connector's own codes; a check that throws or gives no list is refused at the
+function (`connector.check-failed`), with the class of the failure alone. A dry run refuses a connector.
 
 Not finished: dc does not run a connector yet, and refuses each with `connector.not-built`, after every other check
 of its text.

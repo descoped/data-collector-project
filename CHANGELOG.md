@@ -42,7 +42,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `GET /language` lists each with its document. The check of a specification refuses a value of a connector's block
   that reads a secret (`connector.secret`), or a setting or a call outside a slot the connector keeps hidden
   (`connector.hidden-value`), gives the problems of the connector's own check at their lines, and refuses the problems
-  of a broken provider (`connector.unknown-code`, `connector.unknown-line`). dc does not run a connector yet: the
+  of a broken provider (`connector.unknown-code`, `connector.unknown-line`, and `connector.check-failed` for a check
+  that throws, shown by the class of the failure alone). It checks every line of a model built in code against the
+  connector's words (`connector.unknown-word`, `connector.unknown-slot`, `connector.no-block`), and the values of every
+  line. dc does not run a connector yet: the
   check refuses each (`connector.not-built`), and a dry run refuses one. The test connector `catalog 1` is in
   data-collector-testutils.
 - `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:

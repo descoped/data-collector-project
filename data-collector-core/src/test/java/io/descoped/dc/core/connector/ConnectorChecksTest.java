@@ -2,9 +2,12 @@ package io.descoped.dc.core.connector;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.grammar.FeatureGrammar;
+import io.descoped.dc.api.grammar.Field;
 import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.grammar.Problem;
 import io.descoped.dc.api.model.FeatureVersion;
+import io.descoped.dc.api.model.Secret;
+import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -17,12 +20,15 @@ import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.connector.CatalogConnector;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -131,11 +137,51 @@ class ConnectorChecksTest {
             return List.of(new Problem(new Line(given.word(), given.fields(), given.marks(), given.lines()), null,
                     CatalogConnector.OUT_OF_RANGE, "A copy."));
         })));
-        // a check that fails, or gives no list
-        assertTrue(assertThrows(IllegalStateException.class, () -> broken(connector -> {
-            throw new IllegalArgumentException("the value 'secret' is wrong");
-        })).getMessage().endsWith("with java.lang.IllegalArgumentException"));
-        assertThrows(IllegalStateException.class, () -> broken(connector -> null));
+        // a check that fails, or gives no list: a diagnostic at the function, with the class of the failure alone
+        List<Diagnostic> failed = broken(connector -> {
+            throw new IllegalArgumentException("the value 'catalog-secret' is wrong");
+        });
+        assertEquals(List.of(ConnectorCodes.CHECK_FAILED), codes(failed));
+        assertEquals(BOOKS, failed.getFirst().address());
+        assertEquals("The connector catalog failed to check the function books with"
+                + " java.lang.IllegalArgumentException: the provider is broken", failed.getFirst().message());
+        assertEquals(List.of(ConnectorCodes.CHECK_FAILED), codes(broken(connector -> null)));
+    }
+
+    // a model built in code holds what no text can: dc checks its lines against the connector's words, and its values
+    // in every line, whatever its word, so the gate of secrets and settings never hangs on the model coming from a text
+    @Test
+    void aModelBuiltInCodeIsCheckedLineByLine() {
+        Specification model = model("all", "100", "\"t\"", CONNECTORS);
+        Connector connector = (Connector) model.functions().get("books");
+        Line secret = new Line("shelfs", Map.of("shelf", List.of(new Field.Text(new Secret("catalog.key")))),
+                Set.of(), List.of());
+        Line setting = new Line("files", Map.of("most", List.of(new Field.Number(1)), "size",
+                List.of(new Field.Text(new Setting("catalog.size")))), Set.of("up"), List.of());
+        Line nested = new Line("files", Map.of(), Set.of("none"), List.of(new Line("pages", Map.of("x",
+                List.of(new Field.Text(new Setting("catalog.page")))), Set.of(), List.of())));
+        List<Line> lines = new ArrayList<>(connector.lines());
+        lines.addAll(List.of(secret, setting, nested));
+        Map<String, io.descoped.dc.api.model.Function> functions = new LinkedHashMap<>(model.functions());
+        functions.put("books", new Connector("books", "catalog", connector.login(), lines));
+        Specification built = new Specification(model.id(), model.name(), model.uses(), model.topic(),
+                model.parameters(), model.source(), model.logins(), functions, model.start());
+        int first = connector.lines().size();
+        List<Diagnostic> diagnostics = ConnectorChecks.check(built, CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.UNKNOWN_WORD, ConnectorCodes.SECRET, ConnectorCodes.UNKNOWN_SLOT,
+                ConnectorCodes.HIDDEN_VALUE, ConnectorCodes.NO_BLOCK, ConnectorCodes.HIDDEN_VALUE),
+                codes(diagnostics));
+        assertEquals(BOOKS.step("lines", first), diagnostics.get(0).address());
+        assertEquals(BOOKS.step("lines", first).part("shelf").index(0), diagnostics.get(1).address());
+        assertEquals(BOOKS.step("lines", first + 1).part("size"), diagnostics.get(2).address());
+        assertEquals(BOOKS.step("lines", first + 1).part("size").index(0), diagnostics.get(3).address());
+        assertEquals(BOOKS.step("lines", first + 2), diagnostics.get(4).address());
+        assertEquals(BOOKS.step("lines", first + 2).step("lines", 0).part("x").index(0),
+                diagnostics.get(5).address());
+        for (Diagnostic diagnostic : diagnostics) {
+            assertFalse(diagnostic.message().contains("catalog.key") || diagnostic.message().contains("catalog.size")
+                    || diagnostic.message().contains("catalog.page"), diagnostic::message);
+        }
     }
 
     @Test
