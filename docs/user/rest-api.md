@@ -517,7 +517,7 @@ A [diagnostic](../glossary.md#diagnostic) is one finding of the check. `POST /sp
 | Field | Meaning |
 |---|---|
 | `severity` | `ERROR`: the specification does not run. `WARNING`: it runs, but probably not as its author meant. |
-| `code` | A short, stable name of the kind of finding, such as `check.unreachable-function`. The part before the first `.` tells which step found it: `syntax`, `model`, `spec` (the `uses` line), `check`, `auth`, `limits`, `lower`, `variable`, `query`, `signer`, `crawl`, `journey`, `fetch` and others. The codes of each word of the language are listed in its document under [The specification language](../language/README.md). |
+| `code` | A short, stable name of the kind of finding, such as `check.unreachable-function`. The part before the first `.` tells which step found it: `syntax`, `model`, `spec` (the `uses` line), `check`, `auth`, `limits`, `lower`, `variable`, `query`, `signer`, `crawl`, `journey`, `fetch`, `connector` and others, and a connector's own name for the problems it finds itself. The codes of each word of the language are listed in its document under [The specification language](../language/README.md). |
 | `address` | Where in the specification it is, by the names of its functions and the places of its steps (`enheter#0:split` is the split of the first step of `enheter`), or `null` when the finding is about the whole specification or the text. |
 | `field` | The part of the step, or of the specification, that the finding is about, such as `text` or `parameters`, or `null`. |
 | `range` | `start` and `end`, offsets counted from 0: inside the field's text when the diagnostic has a field (the place in a query that does not compile), or in the body when it has none (a mistake of syntax). `null` when the finding is about the whole field. |
@@ -870,9 +870,10 @@ The specification language is a core and versioned features, and each specificat
 has, for tools such as an editor. Both answer `application/json`.
 
 `GET /language` lists the features: the core, the domains (`api`, `crawl`, `journey`, `auth`), every query language,
-and every provider of functions, signers or a fetcher that the server loaded, the plug-ins among them. Each feature
-has its `feature` (the name a `uses` line writes; the core is never named there), its `version`, its `kind` (`core`,
-`domain`, `query-language`, `functions`, `signers` or `fetcher`), its `title` and the address of its `document`.
+and every provider of functions, signers, a fetcher or a connector that the server loaded, the plug-ins among them.
+Each feature has its `feature` (the name a `uses` line writes; the core is never named there), its `version`, its
+`kind` (`core`, `domain`, `query-language`, `functions`, `signers`, `fetcher` or `connector`), its `title` and the
+address of its `document`.
 
 ```console
 $ curl -i -H "$AUTH" $DC/language

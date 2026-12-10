@@ -1,0 +1,204 @@
+{
+  "feature": "catalog",
+  "version": "1",
+  "kind": "connector",
+  "title": "The catalog",
+  "meaning": "Reads a made-up catalog of books, for tests.",
+  "buildsOn": ["api", "auth"],
+  "blocks": [
+    {
+      "name": "catalog",
+      "noun": "the catalog",
+      "meaning": "What a catalog's function reads.",
+      "sections": ["the login", "the shelves", "the content"],
+      "atLeastOne": "shelves",
+      "entry": []
+    },
+    {
+      "name": "catalog-shelf",
+      "noun": "the shelf",
+      "meaning": "What is read of a shelf.",
+      "sections": ["the lines"],
+      "atLeastOne": null,
+      "entry": []
+    }
+  ],
+  "slots": [],
+  "words": [
+    {
+      "word": "catalog",
+      "in": "specification",
+      "group": "function",
+      "order": 2,
+      "follows": [
+        {"slot": "name", "role": "the id of the function"},
+        {"opens": "catalog"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "Reads a made-up catalog of books, for tests.",
+      "codes": []
+    },
+    {
+      "word": "shelves",
+      "in": "catalog",
+      "group": "shelves",
+      "order": 1,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"}
+            ],
+            [
+              {
+                "repeat": [
+                  {"slot": "string", "role": "shelf", "name": "shelf"}
+                ],
+                "separator": ","
+              }
+            ]
+          ]
+        },
+        {"opens": "catalog-shelf"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "The shelves read, and what of them.",
+      "codes": []
+    },
+    {
+      "word": "books",
+      "in": "catalog-shelf",
+      "group": "line",
+      "order": 0,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "all"}
+            ],
+            [
+              {
+                "repeat": [
+                  {"slot": "data-name", "role": "book", "name": "book"}
+                ],
+                "separator": ","
+              }
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "all",
+      "meaning": "The books of a shelf that are read.",
+      "codes": []
+    },
+    {
+      "word": "pages",
+      "in": "catalog-shelf",
+      "group": "line",
+      "order": 0,
+      "follows": [],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The pages of the books are read too.",
+      "codes": []
+    },
+    {
+      "word": "files",
+      "in": "catalog",
+      "group": "content",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {"keyword": "up"},
+              {"keyword": "to"},
+              {"slot": "number", "role": "most megabytes", "name": "most"},
+              {"keyword": "MB"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "up to 250 MB",
+      "meaning": "Which files' content is stored.",
+      "codes": ["catalog.out-of-range"]
+    },
+    {
+      "word": "every",
+      "in": "catalog",
+      "group": "content",
+      "order": 2,
+      "follows": [
+        {"slot": "duration", "role": "period", "name": "period"},
+        {
+          "option": [
+            {"keyword": "from"},
+            {"slot": "name", "role": "start", "name": "start"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "How often the catalog is read again.",
+      "codes": []
+    },
+    {
+      "word": "tag",
+      "in": "catalog",
+      "group": "content",
+      "order": 2,
+      "follows": [
+        {"sign": "("},
+        {"slot": "value", "role": "tag", "name": "tag"},
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A tag the catalog's requests send, which may come from the operator's configuration.",
+      "codes": []
+    }
+  ],
+  "takes": [
+    {
+      "owner": "auth",
+      "word": "auth",
+      "in": "catalog",
+      "group": "login",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session every request of the connector sends, where it goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    }
+  ],
+  "reserved": [],
+  "codes": [
+    {"code": "catalog.out-of-range", "meaning": "A number of megabytes above 1000."}
+  ]
+}

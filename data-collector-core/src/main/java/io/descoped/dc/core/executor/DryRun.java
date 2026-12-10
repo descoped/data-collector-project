@@ -339,7 +339,7 @@ public final class DryRun {
      *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
-     * @throws DryRunRefusedException   when the function cannot be tried (a journey is refused before the check), or
+     * @throws DryRunRefusedException   when the function cannot be tried (a journey and a connector are refused before the check), or
      *                                  the default of a parameter the dry run does not give cannot be evaluated
      * @throws NullPointerException     if an argument is {@code null}
      */
@@ -352,6 +352,10 @@ public final class DryRun {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
+        if (model.functions().get(function) instanceof Connector) {
+            throw new DryRunRefusedException("The function '" + function + "' is of a connector, which dc does not"
+                    + " run yet: a dry run tries no connector");
+        }
         if (model.functions().get(function) instanceof Journey) {
             throw new DryRunRefusedException("The function '" + function + "' is a journey, whose page is the one a"
                     + " browser ends on: a dry run opens no browser, and tries no journey");

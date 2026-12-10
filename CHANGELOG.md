@@ -38,6 +38,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   are a tree of values a connector reads by the names of its slots. The reader and the printer read and print a
   connector's function by its tables, each line and field with its place in the source map, and the printer reports
   what the tables cannot write (`print.not-in-grammar`).
+- dc finds connectors among the plug-ins (`ConnectorProvider`, a kind the server loads from its plug-in folders), and
+  `GET /language` lists each with its document. The check of a specification refuses a value of a connector's block
+  that reads a secret (`connector.secret`), or a setting or a call outside a slot the connector keeps hidden
+  (`connector.hidden-value`), gives the problems of the connector's own check at their lines, and refuses the problems
+  of a broken provider (`connector.unknown-code`, `connector.unknown-line`). dc does not run a connector yet: the
+  check refuses each (`connector.not-built`), and a dry run refuses one. The test connector `catalog 1` is in
+  data-collector-testutils.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its

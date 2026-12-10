@@ -3,6 +3,7 @@ package io.descoped.dc.server.plugins;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
+import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
@@ -92,6 +93,8 @@ public final class Plugins {
             new Kind<>(SignerProvider.class, "provider of signers", Namespace.FEATURE, SignerProvider::name);
     private static final Kind<FetcherProvider> FETCHER =
             new Kind<>(FetcherProvider.class, "fetcher", Namespace.FEATURE, FetcherProvider::name);
+    private static final Kind<ConnectorProvider> CONNECTOR =
+            new Kind<>(ConnectorProvider.class, "connector", Namespace.FEATURE, ConnectorProvider::name);
     private static final Kind<ContentStoreInitializer> CONTENT_STORE = new Kind<>(ContentStoreInitializer.class,
             "content store", Namespace.CONTENT_STORE, ContentStoreInitializer::name);
     private static final Kind<HostStateStoreInitializer> HOST_STATE_STORE = new Kind<>(HostStateStoreInitializer.class,
@@ -101,7 +104,7 @@ public final class Plugins {
     private static final Kind<EngineObserver> OBSERVER =
             new Kind<>(EngineObserver.class, "engine observer", null, null);
 
-    private static final List<Kind<?>> KINDS = List.of(LANGUAGE, FUNCTIONS, SIGNERS, FETCHER, CONTENT_STORE,
+    private static final List<Kind<?>> KINDS = List.of(LANGUAGE, FUNCTIONS, SIGNERS, FETCHER, CONNECTOR, CONTENT_STORE,
             HOST_STATE_STORE, PROCESSOR, OBSERVER);
 
     /**
@@ -203,6 +206,7 @@ public final class Plugins {
         private final List<FunctionProvider> functions = new ArrayList<>();
         private final List<SignerProvider> signers = new ArrayList<>();
         private final List<FetcherProvider> fetchers = new ArrayList<>();
+        private final List<ConnectorProvider> connectors = new ArrayList<>();
 
         private Installation(ModuleLayer dc) {
             this.dc = dc;
@@ -247,6 +251,9 @@ public final class Plugins {
             if (provider instanceof FetcherProvider fetcher) {
                 fetchers.add(fetcher);
             }
+            if (provider instanceof ConnectorProvider connector) {
+                connectors.add(connector);
+            }
         }
 
         Plugin add(Path folder) {
@@ -259,7 +266,7 @@ public final class Plugins {
                         + " module-info, and a module dc has already is taken from dc");
             }
             try {
-                LanguageFeatures.check(languages, functions, signers, fetchers);
+                LanguageFeatures.check(languages, functions, signers, fetchers, connectors);
             } catch (IllegalStateException e) {
                 // core's own words, in names of providers and classes; never the cause
                 throw refused(name, e.getMessage());

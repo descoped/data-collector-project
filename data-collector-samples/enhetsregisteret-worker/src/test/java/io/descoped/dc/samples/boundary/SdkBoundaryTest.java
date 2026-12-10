@@ -62,9 +62,11 @@ class SdkBoundaryTest {
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
             "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetcher.browser");
 
-    // the agencies and vendors of the sources the collectors and the samples simulate, in lower case
+    // the agencies and vendors of the sources the collectors and the samples simulate, and of the products the
+    // connectors read, in lower case
     static final List<String> DOMAINS = List.of("altinn", "maskinporten", "digdir", "moveit", "skatteetaten",
-            "sirius", "tvinn", "tolletaten", "brreg", "enhetsregister", "folkeregister", "helseid");
+            "sirius", "tvinn", "tolletaten", "brreg", "enhetsregister", "folkeregister", "helseid", "sharepoint",
+            "microsoft");
 
     static final Pattern MODULE = Pattern.compile("(?m)^\\s*(?:open\\s+)?module\\s+([\\w.]+)\\s*\\{");
 

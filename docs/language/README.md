@@ -139,8 +139,15 @@ with are different, so what a text wrote is told by them alone. Its
 blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
 `<name>.<words>`.
 
-Not finished: dc reads a connector's text into the model (a `Connector`, whose lines are a tree of values) and
-prints it back, but does not yet find a connector in a plug-in. That comes next.
+dc finds a connector among the plug-ins as it finds a fetcher (a `ConnectorProvider`), reads its text into the
+model (a `Connector`, whose lines are a tree of values) and prints it back. It checks what dc keeps for itself in a
+connector's block: no value reads a `secret '...'`, directly or through a parameter (`connector.secret`), since a
+connector's credentials are its login's, and a value reads a `setting '...'` or a call only in a slot the connector
+keeps hidden (`connector.hidden-value`). Then the connector checks the block itself, and dc gives each problem it
+finds at its line, with one of the connector's own codes. A dry run refuses a connector.
+
+Not finished: dc does not run a connector yet, and refuses each with `connector.not-built`, after every other check
+of its text.
 
 ### New features
 
