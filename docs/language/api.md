@@ -342,8 +342,9 @@ take the budget past its end. A request whose units are spent waits for them to 
 `data.collector.limits.budget-wait` (1 hour). A wait longer than that ends the run's work on the host: the request
 fails with a message that names the budget and that key, and the run ends `FAILED`. A `429` or a `503` with a
 `Retry-After` longer than `data.collector.http.retry-after.max` from a host with a budget is the source's word that
-its quota is spent. It holds the host's budget until that time, it does not halve how many requests go to the host
-at once, and the requests to the host wait within `budget-wait`.
+its quota is spent. It holds the host's budget until that time, at most the longest window of the host's budgets
+and never more than a day, it does not halve how many requests go to the host at once, and the requests to the host
+wait within `budget-wait`. `DELETE /limits/<host>` ends a hold, as it ends a block.
 
 With several tasks on one host, each budget of one window holds at the lowest `n` that a running task names, and what
 was spent is the host's: every task spends of the same count. The count outlives a restart of the server in the

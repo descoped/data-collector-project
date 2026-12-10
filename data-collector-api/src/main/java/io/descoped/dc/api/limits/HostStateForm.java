@@ -86,6 +86,8 @@ public final class HostStateForm {
     private static final String SOURCE_AT = "sourceAtMillis";
     private static final String SOURCE_ENDS = "sourceEndsMillis";
     private static final String HOLD_UNTIL = "holdUntilMillis";
+    // the longest a hold keeps a state past when it was written
+    private static final Duration HOLD_KEPT = Duration.ofDays(1);
 
     private HostStateForm() {
     }
@@ -257,6 +259,12 @@ public final class HostStateForm {
         }
         if (node.path(HOLD_UNTIL).canConvertToLong()) {
             Instant hold = Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong());
+            if (node.path(WRITTEN).canConvertToLong()) {
+                // a hold keeps a state at most a day past when it was written
+                Instant written = Instant.ofEpochMilli(node.get(WRITTEN).asLong());
+                Instant most = written.plus(HOLD_KEPT);
+                hold = hold.isAfter(most) ? most : hold;
+            }
             until = until == null || hold.isAfter(until) ? hold : until;
         }
         return Optional.ofNullable(until);

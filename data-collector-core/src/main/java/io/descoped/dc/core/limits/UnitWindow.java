@@ -170,8 +170,9 @@ final class UnitWindow {
             // kept for another window: nothing of it fits this one
             return;
         }
-        for (int i = 0; i < kept.units().length; i++) {
-            add(Math.multiplyExact(kept.first() + i, bucketMillis), kept.units()[i]);
+        long[] units = kept.units();
+        for (int i = 0; i < units.length; i++) {
+            add(Math.multiplyExact(kept.first() + i, bucketMillis), units[i]);
         }
     }
 
@@ -184,12 +185,37 @@ final class UnitWindow {
     }
 
     /**
-     * The buckets of a window as a store keeps them.
-     *
-     * @param first  the index of the first bucket (its start divided by its length)
-     * @param millis the length of a bucket, in milliseconds
-     * @param units  the units of each bucket, from the first
+     * The buckets of a window as a store keeps them: a value of the moment it is taken, never compared (it holds an
+     * array).
      */
-    record Buckets(long first, long millis, long[] units) {
+    static final class Buckets {
+        private final long first;
+        private final long millis;
+        private final long[] units;
+
+        /**
+         * Buckets.
+         *
+         * @param first  the index of the first bucket (its start divided by its length)
+         * @param millis the length of a bucket, in milliseconds
+         * @param units  the units of each bucket, from the first
+         */
+        Buckets(long first, long millis, long[] units) {
+            this.first = first;
+            this.millis = millis;
+            this.units = units.clone();
+        }
+
+        long first() {
+            return first;
+        }
+
+        long millis() {
+            return millis;
+        }
+
+        long[] units() {
+            return units.clone();
+        }
     }
 }

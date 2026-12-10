@@ -593,7 +593,8 @@ are spent waits for them, at most `data.collector.limits.budget-wait` (1 hour). 
 fails, and the task's work on that host ends. When the source says what is left and when it renews (`left from
 header`, `renews from header`), dc holds to the lower of its own count and the source's. A `429` or `503` whose
 `Retry-After` is longer than `data.collector.http.retry-after.max`, from a host with a budget, holds the budget until
-then instead of failing the request. The [language](../language/api.md#budgets-and-costs) has the details.
+then instead of failing the request, at most the longest window of the host's budgets and never more than a day;
+`DELETE /limits/<host>` ends a hold. The [language](../language/api.md#budgets-and-costs) has the details.
 
 ### When a host is busy
 

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -45,6 +46,8 @@ final class Spending {
     static final int BURST_SHARE = 60;
 
     private static final long NONE = Long.MIN_VALUE;
+    // the longest a hold lasts, whatever the windows
+    private static final long LONGEST_HOLD = Duration.ofDays(1).toMillis();
 
     // every budget seen on the host, by its window: those no run declares now have no units, and only count
     private final Map<Key, Count> budgets = new LinkedHashMap<>();
@@ -339,12 +342,71 @@ final class Spending {
 
     /**
      * Holds every start until a time: the source said, with a long {@code Retry-After}, that its budget is spent until
-     * then.
+     * then. A hold lasts at most the longest window of the host's budgets, and never more than a day: a source whose
+     * quota is spent longer than its window says what dc cannot use.
      *
      * @param until the time
+     * @param now   the time now
      */
-    void hold(long until) {
-        holdUntil = Math.max(holdUntil, until);
+    void hold(long until, long now) {
+        holdUntil = Math.max(holdUntil, Math.min(until, plus(now, Math.min(longest(), LONGEST_HOLD))));
+    }
+
+    /**
+     * Ends a hold in force now, as an operator clears a host's block.
+     *
+     * @param now the time
+     * @return {@code true} when a hold was in force
+     */
+    boolean clearHold(long now) {
+        boolean held = holdUntil > now;
+        holdUntil = NONE;
+        return held;
+    }
+
+    /**
+     * A time so many milliseconds after another, saturating: never past {@link Long#MAX_VALUE} or before
+     * {@link Long#MIN_VALUE}.
+     *
+     * @param at     the time, in milliseconds
+     * @param millis the milliseconds
+     * @return the time
+     */
+    static long plus(long at, long millis) {
+        long sum = at + millis;
+        if (((at ^ sum) & (millis ^ sum)) < 0) {
+            return millis > 0 ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+        return sum;
+    }
+
+    /**
+     * The milliseconds of a time since the epoch, saturating: a time past what a {@code long} holds is the most it
+     * holds.
+     *
+     * @param instant the time
+     * @return the milliseconds
+     */
+    static long millis(Instant instant) {
+        try {
+            return instant.toEpochMilli();
+        } catch (ArithmeticException _) {
+            return instant.isAfter(Instant.EPOCH) ? Long.MAX_VALUE : Long.MIN_VALUE;
+        }
+    }
+
+    /**
+     * The milliseconds of a duration, saturating.
+     *
+     * @param duration the duration, not negative
+     * @return the milliseconds
+     */
+    static long millis(Duration duration) {
+        try {
+            return duration.toMillis();
+        } catch (ArithmeticException _) {
+            return Long.MAX_VALUE;
+        }
     }
 
     /**
@@ -427,7 +489,7 @@ final class Spending {
                 count.sourceEnds = one.sourceEnds();
             }
         }
-        hold(holdUntil);
+        hold(holdUntil, now);
         advance(now);
     }
 

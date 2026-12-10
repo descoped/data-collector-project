@@ -71,6 +71,8 @@ final class Gate {
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
+    // the longest single wait of an attempt, in milliseconds: a hundred years, which it looks again after
+    private static final long LONGEST_WAIT_MILLIS = Duration.ofDays(36_500).toMillis();
     // the attempts waiting, in the order they came
     private final ArrayDeque<Waiter> waiting = new ArrayDeque<>();
     // the runs that use the host, with their caps, places, settings and the blocks they met
@@ -291,7 +293,7 @@ final class Gate {
                     Spending.Earliest earliest = spending.earliest(wall, charge);
                     long wait = earliest.at() == Long.MAX_VALUE ? Long.MAX_VALUE : earliest.at() - wall;
                     Duration most = mine == null ? LimitSettings.BUDGET_WAIT : mine.settings.budgetWait();
-                    if (wait == Long.MAX_VALUE || wait > most.toMillis()) {
+                    if (wait == Long.MAX_VALUE || wait > Spending.millis(most)) {
                         String what = spent(earliest.by());
                         HostBudgetSpentException spent = new HostBudgetSpentException(host, what,
                                 wait == Long.MAX_VALUE ? null : Duration.ofMillis(wait));
@@ -313,7 +315,8 @@ final class Gate {
                         continue;
                     }
                     if (wait > 0) {
-                        at = later(at, now + Duration.ofMillis(wait).toNanos());
+                        // a wait within budget-wait, never one a nanosecond clock cannot add
+                        at = later(at, now + Math.min(wait, LONGEST_WAIT_MILLIS) * 1_000_000L);
                     }
                 }
                 if (at - now > 0) {
@@ -387,47 +390,61 @@ final class Gate {
      */
     void release(Object run, Admission admission, Answer answer, Reading reading, List<Change> tell) {
         lock.lock();
+        long now = clocks.now();
         try {
             inFlight--;
-            long now = clocks.now();
-            long wall = wall(now);
-            if (spending.budgeted()) {
-                spendingChanges++;
-            }
-            if (answer == null) {
-                spending.givenUp(admission.spend());
-            } else {
-                spending.answered(wall, admission.spend(), reading == null ? 0 : reading.added());
-                if (reading != null) {
-                    for (Word word : reading.words()) {
-                        spending.said(wall, word.key(), word.left(), word.renews());
-                    }
-                }
-            }
-            if (answer != null && spending.budgeted() && answer.outcome() == Outcome.BUSY_TOLD
-                    && answer.retryAfter().isPresent() && answer.retryAfter().get().compareTo(longestPause(run)) > 0) {
-                spending.hold(wall + answer.retryAfter().get().toMillis());
-                tell.add(new Change.Held(answer.retryAfter().get()));
-                answer = Answer.of(Outcome.OTHER, answer.why() + ", the source's quota");
-            }
-            if (answer != null) {
+            Answer told = spent(run, admission, answer, reading, wall(now), tell);
+            if (told != null) {
                 Block before = decision.block();
                 Sample sample = new Sample(admission.startNanos(), later(admission.startNanos(), now),
-                        answer.outcome(), answer.retryAfter(), admission.inFlight(), admission.generation());
+                        told.outcome(), told.retryAfter(), admission.inFlight(), admission.generation());
                 Decision next = controller.onSample(now, sample);
                 if (next.block() != null && (before == null || before.count() != next.block().count())) {
-                    blockWhy = answer.why();
+                    blockWhy = told.why();
                 }
-                apply(next, answer.why(), now, run, true, tell);
+                apply(next, told.why(), now, run, true, tell);
             }
-            windows(tell);
-            if (runs.isEmpty() && inFlight == 0) {
-                idleSinceNanos = now;
-            }
-            signalFirst();
         } finally {
-            lock.unlock();
+            // whatever failed above, the place is given back, and the attempts waiting look again
+            try {
+                windows(tell);
+            } finally {
+                if (runs.isEmpty() && inFlight == 0) {
+                    idleSinceNanos = now;
+                }
+                signalFirst();
+                lock.unlock();
+            }
         }
+    }
+
+    // takes in what an answer says of the host's budgets, under the lock: its units, the source's word, and a hold of
+    // a Retry-After longer than the longest pause; gives the answer the controller reads, which a hold makes no word on
+    // how much the host takes at once
+    private Answer spent(Object run, Admission admission, Answer answer, Reading reading, long wall,
+                         List<Change> tell) {
+        if (spending.budgeted()) {
+            spendingChanges++;
+        }
+        if (answer == null) {
+            spending.givenUp(admission.spend());
+            return null;
+        }
+        spending.answered(wall, admission.spend(), reading == null ? 0 : reading.added());
+        if (reading != null) {
+            for (Word word : reading.words()) {
+                spending.said(wall, word.key(), word.left(), word.renews());
+            }
+        }
+        if (spending.budgeted() && answer.outcome() == Outcome.BUSY_TOLD && answer.retryAfter().isPresent()
+                && answer.retryAfter().get().compareTo(longestPause(run)) > 0) {
+            // bounded by the longest window of the host's budgets, and a day, before any sum: a Retry-After may hold
+            // more seconds than a long
+            spending.hold(Spending.plus(wall, Spending.millis(answer.retryAfter().get())), wall);
+            tell.add(new Change.Held(Duration.ofMillis(Math.max(0, spending.holdUntil() - wall))));
+            return Answer.of(Outcome.OTHER, answer.why() + ", the source's quota");
+        }
+        return answer;
     }
 
     /**
@@ -762,7 +779,8 @@ final class Gate {
     }
 
     /**
-     * Ends the block in force now, as its cool-down would: the next attempt probes the host at 1 at once. Every
+     * Ends the block in force now, as its cool-down would: the next attempt probes the host at 1 at once; and a hold of
+     * the host's budgets (a long {@code Retry-After}), so the next attempt probes whether the quota is spent. Every
      * attempt waiting looks again.
      * <p>
      * An operator's action ({@code DELETE /limits/<host>}), which {@link HostLimiters#clearBlock} logs at INFO: it tells
@@ -770,18 +788,24 @@ final class Gate {
      * told, and no run's count of the blocks it met changes, so a run whose work on the host its blocks ended stays
      * ended.
      *
-     * @return {@code true} when a block was in force
+     * @return {@code true} when a block or a hold was in force
      */
     boolean clearBlock() {
         lock.lock();
         try {
             Controller.Cleared cleared = controller.onClear(clocks.now());
             decision = cleared.decision();
+            boolean held = spending.clearHold(wall(clocks.now()));
+            if (held) {
+                spendingChanges++;
+            }
             if (cleared.cleared()) {
                 blockWhy = "";
+            }
+            if (cleared.cleared() || held) {
                 waiting.forEach(waiter -> waiter.condition.signal());
             }
-            return cleared.cleared();
+            return cleared.cleared() || held;
         } finally {
             lock.unlock();
         }
@@ -1004,6 +1028,15 @@ final class Gate {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * The time now on the limiter's wall clock, as the gate's budgets count it.
+     *
+     * @return the time
+     */
+    Instant wallNow() {
+        return clocks.wallOf(clocks.now());
     }
 
     // a monotonic time on the wall clock, in milliseconds since the epoch

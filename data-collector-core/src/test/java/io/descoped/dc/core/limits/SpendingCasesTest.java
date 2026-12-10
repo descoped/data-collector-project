@@ -189,8 +189,9 @@ class SpendingCasesTest {
                     events.add(new Said(now, word.budget(), word.left(), renewsAt));
                 }
                 if (attempt.holdFor() > 0) {
-                    spending.hold(now + attempt.holdFor());
-                    events.add(new Held(now, now + attempt.holdFor()));
+                    spending.hold(now + attempt.holdFor(), now);
+                    // a hold lasts at most the longest window
+                    events.add(new Held(now, now + Math.min(attempt.holdFor(), generated.longest())));
                 }
             }
             if (next == generated.attempts().size() && inFlight.isEmpty()) {

@@ -53,7 +53,7 @@ The server answers HTTP on one port, `http.port` (9990 in the image), on the add
 | `GET` | `/language/{feature}/{version}` | The document of one feature, for tools. See [The language](#the-language). |
 | `GET` | `/limits` | Each host the host limiter holds, with its state. See [Limits per host](#limits-per-host). |
 | `GET` | `/limits/{host}` | The state of one host. See [Limits per host](#limits-per-host). |
-| `DELETE` | `/limits/{host}` | Ends the block in force of a host. See [End a block](#end-a-block). |
+| `DELETE` | `/limits/{host}` | Ends the block, and a hold of the budgets, in force of a host. See [End a block](#end-a-block). |
 | `GET` | `/health`, `/health/alive`, `/health/ready` | Health. See [Health](#health). |
 | any | `/ping` | Answers 200. See [Ping](#ping). |
 | `GET` | `/metrics`, `/metrics/-/healthy` | Metrics in the Prometheus text format. See [Metrics](#metrics). |
@@ -1043,13 +1043,15 @@ Content-Type: application/json
 ### End a block
 
 `DELETE /limits/{host}` ends the block in force of a host now, as its cool-down would. The next request probes the
-host at one at once. The block is ended in memory and in the store of host state, and the server logs it at `INFO`.
+host at one at once. It also ends a hold of the host's [budgets](../language/api.md#budgets-and-costs) (a `Retry-After`
+longer than `data.collector.http.retry-after.max`), so the next request probes whether the quota is still spent. The
+block and the hold are ended in memory and in the store of host state, and the server logs it at `INFO`.
 
 | Status | Body | When |
 |---|---|---|
-| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block was in force and is ended. |
+| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block or a hold was in force and is ended. |
 | 404 Not Found | `{"message": "The host limiter holds nothing for that host"}` | The limiter and its store hold nothing for the host. |
-| 409 Conflict | `{"message": "The host has no block in force"}` | The host has no block in force. |
+| 409 Conflict | `{"message": "The host has no block or hold in force"}` | The host has no block, and no hold of its budgets, in force. |
 
 ```console
 $ curl -i -H "$AUTH" -X DELETE $DC/limits/data.brreg.no
@@ -1060,7 +1062,7 @@ HTTP/1.1 409 Conflict
 Content-Type: application/json
 
 {
-  "message": "The host has no block in force"
+  "message": "The host has no block or hold in force"
 }
 ```
 

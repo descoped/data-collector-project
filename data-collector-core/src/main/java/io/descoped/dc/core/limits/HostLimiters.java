@@ -440,14 +440,15 @@ public final class HostLimiters {
     }
 
     /**
-     * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once. A block
-     * the store keeps of a host the registry has no gate for is ended in the store; on a shared store, the block is
-     * ended in the host's budget too, and the other instances end it at their next renewal. Logged at INFO, by the
-     * host's name alone.
+     * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once; and a hold
+     * of its budgets (a long {@code Retry-After}), so the next attempt probes whether the quota is still spent. A block
+     * or a hold the store keeps of a host the registry has no gate for is ended in the store; on a shared store, the
+     * block is ended in the host's budget too, and the other instances end it at their next renewal. Logged at INFO, by
+     * the host's name alone.
      *
      * @param host the host, in any case
-     * @return whether a block was in force and is ended; {@code false} also when the registry holds nothing for the
-     * host
+     * @return whether a block or a hold was in force and is ended; {@code false} also when the registry holds nothing
+     * for the host
      * @throws IllegalStateException when the block kept of a host without a gate, or the block of a shared budget,
      *                               cannot be ended in the store
      */
@@ -459,7 +460,7 @@ public final class HostLimiters {
         }
         boolean cleared = clear(key);
         if (cleared) {
-            LOG.info("The block of the host {} is cleared: its next attempt probes it", key);
+            LOG.info("The block or hold of the host {} is cleared: its next attempt probes it", key);
         }
         return cleared;
     }
@@ -514,7 +515,7 @@ public final class HostLimiters {
             }
             Instant now = clocks.wall().instant();
             Optional<StoredHost> kept = handed != null ? fresh(handed.state()) : read(host, false);
-            if (kept.isEmpty() || !kept.get().blockedAt(now)) {
+            if (kept.isEmpty() || !kept.get().blockedAt(now) && !heldAt(kept.get(), now)) {
                 return false;
             }
             Pending write;
@@ -523,7 +524,7 @@ public final class HostLimiters {
                     // a gate was made, or a write of the host was handed or done, since it was read: look again
                     continue;
                 }
-                write = new Pending(kept.get().withoutBlock().writtenAt(now), store.get());
+                write = new Pending(kept.get().withoutBlock().withoutHold().writtenAt(now), store.get());
                 pending.put(host, write);
             }
             try {
@@ -1095,6 +1096,11 @@ public final class HostLimiters {
         } catch (RuntimeException e) {
             failed("The store {} cannot be swept: {}", from.name(), e);
         }
+    }
+
+    // whether a state holds a hold of its budgets in force at a time
+    private static boolean heldAt(StoredHost state, Instant now) {
+        return state.holdUntil() != null && state.holdUntil().isAfter(now);
     }
 
     // a time so long before another, or the least time there is

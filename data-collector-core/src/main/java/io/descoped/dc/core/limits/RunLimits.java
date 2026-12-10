@@ -342,6 +342,16 @@ public final class RunLimits implements AutoCloseable {
         void read(long added, List<BudgetWord> words);
 
         /**
+         * The time now on the limiter's wall clock, against which a source's word on when a budget renews (so many
+         * seconds from now) is read.
+         *
+         * @return the time
+         */
+        default Instant now() {
+            return Instant.now();
+        }
+
+        /**
          * Gives the place back.
          */
         @Override
@@ -400,10 +410,15 @@ public final class RunLimits implements AutoCloseable {
         }
 
         @Override
+        public Instant now() {
+            return gate.wallNow();
+        }
+
+        @Override
         public void read(long added, List<BudgetWord> words) {
             reading = new Gate.Reading(added, words.stream().map(word -> new Gate.Word(new Spending.Key(
                     word.budget().window(), word.budget().fixed()), word.left(),
-                    word.renews() == null ? null : word.renews().toEpochMilli())).toList());
+                    word.renews() == null ? null : Spending.millis(word.renews()))).toList());
         }
 
         @Override

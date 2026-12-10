@@ -65,8 +65,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   costs (`cost 1 plus 1 per item jq '.results[]'`, `cost 0 or header "X-Cost" for post "/graphql"`), and what the
   source says is left and when it renews (`left from header`, `renews from header`, structured headers too). dc
   spends the units evenly, waits for them within `data.collector.limits.budget-wait`, and else ends the run's work
-  on the host ([limits]). What was spent outlives a restart; `GET /limits` and the dry run show the budgets and a
-  request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total` count them.
+  on the host ([limits]). A long `Retry-After` holds the budget (at most its longest window, and a day), and
+  `DELETE /limits/<host>` ends a hold as it ends a block. What was spent outlives a restart; `GET /limits` and the dry
+  run show the budgets and a request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total` count them.
 - What the limiter learned, and a block, outlive a restart. Several instances of dc can share a host's budget through
   PostgreSQL, with the plug-in `data-collector-limits-postgres`, which is not in the image ([instances]).
 

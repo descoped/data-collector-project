@@ -206,11 +206,30 @@ class SpendingTest {
     @Test
     void thatAHoldStopsEveryStartUntilItsTime() {
         Spending spending = of(MINUTE, 6_000);
-        spending.hold(T0 + 30_000);
+        spending.hold(T0 + 30_000, T0);
         Earliest earliest = spending.earliest(T0, Charge.ONE);
         assertEquals(T0 + 30_000, earliest.at());
         assertEquals(T0 + 30_000, (long) spending.views(T0).getFirst().holdUntil());
         assertEquals(T0 + 30_000, spending.earliest(T0 + 30_000, Charge.ONE).at());
+    }
+
+    // a hold lasts at most the longest window of the host's budgets, and never more than a day; an operator's clear
+    // ends it
+    @Test
+    void thatAHoldIsBoundedByTheLongestWindowAndCleared() {
+        Spending spending = of(MINUTE, 6_000);
+        spending.hold(Long.MAX_VALUE, T0);
+        assertEquals(T0 + 60_000, (long) spending.views(T0).getFirst().holdUntil(), "a minute's window");
+        assertTrue(spending.clearHold(T0 + 1));
+        assertNull(spending.views(T0 + 1).getFirst().holdUntil());
+        assertEquals(T0 + 1, spending.earliest(T0 + 1, Charge.ONE).at(), "the next attempt probes");
+        assertFalse(spending.clearHold(T0 + 2), "no hold in force");
+        Spending daily = of(new Key(Duration.ofDays(2), false), 6_000);
+        daily.hold(Long.MAX_VALUE, T0);
+        assertEquals(T0 + Duration.ofDays(1).toMillis(), (long) daily.views(T0).getFirst().holdUntil(), "a day");
+        assertEquals(Long.MAX_VALUE, Spending.plus(Long.MAX_VALUE - 1, 5), "saturating");
+        assertEquals(Long.MAX_VALUE, Spending.millis(java.time.Instant.MAX));
+        assertEquals(Long.MAX_VALUE, Spending.millis(Duration.ofSeconds(Long.MAX_VALUE)));
     }
 
     @Test

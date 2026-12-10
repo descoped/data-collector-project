@@ -124,7 +124,7 @@ class LimitsControllerTest {
 
         ResponseHelper<String> again = client.delete("/limits/localhost");
         assertEquals(409, again.response().statusCode(), again.body());
-        assertEquals("The host has no block in force", json(again.body()).get("message").textValue());
+        assertEquals("The host has no block or hold in force", json(again.body()).get("message").textValue());
     }
 
     @Test

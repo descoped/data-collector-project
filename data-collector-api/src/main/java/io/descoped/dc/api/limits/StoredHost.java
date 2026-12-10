@@ -73,6 +73,15 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
     }
 
     /**
+     * The same state without a hold of its budgets: an operator cleared it.
+     *
+     * @return the state
+     */
+    public StoredHost withoutHold() {
+        return new StoredHost(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, written, spent, null);
+    }
+
+    /**
      * The same state without its ceiling: it rose again.
      *
      * @return the state

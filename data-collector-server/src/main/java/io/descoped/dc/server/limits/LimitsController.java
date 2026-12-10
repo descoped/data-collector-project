@@ -23,8 +23,9 @@ import java.util.Set;
  * the store of host state keeps that it holds no gate for, marked {@code "stored": true}, as the health section
  * {@code host-limits} does; {@code GET /limits/<host>} gives one host, or {@code 404} when the limiter and its store
  * hold nothing for it. {@code DELETE /limits/<host>} ends the block in force of a host now, as its cool-down would (the
- * next attempt probes the host at 1 at once), in memory and in the store, and is logged at INFO: {@code 200} with the
- * host's state when a block was ended, {@code 409} when the host has no block in force, {@code 404} when the limiter
+ * next attempt probes the host at 1 at once), and a hold of its budgets (a long {@code Retry-After}), in memory and in
+ * the store, and is logged at INFO: {@code 200} with the host's state when a block or a hold was ended, {@code 409}
+ * when the host has neither in force, {@code 404} when the limiter
  * and its store hold nothing for it. What the limiter learned and a block outlive a restart in the store (the
  * server's LMDB). Another method, or a path below a host, is {@code 400} with an empty body. Authenticated as every
  * endpoint is; an answer holds host names and numbers only, never a URL, a header or a body.
@@ -94,7 +95,7 @@ public class LimitsController implements Controller {
                 return;
             }
             if (!cleared) {
-                message(exchange, 409, "The host has no block in force");
+                message(exchange, 409, "The host has no block or hold in force");
                 return;
             }
             ObjectNode answer = JSON.createObjectNode();

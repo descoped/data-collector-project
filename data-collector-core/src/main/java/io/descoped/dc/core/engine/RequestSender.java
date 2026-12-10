@@ -907,7 +907,7 @@ public final class RequestSender {
                     prepared.stored(sent.url()), prepared.stored(fetched.url()), attempts.hops, fetched.status(),
                     masking.headers(sent.headers().asMap()), given.asMap(), contentType, duration, attempts.details,
                     kind.label()), fetched.url(), new Fetched.Shown(prepared.shown(sent.url()),
-                    prepared.shown(fetched.url())), attempts.file, Doc.response(response.body(), kind));
+                    prepared.shown(fetched.url())), attempts.file, attempts.document(response, kind));
         }
         DocumentKind kind = kind(response, attempts.file);
         FetchInfo info = FetchInfo.http(List.of(), prepared.stored(sent.url()), response.statusCode(),
@@ -917,7 +917,7 @@ public final class RequestSender {
         return new Fetched(response, attempts.hops == 0 ? info
                 : info.redirected(prepared.stored(attempts.finalUrl), attempts.hops), finalUrl,
                 new Fetched.Shown(prepared.shown(sent.url()), prepared.shown(finalUrl)), attempts.file,
-                Doc.response(response.body(), kind));
+                attempts.document(response, kind));
     }
 
     // the kind of the document of an answer: of its body, or of the first bytes of the file of an item stream
@@ -1253,6 +1253,9 @@ public final class RequestSender {
         private String finalUrl;
         private int hops;
         private boolean sessionSent;
+        // the document of the answer a cost line read last, and that answer
+        private Doc read;
+        private Response readOf;
 
         Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
                  FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
@@ -1723,7 +1726,9 @@ public final class RequestSender {
             }
             RunLimits.Pass pass;
             try {
-                pass = limits.enter(hop.url(), hop.method().name());
+                // costed by the method it is sent with: a crawl's question before it renders is a HEAD
+                boolean head = hop.method() == Method.GET && prepared.crawling != null && prepared.crawling.head();
+                pass = limits.enter(hop.url(), head ? "HEAD" : hop.method().name());
                 lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1783,9 +1788,9 @@ public final class RequestSender {
             }
         }
 
-        // what an answer says of its host's budgets: what its cost line reads of it, and the source's word on each
-        // budget the text declares. A login's answer is never read, and what cannot be read adds nothing: reading a
-        // cost never fails a request
+        // what an answer says of its host's budgets: what its cost line reads of a 2xx answer, and the source's word on
+        // each budget the text declares. A login's answer is never read, and what cannot be read adds nothing: reading
+        // a cost never fails a request
         private void readBudgets(RunLimits.Pass pass, Response response) {
             Cost line = pass.cost();
             boolean reads = line != null && line.reading() != null;
@@ -1794,7 +1799,8 @@ public final class RequestSender {
             }
             Map<String, List<String>> headers = response.headers().asMap();
             long added = 0;
-            if (reads) {
+            int status = response.statusCode();
+            if (reads && status >= 200 && status < 300) {
                 try {
                     added = added(line, response, headers);
                 } catch (RuntimeException e) {
@@ -1802,7 +1808,7 @@ public final class RequestSender {
                             e.getClass().getSimpleName());
                 }
             }
-            Instant now = Instant.now();
+            Instant now = pass.now();
             List<RunLimits.BudgetWord> words = new ArrayList<>();
             for (UnitBudget budget : pass.budgets()) {
                 Long left = budget.left() == null ? null : BudgetHeaders.number(headers, budget.left());
@@ -1837,9 +1843,24 @@ public final class RequestSender {
             };
         }
 
-        private static Doc document(Response response) {
-            byte[] body = response.body() == null ? new byte[0] : response.body();
-            return Doc.response(body, DocumentKind.of(FetchedResponse.contentType(response), body));
+        // the document of the request's answer for its steps: the one a cost line read of it, when one did and it is of
+        // the same kind (not an item stream's file)
+        Doc document(Response response, DocumentKind kind) {
+            if (readOf == response && read != null && file == null && read.kind() == kind) {
+                return read;
+            }
+            return Doc.response(response.body(), kind);
+        }
+
+        // the document of an answer a cost line reads, made once: the step reads the same one when the answer is the
+        // request's
+        private Doc document(Response response) {
+            if (readOf != response) {
+                byte[] body = response.body() == null ? new byte[0] : response.body();
+                read = Doc.response(body, DocumentKind.of(FetchedResponse.contentType(response), body));
+                readOf = response;
+            }
+            return read;
         }
 
         // the address of each hop checked before it is sent, the first included: a host the text names is the

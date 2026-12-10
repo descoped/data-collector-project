@@ -183,12 +183,64 @@ class BudgetGateTest {
             pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofHours(1)),
                     "status 429 with Retry-After"));
             pass.close();
-            assertEquals(time.wall.get().plus(Duration.ofHours(1)), store.load(HOST).orElseThrow().holdUntil());
+            assertEquals(time.wall.get().plus(Duration.ofMinutes(1)), store.load(HOST).orElseThrow().holdUntil(),
+                    "at most the longest window of the host's budgets");
         }
         HostLimiters after = new HostLimiters(time.clocks, store);
         try (RunLimits limits = run(after, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
             assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
         }
+    }
+
+    // a Retry-After of more seconds than a long holds: the hold is bounded, the place is given back and the answer
+    // told, and the next attempt ends the run's work on the host as any hold past budget-wait does
+    @Test
+    void aHugeRetryAfterIsBoundedAndThePlaceGivenBack() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits limits = run(registry, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            Duration huge = RetryAfter.parse("99999999999999999999", Instant.now());
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(huge), "status 429 with Retry-After"));
+            pass.close();
+            assertEquals(0, limits.openPasses());
+            assertEquals(0, registry.openPasses());
+            HostState host = registry.host(HOST).orElseThrow();
+            assertEquals(0, host.inFlight());
+            Duration held = host.budgets().getFirst().heldFor();
+            assertTrue(held.compareTo(Duration.ofMinutes(1)) <= 0, "bounded by the window: " + held);
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+        }
+    }
+
+    // an operator's clear of a host ends a hold as it ends a block: in the gate, and in the store for a host without
+    // one, and the next attempt probes the host
+    @Test
+    void aClearEndsAHoldInTheGateAndTheStore() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        HostLimiters registry = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(registry, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofMinutes(30)), "status 429"));
+            pass.close();
+        }
+        try (RunLimits limits = run(registry, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            assertTrue(registry.clearBlock(HOST), "a hold was in force");
+            ok(limits.enter(URL));
+            assertNull(registry.host(HOST).orElseThrow().budgets().getFirst().heldFor());
+        }
+        assertNull(store.load(HOST).orElseThrow().holdUntil(), "written without it");
+
+        HostLimiters other = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(other, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofMinutes(30)), "status 429"));
+            pass.close();
+        }
+        HostLimiters restarted = new HostLimiters(time.clocks, store);
+        assertTrue(restarted.clearBlock(HOST), "a hold kept of a host without a gate");
+        assertNull(store.load(HOST).orElseThrow().holdUntil());
+        assertFalse(restarted.clearBlock(HOST), "nothing in force");
     }
 
     // what the health shows of a budget, and what a run tells: a wait for its units and the end of its work
