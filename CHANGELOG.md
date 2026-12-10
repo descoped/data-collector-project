@@ -242,6 +242,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   the HTTP client refuses is named, never quoted. Error messages give a document's size and type, never its content.
   The task setting `debug` logs whole documents, and `data.collector.print-specification` logs a secret written into a
   body or a URL's path as written.
+- **A redirect to another origin is kept by its origin alone** ([redirects]): `https://files.example/****` in the
+  manifest's `final-url`, the logs (`debug` too), a failure and `/health`. A pre-signed download carries a signature,
+  in its path or its query, that gives the file to anyone who holds it while it lasts. A redirect to the request's own
+  origin is kept as it is, and a crawl keeps its final URL whole: it is the document's identity, which a recrawl reads
+  back. A journey's page at another origin than the journey's is kept the same way.
 - Topic names are checked, and a rawdata dump writes positions and content keys as safe file names. XML with a
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
@@ -265,6 +270,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
 [storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store
 [guard]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-address-guard
+[redirects]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#redirects-and-credentials
 [certificates]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#a-pkcs12-archive
 [encryption]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#encryption-of-content
 [token]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-servers-token

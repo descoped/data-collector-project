@@ -68,17 +68,20 @@ final class Acceptance {
      *
      * @param request   the request
      * @param response  the answer
+     * @param url       the URL dc sent the request that got the answer to: the request's, or the last hop's of its
+     *                  redirects, as the text and the redirects gave it (never another base URL the host mapping
+     *                  sends it to)
      * @param variables the variables, which a query's bindings read
      * @throws HttpErrorException if the answer is not accepted
      * @throws RuntimeException   the failure of a query that cannot read the body
      */
-    void check(Request request, Response response, Map<String, Object> variables) {
+    void check(Request request, Response response, String url, Map<String, Object> variables) {
         int status = response.statusCode();
         List<AcceptWhen> conditions = accepted.get(status);
         if (conditions != null && (conditions.isEmpty() || anyHolds(conditions, response, variables))) {
             return;
         }
-        throw refused(request, response, status);
+        throw refused(request, response, url, status);
     }
 
     /**
@@ -106,16 +109,16 @@ final class Acceptance {
     }
 
     // the message reaches logs and /health: secret headers are masked, and the body is given by length and type only
-    private HttpErrorException refused(Request request, Response response, int status) {
+    private HttpErrorException refused(Request request, Response response, String url, int status) {
         // a code without a name is reported with its number
         String reason = HttpStatus.find(status).map(HttpStatus::reason).orElse("Unknown status");
         if (LOG.isDebugEnabled()) {
-            LOG.debug("Body of the response with status {} from {}:\n{}", status, Masking.url(shown.apply(response.url())),
+            LOG.debug("Body of the response with status {} from {}:\n{}", status, Masking.url(shown.apply(url)),
                     new String(response.body(), StandardCharsets.UTF_8));
         }
         return new HttpErrorException(String.format(
                 "Error dealing with response: %s [%s]\u00A0%s%nBody: %s%nRequestHeaders:[%n\t%s%n]%nResponseHeaders:[%n\t%s%n]",
-                Masking.url(shown.apply(response.url())), status, reason, Masking.body(response.body(), response.headers()),
+                Masking.url(shown.apply(url)), status, reason, Masking.body(response.body(), response.headers()),
                 headers(request.headers().asMap()), headers(response.headers().asMap())));
     }
 

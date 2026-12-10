@@ -187,6 +187,36 @@ class CrawlRunTest {
         }
     }
 
+    // a crawl keeps the URL a redirect led to whole in the manifest, at another origin of its scope too, a signature
+    // in its path and its query included: it is the document's identity, which a recrawl reads back. A request that is
+    // not a crawl's stores such a hop by its origin alone (RedirectsTest)
+    @Test
+    void aRedirectToAnotherOriginOfTheScopeIsKeptWhole() throws InterruptedException {
+        String signed = FILES + "/open/sig-in-the-path-7f3a/doc?X-Amz-Signature=sig-in-the-query-9c1d";
+        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\n"))
+                .serve(FILES + "/robots.txt", Page.text("User-agent: *\n"))
+                .serve(SITE + "/sitemap.xml", Page.xml(urlset("/fine")))
+                .serve(SITE + "/", Page.html("<html>start</html>"))
+                .serve(SITE + "/fine", Page.redirect(302, signed))
+                .serve(signed, Page.html("<html>open</html>"));
+        try (EngineCase crawl = crawlCase()) {
+            Ending ending = crawl.run(text("""
+                    within "/"
+                    within "https://files.site.test/"
+                    sitemaps from "/sitemap.xml\""""));
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("/ stored +document", "/fine stored +document"), stream(crawl));
+            Message fine = crawl.messages("site").get(1);
+            List<String> finalUrls = new ArrayList<>();
+            json(fine.text("manifest.json")).forEach(entry -> {
+                if (entry.get("metadata").has("final-url")) {
+                    finalUrls.add(entry.get("metadata").get("final-url").asText());
+                }
+            });
+            assertEquals(List.of(signed), finalUrls, fine.text("manifest.json"));
+        }
+    }
+
     @Test
     void aRedirectTheOverrideAllowsIsFollowed() throws InterruptedException {
         layOutRedirects();

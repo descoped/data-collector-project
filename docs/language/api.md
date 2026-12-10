@@ -886,9 +886,11 @@ that every hop is under the host limiter, the origins of the credentials and the
   request's URL whose scheme and host come before its first `${`. `https://api.example.no/v1/${id}` writes
   `api.example.no`. `${link}` and `https://${host}/v1` write none.
 - **On the stream.** The manifest keeps the URL the request asked for (`url`). When a redirect was followed, it also
-  has `final-url`, the URL of the last hop, and `redirects`, how many hops there were. The status, the headers given
-  and the body are the last hop's, and the request headers are those of the request's own URL. A page's `next` and
-  the queries read the last hop's answer.
+  has `final-url`, the URL of the last hop, and `redirects`, how many hops there were. A last hop at another origin
+  than the request's is kept by its origin alone, `https://files.example/****`: a pre-signed download's URL carries a
+  signature that works as a credential while it lasts. The logs and a failure show it the same way; a crawl keeps it
+  whole ([crawl 1](crawl.md)). The status, the headers given and the body are the last hop's, and the request headers
+  are those of the request's own URL. A page's `next` and the queries read the last hop's answer.
 - **A fetcher** follows no redirect of its own. dc follows one it gives with the same fetcher, under the same rules
   ([Fetchers](#fetchers)).
 - The requests that dc makes for an `oauth` login follow no redirect. A redirect fails the login ([`auth`](auth.md)).
@@ -1014,7 +1016,8 @@ specification RENDERED "Pages a browser renders" {
   that stops at it fails the request as `http`'s body over the most does (`response.too-large`, no retry).
 - **What is stored.** The body a fetcher gives is stored as `http`'s is, with the content type the fetcher gives, or
   its `Content-Type` header, or else `application/octet-stream`. The manifest of a document fetched through another
-  fetcher has `fetch-info` in place of `http-info`: the fetcher's name (`fetcher`), the URL it ended at (`final-url`),
+  fetcher has `fetch-info` in place of `http-info`: the fetcher's name (`fetcher`), the URL it ended at (`final-url`,
+  by its origin alone when that is another origin than the request's),
   its status when it has one (`status`), and what the fetcher reports (`details`).
 - **Secrets.** An option that reads a setting or a secret name is secret. No option's value is in a log, a message or
   a dry run's answer.

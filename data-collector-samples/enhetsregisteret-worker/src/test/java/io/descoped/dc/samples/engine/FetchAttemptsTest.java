@@ -274,6 +274,33 @@ class FetchAttemptsTest {
                 + "/landing\"") && line.contains("\"redirects\":1")), outcome.lines()::toString);
     }
 
+    // a redirect a fetcher gives to another origin, a pre-signed download whose signature is in its path and its query,
+    // is followed, and the manifest keeps it by its origin alone, as it does for http (the host is named by a limits
+    // for block, so no name is resolved)
+    @Test
+    @Timeout(60)
+    void thatARedirectAFetcherGivesToAnotherOriginIsStoredByItsOriginAlone() throws Exception {
+        String journal = journalName();
+        String signed = "https://files.example.test/sig-in-the-path-7f3a/report?X-Amz-Signature=sig-in-the-query-9c1d";
+        String text = page("location = '" + signed + "', " + ITEMS, "", "").replace("  topic \"files\"\n", """
+                  topic "files"
+                  source "https://site.example.test" {
+                    limits for "https://files.example.test" {
+                      at most 1 at once
+                    }
+                  }
+                """);
+        Outcome outcome = run(text, journal, Map.of());
+
+        assertNull(outcome.failure(), outcome::causes);
+        assertEquals(List.of("https://site.example.test/items", signed), ScriptedFetcher.journal(journal).calls()
+                .stream().map(Call::url).toList());
+        assertTrue(outcome.lines().stream().anyMatch(line -> line.contains("\"final-url\":\"https://files.example.test"
+                + "/****\"")), outcome.lines()::toString);
+        assertTrue(outcome.lines().stream().noneMatch(line -> line.contains("sig-in-the-path-7f3a")
+                || line.contains("sig-in-the-query-9c1d")), outcome.lines()::toString);
+    }
+
     // a redirect a fetcher gives to a private address of a host the text does not name is refused before the fetcher
     // is asked for it
     @Test

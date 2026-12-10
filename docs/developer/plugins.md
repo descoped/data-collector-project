@@ -651,7 +651,7 @@ public List<String> check(Map<String, Object> options) {
 
 | Part | What it is |
 |---|---|
-| `finalUrl` | The URL the fetch ended at: the request's, or one a page's script led to. |
+| `finalUrl` | The URL the fetch ended at: the request's, or one a page's script led to. dc stores and shows one at another origin than the request's by its origin alone, but for a crawl's request. |
 | `status` | The status the source gave, or `OptionalInt.empty()`. A fetch without a status is a success: `accept`, `retry while`, a busy source's wait and a login's `401` act only on a fetch with one. |
 | `headers` | The headers of the answer. |
 | `contentType` | The content type of the body, or `null`: dc then takes the `Content-Type` header, or else `application/octet-stream`. |

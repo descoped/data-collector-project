@@ -429,7 +429,10 @@ The security rules, in summary. [Security](../user/security.md) has what the ope
   resolver is never public.
 - **Nothing secret is shown.** Secrets, `Authorization` headers, configuration values and what a login gives never
   reach logs, exception messages, health, manifests or a dry run's answer. A query language's failure carries no
-  parser's message. The diagnostics of the reader and the checks never quote a string of the text.
+  parser's message. The diagnostics of the reader and the checks never quote a string of the text. A redirect to
+  another origin than the request's is stored and shown by its origin alone, a pre-signed download's signature being a
+  credential while it lasts; a crawl keeps its final URL whole, as the document's identity (`RedirectsTest`,
+  `CrawlRunTest`).
 - **Secrets in guarded memory.** Secret values are read into guarded memory, used inside a callback and closed. A
   text that may hold a secret is put together in a `WipedText`, never a `StringBuilder`. A change to the path of a
   secret changes the table of [Secrets in memory](#secrets-in-memory).

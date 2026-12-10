@@ -552,7 +552,7 @@ Each update becomes one message on the topic `enhetsregister-updates`, at the po
 | `content-type`, `content-length` | the answer's `Content-Type`, and the length of the content as stored |
 | `kind`, `size`, `sha-256` | of a document or a page: its kind (`json`, `xml`, `html`, `pdf` and others), its size and its SHA-256 |
 | `last-modified`, `etag`, `content-encoding` | of a document or a page, when the answer gave them |
-| `final-url`, `redirects` | when dc followed redirects: the URL of the last hop and how many there were |
+| `final-url`, `redirects` | when dc followed redirects: the URL of the last hop and how many there were; a last hop at another origin than the request's by its origin alone (`https://files.example/****`), but in a crawl |
 | `request-duration-nano-time` | how long the request took, in nanoseconds |
 | `correlation-id` | always empty |
 

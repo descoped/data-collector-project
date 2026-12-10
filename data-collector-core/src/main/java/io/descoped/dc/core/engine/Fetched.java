@@ -15,11 +15,13 @@ import java.nio.file.Files;
  *
  * @param response the response
  * @param info     the request's URL, status, masked headers and duration, as the stream keeps them: what a secret wrote
- *                 in a URL is masked
+ *                 in a URL is masked, and the URL of the answer at another origin than the request's is its origin
+ *                 alone, but for a crawl's request
  * @param finalUrl the URL the answer came from, at the end of its redirects, as it was asked: what reads the answer's
  *                 URL (a login's cookies, a crawl's canonical URL) reads this one, never the record's
  * @param shown    the request's URL and the answer's as a log, a failure and {@code /health} are given them: what a
- *                 secret, a setting or a call wrote in them masked, as a dry run shows it
+ *                 secret, a setting or a call wrote in them masked, as a dry run shows it, and the answer's at another
+ *                 origin than the request's by its origin alone, but for a crawl's request
  * @param file     the handler of the file the body went to, or {@code null} when the body is in memory
  * @param document the body as queries read it, with its kind; empty when the body went to a file
  */

@@ -513,12 +513,14 @@ final class JourneyRun {
         FetchedResponse response = new FetchedResponse(page.finalUrl().toString(), headers, page.status(), body,
                 null, contentType);
         DocumentKind kind = DocumentKind.of(contentType, body);
-        FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), url.toString(),
-                page.finalUrl().toString(), 0, page.status(), Map.of(), settings.masking().headers(headers).asMap(),
-                contentType, nanos, page.details(), kind.label());
-        // a journey's URLs read no secret, setting or call, so they are shown as they are
-        return new Fetched(response, info, info.finalUrl(), new Fetched.Shown(info.url(), info.finalUrl()), null,
-                Doc.response(body, kind));
+        // a journey's URLs read no secret, setting or call, so they are shown as they are; the page the browser ended
+        // on at another origin than the journey's (where a redirect led it) is stored and shown by its origin alone
+        String at = page.finalUrl().toString();
+        String ended = Origins.sameOrigin(at, url.toString()) ? at : Origins.originAlone(at);
+        FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), url.toString(), ended, 0, page.status(),
+                Map.of(), settings.masking().headers(headers).asMap(), contentType, nanos, page.details(),
+                kind.label());
+        return new Fetched(response, info, at, new Fetched.Shown(info.url(), ended), null, Doc.response(body, kind));
     }
 
     // the bytes of the page, read from its file when it gave one, which is deleted

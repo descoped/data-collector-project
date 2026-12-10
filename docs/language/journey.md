@@ -320,7 +320,9 @@ A run of a specification with a journey starts with the journey.
    there (`journey.no-session`). A page larger than `data.collector.http.max-body-bytes` fails the run with
    `response.too-large`.
 4. **The steps on the page run** on that page as a request's steps run on its response. Its `items` store their
-   items, and its calls run, with the session of a login from the journey.
+   items, and its calls run, with the session of a login from the journey. The manifest keeps the journey's URL, and
+   the URL of the page in `final-url`: by its origin alone, `https://portal.example/****`, when the browser ended at
+   another origin than the journey's, as a redirect of a request to another origin is kept.
 
 A [dry run](../glossary.md#dry-run) of a journey is refused, as it would open a browser.
 
