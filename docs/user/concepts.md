@@ -2,7 +2,7 @@
 title: "Concepts"
 description: >-
   The ideas dc is built on: specification, features, functions and steps, values, task, topic and position, the
-  stream and its guarantees, pages and resume, the three kinds of source, logins, limits per host, content stores,
+  stream and its guarantees, pages and resume, the collection modes, logins, limits per host, content stores,
   plug-ins.
 order: 2
 section: Start
@@ -12,7 +12,7 @@ section: Start
 
 This document explains what Data Collector (dc) is and the ideas it is built on: the specification and its `uses`
 line, functions and steps, values, settings and secrets, the task, the topic, the position and the content stream
-with its guarantees, pages, page marks and resume, the three kinds of source, logins, the limits dc keeps for each
+with its guarantees, pages, page marks and resume, the collection modes, logins, the limits dc keeps for each
 host, content stores and plug-ins. It is for people who run dc and write specifications, and it is the document to
 read before the guides and the references. A few requests are shown to make an idea concrete. The rules of each word
 of the language are in [the specification language](../language/README.md), every endpoint is in
@@ -381,11 +381,16 @@ These hold for every run, also one that is stopped, fails or crashes, and one th
   the page gives them, and pages in the order they come. An entry that stored nothing is no message, and holds nothing
   back.
 - **Each position once, also after a resume.** A position a run wrote is never written again by a later run of the
-  same feed. A resumed run writes only the entries after the topic's last position.
+  same feed. When the text has one `items` step, and its feed has the values it had in the run before, a resumed run
+  writes only the entries after the topic's last position.
 - **Nothing after a refused publish.** When the content store refuses a write, the run writes nothing more and fails.
   The topic ends before the refused positions, with no gap, and a run that resumes writes them.
 
-Not finished: a position the source gives twice, on one page or on two, is written twice.
+Not finished: a position the source gives twice, on one page or on two, is written twice. A later run of a text with
+more than one `items` step writes positions again: the entries of a list before a feed, those of the first of two
+feeds, and those of the page the run resumes at, when the run before stopped in it. So does a feed whose values are
+new to the run, as when a start that creates a job gets a new job id. After a run that wrote a list before a feed
+again, the next run takes the feed's last page as written, and an entry that page has gained is never written.
 
 How the engine keeps these guarantees is in [the engine](../developer/engine.md).
 
@@ -417,7 +422,7 @@ entries the page gained. Any other feed starts from its `start`. The specificati
 and needs nothing to do it.
 
 Only the last page mark of a topic is read: a specification with two feeds resumes the one that wrote the last page,
-and starts the other from its start.
+and starts the other from its start, which writes its entries again.
 
 A page mark holds two paging values, so a feed that pages by a continuation token needs a token shorter than about
 half of the longest position. A longer mark fails the feed at that page, with a message that names the feed and the
@@ -426,17 +431,49 @@ limit.
 Resume needs a content store that keeps the topic. The `discarding` store keeps nothing, and the `rawdata` store's
 `memory` provider keeps a topic only while the server runs ([content stores](#content-stores-and-encryption)).
 
-## The three kinds of source
+## Collection modes
 
-A specification reads one of three kinds of source.
+A run collects in one of three [collection modes](../glossary.md#collection-mode): api, crawl and journey. They differ
+in how the run decides its next request. One test tells them apart. Ask, in this order:
 
-### An API
+1. Does the run find what to fetch in the links and sitemaps of what it fetched, within a scope? Then it is a
+   **crawl**. A crawl discovers.
+2. Must steps happen in order, each on what the step before left (a session, a page), before there is anything to
+   read? Then it is a **journey**. A journey prepares.
+3. Otherwise it is **api**: the text says what to read and how to page. api reads.
+
+The verb of a request is not the test. `examples/specs/extract-job-spec.dc` creates an export job with a `get`: that
+request prepares, and reading the job's batches reads. A journey runs in a browser only, so such a text writes both
+with `api`'s words.
+
+Each mode is the feature of the same name: [`api 1`](../language/api.md), [`crawl 1`](../language/crawl.md) and
+[`journey 1`](../language/journey.md). A login ([`auth 1`](../language/auth.md)) is not a mode. It says how a request is
+allowed, not how it is chosen, and it works the same in every mode that uses it. So do the fetchers, the limits per
+host, the queries, the values, the signers, the processors and the content stores.
+
+| | api: reads | crawl: discovers | journey: prepares |
+|---|---|---|---|
+| What decides the next request | The text: each request, its paging (`next`, `stop when`) and its calls. | dc: the [frontier](../glossary.md#frontier), from the start URL, the sitemaps and the links followed, within the scope, `robots.txt`, a page's `noindex` and `nofollow`, and the bound. | The next step of the text, once the browser has done the step before (a page, a wait). |
+| What the text decides | Everything. | The start, the scope, the sitemaps, the depth, the kinds kept, the bound and the override. | The steps, and what each waits for. |
+| Ways to collect | A request (`get`, `post`, `put`, `delete`); a feed, paged by a number, a token or a link; a large file split as it is read (`json-items`, `xml-items`); a call for each entry (`call`, `each`); a wait on a status (`retry while`); processors. | The start URL and the sitemaps, from `robots.txt` or named; links followed to a depth, in a part of the page; the scope; the robots rules and their override; `keep`; `pages at most`; pages rendered in a browser (`fetch with browser()`); a recrawl (`previous`, `revisit after`). | Steps in a browser: `go to`, `type ... from secret`, `click`, `select`, `wait for` a URL, a text, a selector or a redirect. It ends on a page for `api`'s steps, or gives a login its cookies or its code. |
+| How many in a specification | Many, which call each other. | One, alone. | One, the start. |
+| Order of the stream | The source's: pages in order, the entries of a page in the page's order, calls in the order of the steps. | The frontier's, which depends on the text and the site alone. | None of its own: its steps write nothing, and `api`'s steps on its page write in their order. |
+| Position | The `key` of an `items` step. | The first 128 bits of the SHA-256 of the canonical URL. | `api`'s, in the steps on its page. |
+| What it gives | One message per entry: the documents its steps store, and a manifest. | One message per URL: dc's record of it, and the document when it is kept. | A page for `api`'s steps, or a login's session. |
+| What a later run reads | The topic's last page mark, of one feed ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | Nothing: it runs again from its first step. |
+| Rules of its own | `retry while`, `accept`. A request through a plug-in fetcher has no login and no signer. | `robots.txt`; the scope on every redirect; no secret in any value; a login only on its origins. | The origins the operator allows, the egress proxy, an encrypted topic for a session or a typed secret, a person's login never run again in a run. |
+
+A run passes from one mode to another at one place only: the end of a journey's steps. There `api`'s steps take over
+on the page the browser ends on, and a login from the journey gives the requests after it its cookies. Every other mix
+is refused when the text is checked: a crawl is the only function of its specification, and a journey is its start.
+
+### api
 
 A source that answers requests with documents: JSON, XML, HTML, files. Its functions are requests and feeds, and it
-pages, splits and stores as the sections above say. Most specifications are of this kind, and
+pages, splits and stores as the sections above say. Most specifications are in this mode, and
 [writing a specification](specifications.md) shows how to write one.
 
-### A crawl
+### crawl
 
 A [crawl](../glossary.md#crawl) reads a web site. It starts at a URL and at the sitemaps it names, follows the links
 of its pages to a depth, and keeps to a [scope](../glossary.md#scope) the text declares (`within` and `except`). It
@@ -486,7 +523,7 @@ A crawl renders its HTML pages in a browser when it names a fetcher (`fetch with
 container of its own. A later crawl given the earlier one's topic (the task setting `previous`) is a recrawl, which
 stores only what changed and marks the rest `unchanged`. [Crawling a site](crawling.md) is the guide.
 
-### A journey in a browser
+### journey
 
 A [journey](../glossary.md#journey) runs steps in a real browser: it opens a page, selects, types a secret into a
 field, clicks, and waits for a URL, perhaps while a person approves a login in an app. Then `api`'s steps read the page

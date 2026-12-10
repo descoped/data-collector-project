@@ -962,8 +962,11 @@ specification on the same topic [resumes](../glossary.md#resume) where the last 
 - A feed starts from the last page mark of `<topic>-pages`: from the page after the last complete page, or from that
   page itself when the feed ended there, to see whether the source has grown. A feed with no page mark starts from its
   `start`.
-- A position the topic already has is never written again. So a run that asks for a page again writes only the items
-  after the topic's last position.
+- When the text has one `items` step, and its feed has the values it had in the run before, a position the topic
+  already has is never written again. So a run that asks for a page again writes only the items after the topic's last
+  position. A text with more than one `items` step, or a feed whose values are new to the run, writes some positions
+  again, and may miss an entry a feed's last page gains
+  ([what the stream guarantees](concepts.md#what-the-stream-guarantees)).
 - A page the task's `limit` cut is not complete, and is not kept.
 
 The health above shows it, read from the bottom up. The tasks of `updates.dc` in this guide ran four times on one

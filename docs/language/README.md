@@ -47,11 +47,14 @@ The language is governed as a set of specifications, as a standard is. These rul
 
 ### The core and the domains
 
-The core knows no HTTP, no feed and no query language. Every other word belongs to a feature. `api` is collecting
-from an API, `crawl` is crawling a web site, `journey` is steps in a browser and `auth` is logging in. Each query
-language is a feature of its own, and so is each provider of functions, of signers or of a fetcher that a
-deployment adds. A crawl is never part of `api`. `crawl` builds on `api`, whose source, headers and limits it uses,
-and has words of its own.
+The core knows no HTTP, no feed and no query language. Every other word belongs to a feature. `api`, `crawl` and
+`journey` are the three [collection modes](../glossary.md#collection-mode), which differ in how a run decides its
+next request: `api` reads (the text writes each request and how it pages), `crawl` discovers (dc follows the links and
+sitemaps of a web site within a scope) and `journey` prepares (steps in a browser, one after the other, before `api`'s
+steps read the page they end on). `auth` is logging in, which is not a mode: it says how a request is allowed, not how
+it is chosen. Each query language is a feature of its own, and so is each provider of functions, of signers or of a
+fetcher that a deployment adds. A crawl is never part of `api`. `crawl` builds on `api`, whose source, headers and
+limits it uses, and has words of its own.
 
 ### Every word has one owner
 

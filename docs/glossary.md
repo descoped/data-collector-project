@@ -45,6 +45,18 @@ may build on another and let its blocks take that one's words, which stay their 
 minor: a minor only adds, a major may change or remove. The server gives each feature it has as a JSON document for
 tools (`GET /language`). See [The specification language](language/README.md). Code: `Feature`, `FeatureVersion`.
 
+### Collection mode
+
+How a run decides its next request. There are three, each the feature of the same name. **api** reads: the text
+writes each request, how it pages and what it calls. **crawl** discovers: dc decides the next request from its
+[frontier](#frontier), within the scope the text writes, by `robots.txt`, sitemaps and links. **journey** prepares:
+steps in the order written, one at a time, each on what the step before left, ending in a
+[hand-over](#hand-over) to api or a login. The verb of a request does not decide the mode. A login (`auth`) is not a
+mode: it says how a request is allowed, not how it is chosen, and works the same in every mode that uses it, as
+fetchers, limits, queries, values, signers, processors and content stores do. See
+[Concepts](user/concepts.md#collection-modes). Code: `Function`, with `Request` and `Feed` (api), `Crawl` and
+`Journey`.
+
 ### Function
 
 A named part of a specification that a run starts at or that a step calls. There are four kinds: a request
@@ -187,7 +199,9 @@ so a later run writes the rest of it.
 
 What a run does with a topic that an earlier run wrote to. Before it sends anything, it reads the last page mark of
 the page topic and the last position of the topic. A feed whose page mark it is starts from the mark's next page, or
-asks the last page again when the feed ended there, and no position the earlier run committed is written again. A
+asks the last page again when the feed ended there. When the text has one `items` step, and its feed the values it
+had, no position the earlier run committed is written again; otherwise some are (see
+[Concepts](user/concepts.md#what-the-stream-guarantees)). A
 crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
 where it resumes. See [Concepts](user/concepts.md). Code: `CommittedPositions`, `CrawlReplay`.
 
@@ -204,8 +218,9 @@ items would store, the requests with the headers dc would add, and the limits of
 ### Content stream
 
 The stream of topics that a content store writes to and reads from. dc publishes each position to it with the
-documents buffered there, in the order of the source, each position once, also after a resume, and nothing after a
-publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
+documents buffered there, in the order of the source, each position once, also after a resume (for a text with one
+`items` step whose feed keeps its values; see [Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing
+after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
 [Concepts](user/concepts.md). Code: `ContentStream`.
 
 ### Topic
@@ -277,7 +292,8 @@ a login its session, or types a secret, needs them. See [Security](user/security
 A function that crawls a web site, of the feature `crawl 1`: it starts at a URL and the sitemaps it names, follows
 the links of its pages to a depth, keeps to its [scope](#scope), obeys `robots.txt` and a page's `noindex` and
 `nofollow`, and stores the documents of the kinds it keeps (`keep html, pdf`). Each URL is one message, in the order
-of the [frontier](#frontier). A crawl is the only function of its specification. See [Crawling](user/crawling.md) and
+of the [frontier](#frontier). A crawl is the only function of its specification, and the
+[collection mode](#collection-mode) that discovers. See [Crawling](user/crawling.md) and
 [crawl](language/crawl.md). Code: `Crawl`, `CrawlLoop`.
 
 ### Scope
@@ -344,8 +360,15 @@ A function of the feature `journey 1` that walks a path through a web site in a 
 [session](#session) at a URL, goes to pages, types a secret, clicks, selects and waits, then runs its steps on the
 page the browser ends on. A journey is the start of its specification. Each URL it opens or waits for must have an
 origin in `data.collector.journey.allowed-origins`. A login from a journey takes the cookies the browser ends with,
-and is never run again in the run. See [Logins](user/logins.md) and [journey](language/journey.md). Code: `Journey`,
-`JourneyRun`.
+and is never run again in the run. A journey is the [collection mode](#collection-mode) that prepares. See
+[Logins](user/logins.md) and [journey](language/journey.md). Code: `Journey`, `JourneyRun`.
+
+### Hand-over
+
+The one place a run passes from one [collection mode](#collection-mode) to another: the end of a journey's steps,
+where `api`'s steps run on the page the browser ends on, and a login from the journey gives the requests after it its
+cookies. Every other mix of modes is refused: a crawl is the only function of its specification, and a journey is its
+start. Code: `Functions.journey`.
 
 ### Session
 

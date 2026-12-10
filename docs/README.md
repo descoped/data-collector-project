@@ -33,7 +33,7 @@ You run the server, write specifications and run them. You do not need to read t
 | Document | What it is |
 |---|---|
 | [Getting started](user/getting-started.md) | From nothing to a first topic: build and start the server, check and run a specification against a public API, follow the task, read what was stored. |
-| [Concepts](user/concepts.md) | The ideas: specification and its features, functions and steps, task, topic and position, pages and resume, the kinds of source, logins, limits per host, content stores, plug-ins. |
+| [Concepts](user/concepts.md) | The ideas: specification and its features, functions and steps, task, topic and position, pages and resume, the collection modes, logins, limits per host, content stores, plug-ins. |
 | [Writing a specification](user/specifications.md) | A specification for an API, step by step: requests, paging, items, queries, values, settings and secrets; then check it, try one page and run it. |
 | [Crawling a site](user/crawling.md) | A crawl: its scope, sitemaps and links, `robots.txt`, the browser, the limits, resume and recrawl, and what it stores. |
 | [Logins](user/logins.md) | Logins by requests, OAuth 2.0 with its grants and bound tokens, and a login in a real browser. |

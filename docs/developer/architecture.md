@@ -320,7 +320,10 @@ takes `api`'s request words); the word stays its owner's. [The language in code]
 ### One writer of the stream
 
 The stream has guarantees that no plug-in, thread or timing can break: one message per position, in the source's
-order, each position once, also after a resume, and nothing after a refused publish. `StreamWriter` is the one
+order, each position once, also after a resume, and nothing after a refused publish. Each position once after a
+resume holds for a text with one `items` step whose feed keeps its values; the cases where a later run writes
+positions again, or misses an entry, are in [the odd behaviours](#the-odd-behaviours-the-engine-keeps) and
+[concepts](../user/concepts.md#what-the-stream-guarantees). `StreamWriter` is the one
 writer: nothing else of the engine calls a method of the content store that writes. A feed keeps a page in
 `<topic>-pages` only when it is complete, and no entry of a page is published before the page mark of the page before
 it, so the topic is never more than one page past its last mark. A later run of the same feed starts from the mark
@@ -451,6 +454,10 @@ where it is one test. One that is removed goes from this list and gets an entry 
 |---|---|
 | A position that comes twice, in a page or on a later page, is published twice, each with its own item. | `EngineEdgePinsTest.thatAPositionTwiceInAPageIsPublishedTwice`, `StorePinsTest.thatAPositionAgainOnALaterPageIsPublishedAgain` |
 | An entry the source puts before the last committed entry is taken as committed and never written, though no run wrote it. | `CommittedPositionsPinsTest.thatANewEntryBeforeTheEntryMarkIsNeverWritten` |
+| Of the `items` steps a resumed run reaches, other than the last page of the feed it resumes at, only the first looks for the topic's last position, and only in its own entries. A feed whose values are new starts at its start: a start that creates a job again gives a new job id, so the resumed run writes the batches the interrupted one wrote again. | `ListingResumePinsTest.thatAResumedExtractJobWithANewJobWritesTheEarlierBatchesAgain` |
+| A list before a feed is written again when a run resumes in the feed, and so are the entries of the feed's resumed page that the interrupted run wrote. | `ListingResumePinsTest.thatAListBeforeAResumedFeedIsWrittenAgain`, `ListingResumePinsTest.thatTheResumedPageOfAFeedAfterAListWritesItsWrittenEntriesAgain` |
+| With no fault, the run after one that ended writes a list before its feed again. The run after that writes nothing, and an entry the feed's last page gains is then never written. | `ListingResumePinsTest.thatTheRunAfterAnEndedFeedWritesTheListBeforeItAgain` |
+| Only the page topic's last mark is read: of two feeds, a run that resumes in the second writes the first, and keeps its pages, again. | `ListingResumePinsTest.thatTheFirstOfTwoFeedsIsWrittenAgainWhenTheSecondResumes` |
 | The entry limit (task setting `limit`) counts each item and each page after the first, so a limit of 26 on pages of 10 writes 24 entries and a limit of 30 writes 28. | `StopPinsTest.thatALimitOf26WritesTwentyFourEntries`, `StopPinsTest.thatALimitOf30WritesTwentyEightEntries`, `IterationLimitPinsTest`, `ItemsFanOutTest.thatEachWorkerCountsItsOwnIterations` |
 | What a `store` stores depends on the path to it: an item in `items` stores itself with its state; a `store` under a call stores the function's response and drops the state; a `store` in an `each` without a call stores the page as the source sent it. | `StorePinsTest.thatAStoreUnderACallDropsItsState`, `StorePinsTest.thatAStoreInAnEachWithoutACallStoresThePage`, `EngineShapePinsTest.thatAStoreInAFeedStoresTheItem` |
 | A request under a `get` with `retry while` follows the rule too. | `EngineShapePinsTest.thatAGetUnderAGetWithRetryWhileFollowsTheRuleToo` |
