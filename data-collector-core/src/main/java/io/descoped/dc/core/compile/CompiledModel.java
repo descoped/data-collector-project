@@ -3,6 +3,8 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.core.connector.ConnectorChecks;
+import io.descoped.dc.core.connector.ConnectorProviders;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.journey.JourneyChecks;
 import io.descoped.dc.core.journey.JourneyCodes;
@@ -92,6 +94,7 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         diagnostics.addAll(ModelChecks.check(model));
         diagnostics.addAll(CrawlChecks.check(model));
         diagnostics.addAll(JourneyChecks.check(model));
+        diagnostics.addAll(ConnectorChecks.check(model, ConnectorProviders.installed()));
         if (hasErrors(diagnostics)) {
             return failed(languages, diagnostics);
         }
@@ -105,6 +108,8 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));
         }
+        // the last, so that every other check of a connector's text is given first
+        diagnostics.addAll(ConnectorChecks.notBuilt(model));
         return new CompiledModel(table.queries(), diagnostics);
     }
 

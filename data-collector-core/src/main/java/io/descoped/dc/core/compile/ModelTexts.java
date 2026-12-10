@@ -7,12 +7,12 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
 import io.descoped.dc.api.model.api.Items;
-import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Multipart;
@@ -27,6 +27,7 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -38,6 +39,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.connector.ConnectorValues;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.LanguageFeatures;
@@ -163,6 +165,17 @@ final class ModelTexts {
             case Feed feed -> feed(feed, at);
             case Crawl crawl -> crawl(crawl, at);
             case Journey journey -> journey(journey, at);
+            case Connector connector -> connector(connector);
+        }
+    }
+
+    // a connector: its login, and the values of its block
+    private void connector(Connector connector) {
+        if (connector.login() != null) {
+            logins.add(connector.login());
+        }
+        for (ConnectorValues.Written value : ConnectorValues.of(connector)) {
+            table.value(value.at(), null, value.value());
         }
     }
 

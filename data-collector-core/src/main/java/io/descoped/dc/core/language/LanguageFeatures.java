@@ -1,5 +1,6 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
@@ -7,6 +8,8 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignerProvider;
+import io.descoped.dc.core.connector.ConnectorProviders;
+import io.descoped.dc.core.connector.ConnectorTables;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;
@@ -31,8 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The features of the language dc has, each with its version: the core and the domains, which dc builds in, every
- * query language a provider gives, every provider of functions, every provider of signers and every fetcher a provider
- * gives, and the one {@link Language} of them all, which dc reads a text in ({@link #language()}). A specification's
+ * query language a provider gives, every provider of functions, every provider of signers, every fetcher and every
+ * connector a provider gives, and the one {@link Language} of them all, which dc reads a text in ({@link #language()}). A specification's
  * {@code uses} line is checked against them. A name that two providers of different kinds both give is refused, as
  * two providers of one kind are, and so is any feature the language refuses: a name or a word another feature has.
  */
@@ -53,12 +56,12 @@ public final class LanguageFeatures {
     // the features of the providers last installed, made once for them: each kind's providers are loaded once, so the
     // language is not built again for every specification that is read or checked
     private record Installed(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
-                             FetcherProviders fetchers, LanguageFeatures features) {
+                             FetcherProviders fetchers, ConnectorProviders connectors, LanguageFeatures features) {
 
         boolean of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
-                   FetcherProviders fetchers) {
+                   FetcherProviders fetchers, ConnectorProviders connectors) {
             return this.languages == languages && this.functions == functions && this.signers == signers
-                    && this.fetchers == fetchers;
+                    && this.fetchers == fetchers && this.connectors == connectors;
         }
     }
 
@@ -76,13 +79,30 @@ public final class LanguageFeatures {
         FunctionProviders functions = FunctionProviders.installed();
         SignerProviders signers = SignerProviders.installed();
         FetcherProviders fetchers = FetcherProviders.installed();
+        ConnectorProviders connectors = ConnectorProviders.installed();
         Installed last = INSTALLED.get();
-        if (last != null && last.of(languages, functions, signers, fetchers)) {
+        if (last != null && last.of(languages, functions, signers, fetchers, connectors)) {
             return last.features();
         }
-        LanguageFeatures features = of(languages, functions, signers, fetchers);
-        INSTALLED.set(new Installed(languages, functions, signers, fetchers, features));
+        LanguageFeatures features = of(languages, functions, signers, fetchers, connectors);
+        INSTALLED.set(new Installed(languages, functions, signers, fetchers, connectors, features));
         return features;
+    }
+
+    /**
+     * The features of the installed providers, with more connectors beside the installed ones, made anew: a
+     * connector's tests check its words beside dc's with it.
+     *
+     * @param connectors the connectors to add
+     * @return the features
+     * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
+     *                               one language
+     */
+    public static LanguageFeatures installedWith(List<ConnectorProvider> connectors) {
+        List<ConnectorProvider> all = new ArrayList<>(ConnectorProviders.installed().providers());
+        all.addAll(connectors);
+        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed(),
+                FetcherProviders.installed(), ConnectorProviders.of(all));
     }
 
     /**
@@ -94,13 +114,16 @@ public final class LanguageFeatures {
      * @param functions the providers of functions
      * @param signers   the providers of signers
      * @param fetchers  the providers of fetchers
+     * @param connectors the providers of connectors
      * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
      *                               one language
      */
     public static void check(List<QueryLanguage> languages, List<FunctionProvider> functions,
-                             List<SignerProvider> signers, List<FetcherProvider> fetchers) {
+                             List<SignerProvider> signers, List<FetcherProvider> fetchers,
+                             List<ConnectorProvider> connectors) {
         of(QueryLanguages.of(languages), FunctionProviders.of(functions), SignerProviders.of(signers),
-                FetcherProviders.of(fetchers)).features().forEach(FeatureDocument::json);
+                FetcherProviders.of(fetchers), ConnectorProviders.of(connectors)).features()
+                .forEach(FeatureDocument::json);
     }
 
     /**
@@ -112,7 +135,21 @@ public final class LanguageFeatures {
      * @throws IllegalStateException if a query language and a provider of functions give one name
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
-        return of(languages, functions, SignerProviders.of(List.of()), FetcherProviders.of(List.of()));
+        return of(languages, functions, SignerProviders.of(List.of()), FetcherProviders.of(List.of()),
+                ConnectorProviders.of(List.of()));
+    }
+
+    /**
+     * The features of the installed providers of query languages and functions, and of the given connectors.
+     *
+     * @param connectors the connectors
+     * @return the features
+     * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
+     *                               one language
+     */
+    static LanguageFeatures of(ConnectorProviders connectors) {
+        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.of(List.of()),
+                FetcherProviders.of(List.of()), connectors);
     }
 
     /**
@@ -122,12 +159,13 @@ public final class LanguageFeatures {
      * @param functions the providers of functions
      * @param signers   the providers of signers
      * @param fetchers  the providers of fetchers
+     * @param connectors the providers of connectors
      * @return the features
      * @throws IllegalStateException if two providers of different kinds give one name, or the features cannot be one
      *                               language
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
-                               FetcherProviders fetchers) {
+                               FetcherProviders fetchers, ConnectorProviders connectors) {
         Map<String, Feature> byName = new LinkedHashMap<>();
         for (Feature feature : BuiltIn.LANGUAGE.features()) {
             byName.put(feature.name(), feature);
@@ -159,6 +197,14 @@ public final class LanguageFeatures {
             }
             byName.put(name, fetcher(provider));
         }
+        for (ConnectorProviders.Described provider : connectors.described()) {
+            String name = provider.name();
+            if (byName.containsKey(name)) {
+                throw new IllegalStateException("A connector provider and a query language or a provider of functions,"
+                        + " of signers or of a fetcher give the name '" + name + "': a feature has one name");
+            }
+            byName.put(name, ConnectorTables.feature(provider));
+        }
         return new LanguageFeatures(byName);
     }
 
@@ -166,7 +212,8 @@ public final class LanguageFeatures {
      * The features, in a fixed order: the core, {@code api} and {@code auth} first, in the order of
      * {@code BuiltIn.LANGUAGE}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
      * them, then the providers of functions sorted by name, as {@link FunctionProviders#providers()} gives them, then
-     * the providers of signers sorted by name, then the fetchers sorted by name. The order does not hang on the order
+     * the providers of signers sorted by name, then the fetchers sorted by name, then the connectors sorted by name.
+     * The order does not hang on the order
      * the providers are found in.
      *
      * @return the features

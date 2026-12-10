@@ -86,11 +86,20 @@ public final class PrintCodes {
     public static final String DUPLICATE_LIMIT = "print.duplicate-limit";
 
     /**
+     * A connector the language does not have, or a line of a connector that its words cannot write: a line that is
+     * not a word of its block, a field, a mark or a block of lines its word's parts do not have, a slot without its
+     * field or with a field of another kind, or lines that break the rules of their block (a required word left out,
+     * a word that stands once written twice, the order of the sections, a word with one it excludes, none of the
+     * group the block has one of).
+     */
+    public static final String NOT_IN_GRAMMAR = "print.not-in-grammar";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE, INEXACT_DURATION,
             OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_NEXT,
-            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT);
+            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT, NOT_IN_GRAMMAR);
 
     private PrintCodes() {
     }

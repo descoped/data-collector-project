@@ -157,6 +157,8 @@ class PrintDiagnosticsTest {
         codes.add(PrintCodes.NOT_WRITABLE);
         // a next value given twice is a login's: aNextValueGivenTwiceInALoginIsADuplicateNext
         codes.add(PrintCodes.DUPLICATE_NEXT);
+        // a connector's words are its tables': ConnectorTextTest.whatTheTablesCannotWriteIsReported
+        codes.add(PrintCodes.NOT_IN_GRAMMAR);
         assertEquals(new TreeSet<>(PrintCodes.ALL), codes);
         assertEquals(PrintCodes.ALL.size(), Set.copyOf(PrintCodes.ALL).size());
     }

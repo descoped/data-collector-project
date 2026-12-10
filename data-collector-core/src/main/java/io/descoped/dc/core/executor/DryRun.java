@@ -14,6 +14,7 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.PlanException;
@@ -338,7 +339,7 @@ public final class DryRun {
      *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do
      * @throws PlanException            when the check of the model finds an error, a given parameter among them
-     * @throws DryRunRefusedException   when the function cannot be tried (a journey is refused before the check), or
+     * @throws DryRunRefusedException   when the function cannot be tried (a journey and a connector are refused before the check), or
      *                                  the default of a parameter the dry run does not give cannot be evaluated
      * @throws NullPointerException     if an argument is {@code null}
      */
@@ -351,6 +352,10 @@ public final class DryRun {
         Objects.requireNonNull(parameters, "parameters");
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(configuration, "configuration");
+        if (model.functions().get(function) instanceof Connector) {
+            throw new DryRunRefusedException("The function '" + function + "' is of a connector, which dc does not"
+                    + " run yet: a dry run tries no connector");
+        }
         if (model.functions().get(function) instanceof Journey) {
             throw new DryRunRefusedException("The function '" + function + "' is a journey, whose page is the one a"
                     + " browser ends on: a dry run opens no browser, and tries no journey");
@@ -542,6 +547,8 @@ public final class DryRun {
             case Feed feed -> feed.page();
             case Crawl crawl -> throw new IllegalStateException("a dry run refuses the crawl " + crawl.id());
             case Journey journey -> throw new IllegalStateException("a dry run refuses the journey " + journey.id());
+            case Connector connector -> throw new IllegalStateException("a dry run refuses the connector "
+                    + connector.id());
         };
     }
 
@@ -620,6 +627,7 @@ public final class DryRun {
             case Feed feed -> feed.page().login();
             case Crawl crawl -> crawl.login();
             case Journey _ -> null;
+            case Connector connector -> connector.login();
         };
         return new SentRequest(request.method().name(), outcome.urls().getOrDefault(request, Masking.MASK),
                 Collections.unmodifiableMap(headers), login, outcome.defaults().getOrDefault(request, Map.of()));

@@ -4,9 +4,11 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.dsl.model.api.RequestWriter;
+import io.descoped.dc.dsl.model.connector.ConnectorWriter;
 import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.crawl.CrawlWriter;
 import io.descoped.dc.dsl.model.journey.JourneyWriter;
@@ -17,7 +19,7 @@ import java.util.List;
 /**
  * Functions, the mirror of {@link FunctionReader}: the start function first, since the text starts at its first
  * function, then the others in their order, each written by the writer of its kind: a request or a feed
- * ({@link RequestWriter}), a crawl or a journey.
+ * ({@link RequestWriter}), a crawl, a journey or a connector.
  */
 final class FunctionWriter {
 
@@ -60,6 +62,7 @@ final class FunctionWriter {
             case Feed feed -> requests.feed(feed);
             case Crawl crawl -> CrawlWriter.crawl(printing, crawl);
             case Journey journey -> JourneyWriter.journey(printing, journey);
+            case Connector connector -> ConnectorWriter.connector(printing, connector);
         };
     }
 }

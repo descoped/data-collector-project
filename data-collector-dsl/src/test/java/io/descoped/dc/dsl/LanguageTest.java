@@ -381,7 +381,14 @@ class LanguageTest {
                 List.of(Part.keyword("all")), List.of(Part.keyword("all"), Part.keyword("now"))))), List.of(),
                 List.of())).contains("with different keywords"));
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.repeat(Part.repeat(
-                Part.named("a", "string", "a"))))), List.of(), List.of())).contains("holds no repeat in it"));
+                Part.named("a", "string", "a"))))), List.of(), List.of())).contains("holds only keywords, signs and"
+                + " slots in it"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.repeat(Part.keyword("a"),
+                Part.keyword("b")))), List.of(), List.of())).contains("one slot at least"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop",
+                Part.option(Part.keyword("from"), Part.named("a", "string", "a")),
+                Part.option(Part.keyword("from"), Part.named("b", "string", "b")))), List.of(), List.of()))
+                .contains("starts two with from"));
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.opens("shop"))),
                 List.of(), List.of())).contains("opens a block of its own, but its function's"));
         List<Block> two = List.of(block("shop"), block("shop-aisle"));

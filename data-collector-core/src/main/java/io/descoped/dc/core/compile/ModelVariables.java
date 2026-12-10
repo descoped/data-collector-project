@@ -28,6 +28,7 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -39,6 +40,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.core.connector.ConnectorValues;
 import io.descoped.dc.core.value.Values;
 
 import java.util.ArrayDeque;
@@ -132,6 +134,7 @@ final class ModelVariables {
                 case Feed feed -> variables.feed(feed, at, scope);
                 case Crawl crawl -> variables.crawl(crawl, at, scope);
                 case Journey journey -> variables.journey(journey, at, scope);
+                case Connector connector -> variables.connector(connector, scope);
             }
         }
         variables.notSeen = IN_A_LOGIN;
@@ -204,7 +207,7 @@ final class ModelVariables {
             List<Step> steps = switch (function) {
                 case Request request -> request.steps();
                 case Feed feed -> feed.steps();
-                case Crawl _ -> List.of();
+                case Crawl _, Connector _ -> List.of();
                 case Journey journey -> journey.steps();
             };
             Deque<List<Step>> blocks = new ArrayDeque<>();
@@ -411,6 +414,17 @@ final class ModelVariables {
             }
         }
         steps(journey.steps(), at, scope);
+    }
+
+    // a connector: its login, and the values of its block, which see the specification's parameters only
+    private void connector(Connector connector, Scope scope) {
+        if (connector.login() != null) {
+            logins.add(connector.login());
+        }
+        for (ConnectorValues.Written value : ConnectorValues.of(connector)) {
+            template(value.value(), value.at(), null, scope, "the " + value.slot() + " of the line " + value.word()
+                    + " of the connector " + connector.id());
+        }
     }
 
     // a crawl's values, which see the specification's parameters only

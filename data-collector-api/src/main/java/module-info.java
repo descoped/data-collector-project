@@ -1,6 +1,6 @@
 /**
  * The plug-in API of the Data Collector: the service interfaces a plug-in implements (processors, functions, signers of
- * requests, fetchers, query languages, content stores, stores of host state, engine observers, health resources) and
+ * requests, fetchers, connectors with their words, query languages, content stores, stores of host state, engine observers, health resources) and
  * the plain values they take and give, among them the model of a specification and the checks of a model with their
  * diagnostics ({@code plan}). Each of these packages is stable:
  * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module
@@ -16,6 +16,7 @@ module io.descoped.dc.api {
     // every service of the plug-in API, which dc loads in one place (io.descoped.dc.api.internal.Providers): a provider
     // module on the module path resolves without being required
     uses io.descoped.dc.api.ProcessorProvider;
+    uses io.descoped.dc.api.connector.ConnectorProvider;
     uses io.descoped.dc.api.content.ContentStoreInitializer;
     uses io.descoped.dc.api.fetch.FetcherProvider;
     uses io.descoped.dc.api.function.FunctionProvider;
@@ -30,16 +31,19 @@ module io.descoped.dc.api {
 
     // stable: the plug-in API
     exports io.descoped.dc.api;
+    exports io.descoped.dc.api.connector;
     exports io.descoped.dc.api.content;
     exports io.descoped.dc.api.error;
     exports io.descoped.dc.api.fetch;
     exports io.descoped.dc.api.function;
+    exports io.descoped.dc.api.grammar;
     exports io.descoped.dc.api.health;
     exports io.descoped.dc.api.ids;
     exports io.descoped.dc.api.limits;
     exports io.descoped.dc.api.model;
     exports io.descoped.dc.api.model.api;
     exports io.descoped.dc.api.model.auth;
+    exports io.descoped.dc.api.model.connector;
     exports io.descoped.dc.api.model.crawl;
     exports io.descoped.dc.api.model.journey;
     exports io.descoped.dc.api.observer;

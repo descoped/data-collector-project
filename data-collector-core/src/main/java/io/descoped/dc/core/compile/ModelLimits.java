@@ -21,6 +21,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.Journey;
@@ -114,6 +115,9 @@ final class ModelLimits {
                     // a crawl that follows no region of its pages has no query
                 }
                 case Journey journey -> limits.journey(journey);
+                case Connector _ -> {
+                    // a connector's block holds no query, body or retry
+                }
             }
         }
         if (model.source() != null) {

@@ -32,7 +32,27 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A connector is a kind of feature whose words the parser reads by their tables: its name is the word of a function,
   `name id { ... }`, and its other words stand in its own blocks alone, where they may be words of other features.
   One grammar reads and prints every connector. A text that does not name a connector reads as without it. No plug-in
-  brings one yet, and the model has none.
+  brings one yet.
+- The plug-in API has a connector's language half: `ConnectorProvider` (`io.descoped.dc.api.connector`), its words as
+  data (`io.descoped.dc.api.grammar`) and the model's `Connector` (`io.descoped.dc.api.model.connector`), whose lines
+  are a tree of values a connector reads by the names of its slots. The reader and the printer read and print a
+  connector's function by its tables, each line and field with its place in the source map, and the printer reports
+  what the tables cannot write (`print.not-in-grammar`).
+- dc finds connectors among the plug-ins (`ConnectorProvider`, a kind the server loads from its plug-in folders), and
+  `GET /language` lists each with its document. The check of a specification refuses a value of a connector's block
+  that reads a secret (`connector.secret`), or a setting or a call outside a slot the connector keeps hidden
+  (`connector.hidden-value`), gives the problems of the connector's own check at their lines, and refuses the problems
+  of a broken provider (`connector.unknown-code`, `connector.unknown-line`, and `connector.check-failed` for a check
+  that throws, shown by the class of the failure alone). It checks every line of a model built in code against the
+  connector's words (`connector.unknown-word`, `connector.unknown-slot`, `connector.no-block`), and the values of every
+  line. dc does not run a connector yet: the
+  check refuses each (`connector.not-built`), and a dry run refuses one. The test connector `catalog 1` is in
+  data-collector-testutils.
+- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
+  accepted beside dc's, its document, texts that use every word and print back to themselves, its codes, conflicts
+  refused, secrets and settings kept dc's, no value in a message or a log, a minor that only adds, and no other text
+  changed. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
+  ones, so their words are checked before they are installed.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its

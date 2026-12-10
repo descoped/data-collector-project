@@ -1,5 +1,6 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.core.connector.ConnectorProviders;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.value.FunctionProviders;
 
@@ -20,5 +21,15 @@ public final class TestFeatures {
      */
     public static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
         return LanguageFeatures.of(languages, functions);
+    }
+
+    /**
+     * The features of the installed query languages and providers of functions, and of the given connectors.
+     *
+     * @param connectors the connectors
+     * @return the features
+     */
+    public static LanguageFeatures of(ConnectorProviders connectors) {
+        return LanguageFeatures.of(connectors);
     }
 }

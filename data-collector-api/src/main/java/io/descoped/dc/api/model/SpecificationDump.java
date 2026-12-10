@@ -38,6 +38,9 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
 import io.descoped.dc.api.model.crawl.RobotsSitemaps;
@@ -322,6 +325,35 @@ public final class SpecificationDump {
             case Feed feed -> feed(feed, depth);
             case Crawl crawl -> crawl(crawl, depth);
             case Journey journey -> journey(journey, depth);
+            case Connector connector -> connector(connector, depth);
+        }
+    }
+
+    private void connector(Connector connector, int depth) {
+        line(depth, "Connector");
+        int field = depth + 1;
+        property(field, ID, connector.id());
+        property(field, "feature", connector.feature());
+        property(field, LOGIN, connector.login());
+        list(field, "lines", connector.lines(), this::connectorLine);
+    }
+
+    private void connectorLine(Line line, int depth) {
+        line(depth, "Line " + line.word());
+        int field = depth + 1;
+        line.fields().forEach((slot, fields) -> list(field, slot, fields, this::field));
+        if (!line.marks().isEmpty()) {
+            property(field, "marks", List.copyOf(line.marks()));
+        }
+        list(field, "lines", line.lines(), this::connectorLine);
+    }
+
+    private void field(Field written, int depth) {
+        switch (written) {
+            case Field.Name(var name) -> line(depth, "Name " + name);
+            case Field.Text(var value) -> value(value, depth);
+            case Field.Number(var number) -> line(depth, "Number " + number);
+            case Field.Time(var duration) -> line(depth, "Time " + duration);
         }
     }
 

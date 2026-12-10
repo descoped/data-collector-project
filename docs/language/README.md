@@ -133,12 +133,25 @@ not have is refused at the uses line when dc checks it, and its function is refu
 What a connector's words may be is held so that one grammar reads them by the next token alone: a keyword, a sign
 (`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration` or `value`, each slot with
 a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
-slot, a repeat with a keyword or a slot and is separated by `,`, and the block a word opens is its last part. Its
+slot, a repeat with a keyword or a slot, holds only keywords, signs and slots, one slot at least, and is separated by
+`,`, and the block a word opens is its last part. The keywords and signs that a word's options and alternatives start
+with are different, so what a text wrote is told by them alone. Its
 blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
 `<name>.<words>`.
 
-Not finished: dc reads a connector's text into its syntax tree and prints it, but has no model of it yet, and no
-plug-in brings one. That comes next.
+dc finds a connector among the plug-ins as it finds a fetcher (a `ConnectorProvider`), reads its text into the
+model (a `Connector`, whose lines are a tree of values) and prints it back. It checks what dc keeps for itself in a
+connector's block: no value reads a `secret '...'`, directly or through a parameter (`connector.secret`), since a
+connector's credentials are its login's, and a value reads a `setting '...'` or a call only in a slot the connector
+keeps hidden (`connector.hidden-value`). It checks every line, whatever made the model: a line of a model built in
+code whose word is not one of its block (`connector.unknown-word`), a field that is no slot of its word
+(`connector.unknown-slot`), and lines under a word that opens no block (`connector.no-block`) are refused, and the
+values of every line are checked all the same. Then the connector checks the block itself, and dc gives each problem it
+finds at its line, with one of the connector's own codes; a check that throws or gives no list is refused at the
+function (`connector.check-failed`), with the class of the failure alone. A dry run refuses a connector.
+
+Not finished: dc does not run a connector yet, and refuses each with `connector.not-built`, after every other check
+of its text.
 
 ### New features
 

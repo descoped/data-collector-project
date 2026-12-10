@@ -15,6 +15,7 @@ import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.signing.ProvidedSigner;
@@ -172,7 +173,7 @@ public final class Secrets {
             Signer signer = switch (function) {
                 case Request request -> request.signer();
                 case Feed feed -> feed.signer();
-                case Crawl _, Journey _ -> null;
+                case Crawl _, Journey _, Connector _ -> null;
             };
             if (signer != null) {
                 signers.add(signer);
@@ -187,7 +188,7 @@ public final class Secrets {
         return switch (function) {
             case Request request -> request.steps();
             case Feed feed -> feed.steps();
-            case Crawl _ -> List.of();
+            case Crawl _, Connector _ -> List.of();
             case Journey journey -> journey.steps();
         };
     }
@@ -196,7 +197,7 @@ public final class Secrets {
         return switch (function) {
             case Request request -> request.headers();
             case Feed feed -> feed.headers();
-            case Crawl _, Journey _ -> Map.of();
+            case Crawl _, Journey _, Connector _ -> Map.of();
         };
     }
 

@@ -10,7 +10,6 @@ import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
-import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Span;
@@ -67,23 +66,16 @@ public final class SpecificationReader {
      * @param language the language ({@link SpecificationParser#parse(String, String, Language)})
      * @return the model with its source map, or the diagnostics
      * @throws NullPointerException     if the file, the text or the language is {@code null}
-     * @throws IllegalArgumentException if the parser cannot read the language, or it has a connector, which the
-     *                                  model cannot hold yet
+     * @throws IllegalArgumentException if the parser cannot read the language
      */
     public static ReadResult read(String file, String text, Language language) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(text, "text");
-        for (Feature feature : language.features()) {
-            if (feature.kind() == Feature.Kind.CONNECTOR) {
-                throw new IllegalArgumentException("the model has no connector, and the language has "
-                        + feature.use());
-            }
-        }
         ParseResult parsed = SpecificationParser.parse(file, text, language);
         if (parsed.hasErrors()) {
             return new ReadResult(null, parsed.diagnostics().stream().map(Reading::diagnostic).toList(), null);
         }
-        Reading reading = new Reading(file);
+        Reading reading = new Reading(file, language);
         Specification specification = specification(reading, parsed.tree().specification());
         List<Diagnostic> diagnostics = reading.diagnostics();
         if (!diagnostics.isEmpty()) {

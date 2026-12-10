@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
@@ -105,6 +106,10 @@ final class MaskedModel {
             case Journey(var id, var url, var fetch, var browserSteps, var steps) ->
                     new Journey(id, url == null ? null : url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
                             steps(steps));
+            // a connector's values are printed as written: one that reads a setting or a call, which only a slot it
+            // keeps hidden holds (connector.hidden-value), shows the setting's name or the call only, and none reads a
+            // secret (connector.secret)
+            case Connector(var id, var feature, var login, var lines) -> new Connector(id, feature, login, lines);
         };
     }
 

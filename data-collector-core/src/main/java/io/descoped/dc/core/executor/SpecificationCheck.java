@@ -1,5 +1,6 @@
 package io.descoped.dc.core.executor;
 
+import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
@@ -71,6 +72,20 @@ public final class SpecificationCheck {
      */
     public static Language language() {
         return LanguageFeatures.installed().language();
+    }
+
+    /**
+     * The language dc reads a text in ({@link #language()}), with more connectors beside the installed ones, made anew
+     * for each call: a tool or a connector's tests check the connector's words beside dc's with it, before the
+     * connector is installed, and see each conflict the server would refuse it for.
+     *
+     * @param connectors the connectors to add
+     * @return the language
+     * @throws IllegalStateException if a connector is refused (its name is not a name, is one the language has or
+     *                               another provider gives), or the features cannot be one language
+     */
+    public static Language language(List<ConnectorProvider> connectors) {
+        return LanguageFeatures.installedWith(List.copyOf(connectors)).language();
     }
 
     /**

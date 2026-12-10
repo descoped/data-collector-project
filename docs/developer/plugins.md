@@ -28,12 +28,13 @@ by a name a specification gives.
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
+| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `catalog` (data-collector-testutils) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | `test-next-page` (data-collector-testutils' tests) |
 
-The first four are [features](../glossary.md#feature) of the specification language: a
+The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
 [`uses` line](../glossary.md#uses-line). The next two are chosen by the operator's configuration. Engine observers have
 no name. A processor has a name that only a `process` step reads.
@@ -161,8 +162,10 @@ by default. A plug-in that logs through a library adds that library's loggers.
 
 ## The contracts
 
-Each kind has a contract in `data-collector-testutils`, package `io.descoped.dc.test.contract`: an abstract JUnit 6
-class whose tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
+Each kind has a contract in `data-collector-testutils`, package `io.descoped.dc.test.contract`, or, for a connector,
+whose contract reads, prints and checks texts with dc (which a contract of testutils cannot, since core's tests use
+testutils), in `data-collector-testkit`, package `io.descoped.dc.testkit.contract`: an abstract JUnit 6 class whose
+tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
 class extends it, gives the plug-in and the few samples the contract asks for, and passes. A plug-in that cannot do
 what a test asks (a fetcher that never gives a file, a language that cannot fail at run time) says so through a hook
 of the contract, and the test then holds what follows from that. No test of a contract is skipped, and no plug-in
@@ -174,6 +177,7 @@ weakens one.
 | `FunctionProviderContract` | `provider()`, `call(function, secret)` | `sameForSameArguments(function)`, `loggers()` |
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
+| `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `document()`, `earlierDocuments()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
@@ -834,6 +838,91 @@ protected Map<String, String> configuration() {
 ```
 
 The contract's site answers without a content coding, so no test of it holds that a fetcher decodes one.
+
+## A connector
+
+A connector reads one product's API in words of its own: the function of a specification is the connector's, and
+its block holds lines of the connector's words. It is a feature of the language, named on the `uses` line. dc does
+not run a connector yet: it reads, prints and checks its text, and refuses to run it (`connector.not-built`). How a
+connector runs comes with the first connector that runs.
+
+### The interface
+
+```java
+public interface ConnectorProvider {
+    String name();
+    FeatureVersion version();
+    String title();
+    String meaning();
+    FeatureGrammar grammar();
+    default List<Problem> check(Connector connector) { return List.of(); }
+}
+```
+
+### A connector's words
+
+`grammar()` gives the connector's words as data (`io.descoped.dc.api.grammar`), which dc maps to the tables of the
+language: one grammar reads every connector, and a connector brings no code that parses. dc makes its function word
+itself, the connector's name followed by the function's id, and the block it opens.
+
+| Type | What it is |
+|---|---|
+| `Block` | A block of the connector: the first is its function's, named as the connector; every other is named `<name>-<block>`. Its sections, in the order its lines stand, and the group of words it has one of at least. |
+| `Word` | A word of a block: its section (`order`), whether the block must have it or may have it more than once, the words it excludes, its default, its meaning, its codes and the minor it came in (`since`), and the `Part`s that follow it. |
+| `Part` | `Keyword`, `Sign` (`=`, `(` or `)`), `Slot` (a value of a `SlotKind`: `name`, `data-name`, `string`, `number`, `duration` or `value`, with a name the connector reads it by), `Option`, `Choice`, `Repeat` (separated by `,`) and `Opens`, a block of the connector, the last part. |
+| `Taken` | A word of dc's the connector's block takes: today only `auth`'s login line (`TakenWord.AUTH`). |
+| `Code` | A code of the connector's own check, `<name>.<words>`. |
+
+The language holds the words to rules that let one grammar read them by the next token alone
+([Connectors](../language/README.md#connectors)). A connector's own words stand in its blocks only, so they may be
+words of another feature; its name is a name of the whole language, and the server refuses a plug-in whose connector
+breaks a rule or takes a name the language has.
+
+A text's lines reach the connector as the model's `Connector`: its login, and its lines as a tree of `Line`s, each
+with its word, its `Field`s by the names of the slots (`Name`, `Text`, a `Value` that dc fills, `Number` and `Time`),
+the marks of the options and alternatives written (their first keyword or sign), and the lines of the block it opens.
+
+A slot that may hold a value of the operator's configuration (a `setting '...'` or a call) is made with
+`Part.hidden`: the connector keeps such a value secret wherever it goes, never in a message and never in a log. In any
+other slot dc refuses a setting or a call (`connector.hidden-value`), and in every slot a `secret '...'`
+(`connector.secret`): a connector's credentials are its login's, which dc applies.
+
+### How dc calls it
+
+dc reads each provider once, through `Providers`, when it makes the language: its name, version, title, meaning and
+words. When it checks a specification, after its own checks of the connector's values, it calls `check` with the
+model's `Connector`. Each `Problem` names one of the very `Line`s it was given (dc finds its place by the line
+itself; `connector.unknown-line` otherwise), a slot or none, one of the codes its words declare
+(`connector.unknown-code` otherwise) and a message that names the slot and never its value. dc gives each problem at
+its place in the text. A check that throws fails the check of the specification, with the class of the failure.
+
+### The contract
+
+`ConnectorGrammarContract` is in `data-collector-testkit`, package `io.descoped.dc.testkit.contract`, since it reads,
+prints and checks texts with dc. The connector's tests have it on their path, registered as a deployment registers
+it. The hooks: `provider()`; `texts()`, specifications that together use every word, option, alternative and taken
+word; `refused()`, a text for each code of its words; `document()`, its golden document
+(`src/test/resources/language/<name>-<version>.json`, which `-Dgolden.update=true` writes); `earlierDocuments()`, the
+documents of the earlier minors of its major; `loggers()`.
+
+The test connector `catalog 1` has its golden document in two places, each the copy its own test holds:
+`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test) and
+`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/catalog-1.json` (`ConnectorsDocumentTest`,
+the document a deployment's server gives). A change to its words changes both, and `-Dgolden.update=true` writes both.
+
+| Test | Holds |
+|---|---|
+| `itsGrammarIsAcceptedBesideDcs` | the language dc has includes the connector, of the kind `connector`, its function word its name, built on `api` |
+| `itsDocumentHasTheFormOfTheSchema` | its document has the form of `feature.schema.json` and is the golden one |
+| `theTextsUseEveryWord` | the texts use every word, option, alternative and taken word |
+| `eachTextReadsAndPrintsBack` | each text reads with no diagnostic, prints with none in the formatter's layout, and reads back to the same model |
+| `eachTextIsChecked` | the check gives no error but `connector.not-built` |
+| `everyCodeIsGiven` | each code of its words is given by its text, at a line of the connector, and its check gives no other |
+| `conflictsAreRefused` | its words under a name the language has (`crawl`, `topic`, `items`, `if`, an installed feature), with a function's block not named after it, or twice, are refused (`SpecificationCheck.language(connectors)`) |
+| `secretsAndSettingsStayDcs` | in each value slot a secret gives `connector.secret`, and a setting `connector.hidden-value` unless the slot is hidden |
+| `noValueInAMessageOrALog` | a random text in every value slot is in no diagnostic, no problem and no line it logs |
+| `aMinorOnlyAdds` | every word of an earlier minor is kept with its parts, and a new word comes in a later minor |
+| `itChangesNoOtherText` | texts of dc's built-in features read the same with the connector and without |
 
 ## A content store
 

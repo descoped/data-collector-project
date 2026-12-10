@@ -67,6 +67,15 @@ public final class Printing {
     }
 
     /**
+     * The language the model is printed in.
+     *
+     * @return the language
+     */
+    public Language language() {
+        return language;
+    }
+
+    /**
      * Whether the language reads a text alone in a query as a name: a name of the language that is not a word of a
      * query term, a word that starts a statement, {@code true} or {@code false}.
      *

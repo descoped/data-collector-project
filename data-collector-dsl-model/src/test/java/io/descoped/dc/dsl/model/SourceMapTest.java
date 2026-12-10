@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -416,6 +417,7 @@ class SourceMapTest {
                     case Feed _ -> "feed";
                     case Crawl _ -> "crawl";
                     case Journey _ -> "journey";
+                    case Connector connector -> connector.feature();
                 };
                 String head = word + " " + function.id();
                 String at = at(text, result.sourceMap().function(function.id()));
@@ -432,7 +434,7 @@ class SourceMapTest {
         return switch (function) {
             case Request request -> request.steps();
             case Feed feed -> feed.steps();
-            case Crawl _ -> List.of();
+            case Crawl _, Connector _ -> List.of();
             case Journey journey -> journey.steps();
         };
     }

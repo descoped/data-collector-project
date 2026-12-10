@@ -66,6 +66,10 @@ import java.util.Set;
  *       <code>select</code> {@code .part("option")}, what a <code>wait for</code> waits for {@code .part("until")} and
  *       its longest wait {@code .part("upTo")} under it; its steps on the page are a request's. A login from a
  *       journey has the name of its journey at {@code .part("journey")}.</li>
+ *   <li>a connector's <code>auth</code> line is its {@code .part("login")}, the name of the login; each other line of
+ *       its block {@code .step("lines", i)}, the text of the line, and the lines of the block a line opens
+ *       {@code .step("lines", j)} under it; what a line wrote in a slot is {@code .part(slot).index(k)} under the
+ *       line, the value as written ({@code books:lines[0]:lines[1].shelf[0]}).</li>
  * </ul>
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.

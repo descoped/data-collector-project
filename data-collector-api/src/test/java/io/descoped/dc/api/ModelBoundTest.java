@@ -36,13 +36,15 @@ class ModelBoundTest {
             "api", Set.of(),
             "crawl", Set.of("api"),
             "journey", Set.of("api"),
-            "auth", Set.of("api", "crawl", "journey"));
+            "auth", Set.of("api", "crawl", "journey"),
+            // a connector's model is a tree of io.descoped.dc.api.grammar, which is not a package of the model
+            "connector", Set.of("api", "auth"));
 
     // the root's classes that name features beyond a permits clause
     static final Set<String> ROOT_COMPOSES = Set.of("Specification", "SpecificationDump");
 
     static final Pattern FEATURE_NAME = Pattern.compile(
-            "\\bio\\.descoped\\.dc\\.api\\.model\\.(api|crawl|journey|auth)\\.([A-Z]\\w*|\\*)");
+            "\\bio\\.descoped\\.dc\\.api\\.model\\.(api|crawl|journey|auth|connector)\\.([A-Z]\\w*|\\*)");
     static final Pattern PERMITS = Pattern.compile("\\bpermits\\s+([^{]*)\\{");
 
     @Test

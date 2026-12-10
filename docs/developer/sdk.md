@@ -150,21 +150,24 @@ a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embeddin
 
 ## The plug-in API
 
-The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports seventeen packages to every module,
-and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these seventeen are the only
+The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports twenty packages to every module,
+and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these twenty are the only
 packages the module exports to all.
 
 | Package | What it holds |
 |---|---|
 | `io.descoped.dc.api` | The processors of `process` steps: `Processor`, with its one method `process(Processor.Input)` on plain values, and `ProcessorProvider`, which registers a processor's class under the name a specification gives. |
-| `io.descoped.dc.api.model` | The root of the model of a specification as an author writes it, which is split by the features of the language (the four packages below): the `Specification`, the sealed roots `Function` and `Login`, the values a text is made of (`Value` and its `Template`, `Setting`, `Secret`, `FunctionCall` and `Literal`, `FunctionArgument`, `Reference`), `Query`, the features on the `uses` line (`FeatureVersion`), and `SpecificationDump`, which prints a model with its texts. Records in sealed families standing on the JDK alone; a record's `toString` never shows text that may be a secret. |
+| `io.descoped.dc.api.model` | The root of the model of a specification as an author writes it, which is split by the features of the language (the five packages below): the `Specification`, the sealed roots `Function` and `Login`, the values a text is made of (`Value` and its `Template`, `Setting`, `Secret`, `FunctionCall` and `Literal`, `FunctionArgument`, `Reference`), `Query`, the features on the `uses` line (`FeatureVersion`), and `SpecificationDump`, which prints a model with its texts. Records in sealed families standing on the JDK alone; a record's `toString` never shows text that may be a secret. |
 | `io.descoped.dc.api.model.api` | The records of `api`'s words: requests and feeds (`Request`, `Feed`, `Start`, `Next`, `Stop`), the steps of an answer (`Step`, with `Items`, `Each`, `Call`, `Store`, `ProcessStep`), queries (`LanguageQuery`, `ResponseBody`, `StreamItems`), request bodies (`RequestBody`), the source and its limits (`Source`, `Limits`, `LimitsFor`), the fetcher of a request (`Fetch`) and its signer (`Signer`). |
 | `io.descoped.dc.api.model.crawl` | The records of `crawl`'s words: `Crawl`, `Within`, `SitemapSource` (with `SitemapUrl` and `RobotsSitemaps`) and `FollowLinks`. |
 | `io.descoped.dc.api.model.journey` | The records of `journey`'s words: `Journey`, and its steps in the browser (`JourneyStep`: `GoTo`, `TypeSecret`, `Click`, `SelectOption`, `WaitFor`). |
+| `io.descoped.dc.api.model.connector` | The record of the function of a [connector](../language/README.md#connectors): `Connector`, the connector's name, its login and the lines a text wrote in its block, as a tree of `io.descoped.dc.api.grammar`. |
 | `io.descoped.dc.api.model.auth` | The records of `auth`'s words: the logins a specification declares (`RequestLogin` with its `LoginRequest`, `OAuthLogin` with `OAuthGrant`, `OAuthProfile`, `TokenBinding` and `ClientProof`, and `JourneyLogin`), which the root's `Login` permits. |
 | `io.descoped.dc.api.plan` | The checks of whether the records of a model fit together: `ModelChecks`, with its codes in `ModelCheckCodes` (`check.*`, and `limits.*` for a source's limits, which `LimitChecks` checks) and `AuthCodes` (`auth.*`); `Diagnostic`; `StepAddress`, the address of a part of a model; `Origin`, the scheme, host and port of a URL; and `PlanException`, the refusal of a specification with an error. The embedding API gives these diagnostics, so the package is stable for that reason too. |
 | `io.descoped.dc.api.query` | The [query languages](../glossary.md#query-language): `QueryLanguage`, found by its name, `CompiledQuery`, `QueryBinding`, `QuerySyntaxException` with its range in the text, and `QueryException`, every failure at run time, whose message never shows the document. |
 | `io.descoped.dc.api.function` | The functions a deployment gives specifications (`name.function(...)` in a text): `FunctionProvider`, each function a `ProvidedFunction` with its `ValueFunction`, and `ArgumentType`. |
+| `io.descoped.dc.api.connector` | The [connectors](../language/README.md#connectors), features that read one product's API in words of their own: `ConnectorProvider`, with its name, version, title, meaning, words (`grammar()`) and its own check of what a text wrote (`check(Connector)`). How a connector runs comes with the first connector that runs; until then dc refuses to run one. |
+| `io.descoped.dc.api.grammar` | A connector's words as data, and what a text wrote with them: `FeatureGrammar` with its `Block`s, `Word`s (each with the `Part`s that follow it: `Keyword`, `Sign`, `Slot` with its name, `SlotKind` and whether it is hidden, `Option`, `Choice`, `Repeat`, `Opens`), the words of dc's it takes (`Taken`, `TakenWord`) and its codes (`Code`); a text's lines as `Line`s of `Field`s (`Name`, `Text`, `Number`, `Time`), read by the names of the slots; and a `Problem` the connector finds at one of them. Plain records of names, texts, numbers and lists: nothing that runs. |
 | `io.descoped.dc.api.signing` | The signers of requests: `SignerProvider`, `ProvidedSigner`, `RequestSigner`, `SignedRequest`, and `SigningKey`, a key that signs without giving its private key. |
 | `io.descoped.dc.api.fetch` | The [fetchers](../glossary.md#fetcher): `FetcherProvider`, `Fetcher`, `FetchRequest`, `Fetched`, `FetcherOption`, `FetcherContext` (with `maxBodyBytes()`, and `mayReach(url)`, dc's address guard for the requests a fetcher makes of its own), `FetchFailedException` and `BodyTooLargeException`, and `FetchInfo`, what a fetch gave. Also the browser session of a [journey](../glossary.md#journey): `Session`, `SessionRequest`, `SessionRedirect`, `SessionWait`, and `SecretInput`, a secret a session types, read as a `MemorySegment` off the Java heap. |
 | `io.descoped.dc.api.content` | The [content stores](../glossary.md#content-store): `ContentStoreInitializer`, which opens a store by its name, `ContentStore`, `ContentStream` with its producers, consumers and buffers, `BufferingContentStore`, what every store does the same way, `MetadataContent`, and dc's limits and topic names (`ContentStoreLimits`, `ContentTopics`). |
@@ -175,7 +178,8 @@ packages the module exports to all.
 | `io.descoped.dc.api.error` | `ExecutionException`, the base of dc's failures of a run. |
 
 The model's packages follow the language's features, and a package takes only from the root, from
-`io.descoped.dc.api.model.core` and from the features its feature builds on (`crawl`, `journey` and `auth` from `api`;
+`io.descoped.dc.api.model.core` and from the features its feature builds on (`crawl`, `journey` and `auth` from `api`,
+`connector` from `api` and `auth`;
 `ModelBoundTest` holds it): the root names a feature only in the `permits` of a sealed family, in the fields of
 `Specification` and in `SpecificationDump`. `io.descoped.dc.api.model.core` holds what the records share (the checks
 and copies of their collections and the reading of a template's text). It is public only so that the feature packages
