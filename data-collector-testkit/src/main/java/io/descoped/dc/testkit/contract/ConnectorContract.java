@@ -18,11 +18,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,7 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A later pass writes what the source changed, and none of the positions an earlier pass wrote; a pass with
  * nothing changed writes nothing.</li>
  * <li>No value of the settings the text reads is in a position, in the page topic or in a line the connector or dc
- * logs.</li>
+ * logs: also where a request carries one in its URL or a header, which the source answers {@code 503} once, so dc logs
+ * the request's URL as it sends it again.</li>
  * </ul>
  * The connector is on the path of the tests, registered as a deployment registers it. A connector that cannot meet a
  * point says so through a hook ({@link #incremental()}); no test is skipped.
@@ -238,6 +241,17 @@ public abstract class ConnectorContract {
         Map<String, String> settings = settings();
         try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new));
              SpecificationCase specificationCase = fresh()) {
+            // the first request that carries a value of a setting is answered 503 once, and dc logs its URL
+            AtomicReference<ScriptedSource.Received> busy = new AtomicReference<>();
+            specificationCase.source().script(request -> {
+                if (request.repeat() == 0 && carries(request, settings.values())
+                        && busy.compareAndSet(null, request)) {
+                    return ScriptedSource.Answer.json(503, "{\"error\": \"busy\"}");
+                }
+                return answer(request);
+            });
+            specificationCase.source().answerHeaders(request -> request == busy.get()
+                    ? Map.of("Retry-After", "0") : Map.of());
             specificationCase.run(text()).assertCompleted();
             change();
             specificationCase.run(text()).assertCompleted();
@@ -252,5 +266,16 @@ public abstract class ConnectorContract {
                         + setting.getKey() + " is in no position, record of the page topic or log line");
             }
         }
+    }
+
+    // whether a request carries one of the values in its target or a header
+    private static boolean carries(ScriptedSource.Received request, Collection<String> values) {
+        for (String value : values) {
+            if (request.target().contains(value) || request.headers().values().stream().flatMap(List::stream)
+                    .anyMatch(header -> header.contains(value))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

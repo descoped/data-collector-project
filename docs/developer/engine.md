@@ -706,7 +706,12 @@ crawl. The walk (`ConnectorProvider.walk`) runs on the run's thread, and `WalkLo
 ([a connector's run](plugins.md#a-connectors-run)).
 
 **A request** of the walk is a model `Request` made for the ask: its URL and each header's value are names the request
-fills (`${url}`, `${h0}`, ...), so no value the walk gives is ever read as a template, a setting or a call. It is sent
+fills (`${url}`, `${h0}`, ...), so no value the walk gives is ever read as a template, a setting or a call. The run
+remembers each text `fill` gave from a value that reads a setting or makes a call: a URL that holds one is pieces
+(`${url0}${url1}...`), that text a piece of its own, and such a piece, a header value that holds one, and its header
+are masked as a request function's are (`Prepared.shown` in a log or a message, the manifest's headers), and the header
+goes with no redirect to another origin; the URL the stream keeps is the one the source was asked, as for a request
+function. It is sent
 by `RequestSender.sendForConnector` as any request of `api` is: with the login of the block, the source's headers and
 signer, the host's gate and budget, the address guard, the redirects one hop at a time and the most of a body. The
 answers it accepts are the `2xx`, `304`, and the `4xx` but `429` (and `401` when the block has a login), so a busy or
@@ -742,16 +747,21 @@ that gives an item twice, in one page or in two, writes it once, also when the r
 **The rules.** Each call of the walk is held to the rules of `ConnectorRefusedException`, and a call that breaks one
 throws it with its `connector.*` code, which fails the run. The places, the commits and the restarts are of the walk's
 thread; its work at once (`WalkTasks`) runs in a `TaskGroup` of its own, each piece taking a place of the run
-(`Places`) on its own thread, once it starts, so work the group never starts holds none. The task's `limit` counts the
-places the walk asks for; at the limit the walk ends without the end of its pass, which the next run goes on with.
+(`Places`) on its own thread, once it starts (a piece is bound to the scoped value `IN_TASK`, so work it forks takes
+no second place), so work the group never starts holds none. A group the walk, or a piece of work, leaves open is
+closed when it ends, the latest first, which cancels what the group still runs, and the run fails
+(`connector.open-group`). The task's `limit` counts the places the walk asks for; at the limit the walk ends without
+the end of its pass, which the next run goes on with. The first refusal, and the limit, are the walk's stop: every
+call after it throws it again, and when the walk returns, also after it caught it, the run ends with it before a
+`walk` record, a checkpoint or the end of the pass is written.
 
 The walk's settings are `data.collector.walk.checkpoint-records` and `data.collector.walk.checkpoint-bytes`
 (`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`.
 
 Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connector`), where the test connectors are
 registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
-position on one place and four, a shelf started over, checkpoints of every size, the rules, with `catalog 1` and the
-probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
+position on one place and four, a shelf started over, checkpoints of every size, a setting in a URL and a header
+masked, the rules, a stop the walk catches, a group left open, with `catalog 1` and the probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
 `WalkOracle`. Each of their cases (`ConnectorCase`) asserts, as `EngineCase` does, that every run gave back every
 place it took at a host and left its hosts.
 

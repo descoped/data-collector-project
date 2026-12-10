@@ -39,7 +39,8 @@ public final class ConnectorRefusedException extends ExecutionException {
 
     // the headers that carry a credential, and those the HTTP client sets itself
     private static final Set<String> REFUSED_HEADERS = Set.of("authorization", "proxy-authorization", "cookie",
-            "host", "connection", "content-length", "expect", "upgrade", "transfer-encoding", "te", "trailer");
+            "host", "connection", "content-length", "content-type", "expect", "upgrade", "transfer-encoding", "te",
+            "trailer");
 
     private final String code;
 
@@ -69,7 +70,8 @@ public final class ConnectorRefusedException extends ExecutionException {
     }
 
     /**
-     * Refuses a header that would carry a credential, or that the HTTP client sets itself.
+     * Refuses a header that would carry a credential, or that dc or the HTTP client sets itself: a {@code POST}'s
+     * {@code Content-Type} is the one its ask gives with the body.
      *
      * @param connector the connector's id
      * @param name      the header's name
@@ -79,8 +81,8 @@ public final class ConnectorRefusedException extends ExecutionException {
     public static void requireHeader(String connector, String name, boolean masked) {
         if (masked || REFUSED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
             throw of(ConnectorCodes.HEADER, "The connector " + connector + " asks with the header " + name
-                    + ", which would carry a credential or which the HTTP client sets: a connector's credentials are"
-                    + " its login's");
+                    + ", which would carry a credential or which dc or the HTTP client sets: a connector's credentials"
+                    + " are its login's, and a post's content type is the one its ask gives with the body");
         }
     }
 

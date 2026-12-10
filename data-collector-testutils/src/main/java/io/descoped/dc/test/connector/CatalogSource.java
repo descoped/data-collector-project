@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
  */
 public final class CatalogSource {
 
+    private static final Pattern SHELVES = Pattern.compile("(/tags/[^/]+)?/shelves");
     private static final Pattern BOOKS = Pattern.compile("/shelves/([^/]+)/books");
     private static final Pattern CHANGES = Pattern.compile("/shelves/([^/]+)/changes");
     private static final Pattern BOOK = Pattern.compile("/shelves/([^/]+)/books/([^/]+)/(content|pages)");
@@ -276,7 +277,7 @@ public final class CatalogSource {
         if (!"GET".equals(request.method())) {
             return Answer.json(405, "{\"error\": \"method\"}");
         }
-        if ("/shelves".equals(path)) {
+        if (SHELVES.matcher(path).matches()) {
             List<String> listed = new ArrayList<>();
             shelves.descendingMap().values().forEach(shelf -> listed.add("{\"id\": \"" + shelf.id
                     + "\", \"title\": \"" + shelf.title + "\"}"));

@@ -42,7 +42,8 @@ import java.util.TreeMap;
  * <li>A shelf the state has and the catalog no longer lists is gone: a record at {@code shelf:<id>:gone:<pass>}, and
  * its part is removed.</li>
  * </ol>
- * The line {@code tag(...)} sends its value as the header {@code X-Catalog-Tag} with every request.
+ * The line {@code tag(...)} sends its value as the header {@code X-Catalog-Tag} with every request, and lists the
+ * shelves at {@code /tags/<tag>/shelves}, so a value of the configuration goes into a URL's path too.
  */
 final class CatalogWalk implements Walk {
 
@@ -65,7 +66,8 @@ final class CatalogWalk implements Walk {
     @Override
     public void run(WalkContext context) throws InterruptedException {
         Wanted wanted = wanted(context);
-        Answer listing = send(context, wanted, "/shelves");
+        Answer listing = send(context, wanted, wanted.tag() == null ? "/shelves"
+                : "/tags/" + context.fill(wanted.tag()) + "/shelves");
         if (listing.status() != 200) {
             throw new WalkFailedException("The catalog answered the shelves with " + listing.status());
         }

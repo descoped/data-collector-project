@@ -36,8 +36,8 @@ public interface Answer {
     Optional<String> header(String name);
 
     /**
-     * The body, decoded, as dc holds it: the walk reads it and does not change it, since a place of the stream that
-     * stores the answer stores these bytes.
+     * A copy of the body, decoded: a place of the stream that stores the answer stores the body as dc holds it, whatever
+     * the walk does with its copy.
      *
      * @return the body; empty for an answer without one
      */

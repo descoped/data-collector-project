@@ -104,6 +104,12 @@ public final class ConnectorCodes {
     public static final String OPEN_SLOT = "connector.open-slot";
 
     /**
+     * A run: a walk, or a piece of its work, that ended while a group of work it made was not closed; dc closes it,
+     * which cancels what it still ran.
+     */
+    public static final String OPEN_GROUP = "connector.open-group";
+
+    /**
      * A run: a place asked for, a commit or a restart on another thread than the one that runs the walk.
      */
     public static final String THREAD = "connector.thread";
@@ -113,7 +119,7 @@ public final class ConnectorCodes {
      */
     public static final List<String> ALL = List.of(SECRET, HIDDEN_VALUE, UNKNOWN_CODE, UNKNOWN_LINE,
             UNKNOWN_WORD, UNKNOWN_SLOT, NO_BLOCK, CHECK_FAILED, NOT_ALONE, NO_SOURCE, ORIGIN, HEADER, POSITION, BATCH,
-            PART, STATE, OPEN_SLOT, THREAD);
+            PART, STATE, OPEN_SLOT, OPEN_GROUP, THREAD);
 
     private ConnectorCodes() {
     }

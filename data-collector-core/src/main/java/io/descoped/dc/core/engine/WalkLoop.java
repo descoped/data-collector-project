@@ -40,6 +40,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -51,9 +52,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The run of a connector, the start of its specification: the connector's walk ({@link Walk}), given what it asks of
@@ -105,16 +109,16 @@ final class WalkLoop implements StartRun {
     private static final String URL_VARIABLE = "url";
     private static final Template URL = new Template("${" + URL_VARIABLE + "}");
     // the bytes a message of the store needs beside a document: its position, its manifest
-    private static final long MESSAGE_MARGIN = 64 * 1024;
-    private static final long MIB = 1024 * 1024;
+    private static final long MESSAGE_MARGIN = 64L * 1024;
+    private static final long MIB = 1024L * 1024;
     // a connector's answers: every one but those dc handles; a 401 is dc's when the connector has a login
     private static final List<Accept> ANSWERS = List.of(new Accept(List.of(new StatusRange(200, 299),
             new StatusRange(304, 304), new StatusRange(400, 400), new StatusRange(402, 428),
             new StatusRange(430, 499)), null));
     private static final List<Accept> ANSWERS_WITHOUT_LOGIN = List.of(new Accept(List.of(new StatusRange(200, 299),
             new StatusRange(304, 304), new StatusRange(400, 428), new StatusRange(430, 499)), null));
-    // whether the thread is a task of the walk, which holds a place
-    private static final ThreadLocal<Boolean> IN_TASK = ThreadLocal.withInitial(() -> false);
+    // bound on a task of the walk, which holds a place
+    private static final ScopedValue<Boolean> IN_TASK = ScopedValue.newInstance();
 
     private final Connector connector;
     private final ConnectorProvider provider;
@@ -153,7 +157,14 @@ final class WalkLoop implements StartRun {
     private long bytesSinceCheckpoint;
     private final AtomicLong expected = new AtomicLong();
     private final AtomicLong finished = new AtomicLong();
-
+    // the texts fill gave from a value that reads a setting or makes a call, which a request shows masked
+    private final Set<String> hiddenTexts = ConcurrentHashMap.newKeySet();
+    // the first refusal of the walk, or the limit reached: it refuses every call after it, and ends the run
+    private final AtomicReference<RuntimeException> stop = new AtomicReference<>();
+    // the groups of work the walk made and did not close yet, and how many it left open
+    private final Set<Tasks> openGroups = ConcurrentHashMap.newKeySet();
+    private final AtomicLong groupsMade = new AtomicLong();
+    private final AtomicInteger groupsLeftOpen = new AtomicInteger();
 
     // the task's entry limit was reached: the walk ends there, and the pass does not
     private static final class LimitReached extends RuntimeException {
@@ -232,15 +243,30 @@ final class WalkLoop implements StartRun {
             throw new IllegalStateException("The connector provider '" + connector.feature() + "' failed to give"
                     + " the walk of " + connector.id() + " with " + e.getClass().getName(), e);
         }
-        try {
-            walk.run(new Context());
-        } catch (LimitReached _) {
+        RuntimeException failure = walk(walk);
+        // a refusal or the limit stops the walk even when the walk caught it and went on
+        RuntimeException stopped = stop.get();
+        if (stopped != null) {
+            if (failure != null && failure != stopped) {
+                stopped.addSuppressed(failure);
+            }
+            failure = stopped;
+        }
+        if (failure instanceof LimitReached) {
             LOG.info("The walk of {} reached the task's limit of entries: its pass goes on in the next run",
                     connector.id());
             return null;
-        } catch (WalkFailedException e) {
-            LOG.warn("The walk of {} failed: {}", connector.id(), failure(e));
-            throw e;
+        }
+        if (failure instanceof WalkFailedException) {
+            LOG.warn("The walk of {} failed: {}", connector.id(), failure(failure));
+        }
+        if (failure != null) {
+            throw failure;
+        }
+        if (groupsLeftOpen.get() > 0) {
+            throw ConnectorRefusedException.of(ConnectorCodes.OPEN_GROUP, "The walk of " + connector.id()
+                    + " left " + groupsLeftOpen.get() + " groups of work open: dc closed them, which cancelled what"
+                    + " they still ran");
         }
         if (finished.get() < expected.get()) {
             throw ConnectorRefusedException.of(ConnectorCodes.OPEN_SLOT, "The walk of " + connector.id()
@@ -250,6 +276,42 @@ final class WalkLoop implements StartRun {
         writer.record(new PageRecord(RecordPosition.END, key, fields(), summary(RecordPosition.END, true), null,
                 null, null));
         return null;
+    }
+
+    // runs the walk; the groups of work it left open on its thread are closed after it, which cancels what they run
+    private RuntimeException walk(Walk walk) throws InterruptedException {
+        try {
+            walk.run(new Context());
+            return null;
+        } catch (RuntimeException e) {
+            return e;
+        } finally {
+            closeLeftOpen();
+        }
+    }
+
+    // closes the groups of work the calling thread made and left open, the latest first
+    private void closeLeftOpen() {
+        Thread owner = Thread.currentThread();
+        List<Tasks> left = openGroups.stream().filter(group -> group.owner == owner)
+                .sorted(Comparator.comparingLong((Tasks group) -> group.made).reversed()).toList();
+        for (Tasks group : left) {
+            groupsLeftOpen.incrementAndGet();
+            group.close();
+        }
+    }
+
+    // the stop of the walk: the first refusal, or the limit; every call of the walk after it throws it again
+    private RuntimeException stopWith(RuntimeException refusal) {
+        stop.compareAndSet(null, refusal);
+        return refusal;
+    }
+
+    private void requireNotStopped() {
+        RuntimeException stopped = stop.get();
+        if (stopped != null) {
+            throw stopped;
+        }
     }
 
     // what a log may say of a walk's failure: the class of each cause, and the connector's reason
@@ -374,13 +436,14 @@ final class WalkLoop implements StartRun {
 
     private void put(String part, String partState) {
         String before = parts.put(part, partState);
-        stateBytes += before == null ? part.length() + partState.length() : partState.length() - before.length();
+        stateBytes += before == null ? (long) part.length() + partState.length()
+                : (long) partState.length() - before.length();
     }
 
     private void remove(String part) {
         String before = parts.remove(part);
         if (before != null) {
-            stateBytes -= before.length() + part.length();
+            stateBytes -= (long) before.length() + part.length();
         }
     }
 
@@ -406,7 +469,7 @@ final class WalkLoop implements StartRun {
         ObjectNode chunk = JsonNodeFactory.instance.objectNode();
         long size = 0;
         for (Map.Entry<String, String> part : parts.entrySet()) {
-            long partSize = part.getKey().length() + part.getValue().length();
+            long partSize = (long) part.getKey().length() + part.getValue().length();
             if (size > 0 && size + partSize > settings.checkpointBytes()) {
                 chunks.add(chunk);
                 chunk = JsonNodeFactory.instance.objectNode();
@@ -467,45 +530,133 @@ final class WalkLoop implements StartRun {
                 throw new IllegalArgumentException("The connector " + connector.id() + " fills a value that is not"
                         + " one of its block");
             }
-            return values.fillPublic(value, parameters, "the block of " + connector.id());
+            String text = values.fillPublic(value, parameters, "the block of " + connector.id());
+            if (text != null && !text.isEmpty() && hides(value)) {
+                hiddenTexts.add(text);
+            }
+            return text;
+        }
+
+        // whether a value reads a setting, makes a call or reads a name the run masks: what it gives is masked
+        private boolean hides(Value value) {
+            return Values.readsSetting(value) || !Values.calls(value).isEmpty()
+                    || Values.names(value).stream().anyMatch(masking::isSecret);
         }
 
         @Override
         public Answer send(Ask ask) throws InterruptedException {
+            requireNotStopped();
             control.check();
             if (!sender.connectorMayGo(connector.login(), ask.url())) {
-                throw ConnectorRefusedException.of(ConnectorCodes.ORIGIN, "The connector " + connector.id()
+                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, "The connector " + connector.id()
                         + " asks for a URL that is neither a path after the source's URL nor at the source's origin"
-                        + " or one its login lists");
+                        + " or one its login lists"));
             }
             Map<String, Object> variables = new LinkedHashMap<>();
-            variables.put(URL_VARIABLE, ask.url());
+            Set<String> hidden = new HashSet<>();
+            Template url = url(ask.url(), variables, hidden);
             Map<String, List<Value>> headers = new LinkedHashMap<>();
+            Set<String> hiddenHeaders = new HashSet<>();
             int n = 0;
             for (Map.Entry<String, List<String>> header : ask.headers().entrySet()) {
-                ConnectorRefusedException.requireHeader(connector.id(), header.getKey(),
-                        masking.isSecret(header.getKey()));
+                try {
+                    ConnectorRefusedException.requireHeader(connector.id(), header.getKey(),
+                            masking.isSecret(header.getKey()));
+                } catch (ConnectorRefusedException e) {
+                    throw stopWith(e);
+                }
                 for (String value : header.getValue()) {
                     String name = "h" + n++;
                     variables.put(name, value);
+                    if (hiddenIn(value)) {
+                        hidden.add(name);
+                        hiddenHeaders.add(header.getKey());
+                    }
                     headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                             .add(new Template("${" + name + "}"));
                 }
             }
             boolean post = Ask.POST.equals(ask.method());
-            Request request = new Request(connector.id(), List.of(), post ? Method.POST : Method.GET, URL,
+            Request request = new Request(connector.id(), List.of(), post ? Method.POST : Method.GET, url,
                     connector.login(), null, null, headers, null, null,
                     connector.login() == null ? ANSWERS_WITHOUT_LOGIN : ANSWERS, List.of());
-            Fetched fetched = sender.sendForConnector(request, variables, Ask.HEAD.equals(ask.method()),
-                    post ? RequestBodies.raw(ask.body(), ask.contentType()) : null);
+            Fetched fetched = sender.sendForConnector(request, variables, hidden, hiddenHeaders,
+                    Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null);
             if (Thread.interrupted()) {
                 throw new InterruptedException();
             }
             return new WalkAnswer(fetched);
         }
 
+        // whether a text holds what a setting or a call gave
+        private boolean hiddenIn(String text) {
+            for (String hiddenText : hiddenTexts) {
+                if (text.contains(hiddenText)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // the URL of an ask as names it fills: the URL whole, or, when it holds what a setting or a call gave, its
+        // pieces, each such text a piece of its own, which a log shows masked
+        private Template url(String url, Map<String, Object> variables, Set<String> hidden) {
+            List<String> pieces = new ArrayList<>();
+            List<Boolean> hides = new ArrayList<>();
+            int from = 0;
+            while (from < url.length()) {
+                int at = -1;
+                String found = null;
+                for (String hiddenText : hiddenTexts) {
+                    int index = url.indexOf(hiddenText, from);
+                    if (index >= 0 && (found == null || index < at
+                            || index == at && hiddenText.length() > found.length())) {
+                        at = index;
+                        found = hiddenText;
+                    }
+                }
+                if (found == null) {
+                    break;
+                }
+                if (at > from) {
+                    pieces.add(url.substring(from, at));
+                    hides.add(false);
+                }
+                pieces.add(found);
+                hides.add(true);
+                from = at + found.length();
+            }
+            if (pieces.isEmpty()) {
+                variables.put(URL_VARIABLE, url);
+                return URL;
+            }
+            if (from < url.length()) {
+                pieces.add(url.substring(from));
+                hides.add(false);
+            }
+            StringBuilder template = new StringBuilder();
+            for (int i = 0; i < pieces.size(); i++) {
+                String name = URL_VARIABLE + i;
+                variables.put(name, pieces.get(i));
+                if (hides.get(i)) {
+                    hidden.add(name);
+                }
+                template.append("${").append(name).append('}');
+            }
+            return new Template(template.toString());
+        }
+
         @Override
         public StreamSlot expect(String position) {
+            requireNotStopped();
+            try {
+                return expectAt(position);
+            } catch (ConnectorRefusedException | LimitReached e) {
+                throw stopWith(e);
+            }
+        }
+
+        private StreamSlot expectAt(String position) {
             onWalker("asks for a place in the stream");
             control.check();
             ConnectorRefusedException.requirePosition(connector.id(), position, maxPositionBytes);
@@ -520,7 +671,7 @@ final class WalkLoop implements StartRun {
                         + " it commits too seldom");
             }
             if (limit.isReached()) {
-                throw new LimitReached();
+                throw stopWith(new LimitReached());
             }
             limit.itemStarted();
             asked.add(hash);
@@ -535,6 +686,15 @@ final class WalkLoop implements StartRun {
 
         @Override
         public void commit(PartChanges changes) {
+            requireNotStopped();
+            try {
+                commitBatch(changes);
+            } catch (ConnectorRefusedException e) {
+                throw stopWith(e);
+            }
+        }
+
+        private void commitBatch(PartChanges changes) {
             onWalker("commits");
             control.check();
             ObjectNode changed = JsonNodeFactory.instance.objectNode();
@@ -593,12 +753,18 @@ final class WalkLoop implements StartRun {
 
         @Override
         public void restarted(String part, String code) {
-            onWalker("restarts a part");
-            control.check();
-            ConnectorRefusedException.requirePart(connector.id(), part);
+            requireNotStopped();
+            try {
+                onWalker("restarts a part");
+                control.check();
+                ConnectorRefusedException.requirePart(connector.id(), part);
+            } catch (ConnectorRefusedException e) {
+                throw stopWith(e);
+            }
             if (code == null || !codes.contains(code)) {
-                throw ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, "The connector " + connector.id()
-                        + " restarts a part with a code its words do not declare: the provider is broken");
+                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, "The connector "
+                        + connector.id() + " restarts a part with a code its words do not declare: the provider is"
+                        + " broken"));
             }
             // the positions the part wrote in the pass are asked for again as repeats, which store nothing
             ObjectNode restart = restarts.addObject();
@@ -614,7 +780,10 @@ final class WalkLoop implements StartRun {
 
         @Override
         public WalkTasks tasks() {
-            return new Tasks();
+            requireNotStopped();
+            Tasks group = new Tasks();
+            openGroups.add(group);
+            return group;
         }
 
         @Override
@@ -681,7 +850,7 @@ final class WalkLoop implements StartRun {
         public void document(String contentKey, Answer answer) {
             open(contentKey);
             WalkAnswer own = own(answer);
-            writer.document(slot, contentKey, own.body(), own.info());
+            writer.document(slot, contentKey, own.bytes(), own.info());
         }
 
         @Override
@@ -702,7 +871,12 @@ final class WalkLoop implements StartRun {
             if (done.get()) {
                 throw new IllegalStateException("The place of the stream is done: nothing more is stored there");
             }
-            ConnectorRefusedException.requireContentKey(connector.id(), contentKey);
+            requireNotStopped();
+            try {
+                ConnectorRefusedException.requireContentKey(connector.id(), contentKey);
+            } catch (ConnectorRefusedException e) {
+                throw stopWith(e);
+            }
         }
 
         private WalkAnswer own(Answer answer) {
@@ -752,7 +926,12 @@ final class WalkLoop implements StartRun {
             if (done.get()) {
                 throw new IllegalStateException("The place of the stream is done: nothing more is stored there");
             }
-            ConnectorRefusedException.requireContentKey(connector.id(), contentKey);
+            requireNotStopped();
+            try {
+                ConnectorRefusedException.requireContentKey(connector.id(), contentKey);
+            } catch (ConnectorRefusedException e) {
+                throw stopWith(e);
+            }
             if (answer != null && (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this)) {
                 throw new IllegalArgumentException("The connector " + connector.id() + " stores an answer dc did not"
                         + " give its walk");
@@ -804,6 +983,11 @@ final class WalkLoop implements StartRun {
 
         @Override
         public byte[] body() {
+            return body.clone();
+        }
+
+        // the body itself, for the stream
+        byte[] bytes() {
             return body;
         }
 
@@ -826,6 +1010,7 @@ final class WalkLoop implements StartRun {
     // work of the walk at once, each piece holding a place of the run unless it is forked from a piece that holds one
     private final class Tasks implements WalkTasks {
         private final Thread owner = Thread.currentThread();
+        private final long made = groupsMade.incrementAndGet();
         private final TaskGroup group = TaskGroup.failFast();
         private boolean closed;
 
@@ -835,17 +1020,24 @@ final class WalkLoop implements StartRun {
                 throw new IllegalStateException("A group of work is forked into by the thread that made it, until it"
                         + " is closed");
             }
+            requireNotStopped();
             control.check();
-            boolean nested = IN_TASK.get();
+            boolean nested = IN_TASK.orElse(false);
             // the work takes its place on its own thread, once it starts: work the group never starts, after another
-            // failed, holds none
+            // failed, holds none. The groups the work leaves open are closed when it ends
             group.fork(() -> {
-                IN_TASK.set(true);
                 if (!nested) {
                     places.take();
                 }
                 try {
-                    work.run();
+                    ScopedValue.where(IN_TASK, Boolean.TRUE).call(() -> {
+                        try {
+                            work.run();
+                        } finally {
+                            closeLeftOpen();
+                        }
+                        return null;
+                    });
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new ExecutionException(e);
@@ -869,6 +1061,7 @@ final class WalkLoop implements StartRun {
         public void close() {
             if (!closed) {
                 closed = true;
+                openGroups.remove(this);
                 group.close();
             }
         }

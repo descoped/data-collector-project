@@ -16,6 +16,7 @@ import io.descoped.dc.test.connector.CatalogSource;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.connector.ProbeConnector;
 import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.test.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.ScriptedSource;
@@ -32,10 +33,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -299,6 +302,137 @@ class ConnectorRunTest {
         for (String header : List.of("Authorization", "cookie", "Proxy-Authorization", "Host")) {
             assertRefused(context -> context.send(Ask.get("/a").header(header, "x")), "connector.header");
         }
+        // a post's content type is the one its ask gives with the body
+        assertThrows(IllegalArgumentException.class, () -> Ask.post("/a", new byte[1], "application/json")
+                .header("content-type", "text/plain"));
+    }
+
+    @Test
+    void aSettingTheWalkPutsInAUrlOrAHeaderIsMaskedInTheLogsAndTheManifest() throws InterruptedException {
+        String value = "tag-7c41e2";
+        String text = TEXT.replace("files up to 1 MB", "files up to 1 MB\n    tag(setting 'catalog.tag')");
+        try (CapturedLog log = CapturedLog.open("io.descoped.dc.core.engine");
+             ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            engineCase.configure("spec.catalog.tag", value);
+            CatalogSource catalog = catalog();
+            // the listing of the shelves, with the tag in its path, is answered 503 once: dc logs its URL
+            engineCase.source().script(request -> request.path().endsWith("/shelves") && request.repeat() == 0
+                    ? ScriptedSource.Answer.json(503, "{}") : catalog.answer(request));
+            engineCase.source().answerHeaders(request -> request.path().endsWith("/shelves")
+                    && request.repeat() == 0 ? Map.of("Retry-After", "0") : Map.of());
+            engineCase.run(text).assertCompleted();
+            assertEquals("/tags/" + value + "/shelves", engineCase.source().requests().getFirst().path());
+            assertTrue(log.lines().stream().anyMatch(line -> line.contains("/tags/****/shelves")), log.lines()
+                    .toString());
+            assertTrue(log.lines().stream().noneMatch(line -> line.contains(value)));
+            // the manifest masks the header, as it masks a request function's that reads a setting; its URL keeps
+            // what the source was asked, as a request function's does
+            List<String> tags = new ArrayList<>();
+            for (Message message : engineCase.messages(TOPIC)) {
+                json(message.text("manifest.json").getBytes(StandardCharsets.UTF_8)).findValues("request-headers")
+                        .forEach(headers -> tags.add(headers.path("X-Catalog-Tag").asText()));
+            }
+            assertFalse(tags.isEmpty());
+            assertTrue(tags.stream().allMatch("****"::equals), tags.toString());
+        }
+    }
+
+    @Test
+    void aRefusalStopsTheWalkForGoodEvenWhenTheWalkCatchesIt() throws InterruptedException {
+        List<Throwable> after = new ArrayList<>();
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            Ending ending = probe(engineCase, context -> {
+                try {
+                    context.expect(" ");
+                } catch (RuntimeException _) {
+                    // the walk goes on, as a broken walk would
+                }
+                for (Runnable call : List.<Runnable>of(() -> record(context.expect("b"), "b"),
+                        () -> context.commit(PartChanges.none()), () -> context.tasks().close())) {
+                    try {
+                        call.run();
+                    } catch (RuntimeException e) {
+                        after.add(e);
+                    }
+                }
+                try {
+                    context.send(Ask.get("/a"));
+                } catch (RuntimeException e) {
+                    after.add(e);
+                }
+            });
+            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("connector.position")),
+                    ending.causes().toString());
+            assertEquals(4, after.size());
+            assertTrue(after.stream().allMatch(e -> e.getMessage().contains("connector.position")), after.toString());
+            // nothing was sent and nothing written after the refusal: no commit, no checkpoint, no end of the pass
+            assertEquals(List.of(), engineCase.source().requests());
+            assertEquals(List.of(), engineCase.positions("probe"));
+            List<String> kinds = new ArrayList<>();
+            for (Message message : engineCase.messages("probe-pages")) {
+                kinds.add(json(message.position().getBytes(StandardCharsets.UTF_8)).path("kind").asText());
+            }
+            assertEquals(List.of("pass"), kinds);
+        }
+    }
+
+    @Test
+    void theLimitStopsTheWalkForGoodEvenWhenTheWalkCatchesIt() throws InterruptedException {
+        AtomicReference<Throwable> after = new AtomicReference<>();
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            engineCase.worker(builder -> builder.stopAtNumberOfIterations(1));
+            Ending ending = probe(engineCase, context -> {
+                record(context.expect("a"), "a");
+                try {
+                    context.expect("b");
+                } catch (RuntimeException _) {
+                    // the walk goes on
+                }
+                try {
+                    context.commit(PartChanges.none());
+                } catch (RuntimeException e) {
+                    after.set(e);
+                }
+            });
+            ending.assertCompleted();
+            assertNotNull(after.get(), "the commit after the limit is refused");
+            List<String> kinds = new ArrayList<>();
+            for (Message message : engineCase.messages("probe-pages")) {
+                kinds.add(json(message.position().getBytes(StandardCharsets.UTF_8)).path("kind").asText());
+            }
+            // the pass goes on in the next run: no checkpoint, no end
+            assertEquals(List.of("pass"), kinds);
+        }
+    }
+
+    @Test
+    void aGroupOfWorkLeftOpenIsClosedAndFailsTheRun() throws InterruptedException {
+        AtomicReference<Boolean> cancelled = new AtomicReference<>(false);
+        CountDownLatch started = new CountDownLatch(1);
+        assertRefused(context -> {
+            WalkTasks tasks = context.tasks();
+            tasks.fork(() -> {
+                started.countDown();
+                try {
+                    Thread.sleep(60_000);
+                } catch (InterruptedException e) {
+                    cancelled.set(true);
+                    throw e;
+                }
+            });
+            started.await();
+        }, "connector.open-group");
+        assertTrue(cancelled.get(), "the work of the group left open is cancelled");
+        // a group a piece of work leaves open is closed when the piece ends
+        assertRefused(context -> {
+            try (WalkTasks tasks = context.tasks()) {
+                tasks.fork(() -> context.tasks().fork(() -> {
+                    // nothing
+                }));
+                tasks.join();
+            }
+        }, "connector.open-group");
     }
 
     @Test

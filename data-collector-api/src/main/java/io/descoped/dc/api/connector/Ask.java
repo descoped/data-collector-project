@@ -93,19 +93,24 @@ public final class Ask {
     }
 
     /**
-     * This ask with a header more; a name given twice sends both values.
+     * This ask with a header more; a name given twice sends both values. The {@code Content-Type} is not a header of an
+     * ask: a {@code POST}'s is the one {@link #post} gives with the body, and a {@code GET} has none.
      *
-     * @param name  the header's name, an HTTP token
+     * @param name  the header's name, an HTTP token, not {@code Content-Type}
      * @param value its value, with no control character
      * @return a new ask
      * @throws NullPointerException     if the name or the value is {@code null}
-     * @throws IllegalArgumentException if the name is not a token or the value holds a control character
+     * @throws IllegalArgumentException if the name is not a token or is {@code Content-Type}, or the value holds a
+     *                                  control character
      */
     public Ask header(String name, String value) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(value, "value");
         if (name.isEmpty() || !name.chars().allMatch(Ask::isTokenChar)) {
             throw new IllegalArgumentException("The name of a header of an ask is not an HTTP token");
+        }
+        if (name.equalsIgnoreCase("Content-Type")) {
+            throw new IllegalArgumentException("The Content-Type of an ask is the one Ask.post gives with the body");
         }
         if (hasControl(value)) {
             throw new IllegalArgumentException("The value of the header " + name + " of an ask holds a control"

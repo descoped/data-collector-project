@@ -513,17 +513,23 @@ public final class RequestSender {
      * is sent as a {@code get} that asks for the headers alone.
      *
      * @param function the request, a function of the connector, whose URL and header values read the variables
-     * @param variables the URL and the values of its headers
+     * @param variables the pieces of the URL and the values of its headers
+     * @param hidden    the variables that hold what a setting or a call of the connector's block gave, which a log, a
+     *                  message and the health output show masked, as they show a request function's
+     * @param hiddenHeaders the headers with such a value, which the manifest masks and no redirect carries to another
+     *                  origin
      * @param head      whether it is a {@code HEAD}
      * @param body      the body of a {@code post}, or {@code null}
      * @return the answer
      */
-    Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, boolean head,
-                             RequestBodies.Body body) {
+    Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, AcceptDefaults.ANY, variables, false, body);
             prepared.head = head;
+            prepared.hidden = Set.copyOf(hidden);
+            prepared.masking = settings.masking().withSecretHeaders(hiddenHeaders);
             Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, null, null, null);
@@ -786,11 +792,11 @@ public final class RequestSender {
     // whether a header line of the request's own may go to another origin than the request's, where the secrets it
     // read are bound: a line secret by its name never does, nor one secret by what it holds that read no secret (a
     // setting or a call, which no binding of the operator says where it may go)
-    private boolean goesElsewhere(Line line) {
+    private boolean goesElsewhere(Prepared prepared, Line line) {
         if (settings.names().isSecret(line.name())) {
             return false;
         }
-        return !settings.masking().isSecret(line.name()) || !line.secrets().isEmpty();
+        return !prepared.masking.isSecret(line.name()) || !line.secrets().isEmpty();
     }
 
     /**
@@ -927,7 +933,7 @@ public final class RequestSender {
         long started = System.nanoTime();
         Response response;
         try {
-            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking(), prepared::shown);
+            Acceptance acceptance = new Acceptance(function.accept(), queries, prepared.masking, prepared::shown);
             attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh, refreshing);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
@@ -945,7 +951,7 @@ public final class RequestSender {
             throw new IllegalStateException("No response received. An unhandled error occurred: "
                     + Masking.url(prepared.shown(attempts.request.url())), attempts.lastFailure);
         }
-        Masking masking = settings.masking();
+        Masking masking = prepared.masking;
         Request sent = attempts.request;
         // the manifest keeps the URL the request asked for, and the URL of the answer and the redirects it followed
         if (response instanceof FetchedResponse fetched) {
@@ -1060,6 +1066,10 @@ public final class RequestSender {
         private boolean head;
         // its URL as it is shown and stored (shown), made once
         private String shownUrl;
+        // of a connector's request: the variables that hold what a setting or a call gave, which are shown masked
+        private Set<String> hidden = Set.of();
+        // what masks its headers: the run's, and of a connector's request also the headers with such a value
+        private Masking masking = settings.masking();
 
         Prepared(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                  RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
@@ -1089,7 +1099,8 @@ public final class RequestSender {
             if (shownUrl == null) {
                 Masking names = secrets.in(function.id());
                 shownUrl = RequestSender.this.url(Values.masked(function.url(), variables,
-                        name -> names.isSecret(name) || variables.get(name) instanceof SecretText, "url"));
+                        name -> names.isSecret(name) || hidden.contains(name)
+                                || variables.get(name) instanceof SecretText, "url"));
             }
             if (at == null) {
                 return null;
@@ -1696,7 +1707,8 @@ public final class RequestSender {
             List<Line> own = new ArrayList<>();
             List<String> leftOut = new ArrayList<>();
             for (Line line : from.own()) {
-                if ((sameOrigin || goesElsewhere(line)) && credentials.secrets().mayGo(line.secrets(), url)) {
+                if ((sameOrigin || goesElsewhere(prepared, line))
+                        && credentials.secrets().mayGo(line.secrets(), url)) {
                     own.add(line);
                 } else {
                     leftOut.add("the header " + line.name());

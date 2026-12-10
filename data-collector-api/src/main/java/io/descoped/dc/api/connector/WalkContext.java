@@ -29,13 +29,16 @@ import java.util.Optional;
  * dc's threads ({@link #tasks}), never on the JVM's common pool, and a stop of the run cancels it.
  * <p>
  * A rule of dc that a call breaks fails the run with a code {@code connector.*}, which the call throws; the walk lets
- * it pass.
+ * it pass. The first refusal, and the task's limit of entries, stop the walk for good: every call after it throws it
+ * again, and the run ends with it when the walk returns, even when the walk caught it.
  */
 public interface WalkContext {
 
     /**
      * The text of a value of the connector's block, filled in from the specification's parameters, as dc fills a value
-     * of its own words: a template's names, a setting or a call in a slot the connector keeps hidden.
+     * of its own words: a template's names, a setting or a call in a slot the connector keeps hidden. dc remembers
+     * the text of a setting or a call: wherever an ask puts it, in its URL or a header, a log, a message and the
+     * manifest show it masked.
      *
      * @param value a value of a line of the connector's block, as the connector was given it ({@code line.text(slot)})
      * @return the text; {@code null} for {@code null}
@@ -54,7 +57,8 @@ public interface WalkContext {
      * The URL is a path, which dc puts after the source's URL, or an absolute URL whose origin is the source's or one
      * the connector's login lists with {@code for} ({@code connector.origin}). No header of the ask may carry a
      * credential: {@code Authorization}, {@code Proxy-Authorization}, {@code Cookie} and a header the configuration
-     * masks are refused, as are those the HTTP client sets itself ({@code connector.header}).
+     * masks are refused, as are those dc or the HTTP client sets itself ({@code connector.header}), the
+     * {@code Content-Type} among them: a {@code POST}'s is the one {@link Ask#post} gives with the body.
      *
      * @param ask the request
      * @return the answer
@@ -107,7 +111,9 @@ public interface WalkContext {
 
     /**
      * A group of work at once on dc's threads, owned by the calling thread, which forks into it and joins it. Close it
-     * when done with it, in a {@code try}-with-resources: what still runs is cancelled.
+     * when done with it, in a {@code try}-with-resources: what still runs is cancelled. A group left open when the walk,
+     * or the piece of work that made it, ends is closed by dc, which cancels what it still runs and fails the run
+     * ({@code connector.open-group}).
      *
      * @return the group
      */
