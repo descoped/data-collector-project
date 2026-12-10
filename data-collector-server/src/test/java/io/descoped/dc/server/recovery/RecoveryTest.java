@@ -92,7 +92,7 @@ class RecoveryTest {
     @Test
     void readIndex() {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")
@@ -123,7 +123,7 @@ class RecoveryTest {
     @Test
     void testController() throws InterruptedException {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")
@@ -190,7 +190,7 @@ class RecoveryTest {
     @Test
     void readIndexAndConsumerSourceAndProduceTarget() throws InterruptedException {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")
@@ -250,7 +250,7 @@ class RecoveryTest {
     @Test
     void thatRecoveryWithoutDuplicatesFailsBeforeCopying() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")

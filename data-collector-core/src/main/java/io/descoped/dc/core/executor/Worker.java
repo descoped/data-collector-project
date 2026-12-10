@@ -68,7 +68,7 @@ public class Worker {
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
     private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
-    private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
+    private static final String CONTENT_STORE = "content.store";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
     private final UUID workerId;
     private final String specificationId;
@@ -948,8 +948,8 @@ public class Worker {
 
         // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
-            if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
-                configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");
+            if (!configurationMap.contains(CONTENT_STORE)) {
+                configurationMap.put(CONTENT_STORE, "discarding");
             }
 
             // a store made here belongs to this worker alone: every build() makes its own, and the worker closes it (C1)
@@ -957,7 +957,7 @@ public class Worker {
             boolean madeContentStore = workerContentStore == null;
             if (madeContentStore) {
                 LOG.warn("ContentStore should be provided to WorkerBuilder! Creating a new instance.");
-                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
+                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STORE), configurationMap.asMap());
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
             return madeContentStore;

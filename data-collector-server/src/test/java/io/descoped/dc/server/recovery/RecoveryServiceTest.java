@@ -26,7 +26,7 @@ class RecoveryServiceTest {
     void thatAnIntegrityCheckAndARecoveryExcludeEachOtherOnATopic() throws Exception {
         Path location = Path.of("target", "recovery-service-test");
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 // an empty topic: the check waits this long for a first message, then ends
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "3")
@@ -75,7 +75,7 @@ class RecoveryServiceTest {
     void thatACheckAndARecoveryDoNotNeedTheCommonPool() throws Exception {
         Path location = Path.of("target", "recovery-service-own-threads-test");
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "10")

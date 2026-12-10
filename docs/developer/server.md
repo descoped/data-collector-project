@@ -116,11 +116,11 @@ another thread keeps its name. `io.descoped.dc.` is left out of the class names:
 ```
 UndertowApplication - Initializing Data Collector server ...
 UndertowApplication - Registered component: server.ssl.BusinessSSLResourceComponent
-RawdataClientContentStoreInitializer - Content stream connector: rawdata
+RawdataClientContentStoreInitializer - Content store: rawdata
 RawdataClientContentStoreInitializer - Rawdata client provider: memory
 RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.content.ContentStoreComponent
-RawdataClientContentStoreInitializer - Content stream connector: rawdata
+RawdataClientContentStoreInitializer - Content store: rawdata
 RawdataClientContentStoreInitializer - Rawdata client provider: memory
 RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.recovery.RecoveryContentStoreComponent
@@ -403,7 +403,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | Part | Kind | What it does |
 |---|---|---|
 | `BusinessSSLResourceComponent` | component | When `data.collector.sslBundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
-| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreInitializer.open(content.stream.connector, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
+| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreInitializer.open(content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |

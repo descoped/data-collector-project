@@ -56,7 +56,7 @@ class BaselineTest {
     // rawdata's memory store
     @Test
     void durableRunOf3000Entries() {
-        Map<String, String> configuration = Map.of("content.stream.connector", "rawdata", "rawdata.client.provider", "memory");
+        Map<String, String> configuration = Map.of("content.store", "rawdata", "rawdata.client.provider", "memory");
         Specification specification = TextModels.read("""
                 specification baseline-durable "pages" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -90,7 +90,7 @@ class BaselineTest {
     // engine's own
     @Test
     void tokenStreamedFileAgainstASlowedStore() {
-        Map<String, String> configuration = Map.of("content.stream.connector", "discarding");
+        Map<String, String> configuration = Map.of("content.store", "discarding");
         Specification specification = TextModels.read("""
                 specification baseline-token "large array" {
                   uses api 1, jq 1, xpath 1, regex 1

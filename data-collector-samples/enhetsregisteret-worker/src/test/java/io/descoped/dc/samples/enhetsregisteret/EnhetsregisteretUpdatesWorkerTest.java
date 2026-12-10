@@ -31,7 +31,7 @@ class EnhetsregisteretUpdatesWorkerTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     static final DynamicConfiguration configuration = DynamicConfiguration.builder()
-            .value("content.stream.connector", "rawdata")
+            .value("content.store", "rawdata")
             .value("rawdata.client.provider", "filesystem")
             .value("data.collector.worker.threads", "20")
             .value("rawdata.topic", "enhetsregister-update")

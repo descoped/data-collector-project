@@ -26,7 +26,7 @@ class TopicValidationTest {
     @BeforeAll
     static void beforeAll() {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.database.location", "./target/topic-validation")

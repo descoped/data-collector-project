@@ -259,7 +259,7 @@ The server has started when the log says `Server started`. These are lines of a 
 
 ```
 22:47:36.011 [main] INFO  UndertowApplication - Initializing Data Collector server ...
-22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Content stream connector: rawdata
+22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Content store: rawdata
 22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Rawdata client provider: memory
 22:47:36.887 [main] INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 22:47:36.896 [dc-host-limits-store] INFO  LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800

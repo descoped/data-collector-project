@@ -62,7 +62,7 @@ public class IntegrityCheckTest {
     @Test
     void testIntegrityChecker() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")
@@ -116,7 +116,7 @@ public class IntegrityCheckTest {
     @Test
     void testIntegrityCheckerController() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.database.location", "./target")
@@ -203,7 +203,7 @@ public class IntegrityCheckTest {
     @Test
     void thatTheCheckRunsToTheLastMessage() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "100")

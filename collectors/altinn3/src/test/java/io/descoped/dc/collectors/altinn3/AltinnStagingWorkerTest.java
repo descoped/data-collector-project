@@ -24,7 +24,7 @@ class AltinnStagingWorkerTest {
 
     static final Supplier<DynamicConfiguration.Builder> configurationBuilder = () -> DynamicConfiguration.builder()
             .classpath("application-override.properties") // gitignored
-            .value("content.stream.connector", "rawdata")
+            .value("content.store", "rawdata")
             .value("rawdata.client.provider", "filesystem")
 
             .value("data.collector.worker.threads", "20")

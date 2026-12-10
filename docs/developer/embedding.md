@@ -137,7 +137,7 @@ and depends on the modules it uses. The SDK's modules are SNAPSHOTs in Descoped'
 | a rawdata-client provider | where `rawdata` writes. The provider `memory` is in `rawdata-client-api`, which the content store brings. Another one (`io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs`, `-s3`) is added with the version of the root POM's `rawdata-client.version`; the BOM does not manage it. |
 | a secrets provider | where a run reads its secrets, when it reads any: `safe-configuration` comes with core; another one of secrets-client (`mounted`, `google-secret-manager`, `aws-secrets-manager`) is added as a `runtime` dependency. |
 
-A worker built without a content store makes one from the configuration key `content.stream.connector`, which is
+A worker built without a content store makes one from the configuration key `content.store`, which is
 `discarding` when the configuration does not set it. Core does not bring that content store, so such a worker fails to
 build unless `data-collector-content-store-discarding` is on the path. The sample gives its worker a store
 it opened itself, as the section [Building a worker](#building-a-worker) shows.
@@ -324,7 +324,7 @@ A model cannot be changed, so one model can be given to any number of workers, a
 |---|---|
 | `specification(Specification)` | The model to run. Required. |
 | `configuration(Map<String, String>)` | The configuration, copied. See [Configuration](#configuration). |
-| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `content.stream.connector` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
+| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `content.store` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the worker's topics, and a store the worker made, open when the run ends. Whoever reads the store afterwards closes it, or it keeps its topics' writer lock. |
 | `parameter(name, value)` | A value for a parameter of the specification, as text, in place of its default, as a task gives it. The text is read as the type of the default (a whole number, `true` or `false`, or text) and is never evaluated, also when it holds `${...}`. |
 | `topic(String)` | The topic of the whole run, in place of the specification's. |
@@ -366,7 +366,7 @@ The sample sets three:
 ```java
 static Map<String, String> configuration(String hostMapping) {
     Map<String, String> configuration = new LinkedHashMap<>();
-    configuration.put("content.stream.connector", "rawdata");
+    configuration.put("content.store", "rawdata");
     configuration.put("rawdata.client.provider", "memory");
     configuration.put("data.collector.http.hostMapping", hostMapping);
     return configuration;

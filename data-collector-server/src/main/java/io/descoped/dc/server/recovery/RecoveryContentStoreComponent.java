@@ -57,7 +57,7 @@ public class RecoveryContentStoreComponent implements Component {
         if (gscRecoveryFolder != null) {
             configMap.put("local-temp-folder", gscRecoveryFolder + "-recovery");
         }
-        contentStore = ContentStoreInitializer.open(this.configuration.find("content.stream.connector").orElse(null), configMap);
+        contentStore = ContentStoreInitializer.open(this.configuration.find("content.store").orElse(null), configMap);
         closed.set(false);
     }
 

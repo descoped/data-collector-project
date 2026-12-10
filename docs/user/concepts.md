@@ -651,7 +651,7 @@ to set that up.
 
 ## Content stores and encryption
 
-A content store is where the stream is written. The configuration key `content.stream.connector` chooses it:
+A content store is where the stream is written. The configuration key `content.store` chooses it:
 
 | Store | What it does |
 |---|---|
@@ -679,7 +679,7 @@ names:
 | Provider of signers | Signers of requests, `signed by name.signer(...)`. | The `uses` line and `signed by`. |
 | Fetcher | Another way to fetch a request, such as the `browser` fetcher. | The `uses` line and `fetch with`. |
 | Processor | A step that works on an answer, `process "name"`. | The `process` step. |
-| Content store | Where the stream is written. | `content.stream.connector` |
+| Content store | Where the stream is written. | `content.store` |
 | Store of host state | Where the host limiter keeps what it learned. | `data.collector.limits.store` |
 | Engine observer | What a run tells as it goes, such as metrics. | Found when the server starts. |
 

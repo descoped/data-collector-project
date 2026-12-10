@@ -45,7 +45,7 @@ public class ContentStoreComponent implements Component {
         if (isOpen()) {
             return;
         }
-        contentStore = ContentStoreInitializer.open(configuration.find("content.stream.connector").orElse(null), configuration.asMap());
+        contentStore = ContentStoreInitializer.open(configuration.find("content.store").orElse(null), configuration.asMap());
         closed.set(false);
     }
 

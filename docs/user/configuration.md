@@ -176,7 +176,7 @@ server started from the build.
 |---|---|---|
 | `http.host` | `0.0.0.0` | The server listens on every address of the machine. |
 | `http.port` | `9990` | The port the server listens on. |
-| `content.stream.connector` | `rawdata` | The [content store](../glossary.md#content-store) is rawdata-client. |
+| `content.store` | `rawdata` | The [content store](../glossary.md#content-store) is rawdata-client. |
 | `rawdata.client.provider` | `memory` | rawdata-client keeps the topics in memory. Nothing is left when the server stops. |
 | `postgres.driver.host`, `.port`, `.user`, `.password`, `.database` | `localhost`, `5432`, `rdc`, `rdc`, `rdc` | The database of rawdata-client's `postgres` provider. Read only when `rawdata.client.provider` is `postgres`. |
 | `rawdata.postgres.consumer.prefetch-size`, `.prefetch-poll-interval-when-empty` | `100`, `1000` | How that provider reads a topic. |
@@ -271,7 +271,7 @@ too, so it checks a specification with the plug-ins the server has.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `content.stream.connector` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`. A plug-in may add another. | `rawdata` |
+| `content.store` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`. A plug-in may add another. | `rawdata` |
 | `rawdata.client.provider` | `memory` (built-in defaults) | Where rawdata-client keeps the topics: `memory`, `discard`, `filesystem`, `postgres`, `gcs` or `s3`. | `filesystem` |
 | `rawdata.limits.max-position-bytes` | `2000` | The longest [position](../glossary.md#position), in UTF-8 bytes. | `4000` |
 | `rawdata.limits.max-publish-bytes` | `268435456` (256 MiB) | The most bytes one write to the store carries, at most `536870912` (512 MiB). It must hold the longest position and 32 bytes more. | `134217728` |

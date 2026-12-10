@@ -187,6 +187,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The content store modules are named for what they are: `data-collector-content-store-rawdata` and
   `data-collector-content-store-discarding` (the words `connector` and `content-stream` left their
   names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
+- The configuration key that chooses the content store is `content.store`; its value is still the name of the provider
+  (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
 
 ### Removed
 

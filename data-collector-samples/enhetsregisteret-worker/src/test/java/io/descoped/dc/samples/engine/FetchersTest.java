@@ -88,7 +88,7 @@ class FetchersTest {
     void thatWhatAFetcherFetchesIsStoredWithItsFetchInfo(@TempDir Path folder) throws Exception {
         Path root = site(folder);
         Map<String, String> configuration = Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory");
         try (ContentStore store = ContentStoreInitializer.open("rawdata",
                 configuration)) {

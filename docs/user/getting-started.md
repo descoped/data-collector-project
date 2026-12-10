@@ -80,7 +80,7 @@ DC_filesystem.storage-folder: /rawdata/store
 DC_local-temp-folder: /rawdata/temp
 ```
 
-The server writes topics with the rawdata client (`content.stream.connector=rawdata`, the image's default).
+The server writes topics with the rawdata client (`content.store=rawdata`, the image's default).
 `rawdata.client.provider=filesystem` makes the rawdata client keep them as files, in `filesystem.storage-folder`. The
 image's own default is `memory`, which keeps topics only while the server runs. [Configuration](configuration.md) has
 every key.

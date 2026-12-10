@@ -30,7 +30,7 @@ class IntegrityCheckServiceTest {
     @Test
     void thatOnlyOneJobStartsForATopic() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 // an empty topic: the job waits this long for a first message, then ends
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "3")
@@ -79,7 +79,7 @@ class IntegrityCheckServiceTest {
     @Test
     void thatThereIsNoJobBeforeTheDirectoryOfTheIndexesExists(@TempDir Path directory) throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.database.location", directory.resolve("none").toString())
                 .build();
@@ -99,7 +99,7 @@ class IntegrityCheckServiceTest {
     @Test
     void thatACompletedCheckIsReadByAServiceStartedLater() throws Exception {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
                 .value("data.collector.integrityCheck.dbSizeInMb", "10")

@@ -40,7 +40,7 @@ public class MoveItDeleteTest {
 
     static final DynamicConfiguration configuration = DynamicConfiguration.builder()
             .classpath("application-ignore.properties")
-            .value("content.stream.connector", "rawdata")
+            .value("content.store", "rawdata")
             .value("rawdata.client.provider", "memory")
             .value("data.collector.worker.threads", "20")
             .value("data.collector.http.version", Client.Version.HTTP_1_1.name())

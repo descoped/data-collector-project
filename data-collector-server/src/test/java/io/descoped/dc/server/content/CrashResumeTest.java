@@ -70,7 +70,7 @@ class CrashResumeTest {
 
     static Map<String, String> configuration(Path store, Path temp) {
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "filesystem",
                 "filesystem.storage-folder", store.toString(),
                 "local-temp-folder", temp.toString(),

@@ -65,7 +65,7 @@ than `embedding` have tests only.
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `SourceMap` back to the text) and a model printed as text (`SpecificationPrinter`). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine and what an application embeds: `executor` (`Worker`, `SpecificationCheck`, `DryRun`, `DestinationCheck`) and `certificate`. Behind them, not exported: the compile, the engine, the crawl, the logins and credentials, the values, the query languages `jq`, `xpath` and `regex`, the HTTP client, the host limiter. |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
-| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.stream.connector`. |
+| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.store`. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is not in the image. |
@@ -481,7 +481,7 @@ where it is one test. One that is removed goes from this list and gets an entry 
 
 ## Content stores
 
-A content store is a provider of `ContentStoreInitializer`. Its `name()` is the name `content.stream.connector` chooses
+A content store is a provider of `ContentStoreInitializer`. Its `name()` is the name `content.store` chooses
 it by, and `ContentStoreInitializer.open(name, configuration)` finds the one provider with that name, checks the keys
 it requires and initializes it. Both content stores extend `BufferingContentStore` (data-collector-api), which holds what
 stores do the same way: the buffers, the manifest (`manifest.json`, one entry per content), the page topic
@@ -505,7 +505,7 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | Reading a topic back (`read`) | Gives each message's contents, decrypted. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
 
 The server's image ships `rawdata` only. `discarding` is the default of a `Worker` built without
-`content.stream.connector`, which the tests and the samples use. A record dc writes itself, such as a crawl's commit
+`content.store`, which the tests and the samples use. A record dc writes itself, such as a crawl's commit
 record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
 [Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
 content.

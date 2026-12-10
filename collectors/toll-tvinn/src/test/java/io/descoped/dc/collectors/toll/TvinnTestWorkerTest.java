@@ -15,7 +15,7 @@ class TvinnTestWorkerTest {
     void testCollectTvinn() {
         Worker.newBuilder()
                 .configuration(DynamicConfiguration.builder()
-                        .value("content.stream.connector", "rawdata")
+                        .value("content.store", "rawdata")
                         .value("rawdata.client.provider", "memory")
                         .value("data.collector.worker.threads", "25")
                         .value("postgres.driver.host", "localhost")

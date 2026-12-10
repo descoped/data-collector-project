@@ -68,7 +68,7 @@ class TollGoldenRunTest {
 
     Map<String, String> configuration() {
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 // the operator binds the bundle to the issuer it may go to
                 "data.collector.credentials.ssb-test-certs.issuers", "https://test.maskinporten.no/",

@@ -59,7 +59,7 @@ class EncryptionFailsClosedTest {
 
     static Map<String, String> configuration(Map<String, String> encryption, String... keyValues) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.putAll(encryption);
         for (int i = 0; i < keyValues.length; i += 2) {

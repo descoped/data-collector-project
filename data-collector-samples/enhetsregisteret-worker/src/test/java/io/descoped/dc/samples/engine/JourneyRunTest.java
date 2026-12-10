@@ -185,7 +185,7 @@ class JourneyRunTest {
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
         configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());

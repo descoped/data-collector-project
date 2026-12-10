@@ -72,7 +72,7 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
         if (LOG.isInfoEnabled()) {
-            LOG.info("Content stream connector: {}", configuration.get("content.stream.connector"));
+            LOG.info("Content store: {}", configuration.get("content.store"));
 
             LOG.info("Rawdata client provider: {}", configuration.get("rawdata.client.provider"));
             LOG.info("Rawdata encryption enabled: {}", isEncryptionConfigured(configuration));

@@ -71,7 +71,7 @@ public final class Collect {
     // a rawdata store in memory; the host mapping sends the requests for the text's origin to the source at hand
     static Map<String, String> configuration(String hostMapping) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", hostMapping);
         return configuration;

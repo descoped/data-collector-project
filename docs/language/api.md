@@ -1442,7 +1442,7 @@ These keys of the server's configuration change how a specification runs. A text
 | `data.collector.worker.threads` | the most items a run works on at once |
 | `data.collector.task.limit`, `data.collector.task.read-ahead`, `data.collector.task.debug` | the task settings of a task that gives none ([Task settings](#task-settings)) |
 | `data.collector.credentials.<name>.origins` | the origins a secret may go to and a key may sign for ([Security](../user/security.md)) |
-| `content.stream.connector` | the content store the topics are written to |
+| `content.store` | the content store the topics are written to |
 
 ## Further examples
 

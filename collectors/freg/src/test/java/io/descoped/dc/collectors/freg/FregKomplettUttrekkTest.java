@@ -17,7 +17,7 @@ class FregKomplettUttrekkTest {
         Worker.newBuilder()
                 .configuration(DynamicConfiguration.builder()
                         .value("data.collector.worker.threads", "20")
-                        .value("content.stream.connector", "rawdata")
+                        .value("content.store", "rawdata")
                         .value("rawdata.client.provider", "filesystem")
                         .value("filesystem.storage-folder", "target/avro/rawdata-store")
                         .value("local-temp-folder", "target/avro/temp")
@@ -44,7 +44,7 @@ class FregKomplettUttrekkTest {
     void fregUttrekkBatchWithSecretManager() {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.worker.threads", "20")
-                .value("content.stream.connector", "rawdata")
+                .value("content.store", "rawdata")
                 .value("rawdata.client.provider", "filesystem")
                 .value("filesystem.storage-folder", "target/avro/rawdata-store")
                 .value("local-temp-folder", "target/avro/temp")

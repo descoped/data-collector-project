@@ -120,10 +120,10 @@ class ContentStreamTest {
     @Test
     void contentStreamConsumer() throws Exception {
         Map<String, String> configuration = Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory"
         );
-        ContentStore contentStore = ContentStoreInitializer.open(configuration.get("content.stream.connector"), configuration);
+        ContentStore contentStore = ContentStoreInitializer.open(configuration.get("content.store"), configuration);
         ContentStream contentStream = contentStore.contentStream();
 
         Thread consumerThread = new Thread(() -> consumeMessages(contentStream));
