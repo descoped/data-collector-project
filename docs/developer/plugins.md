@@ -28,7 +28,7 @@ by a name a specification gives.
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
-| Content store | `content.ContentStoreInitializer` | by its name, `content.stream.connector` | `ContentStoreContract` | `rawdata`, `discarding` (the connectors) |
+| Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | `test-next-page` (data-collector-testutils' tests) |
@@ -840,8 +840,8 @@ The contract's site answers without a content coding, so no test of it holds tha
 A [content store](../glossary.md#content-store) is where the engine buffers the documents of each
 [position](../glossary.md#position) and publishes them to a [topic](../glossary.md#topic). dc has two: `rawdata`,
 which writes rawdata-client topics, optionally encrypted, and `discarding`, which behaves as `rawdata` does and drops
-the content. A worker built without `content.stream.connector` uses `discarding`. The server opens one store, of the
-provider `content.stream.connector` names, for all its tasks.
+the content. A worker built without `content.store` uses `discarding`. The server opens one store, of the
+provider `content.store` names, for all its tasks.
 
 ### The interfaces
 

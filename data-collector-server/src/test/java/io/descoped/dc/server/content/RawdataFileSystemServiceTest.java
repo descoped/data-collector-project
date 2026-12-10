@@ -29,7 +29,7 @@ class RawdataFileSystemServiceTest {
     static int EXPECTED_MESSAGES = 100;
 
     static DynamicConfiguration configuration = DynamicConfiguration.builder()
-            .value("content.stream.connector", "rawdata")
+            .value("content.store", "rawdata")
             .value("rawdata.client.provider", "memory")
             .value("data.collector.rawdata.dump.enabled", "true")
             .value("data.collector.rawdata.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())

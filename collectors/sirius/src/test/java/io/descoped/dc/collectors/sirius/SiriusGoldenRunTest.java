@@ -62,7 +62,7 @@ class SiriusGoldenRunTest {
 
     Map<String, String> configuration() {
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://api-at.sits.no", SiriusSimulator.NAME));
     }

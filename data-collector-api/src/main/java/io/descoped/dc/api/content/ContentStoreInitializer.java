@@ -8,7 +8,7 @@ import java.util.Set;
 
 /**
  * The service interface of a content store provider: it creates a {@link ContentStore} from configuration, and dc
- * chooses it by its {@link #name()} ({@code content.stream.connector}, such as {@code rawdata}).
+ * chooses it by its {@link #name()} ({@code content.store}, such as {@code rawdata}).
  *
  * <p>A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
  * {@code META-INF/services}, and it has a public constructor without parameters. This module declares {@code uses} for

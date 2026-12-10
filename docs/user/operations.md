@@ -106,7 +106,7 @@ What is in each image:
 - The C library glibc, OpenSSL 3, CA certificates and time zones, from Google's distroless images of Debian 13, and
   in the regular and the debug image busybox in `/busybox`. No package manager. Every image the build starts from is
   named by its digest.
-- dc in `/opt/dc`, the content store connector `rawdata` with its providers `memory`, `filesystem`, `postgres`, `gcs`
+- dc in `/opt/dc`, the content store `rawdata` with its providers `memory`, `filesystem`, `postgres`, `gcs`
   and `s3`, the query language `css`, the fetcher `browser`, and the secret store providers `mounted`,
   `safe-configuration`, `google-secret-manager` and `aws-secrets-manager`.
 - No script. `java` is the process of the container, so the signal that stops the container reaches it.
@@ -259,7 +259,7 @@ The server has started when the log says `Server started`. These are lines of a 
 
 ```
 22:47:36.011 [main] INFO  UndertowApplication - Initializing Data Collector server ...
-22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Content stream connector: rawdata
+22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Content store: rawdata
 22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Rawdata client provider: memory
 22:47:36.887 [main] INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 22:47:36.896 [dc-host-limits-store] INFO  LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800

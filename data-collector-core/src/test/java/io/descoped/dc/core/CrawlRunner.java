@@ -57,7 +57,7 @@ final class CrawlRunner {
      * @param testServer the test server
      */
     CrawlRunner(TestUriResolver testServer) {
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping",
                 SimulatedSite.hostMapping(testServer, CrawlShape.WWW, CrawlShape.FILES));

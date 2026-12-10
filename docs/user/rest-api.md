@@ -1326,7 +1326,7 @@ index of an [integrity check](#integrity-check) of the source topic, which must 
 found a duplicate. It copies the source topic's messages in their order to the target topic and stops after the
 oldest message whose position the topic holds again later; what follows is not copied. Then it reads the target topic
 from its last message on and lists what it finds there in a tail report beside the index. The target topic is written
-through the content store that `content.stream.connector` names, as a task writes.
+through the content store that `content.store` names, as a task writes.
 
 | Method and address | Answer |
 |---|---|

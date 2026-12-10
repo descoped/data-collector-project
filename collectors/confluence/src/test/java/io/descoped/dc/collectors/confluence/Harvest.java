@@ -48,7 +48,7 @@ final class Harvest {
             throw new UncheckedIOException(e);
         }
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", ConfluenceSources.hostMapping(testServer));
         // the setting the OAuth text reads, the secrets provider that holds the secrets the texts read, and where each

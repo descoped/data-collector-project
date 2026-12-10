@@ -19,7 +19,7 @@ class SiriusWorkerTest {
 
         Worker.newBuilder()
                 .configuration(DynamicConfiguration.builder()
-                        .value("content.stream.connector", "rawdata")
+                        .value("content.store", "rawdata")
                         .value("rawdata.client.provider", "memory")
                         .value("data.collector.worker.threads", "20")
                         .value("local-temp-folder", "target/_tmp_avro_")

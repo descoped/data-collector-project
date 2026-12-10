@@ -32,8 +32,8 @@
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
         <module>data-collector-simulators</module>
-        <module>data-collector-connector-content-stream-discarding</module>
-        <module>data-collector-connector-content-stream-rawdata</module>
+        <module>data-collector-content-store-discarding</module>
+        <module>data-collector-content-store-rawdata</module>
         <module>data-collector-query-css</module>
         <module>data-collector-limits-postgres</module>
         <module>data-collector-fetcher-browser</module>

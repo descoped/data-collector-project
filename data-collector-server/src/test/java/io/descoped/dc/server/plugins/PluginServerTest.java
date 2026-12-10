@@ -238,7 +238,7 @@ class PluginServerTest {
     void thatTheServerOpensTheStoresOfAPlugIn() throws IOException, InterruptedException {
         Sources.everyOtherKind(plugins.resolve("probe").resolve("probe.jar"));
         for (Map.Entry<String, String> store : Map.of(
-                "content.stream.connector", "the content store of the plug-in was opened",
+                "content.store", "the content store of the plug-in was opened",
                 "data.collector.limits.store", "the store of host state of the plug-in was opened").entrySet()) {
             Path output = work.resolve(store.getKey() + ".log");
             Process server = java("java.args", configuration(Map.of(store.getKey(), "probe")), output);

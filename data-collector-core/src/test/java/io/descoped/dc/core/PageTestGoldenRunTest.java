@@ -45,7 +45,7 @@ class PageTestGoldenRunTest {
     Map<String, String> configuration() {
         String server = testServer.testURL("");
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", ORIGIN + "=" + (server.endsWith("/") ? server.substring(0, server.length() - 1) : server));
     }

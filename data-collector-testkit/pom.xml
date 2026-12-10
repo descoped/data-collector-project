@@ -53,7 +53,7 @@
         <!-- the content store of a case: rawdata, in memory -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
+            <artifactId>data-collector-content-store-rawdata</artifactId>
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>

@@ -81,7 +81,7 @@ class FetchAttemptsTest {
     // runs a text with the configuration, on a rawdata store in memory; the journal of the scripted fetcher is named
     static Outcome run(String text, String journal, Map<String, String> settings) throws Exception {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         configuration.putAll(settings);

@@ -77,7 +77,7 @@ class FregGoldenRunTest {
             mapping.append(';').append(Simulator.hostMapping(testServer, origin, FregSimulator.NAME));
         }
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", mapping.toString());
         // the operator binds each bundle to the issuer it may go to

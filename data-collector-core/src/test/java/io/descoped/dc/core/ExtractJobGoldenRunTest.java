@@ -46,7 +46,7 @@ class ExtractJobGoldenRunTest {
 
     Map<String, String> configuration() {
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.acme.example.com", RECORDING));
     }

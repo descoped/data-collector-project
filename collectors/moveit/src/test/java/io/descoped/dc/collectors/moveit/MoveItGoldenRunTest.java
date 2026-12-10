@@ -58,7 +58,7 @@ class MoveItGoldenRunTest {
             throw new UncheckedIOException(e);
         }
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", Simulator.hostMapping(testServer, "https://moveitapitest.ssb.no", MoveItSimulator.NAME),
                 // the setting the specification reads, the secrets provider that holds its password, and the origin

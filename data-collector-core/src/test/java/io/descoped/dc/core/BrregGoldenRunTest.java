@@ -60,7 +60,7 @@ class BrregGoldenRunTest {
 
     Map<String, String> configuration(String recording) {
         return Map.of(
-                "content.stream.connector", "rawdata",
+                "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://data.brreg.no", recording));
     }

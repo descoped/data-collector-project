@@ -129,7 +129,7 @@ A case makes these settings when it is created:
 
 | Key | Value | Why |
 |---|---|---|
-| `content.stream.connector` | `rawdata` | the store of the case |
+| `content.store` | `rawdata` | the store of the case |
 | `rawdata.client.provider` | `memory` | the store lives in the JVM, opened with the case and closed with it |
 | `data.collector.http.request.napOnRetryInMillis` | `0` | a retry does not wait |
 | `data.collector.http.hostMapping` | `https://source.test=<the scripted source>` | the origin `SpecificationCase.ORIGIN` is mapped from the start |

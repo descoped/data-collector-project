@@ -34,7 +34,7 @@ the image as an operator runs it in [operations](../user/operations.md), and eve
 `data-collector-server` (JPMS module `io.descoped.dc.server`) adds what dc does over HTTP. It requires
 `io.descoped.dc.core` for the engine, `io.descoped.dc.dsl` and `io.descoped.dc.dsl.model` for the text of a
 specification, and the application. Through its runtime dependencies it puts on the module path the content store
-connector `rawdata`, the query language `css`, the fetcher `browser`, the providers of rawdata-client (`filesystem`,
+`rawdata`, the query language `css`, the fetcher `browser`, the providers of rawdata-client (`filesystem`,
 `gcs`, `postgres`, `s3`) and the secrets providers (`safe-configuration`, `mounted`, `google-secret-manager`,
 `aws-secrets-manager`). None of them is `requires`d: the API modules declare `uses`, so they resolve.
 
@@ -116,11 +116,11 @@ another thread keeps its name. `io.descoped.dc.` is left out of the class names:
 ```
 UndertowApplication - Initializing Data Collector server ...
 UndertowApplication - Registered component: server.ssl.BusinessSSLResourceComponent
-RawdataClientContentStoreInitializer - Content stream connector: rawdata
+RawdataClientContentStoreInitializer - Content store: rawdata
 RawdataClientContentStoreInitializer - Rawdata client provider: memory
 RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.content.ContentStoreComponent
-RawdataClientContentStoreInitializer - Content stream connector: rawdata
+RawdataClientContentStoreInitializer - Content store: rawdata
 RawdataClientContentStoreInitializer - Rawdata client provider: memory
 RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.recovery.RecoveryContentStoreComponent
@@ -149,7 +149,7 @@ UndertowApplication - Listening on 0.0.0.0:9990
 Server - Server started in 1292ms..
 ```
 
-The `rawdata` connector logs twice, once for each content store component. The authenticator is chosen after the
+The `rawdata` content store logs twice, once for each content store component. The authenticator is chosen after the
 controllers are made, so a server without its token has opened its stores before it fails.
 
 ## The configuration
@@ -403,7 +403,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | Part | Kind | What it does |
 |---|---|---|
 | `BusinessSSLResourceComponent` | component | When `data.collector.sslBundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
-| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreInitializer.open(content.stream.connector, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
+| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreInitializer.open(content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |

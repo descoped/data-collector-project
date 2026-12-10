@@ -136,7 +136,7 @@ public class SpecificationCase implements AutoCloseable {
     protected SpecificationCase(TestUriResolver testServer) {
         this.testServer = Objects.requireNonNull(testServer, "testServer");
         Simulator.scripted().reset();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put(HOST_MAPPING, Simulator.hostMapping(testServer, ORIGIN, ScriptedSource.NAME));

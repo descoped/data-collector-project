@@ -80,7 +80,7 @@ class CrawlFetcherTest {
                 .serve(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
@@ -126,7 +126,7 @@ class CrawlFetcherTest {
                 .serve(SITE + "/", Page.html("<html><body>start</body></html>"));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
@@ -214,7 +214,7 @@ class CrawlFetcherTest {
                 .serve(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");

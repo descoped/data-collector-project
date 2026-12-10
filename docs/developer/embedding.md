@@ -61,7 +61,7 @@ more.
 
 | File | What it is |
 |---|---|
-| `pom.xml` | the dependencies: core, dsl-model, the `rawdata` connector at scope `runtime`, and the test kit for the test |
+| `pom.xml` | the dependencies: core, dsl-model, the `rawdata` content store at scope `runtime`, and the test kit for the test |
 | `src/main/java/module-info.java` | the module `io.descoped.dc.samples.embedding`, which requires core and dsl-model |
 | `src/main/java/io/descoped/dc/samples/embedding/Collect.java` | reads, checks, dry-runs and runs the specification, and reads the stream back |
 | `src/main/resources/events.dc` | the specification: a feed of JSON pages |
@@ -122,7 +122,7 @@ and depends on the modules it uses. The SDK's modules are SNAPSHOTs in Descoped'
     </dependency>
     <dependency>
         <groupId>io.descoped.dc</groupId>
-        <artifactId>data-collector-connector-content-stream-rawdata</artifactId>
+        <artifactId>data-collector-content-store-rawdata</artifactId>
         <scope>runtime</scope>
     </dependency>
 </dependencies>
@@ -132,14 +132,14 @@ and depends on the modules it uses. The SDK's modules are SNAPSHOTs in Descoped'
 |---|---|
 | `data-collector-core` | the worker, the check and the dry run. It brings `data-collector-api` and `data-collector-dsl`, the [query languages](../glossary.md#query-language) `jq`, `xpath` and `regex`, the HTTP client, the Prometheus metrics, and the secrets provider `safe-configuration` (scope `runtime`). |
 | `data-collector-dsl-model` | reads a text into the model and prints a model as text. Core does not depend on it: an application that builds its models some other way can leave it out. |
-| a content store connector | `data-collector-connector-content-stream-rawdata` (provider `rawdata`), on Central, or `data-collector-connector-content-stream-discarding` (provider `discarding`, which drops what it is given), which is not on Central: build it from the tag of the version, or take it from a SNAPSHOT, and give its version yourself, since the BOM does not manage it. Core has neither. |
+| a content store | `data-collector-content-store-rawdata` (provider `rawdata`), on Central, or `data-collector-content-store-discarding` (provider `discarding`, which drops what it is given), which is not on Central: build it from the tag of the version, or take it from a SNAPSHOT, and give its version yourself, since the BOM does not manage it. Core has neither. |
 | `data-collector-query-css` | the query language `css`, for a specification whose `uses` line names `css 1`. It can be a `runtime` dependency. It is not on Central and the BOM does not manage it: build it from the tag of the version, or take it from a SNAPSHOT. |
-| a rawdata-client provider | where `rawdata` writes. The provider `memory` is in `rawdata-client-api`, which the connector brings. Another one (`io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs`, `-s3`) is added with the version of the root POM's `rawdata-client.version`; the BOM does not manage it. |
+| a rawdata-client provider | where `rawdata` writes. The provider `memory` is in `rawdata-client-api`, which the content store brings. Another one (`io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs`, `-s3`) is added with the version of the root POM's `rawdata-client.version`; the BOM does not manage it. |
 | a secrets provider | where a run reads its secrets, when it reads any: `safe-configuration` comes with core; another one of secrets-client (`mounted`, `google-secret-manager`, `aws-secrets-manager`) is added as a `runtime` dependency. |
 
-A worker built without a content store makes one from the configuration key `content.stream.connector`, which is
-`discarding` when the configuration does not set it. Core does not bring that connector, so such a worker fails to
-build unless `data-collector-connector-content-stream-discarding` is on the path. The sample gives its worker a store
+A worker built without a content store makes one from the configuration key `content.store`, which is
+`discarding` when the configuration does not set it. Core does not bring that content store, so such a worker fails to
+build unless `data-collector-content-store-discarding` is on the path. The sample gives its worker a store
 it opened itself, as the section [Building a worker](#building-a-worker) shows.
 
 ## The module and the flags of the JVM
@@ -154,7 +154,7 @@ module io.descoped.dc.samples.embedding {
 }
 ```
 
-A connector, a query language or another provider needs no `requires`. The plug-in API declares `uses` for every
+A content store, a query language or another provider needs no `requires`. The plug-in API declares `uses` for every
 service it has, so the JVM resolves a module on the module path that provides one. An application that calls the
 formatter or the parser itself adds `requires io.descoped.dc.dsl;`. dsl-model requires it, but not transitively.
 
@@ -324,7 +324,7 @@ A model cannot be changed, so one model can be given to any number of workers, a
 |---|---|
 | `specification(Specification)` | The model to run. Required. |
 | `configuration(Map<String, String>)` | The configuration, copied. See [Configuration](#configuration). |
-| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `content.stream.connector` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
+| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `content.store` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the worker's topics, and a store the worker made, open when the run ends. Whoever reads the store afterwards closes it, or it keeps its topics' writer lock. |
 | `parameter(name, value)` | A value for a parameter of the specification, as text, in place of its default, as a task gives it. The text is read as the type of the default (a whole number, `true` or `false`, or text) and is never evaluated, also when it holds `${...}`. |
 | `topic(String)` | The topic of the whole run, in place of the specification's. |
@@ -366,7 +366,7 @@ The sample sets three:
 ```java
 static Map<String, String> configuration(String hostMapping) {
     Map<String, String> configuration = new LinkedHashMap<>();
-    configuration.put("content.stream.connector", "rawdata");
+    configuration.put("content.store", "rawdata");
     configuration.put("rawdata.client.provider", "memory");
     configuration.put("data.collector.http.hostMapping", hostMapping);
     return configuration;

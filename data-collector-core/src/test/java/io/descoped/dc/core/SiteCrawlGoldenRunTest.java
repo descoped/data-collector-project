@@ -178,7 +178,7 @@ class SiteCrawlGoldenRunTest {
 
     private Map<String, String> configuration(int threads) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "rawdata");
+        configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, WWW, FILES));
         configuration.put("data.collector.http.max-body-bytes", "32768");

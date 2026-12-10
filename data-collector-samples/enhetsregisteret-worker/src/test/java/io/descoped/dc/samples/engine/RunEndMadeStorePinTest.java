@@ -61,7 +61,7 @@ class RunEndMadeStorePinTest {
     // the source's origin sent to the source on localhost; one worker thread; no wait between attempts
     static Map<String, String> configuration(PinSource source) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.stream.connector", "recording");
+        configuration.put("content.store", "recording");
         configuration.put("data.collector.worker.threads", "1");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());

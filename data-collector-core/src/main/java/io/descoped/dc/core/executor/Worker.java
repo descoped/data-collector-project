@@ -68,7 +68,7 @@ public class Worker {
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
     private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
-    private static final String CONTENT_STREAM_CONNECTOR = "content.stream.connector";
+    private static final String CONTENT_STORE = "content.store";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
     private final UUID workerId;
     private final String specificationId;
@@ -602,7 +602,7 @@ public class Worker {
         }
 
         /**
-         * Sets the content store; when none is set, each {@link #build()} makes one from the configured connector. The
+         * Sets the content store; when none is set, each {@link #build()} makes one from the configured content store. The
          * worker never closes a store set here (it may be shared, as the server's is); it closes a store it made when it
          * ends, unless {@link #keepContentStoreOpenOnWorkerCompletion(boolean)} is set.
          *
@@ -759,7 +759,7 @@ public class Worker {
          * topic with them, resolves the processors the start function reaches, and registers the services
          * (configuration, the compiled texts and queries of the specification, processors, HTTP client, certificate
          * factory, content store and committed positions, and the limiters of the hosts). The defaults are an HTTP
-         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} connector.
+         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} content store.
          *
          * @return the worker
          * @throws PlanException            when the check finds an error in the model: the checks on the model, the
@@ -946,10 +946,10 @@ public class Worker {
             }
         }
 
-        // the content store set, or one made from the configured connector; true when it was made here
+        // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
-            if (!configurationMap.contains(CONTENT_STREAM_CONNECTOR)) {
-                configurationMap.put(CONTENT_STREAM_CONNECTOR, "discarding");
+            if (!configurationMap.contains(CONTENT_STORE)) {
+                configurationMap.put(CONTENT_STORE, "discarding");
             }
 
             // a store made here belongs to this worker alone: every build() makes its own, and the worker closes it (C1)
@@ -957,7 +957,7 @@ public class Worker {
             boolean madeContentStore = workerContentStore == null;
             if (madeContentStore) {
                 LOG.warn("ContentStore should be provided to WorkerBuilder! Creating a new instance.");
-                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STREAM_CONNECTOR), configurationMap.asMap());
+                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STORE), configurationMap.asMap());
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
             return madeContentStore;

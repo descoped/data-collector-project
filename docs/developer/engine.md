@@ -117,7 +117,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 5. Makes the `CredentialStore`, the run's `Values`, reads the parameters' values (a value given wins, read as the type
    of the default) and the topic (the builder's, or the specification's filled in). A `previous` topic is checked to be
    a crawl's, a valid topic name and not the run's own.
-6. Takes the content store given, or opens one of `content.stream.connector` (`discarding` when unset), which the
+6. Takes the content store given, or opens one of `content.store` (`discarding` when unset), which the
    worker then owns and closes. Either is wrapped in `ObservedContentStore`.
 7. Reads the task settings (`limit`, `read-ahead`, `debug`, from the builder or `data.collector.task.*`), picks the
    registry of host limiters (`HostLimiters.shared()` with `shareHostLimits()`, else one of its own), and gives all of
