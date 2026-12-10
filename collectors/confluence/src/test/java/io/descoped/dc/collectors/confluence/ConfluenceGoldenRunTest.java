@@ -190,8 +190,8 @@ class ConfluenceGoldenRunTest {
     // positions, skips the page edited before the first run, which the first wrote, and of the spaces, whose name is
     // no part of their position, writes none. The third, three minutes after the second, which is closer than the ten
     // minutes, reads from ten minutes before the second: it writes nothing, neither what the second wrote nor the page
-    // the second skipped as the first's. An entry a run skips still makes its calls, whose answers are dropped: the
-    // details and the file of the overlap are asked again
+    // the second skipped as the first's. An entry a run skips makes no calls: the second run asks only the details
+    // and the file of what it writes, and the third asks none
     @Test
     @Timeout(120)
     void laterRunsWriteWhatChanged() throws Exception {
@@ -211,14 +211,13 @@ class ConfluenceGoldenRunTest {
             site.renameSpace("HR", "People");
             assertEquals(List.of("page/300004/1/trashed", "page/300003/3/current", "attachment/att600003/2/current",
                     "footer-comment/500006/1/current"), runAt(EIGHT.plusSeconds(180), configuration, contentStore));
-            List<String> calls = List.of("GET /wiki/api/v2/pages/300002" + DETAIL.formatted("current"),
-                    "GET /wiki/api/v2/pages/300003" + DETAIL.formatted("current"),
+            List<String> calls = List.of("GET /wiki/api/v2/pages/300003" + DETAIL.formatted("current"),
                     "GET /wiki/api/v2/pages/300004" + DETAIL.formatted("trashed"),
                     "GET /wiki/rest/api/content/300002/child/attachment/att600003/download?version=2&status=current");
             assertEquals(calls, calls(ConfluenceSources.confluence().requests()));
 
             assertEquals(List.of(), runAt(EIGHT.plusSeconds(360), configuration, contentStore));
-            assertEquals(calls, calls(ConfluenceSources.confluence().requests()));
+            assertEquals(List.of(), calls(ConfluenceSources.confluence().requests()));
 
             Harvest.assertGolden(Harvest.snapshot(contentStore, Harvest.TOPIC), CHANGED, "stream.txt");
             Harvest.assertGolden(Harvest.snapshot(contentStore, Harvest.TOPIC + "-pages"), CHANGED, "pages.txt");
