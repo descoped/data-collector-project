@@ -118,8 +118,8 @@ middle goes on from the last committed page and writes each position once.
 When Graph has forgotten a delta link it answers `410`. The connector then asks for the changes since a time, ten
 minutes before the pass that gave the link began, which SharePoint takes; when Graph refuses that too, the drive is
 listed again from its start, and its `walk` record names the part and the code `sharepoint.resync`. dc writes no
-position of the drive again that the pass wrote. A second resync of a drive in a run, a `410` to
-the drive listed again from its start, fails the run; another drive may resync once in the same run.
+position of the drive again that the pass wrote. A second resync of a drive in a run, a `410` to the drive listed
+again from its start, fails the run; another drive may resync once in the same run.
 
 ## Setting it up
 

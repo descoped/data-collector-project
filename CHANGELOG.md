@@ -71,8 +71,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   later run writes only what changed. A forgotten delta link is asked from a time, then the drive is listed again
   (`sharepoint.resync`); a second resync of a drive in a run fails it. A file listed in a run that the next run finds
   changed while among its parts keeps the parts written, fewer than its `content-parts` record says. A listed site
-  given at run time (`${...}`) that is not an https URL with a host fails the run as `sharepoint.not-a-site`. A download goes through Graph's redirect, without the login, and is kept by its origin
-  alone. `specs/sharepoint.dc` is the example, with Graph's budgets and costs; `docs/user/sharepoint.md` the guide.
+  given at run time (`${...}`) that is not an https URL with a host fails the run as `sharepoint.not-a-site`. A
+  download goes through Graph's redirect, without the login, and is kept by its origin alone. `specs/sharepoint.dc`
+  is the example, with Graph's budgets and costs; `docs/user/sharepoint.md` the guide.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
