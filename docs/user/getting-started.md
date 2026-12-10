@@ -536,7 +536,8 @@ the container, among it the index of the integrity check and what the host limit
 - [Concepts](concepts.md): what a specification, a task, a topic, a position and a page are, and what the stream
   guarantees.
 - [Writing a specification](specifications.md): a specification of your own, step by step, with a dry run of one page.
-- [Crawling a web site](crawling.md) and [Logins](logins.md): the other kinds of source, and sources that need a login.
+- [Crawling a web site](crawling.md) and [Logins](logins.md): the other collection modes, crawl and journey, and
+  sources that need a login.
 - [The specification language](../language/README.md): the rules of every word.
 - [The REST API](rest-api.md): every endpoint, its parameters and its answers.
 - [Configuration](configuration.md): every key, and how to set it.
