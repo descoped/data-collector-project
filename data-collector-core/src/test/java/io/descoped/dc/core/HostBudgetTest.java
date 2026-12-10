@@ -5,7 +5,7 @@ import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.CapacityModel;
 import io.descoped.dc.test.simulator.CapacityModel.Quota;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;

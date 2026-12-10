@@ -3,15 +3,11 @@ package io.descoped.dc.samples.query;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.samples.ExampleSpecifications;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.SpecificationCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * service loader does not read {@code META-INF/services}. Its run is a case of the test kit
  * ({@link SpecificationCase}), as a plug-in's own tests would write it.
  */
-@ExtendWith(TestServerExtension.class)
 class QueryLanguageProviderTest {
 
     static final String ORIGIN = "https://api.example.test";
@@ -42,9 +37,6 @@ class QueryLanguageProviderTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     @Test
     void thatTheCheckFindsTheLanguageByItsName() {
@@ -83,7 +75,7 @@ class QueryLanguageProviderTest {
     @Test
     @Timeout(60)
     void thatARunSplitsKeysAndStoresByTheLanguage() throws InterruptedException {
-        try (SpecificationCase lines = SpecificationCase.of(testServer).scripted(ORIGIN)) {
+        try (SpecificationCase lines = SpecificationCase.open().scripted(ORIGIN)) {
             lines.source().script(request -> Answer.text(200, BODY));
 
             lines.run(SPECIFICATION).assertCompleted();

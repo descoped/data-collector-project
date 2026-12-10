@@ -1,9 +1,13 @@
 package io.descoped.dc.testkit;
 
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.contract.ConnectorContract;
 import io.descoped.dc.testkit.contract.ConnectorGrammarContract;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -14,25 +18,23 @@ import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
  * The signatures of the kit, which is stable (docs/developer/testkit.md): types of the JDK, of the plug-in API, of
- * the embedding API of core, of the kit and the types of testutils the kit gives, and no class of the engine.
+ * the embedding API of core and of the kit, and no class of the engine.
  */
 class TestKitApiTest {
 
     static final List<Class<?>> API = List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
-            StreamGuarantees.class, ConnectorGrammarContract.class, ConnectorContract.class);
+            StreamGuarantees.class, ConnectorGrammarContract.class, ConnectorContract.class, ScriptedSource.class,
+            ScriptedSource.Answer.class, ScriptedSource.Received.class, ScriptedSource.Hold.class, SimulatedSource.class,
+            SourceExchange.class, SourceHost.class, RefusingContentStore.class, StreamSnapshot.class);
 
     static final List<String> PACKAGES = List.of("java.", "io.descoped.dc.api.", "io.descoped.dc.core.executor.",
             "io.descoped.dc.testkit.");
-
-    static final Set<String> OF_TESTUTILS = Set.of(TestUriResolver.class.getName(), ScriptedSource.class.getName(),
-            ScriptedSource.Answer.class.getName(), ScriptedSource.Received.class.getName());
 
     @Test
     void thatNoSignatureHasATypeOfTheEngine() {
@@ -66,7 +68,7 @@ class TestKitApiTest {
                 // a primitive belongs to no library
             }
             case Class<?> of -> {
-                if (PACKAGES.stream().noneMatch(of.getName()::startsWith) && !OF_TESTUTILS.contains(of.getName())) {
+                if (PACKAGES.stream().noneMatch(of.getName()::startsWith)) {
                     found.add(where + " has " + of.getName());
                 }
             }

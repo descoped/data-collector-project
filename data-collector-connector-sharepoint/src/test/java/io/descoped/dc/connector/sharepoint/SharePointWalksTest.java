@@ -1,19 +1,14 @@
 package io.descoped.dc.connector.sharepoint;
 
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -42,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * ({@link StreamGuarantees}). {@code -Dsharepoint.seed=... -Dsharepoint.walk=...} runs one case again alone,
  * {@code -Dsharepoint.walks=...} more.
  */
-@ExtendWith(TestServerExtension.class)
 class SharePointWalksTest {
 
     static final int WALKS = 100;
@@ -61,9 +55,6 @@ class SharePointWalksTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     // a step of the tenant's layout or a change between passes
     private record Op(String text, Consumer<GraphTenant> apply) {
@@ -333,7 +324,7 @@ class SharePointWalksTest {
     }
 
     private SpecificationCase engineCase(GraphTenant tenant) {
-        SpecificationCase engineCase = SpecificationCase.of(testServer).scripted(GRAPH).scripted(FILES);
+        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
         engineCase.source().script(tenant::answer);
         engineCase.source().answerHeaders(tenant::headers);
         return engineCase;
@@ -366,8 +357,8 @@ class SharePointWalksTest {
                 change(tenant, pass);
                 List<String> expected = tenant.expected(mark, n + 1L);
                 Ending ending = engineCase.run(walkCase.text());
-                if (ending.status() != WorkerStatus.COMPLETED) {
-                    wrong.add("pass " + (n + 1) + " ended " + ending.status());
+                if (!ending.isCompleted()) {
+                    wrong.add("pass " + (n + 1) + " ended " + ending);
                     return wrong;
                 }
                 List<Message> after = engineCase.messages(TOPIC);
@@ -414,15 +405,15 @@ class SharePointWalksTest {
                     String stop = undisturbed.get(at).position();
                     Ending refused = engineCase.run(walkCase.text(),
                             RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, stop));
-                    if (refused.status() != WorkerStatus.FAILED) {
-                        wrong.add("pass " + (n + 1) + " stopped at " + stop + " ended " + refused.status());
+                    if (!refused.isFailed()) {
+                        wrong.add("pass " + (n + 1) + " stopped at " + stop + " ended " + refused);
                         return wrong;
                     }
                     coverage.stops++;
                     List<Message> interrupted = engineCase.messages(TOPIC);
                     Ending resumed = engineCase.run(walkCase.text());
-                    if (resumed.status() != WorkerStatus.COMPLETED) {
-                        wrong.add("pass " + (n + 1) + " resumed after " + stop + " ended " + resumed.status());
+                    if (!resumed.isCompleted()) {
+                        wrong.add("pass " + (n + 1) + " resumed after " + stop + " ended " + resumed);
                         return wrong;
                     }
                     List<Message> after = engineCase.messages(TOPIC);

@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;

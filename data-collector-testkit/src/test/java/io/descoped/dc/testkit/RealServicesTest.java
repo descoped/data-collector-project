@@ -1,16 +1,10 @@
 package io.descoped.dc.testkit;
 
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -23,17 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the name localhost, which the case does not map: the system resolves it, and a request that left the case would show
  * in what the scripted source got. No name outside the machine is resolved.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class RealServicesTest {
 
-    @Inject
-    TestServer testServer;
-
-    // the scripted source's URL on the test server, with the host given
-    String at(String host) {
-        return testServer.testURL(Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME)
-                .replace("://127.0.0.1:", "://" + host + ":");
+    // the case's scripted source's URL, with the host given
+    static String at(SpecificationCase items, String host) {
+        return items.sourceUrl().replace("://127.0.0.1:", "://" + host + ":");
     }
 
     static String specification(String url) {
@@ -52,16 +41,16 @@ class RealServicesTest {
     }
 
     SpecificationCase items() {
-        SpecificationCase items = SpecificationCase.of(testServer);
+        SpecificationCase items = SpecificationCase.open();
         items.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
         return items;
     }
 
     @Test
     void thatAnOriginTheCaseDoesNotMapIsRefusedAndNothingIsSent() throws InterruptedException {
-        String origin = at("localhost").replaceFirst("(://[^/]+).*", "$1");
         try (SpecificationCase items = items()) {
-            Ending ending = items.run(specification(at("localhost")));
+            String origin = at(items, "localhost").replaceFirst("(://[^/]+).*", "$1");
+            Ending ending = items.run(specification(at(items, "localhost")));
 
             assertEquals(WorkerStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
@@ -90,7 +79,7 @@ class RealServicesTest {
     @Test
     void thatACaseThatAllowsRealRequestsSendsToTheHostTheSystemResolves() throws InterruptedException {
         try (SpecificationCase items = items().allowRealRequests()) {
-            items.run(specification(at("localhost"))).assertCompleted();
+            items.run(specification(at(items, "localhost"))).assertCompleted();
 
             assertEquals(List.of("GET /items"), items.source().lines());
             assertEquals(List.of("1"), items.positions("items"));
@@ -100,7 +89,7 @@ class RealServicesTest {
     @Test
     void thatALoopbackAddressWrittenAsOneNeedsNoMapping() throws InterruptedException {
         try (SpecificationCase items = items()) {
-            items.run(specification(at("127.0.0.1"))).assertCompleted();
+            items.run(specification(at(items, "127.0.0.1"))).assertCompleted();
 
             assertEquals(List.of("GET /items"), items.source().lines());
         }

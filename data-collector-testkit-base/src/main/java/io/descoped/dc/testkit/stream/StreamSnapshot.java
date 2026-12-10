@@ -1,4 +1,4 @@
-package io.descoped.dc.test.stream;
+package io.descoped.dc.testkit.stream;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

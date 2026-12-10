@@ -1,4 +1,4 @@
-package io.descoped.dc.test.content;
+package io.descoped.dc.testkit.content;
 
 import io.descoped.dc.api.content.ContentStore;
 

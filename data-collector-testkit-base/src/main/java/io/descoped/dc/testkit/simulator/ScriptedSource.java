@@ -1,16 +1,10 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.testkit.simulator;
 
-import io.undertow.connector.PooledByteBuffer;
-import io.undertow.server.AbstractServerConnection;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.HeaderValues;
-import io.undertow.util.Headers;
-import io.undertow.util.HttpString;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,7 +24,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * A source a test scripts for one case, served under {@code /simulated/scripted/}. The test gives a script, a function
+ * A source a test scripts for one case, served by a {@link SourceHost} or another host of simulated sources under the
+ * name {@value #NAME}. The test gives a script, a function
  * from the request to its answer (a status, a content type, a body and a delay), so the source can answer pages of
  * entries, a status on a chosen request (by how many times the same request came before) or a slow answer. A test can
  * hold a request line back ({@link #hold(String, String)}) until it lets it go, so the test decides what happens while
@@ -39,10 +34,10 @@ import java.util.function.Predicate;
  * The source keeps a record of every request it got, in order: the method, the path and query, the headers, the body,
  * when it came, and how many requests were in flight at that moment, itself included. A request is in flight from
  * when it comes until its answer is sent, a held or delayed one too. It also keeps the requests the client gave up on
- * before the source answered them ({@link #abandoned()}).
+ * before the source answered them ({@link #abandoned()}), where its host can tell.
  * <p>
- * The state is shared by every test in the JVM, which is safe while test classes run one at a time: a test calls
- * {@link #reset()} before it scripts the source.
+ * A case of the test kit makes its own source ({@code SpecificationCase.open()}); a source that a host shares among
+ * tests is safe while test classes run one at a time, each calling {@link #reset()} before it scripts the source.
  * <p>
  * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only
  * adds to it.
@@ -50,7 +45,7 @@ import java.util.function.Predicate;
 public final class ScriptedSource implements SimulatedSource {
 
     /**
-     * The source's name, its path under {@code /simulated}.
+     * The source's name, the path its host serves it under.
      */
     public static final String NAME = "scripted";
 
@@ -70,7 +65,11 @@ public final class ScriptedSource implements SimulatedSource {
     private int inFlight;
     private int maxInFlight;
 
-    ScriptedSource() {
+    /**
+     * Creates a source with nothing scripted: it answers every request {@code 404}.
+     */
+    public ScriptedSource() {
+        // reset gives the state a test starts from
     }
 
     /**
@@ -133,11 +132,7 @@ public final class ScriptedSource implements SimulatedSource {
     /**
      * The requests since the last {@link #reset()}, in the order they were answered, that the client had given up on
      * when the source was about to answer them: the client closed the connection while the request was held or
-     * delayed. Undertow does not read a connection while a request on it runs, so the source reads it once, without
-     * waiting, just before it answers: on a connection the client closed, the read ends at once. The client sends
-     * nothing more on an HTTP/1.1 connection before it has its answer; a byte that came all the same is kept for the
-     * connection's next request. A request on another protocol, or on a connection that holds bytes of a next
-     * request, is never counted.
+     * delayed, as the host tells ({@link SourceExchange#closedByTheClient()}).
      *
      * @return the requests
      */
@@ -203,11 +198,8 @@ public final class ScriptedSource implements SimulatedSource {
     }
 
     @Override
-    public void handle(HttpServerExchange exchange, String path) throws IOException {
-        byte[] body = exchange.getInputStream().readAllBytes();
-        String query = exchange.getQueryString();
-        String target = path + (query == null || query.isEmpty() ? "" : "?" + query);
-        Received request = received(exchange.getRequestMethod().toString(), target, headers(exchange), body);
+    public void serve(SourceExchange exchange) throws IOException {
+        Received request = received(exchange.method(), exchange.target(), exchange.headers(), exchange.body());
         Answer answer;
         try {
             for (Hold hold : holds) {
@@ -221,7 +213,7 @@ public final class ScriptedSource implements SimulatedSource {
             Thread.currentThread().interrupt();
             answer = Answer.text(503, "Interrupted");
         } finally {
-            boolean closed = closedByTheClient(exchange);
+            boolean closed = exchange.closedByTheClient();
             synchronized (lock) {
                 inFlight--;
                 if (closed) {
@@ -229,35 +221,15 @@ public final class ScriptedSource implements SimulatedSource {
                 }
             }
         }
-        exchange.setStatusCode(answer.status());
+        Map<String, String> headers = new LinkedHashMap<>();
         if (answer.contentType() != null) {
-            exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, answer.contentType());
+            headers.put("Content-Type", answer.contentType());
         }
-        answerHeaders.get().apply(request).forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
-        exchange.getResponseSender().send(ByteBuffer.wrap(answer.body()));
-    }
-
-    // whether the client has closed the connection: a read that does not wait ends at once on a closed connection
-    private static boolean closedByTheClient(HttpServerExchange exchange) {
-        if (!(exchange.getConnection() instanceof AbstractServerConnection connection) || connection.getExtraBytes() != null) {
-            return false;
-        }
-        PooledByteBuffer pooled = connection.getByteBufferPool().allocate();
-        try {
-            int read = connection.getOriginalSourceConduit().read(pooled.getBuffer());
-            if (read > 0) {
-                pooled.getBuffer().flip();
-                connection.setExtraBytes(pooled);
-                pooled = null;
-            }
-            return read < 0;
-        } catch (IOException _) {
-            return true;
-        } finally {
-            if (pooled != null) {
-                pooled.close();
-            }
-        }
+        answerHeaders.get().apply(request).forEach((name, value) -> {
+            headers.keySet().removeIf(name::equalsIgnoreCase);
+            headers.put(name, value);
+        });
+        exchange.answer(answer.status(), headers, answer.body());
     }
 
     private Received received(String method, String target, Map<String, List<String>> headers, byte[] body) {
@@ -281,12 +253,18 @@ public final class ScriptedSource implements SimulatedSource {
         }
     }
 
-    private static Map<String, List<String>> headers(HttpServerExchange exchange) {
-        Map<String, List<String>> headers = new LinkedHashMap<>();
-        for (HeaderValues values : exchange.getRequestHeaders()) {
-            headers.put(values.getHeaderName().toString(), List.copyOf(values));
+    // the parameters of a query, decoded, each with its values in order
+    private static Map<String, List<String>> query(String query) {
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        for (String pair : query.split("&")) {
+            int equals = pair.indexOf('=');
+            String name = URLDecoder.decode(equals < 0 ? pair : pair.substring(0, equals), StandardCharsets.UTF_8);
+            String value = equals < 0 ? "" : URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8);
+            if (!name.isEmpty()) {
+                parameters.computeIfAbsent(name, n -> new ArrayList<>()).add(value);
+            }
         }
-        return headers;
+        return parameters;
     }
 
     static String line(String method, String target) {
@@ -334,7 +312,11 @@ public final class ScriptedSource implements SimulatedSource {
          */
         public String query(String name) {
             int question = target.indexOf('?');
-            return question < 0 ? null : Documents.first(Documents.query(target.substring(question + 1)), name);
+            if (question < 0) {
+                return null;
+            }
+            List<String> values = ScriptedSource.query(target.substring(question + 1)).get(name);
+            return values == null || values.isEmpty() ? null : values.getFirst();
         }
 
         /**
@@ -408,7 +390,7 @@ public final class ScriptedSource implements SimulatedSource {
          * @return the answer
          */
         public static Answer json(int status, String json) {
-            return new Answer(status, Documents.JSON, json.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+            return new Answer(status, "application/json", json.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
         }
 
         /**
@@ -418,7 +400,7 @@ public final class ScriptedSource implements SimulatedSource {
          * @return the answer
          */
         public static Answer xml(String xml) {
-            return new Answer(200, Documents.XML, xml.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+            return new Answer(200, "application/xml", xml.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
         }
 
         /**
@@ -429,7 +411,7 @@ public final class ScriptedSource implements SimulatedSource {
          * @return the answer
          */
         public static Answer text(int status, String text) {
-            return new Answer(status, Documents.TEXT, text.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+            return new Answer(status, "text/plain", text.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
         }
 
         /**

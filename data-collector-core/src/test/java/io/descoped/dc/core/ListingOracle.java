@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.ListingGenerator.ListingCase;
 import io.descoped.dc.core.ListingGenerator.Shape;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 

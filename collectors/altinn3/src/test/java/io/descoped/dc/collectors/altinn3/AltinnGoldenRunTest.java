@@ -9,7 +9,7 @@ import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

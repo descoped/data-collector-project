@@ -13,11 +13,9 @@ import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,15 +52,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  * the test answers for, and a content store the test reads back. A test asserts what a caller of dc can see: the
  * stream and its pages, the requests the source got, and how each run ended.
  * <pre>{@code
- * @ExtendWith(TestServerExtension.class)
  * class EventsTest {
- *
- *     @Inject
- *     TestServer testServer;
  *
  *     @Test
  *     void thatEveryEventIsCollected() throws InterruptedException {
- *         try (SpecificationCase events = SpecificationCase.of(testServer)) {
+ *         try (SpecificationCase events = SpecificationCase.open()) {
  *             events.scripted("https://api.example.com");
  *             events.source().script(request -> Answer.json("""
  *                     {"entries": [{"id": "a"}], "next": null}"""));
@@ -74,10 +68,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * }
  * }</pre>
  * <p>
- * The source is the scripted source of the test server ({@link #source()}), a recording
- * ({@link #recorded(String, String)}), or any URL the test names ({@link #map(String)}). A request goes there when its
- * origin is mapped: {@link #ORIGIN} is mapped to the scripted source from the start, and every other origin a text
- * names is mapped with {@link #scripted(String)}, {@link #recorded(String, String)} or {@link #map(String)}.
+ * The source is the case's scripted source ({@link #source()}), which a {@link SourceHost} of the case serves on the
+ * loopback address, or any URL the test names ({@link #map(String)}), such as a simulator of the test's own on a host
+ * of its own. A request goes there when its origin is mapped: {@link #ORIGIN} is mapped to the scripted source from
+ * the start, and every other origin a text names is mapped with {@link #scripted(String)} or {@link #map(String)}.
  * <p>
  * <strong>A run of a case reaches no real service by accident.</strong> A request for an origin that is not mapped,
  * and whose host is not a loopback address written as one ({@code 127.0.0.1}, {@code [::1]}; {@code localhost} is a
@@ -94,7 +88,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Nothing waits without a bound: a run is awaited for at most 30 seconds, and {@link #await} for at most 20. Closing
  * the case stops the runs that have not ended and answers every held request.
  * <p>
- * The scripted source is one in the JVM, so test classes that use it run one at a time; a new case resets it.
+ * Each case of {@link #open()} has a scripted source and a host of its own, which close with it.
  * <p>
  * A run needs the flags of the JVM dc needs: {@code --enable-preview}, and native access for a secrets client where a
  * text reads a secret.
@@ -116,7 +110,10 @@ public class SpecificationCase implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
-    private final TestUriResolver testServer;
+    private final ScriptedSource source;
+    private final String sourceUrl;
+    // the host the case started, which it closes; null when the test hosts the source
+    private SourceHost host;
     private final Map<String, String> configuration = new LinkedHashMap<>();
     private final List<String> mappings = new ArrayList<>();
     private final List<Consumer<Worker.WorkerBuilder>> customizations = new ArrayList<>();
@@ -128,29 +125,35 @@ public class SpecificationCase implements AutoCloseable {
     private final List<Run> runs = new ArrayList<>();
 
     /**
-     * Creates a case: the scripted source is reset and a store is opened. A test uses {@link #of(TestUriResolver)}; a
-     * subclass may add to what a case does.
+     * Creates a case on a scripted source that the test hosts itself: the source is reset and a store is opened. A test
+     * uses {@link #open()}; a subclass may add to what a case does, and may serve its source on a host of its own.
      *
-     * @param testServer the test server
+     * @param source    the scripted source
+     * @param sourceUrl the base URL the source is served at, such as {@code http://127.0.0.1:8080/scripted}
      */
-    protected SpecificationCase(TestUriResolver testServer) {
-        this.testServer = Objects.requireNonNull(testServer, "testServer");
-        Simulator.scripted().reset();
+    protected SpecificationCase(ScriptedSource source, String sourceUrl) {
+        this.source = Objects.requireNonNull(source, "source");
+        this.sourceUrl = Objects.requireNonNull(sourceUrl, "sourceUrl");
+        source.reset();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
-        configuration.put(HOST_MAPPING, Simulator.hostMapping(testServer, ORIGIN, ScriptedSource.NAME));
+        configuration.put(HOST_MAPPING, ORIGIN + "=" + sourceUrl);
         store = ContentStoreInitializer.open("rawdata", configuration);
     }
 
     /**
-     * Starts a case.
+     * Starts a case, with a scripted source of its own served by a {@link SourceHost} of its own.
      *
-     * @param testServer the test server, which {@code TestServerExtension} gives a test
      * @return the case
      */
-    public static SpecificationCase of(TestUriResolver testServer) {
-        return new SpecificationCase(testServer);
+    public static SpecificationCase open() {
+        SourceHost host = SourceHost.start();
+        ScriptedSource source = new ScriptedSource();
+        host.serve(ScriptedSource.NAME, source);
+        SpecificationCase opened = new SpecificationCase(source, host.url(ScriptedSource.NAME));
+        opened.host = host;
+        return opened;
     }
 
     /**
@@ -159,7 +162,17 @@ public class SpecificationCase implements AutoCloseable {
      * @return the source
      */
     public ScriptedSource source() {
-        return Simulator.scripted();
+        return source;
+    }
+
+    /**
+     * The base URL the scripted source is served at, which a text may name itself: on the loopback address, written
+     * as one, so a run reaches it without a mapping.
+     *
+     * @return the URL, such as {@code http://127.0.0.1:8080/scripted}
+     */
+    public String sourceUrl() {
+        return sourceUrl;
     }
 
     /**
@@ -178,21 +191,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return this case
      */
     public SpecificationCase scripted(String origin) {
-        return map(Simulator.hostMapping(testServer, origin, ScriptedSource.NAME));
-    }
-
-    /**
-     * Sends the requests for an origin to a recording ({@link RecordedSource}), the folder
-     * {@code recorded/<recording>/} on the test's class path, which starts from its first answers.
-     * {@link RecordedSource#requests} gives the requests it got.
-     *
-     * @param origin    the origin a text names
-     * @param recording the recording's name
-     * @return this case
-     */
-    public SpecificationCase recorded(String origin, String recording) {
-        RecordedSource.reset(recording);
-        return map(RecordedSource.hostMapping(testServer, origin, recording));
+        return map(Objects.requireNonNull(origin, "origin") + "=" + sourceUrl);
     }
 
     /**
@@ -242,6 +241,20 @@ public class SpecificationCase implements AutoCloseable {
     public SpecificationCase worker(Consumer<Worker.WorkerBuilder> customization) {
         customizations.add(Objects.requireNonNull(customization, "customization"));
         return this;
+    }
+
+    /**
+     * Gives a parameter of the text a value, for every worker built from now on, as a task's
+     * {@code PUT /tasks?<name>=<value>} does.
+     *
+     * @param name  the parameter's name
+     * @param value its value
+     * @return this case
+     */
+    public SpecificationCase parameter(String name, String value) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(value, "value");
+        return worker(builder -> builder.parameter(name, value));
     }
 
     /**
@@ -604,6 +617,9 @@ public class SpecificationCase implements AutoCloseable {
             Thread.currentThread().interrupt();
         } finally {
             store.close();
+            if (host != null) {
+                host.close();
+            }
         }
     }
 
@@ -613,9 +629,8 @@ public class SpecificationCase implements AutoCloseable {
         if (loopback(origin.getHost())) {
             return Optional.empty();
         }
-        String reason = "the test case maps no source for it. Map it, with scripted(\"" + origin + "\"),"
-                + " recorded(\"" + origin + "\", name) or map(...), or call allowRealRequests() to send to the real"
-                + " service";
+        String reason = "the test case maps no source for it. Map it, with scripted(\"" + origin + "\") or"
+                + " map(...), or call allowRealRequests() to send to the real service";
         LOG.warn("A request for {} is refused: {}", origin, reason);
         return Optional.of(reason);
     }

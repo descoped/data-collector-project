@@ -1,7 +1,7 @@
 package io.descoped.dc.test.connector;
 
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

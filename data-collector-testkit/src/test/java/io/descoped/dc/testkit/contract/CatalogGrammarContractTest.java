@@ -2,14 +2,17 @@ package io.descoped.dc.testkit.contract;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.test.connector.CatalogConnector;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * The contract of a connector's words, held by the test connector {@code catalog 1} of data-collector-testutils,
- * which this module's test resources register as a deployment registers a connector.
+ * which this module's test resources register as a deployment registers a connector; its documents are fixtures of
+ * this module's tests, in {@code src/test/resources/language}.
  */
 class CatalogGrammarContractTest extends ConnectorGrammarContract {
 
@@ -31,6 +34,11 @@ class CatalogGrammarContractTest extends ConnectorGrammarContract {
     @Override
     protected ConnectorProvider provider() {
         return new CatalogConnector();
+    }
+
+    @Override
+    protected FeatureDocuments documents() {
+        return FeatureDocuments.of(provider()).in(Path.of("src/test/resources/language"));
     }
 
     @Override

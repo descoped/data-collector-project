@@ -4,8 +4,8 @@ import io.descoped.dc.core.CaseFault.Kind;
 import io.descoped.dc.core.CaseShape.Format;
 import io.descoped.dc.core.CaseShape.Retry;
 import io.descoped.dc.core.CaseShape.Split;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

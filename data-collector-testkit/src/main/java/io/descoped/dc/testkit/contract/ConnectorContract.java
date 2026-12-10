@@ -2,20 +2,16 @@ package io.descoped.dc.testkit.contract;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,16 +47,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The connector is on the path of the tests, registered as a deployment registers it. A connector that cannot meet a
  * point says so through a hook ({@link #incremental()}); no test is skipped.
  */
-@ExtendWith(TestServerExtension.class)
 public abstract class ConnectorContract {
 
     // the places the stream must be the same on
     private static final int[] PLACES = {1, 4};
     // the most stops tried, spread over the stream
     private static final int MOST_STOPS = 12;
-
-    @Inject
-    private TestServer testServer;
 
     /**
      * Creates the contract, for a connector's test class to extend.
@@ -156,7 +148,7 @@ public abstract class ConnectorContract {
     // a case on a source laid out anew
     private SpecificationCase fresh() {
         layOut();
-        SpecificationCase specificationCase = SpecificationCase.of(testServer);
+        SpecificationCase specificationCase = SpecificationCase.open();
         settings().forEach(specificationCase::configure);
         origins().forEach(specificationCase::scripted);
         specificationCase.source().script(this::answer);

@@ -58,6 +58,24 @@ public record Ending(WorkerStatus status, Throwable failure) {
     }
 
     /**
+     * Whether the run completed, so a test need not name dc's status of a worker.
+     *
+     * @return whether it completed
+     */
+    public boolean isCompleted() {
+        return status == WorkerStatus.COMPLETED;
+    }
+
+    /**
+     * Whether the run failed, as {@link #assertFailed} asserts without the message.
+     *
+     * @return whether it failed
+     */
+    public boolean isFailed() {
+        return status == WorkerStatus.FAILED;
+    }
+
+    /**
      * Asserts that the run completed; a failure shows its causes.
      *
      * @return this ending

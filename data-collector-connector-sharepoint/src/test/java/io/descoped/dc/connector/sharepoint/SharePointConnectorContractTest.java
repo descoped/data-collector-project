@@ -2,7 +2,7 @@ package io.descoped.dc.connector.sharepoint;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.contract.ConnectorContract;
 

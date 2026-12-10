@@ -59,10 +59,9 @@ a plug-in or an application is built against one version of dc, and all the arti
 The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
 repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
 decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
-`data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`,
-`data-collector-testutils`, and what
-their POMs need: the parent POM `data-collector-project`, `data-collector-server-base` (testutils depends on it) and
-`data-collector-content-store-rawdata` (the test kit's content store). The server and the plug-ins it
+`data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`, and what
+their POMs need: the parent POM `data-collector-project` and `data-collector-content-store-rawdata` (the test kit's
+content store). The server and the plug-ins it
 ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
 `descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
 `discarding` and the store of host state `postgres` are built from the tag of the version, for example
@@ -76,10 +75,8 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
 | `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
-| `data-collector-testkit-base` | the tests of a plug-in: the contracts, the documents of its feature, the captured log and the heap canary | the packages `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
-| `data-collector-testutils` | the test server and the sources the test kit runs a case against | the classes whose Javadoc says they are stable as part of the test kit (`ScriptedSource`, `RecordedSource`, `RefusingContentStore`, `TestServer`, `TestServerExtension`, `TestUriResolver`); the rest is what dc's own tests need |
+| `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
-| `data-collector-server-base` | the Undertow application that the test server of testutils runs on | no part of the SDK; not stable in 4.x |
 | `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
 | `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |

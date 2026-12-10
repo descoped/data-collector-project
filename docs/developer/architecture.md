@@ -75,9 +75,9 @@ than `embedding` have tests only.
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is not in the image. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
-| `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, and the scripted, recorded and simulated sources. |
-| `data-collector-testkit-base` | none (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files, the captured log and the heap canary. It depends on the plug-in API and the language, not on core. |
-| `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc, and holds the contracts of a connector. It builds on the base. |
+| `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, which serves the kit's scripted source too, and the recorded and simulated sources. No plug-in's tests use it. |
+| `data-collector-testkit-base` | none (class path) | The part of the test kit that runs no specification: the scripted source and the host of simulated sources (`io.descoped.dc.testkit.simulator`), the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream, a content store that refuses a publish, the captured log and the heap canary. It depends on the plug-in API, the language and Undertow, not on core. |
+| `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc against a scripted source on a host of its own, and holds the contracts of a connector. It builds on the base, and needs nothing of testutils. |
 | `data-collector-simulators` | none (class path) | Maskinporten and the shapes of HelseID and of Microsoft Entra ID's v2.0 endpoint, simulated for dc's own tests and the collectors', and the certificate bundles of tests (`TestCertificates`). Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
 | `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
@@ -133,7 +133,6 @@ flowchart BT
     testkit --> core
     testkit --> dslmodel
     testkit --> testkitbase
-    testkit --> testutils
     testkit -.->|runtime| rawdata
     samples --> server
     samples --> testkit
@@ -153,8 +152,9 @@ flowchart BT
 - Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`) requires the API and no other dc module. The
   two content stores export their provider's package; `css`, `browser` and `postgres` export nothing. Each one's tests
   depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
-  feature's documents; a connector's on `data-collector-testkit`. No plug-in's tests name a class of core, testutils or
-  simulators (`SdkBoundaryTest`).
+  feature's documents; a connector's on `data-collector-testkit`, whose case runs a scripted source and the
+  connector's own simulator (SharePoint's tenant and its Entra ID login) on a host of its own. No plug-in's tests name a
+  class of core, testutils or simulators (`SdkBoundaryTest`).
 - The server requires core, the application, the language and `dsl-model`. The content store `rawdata`, the query
   language `css` and the fetcher `browser` are on its module path at run time, with the rawdata providers
   (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,

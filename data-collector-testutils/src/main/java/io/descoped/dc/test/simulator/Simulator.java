@@ -1,6 +1,7 @@
 package io.descoped.dc.test.simulator;
 
 import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -65,7 +66,7 @@ public final class Simulator {
 
         private static Map<String, SimulatedSource> load() {
             Map<String, SimulatedSource> sources = new HashMap<>(Map.of(
-                    ScriptedSource.NAME, SCRIPTED,
+                    ScriptedSource.NAME, new HostedSource(SCRIPTED),
                     OAuthProvider.NAME, OAUTH,
                     SimulatedSite.NAME, SITE));
             for (SimulatedSources more : ServiceLoader.load(SimulatedSources.class, Simulator.class.getClassLoader())) {

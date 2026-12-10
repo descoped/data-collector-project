@@ -3,15 +3,11 @@ package io.descoped.dc.samples.engine;
 import io.descoped.dc.core.executor.DestinationCheck;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.SpecificationCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * journey opens are refused before it is called, and it is told no about a URL it asks dc about. What dc itself sends
  * is data-collector-core's {@code DestinationCheckTest}.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class DestinationCheckFetcherTest {
 
@@ -44,9 +39,6 @@ class DestinationCheckFetcherTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     final String journal = UUID.randomUUID().toString();
 
     // what the check was asked about
@@ -58,7 +50,7 @@ class DestinationCheckFetcherTest {
     };
 
     SpecificationCase fetching() {
-        return SpecificationCase.of(testServer)
+        return SpecificationCase.open()
                 .configure(ScriptedFetcher.JOURNAL_KEY, journal)
                 .worker(builder -> builder.destinationCheck(refusing));
     }

@@ -6,7 +6,7 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.testkit.heap.HeapCanary;
 import io.descoped.dc.testkit.heap.HeapDump;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;

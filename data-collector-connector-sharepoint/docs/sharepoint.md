@@ -1,19 +1,24 @@
----
-title: "Reading SharePoint"
-description: >-
-  Read the sites, document libraries, files, lists and pages of SharePoint Online with the connector sharepoint: the
-  app in Entra, the specification, Graph's limits, what is stored, and how a later run reads only what changed.
-order: 10
-section: Write
----
-
-# Reading SharePoint
+# sharepoint 1: reading SharePoint
 
 The connector `sharepoint 1` reads SharePoint Online through Microsoft Graph: every site the collector app can read,
 each site's document libraries (Graph calls them drives), each file with its content and, when asked, its previous
 versions, each site's lists with their items, and its pages with their layout and text. It walks each drive and each
 list by its delta link, so the first run reads everything and each later run reads what changed since. The connector
 is a plug-in (`data-collector-connector-sharepoint`), which the image does not ship.
+
+This document is the connector's guide and its reference: what it reads and stores, the specification, Graph's
+limits, how to set it up, and, at the end, its words and codes as its tables give them.
+
+<!-- generated about -->
+| | |
+|---|---|
+| Feature | `sharepoint` |
+| Version | 1 |
+| Kind | connector |
+| Uses line | `uses sharepoint 1` |
+| Builds on | `api`, `auth` |
+| JSON document | [`sharepoint-1.json`](sharepoint-1.json) |
+<!-- end generated about -->
 
 ## What it reads, and in what order
 
@@ -164,17 +169,63 @@ again from its start, fails the run; another drive or list may resync once in th
 ## Setting it up
 
 In Entra, the tenant's administrator registers an app, gives it a client secret (or a certificate, with `client
-certificate` and `audience token endpoint`: [Logins](logins.md)), and grants it the application permission
+certificate` and `audience token endpoint`: [Logins](../../docs/user/logins.md)), and grants it the application permission
 `Sites.Read.All` with admin consent, or `Sites.Selected` and a `read` grant for each site it may read.
 
 | Setting | Value |
 |---|---|
-| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](operations.md#adding-plug-ins)) |
+| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](../../docs/user/operations.md#adding-plug-ins)) |
 | `data.collector.credentials.sharepoint-client-secret.issuers` | `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
 | `spec.entra.clientId` | the app's client id |
 | `rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
 | `data.collector.http.retry-after.max` | `PT5M` or more: Graph's waits may grow |
+
+
+## Reference
+
+The block, the words, the word it takes of `auth` and the codes of `sharepoint 1`, written from the connector's own
+tables. Its JSON document, for tools, is [`sharepoint-1.json`](sharepoint-1.json), and its TextMate grammar, which
+colours its words beside [`dc.tmLanguage.json`](../../docs/language/dc.tmLanguage.json), is
+[`sharepoint.tmLanguage.json`](sharepoint.tmLanguage.json).
+
+<!-- generated blocks -->
+| Block | What it is | Its lines, in order | Has one at least of |
+|---|---|---|---|
+| `sharepoint` | What is read of SharePoint Online. | the login, then the sites, then the content | a sites |
+<!-- end generated blocks -->
+
+<!-- generated words -->
+| Word | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|
+| `sharepoint` | `specification`, the functions | `"sharepoint" name "{" sharepoint-block "}"` |  | Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links. |
+| `sites` | `sharepoint`, the sites | `"sites" ( "all" [ "except" "personal" ] \| string { "," string } )` | required; once | The sites read: every site the app can read, with or without personal sites (OneDrive), or the sites listed by their URLs; each with its subsites. |
+| `drives` | `sharepoint`, the sites | `"drives" ( "all" \| "none" \| data-name { "," data-name } )` | once; without it: `all` | The document libraries of each site that are read, by name. |
+| `lists` | `sharepoint`, the sites | `"lists" ( "all" \| "none" \| data-name { "," data-name } )` | once; without it: `all` | The lists of each site that are read, by name, each with its items: neither a document library, which is a drive, nor the library of the site's pages. |
+| `site-pages` | `sharepoint`, the sites | `"site-pages" ( "all" \| "none" )` | once; without it: `all` | Whether each site's pages are read, each with its canvas layout: its sections, columns and web parts. |
+| `files` | `sharepoint`, the content | `"files" ( "none" \| "up" "to" number "MB" )` | once; without it: `every file` | Which files' content is stored: a file above the most gets a record content-skipped; a file larger than one message of the store is stored in parts. |
+| `versions` | `sharepoint`, the content | `"versions" ( "latest" \| "all" )` | once; without it: `latest` | Whether each file's previous versions are stored beside its content: the list of its versions, and the bytes of each previous version new to the pass. |
+<!-- end generated words -->
+
+<!-- generated takes -->
+| Word | Of | Stands in | Written | Rules | Meaning |
+|---|---|---|---|---|---|
+| `auth` | `auth` | `sharepoint`, the login | `"auth" name` | once | The login whose session every request of the connector sends, where it goes to the origin of the source's URL or to one the login lists. |
+<!-- end generated takes -->
+
+<!-- generated codes -->
+| Code | What is wrong |
+|---|---|
+| `sharepoint.not-a-site` | A listed site is not an https URL with a host and no query or fragment. |
+| `sharepoint.site-twice` | A site listed twice. |
+| `sharepoint.out-of-range` | A number of megabytes of the line files that is 0 or above 8192. |
+| `sharepoint.resync` | Graph refused a drive's delta link and the changes since a time, or a list's delta link: the drive or the list is listed again from its start. |
+| `sharepoint.sites-all-refused` | Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists. |
+| `sharepoint.site-not-found` | Graph answered a listed site with 404. |
+| `sharepoint.no-link` | A page of a drive's or a list's delta has neither a next link nor a delta link. |
+| `sharepoint.refused` | Graph answered what the walk cannot go on from. |
+| `sharepoint.not-json` | Graph answered with what is not JSON. |
+<!-- end generated codes -->
 
 ## Not yet read
 

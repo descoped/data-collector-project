@@ -51,11 +51,6 @@
             <artifactId>data-collector-testkit-base</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-testutils</artifactId>
-            <version>${project.version}</version>
-        </dependency>
         <!-- the content store of a case: rawdata, in memory -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
@@ -77,6 +72,13 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>${junit.version}</version>
+        </dependency>
+        <!-- the kit's own tests: the test connector catalog 1 -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testutils</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

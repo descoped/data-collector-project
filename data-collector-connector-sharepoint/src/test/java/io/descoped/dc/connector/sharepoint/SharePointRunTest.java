@@ -3,26 +3,19 @@ package io.descoped.dc.connector.sharepoint;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
+import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.closed.EntraShape;
-import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider.Client;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.Simulator;
-import io.descoped.dc.test.stream.StreamSnapshot;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
+import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -39,28 +32,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The example specification ({@code specs/sharepoint.dc}) run on dc's engine against a simulated tenant: Graph at
- * {@code graph.microsoft.com}, its files at {@code contoso.sharepoint.com}, and the login at Entra's shape of the
- * scripted issuer, by client secret. What a caller of dc sees: the stream, its golden runs, the requests each host got.
+ * {@code graph.microsoft.com}, its files at {@code contoso.sharepoint.com}, and the login at the tenant's Entra ID
+ * ({@link EntraIssuer}), by client secret, all answered by the case's scripted source. What a caller of dc sees: the stream, its golden runs, the requests each host got.
  */
-@ExtendWith(TestServerExtension.class)
 class SharePointRunTest {
 
     static final String GRAPH = "https://graph.microsoft.com";
     static final String FILES = "https://contoso.sharepoint.com";
-    static final String TOPIC = "sharepoint-" + EntraShape.TENANT;
+    // a tenant's id, as Microsoft's documentation writes one
+    static final String TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
+    static final String TOPIC = "sharepoint-" + TENANT;
     static final String CLIENT_ID = "11112222-bbbb-3333-cccc-4444dddd5555";
     static final String CLIENT_SECRET = "sharepoint-pw-7f3a";
     static final Path GOLDEN = Path.of("src/test/resources/golden");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path secrets;
 
     private GraphTenant tenant;
+    private EntraIssuer entra;
 
     static String example() {
         try {
@@ -72,9 +64,7 @@ class SharePointRunTest {
 
     @BeforeEach
     void layOut() {
-        Simulator.oauth().reset();
-        EntraShape.apply(Simulator.oauth());
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        entra = new EntraIssuer(TENANT).client(CLIENT_ID, CLIENT_SECRET);
         tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(2).downloadUrls();
         tenant.site("hr", "/sites/hr").subsite("hr", "hr-archive", "/sites/hr/archive")
                 .personalSite("adele", "/personal/adele_contoso_com");
@@ -89,14 +79,16 @@ class SharePointRunTest {
     }
 
     private SpecificationCase tenantCase() {
-        SpecificationCase engineCase = SpecificationCase.of(testServer).scripted(GRAPH).scripted(FILES)
-                .map(EntraShape.hostMapping(testServer))
+        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES)
+                .scripted(EntraIssuer.HOST)
                 .configure("spec.entra.clientId", CLIENT_ID)
-                .bindIssuers("sharepoint-client-secret", EntraShape.issuer(EntraShape.TENANT))
+                .bindIssuers("sharepoint-client-secret", entra.issuer())
                 .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET))
-                .worker(builder -> builder.parameter("tenant", EntraShape.TENANT));
-        engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(tenant::headers);
+                .parameter("tenant", TENANT);
+        // one source answers the three hosts: the issuer's paths start with the tenant's id or /.well-known
+        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
+        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request)
+                : tenant.headers(request));
         return engineCase;
     }
 
@@ -114,6 +106,9 @@ class SharePointRunTest {
     void theExampleWalksEverySiteAndDriveAndStoresEachFile() throws InterruptedException {
         try (SpecificationCase engineCase = tenantCase()) {
             engineCase.run(example()).assertCompleted();
+            // the app logged in once, by its secret, and Entra refused nothing
+            assertEquals(1, entra.issued());
+            assertEquals(List.of(), entra.refusals());
 
             List<String> positions = positions(engineCase);
             // the sites sorted by id: the personal site's host sorts before the tenant's, and a subsite is a site
@@ -192,7 +187,7 @@ class SharePointRunTest {
             try (SpecificationCase engineCase = tenantCase()) {
                 Ending refused = engineCase.run(example(), RefusingContentStore.refusingFrom(engineCase.store(),
                         TOPIC, stop));
-                assertEquals(WorkerStatus.FAILED, refused.status(), stop);
+                assertTrue(refused.isFailed(), stop);
                 List<Message> interrupted = engineCase.messages(TOPIC);
                 engineCase.run(example()).assertCompleted();
                 assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted,
@@ -485,7 +480,7 @@ class SharePointRunTest {
         try (SpecificationCase engineCase = tenantCase()) {
             Ending refused = engineCase.run(example(), RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     stop));
-            assertEquals(WorkerStatus.FAILED, refused.status());
+            assertTrue(refused.isFailed(), refused::toString);
             List<Message> interrupted = engineCase.messages(TOPIC);
             assertTrue(interrupted.stream().anyMatch(message -> message.position().startsWith(handbook)));
             engineCase.run(example()).assertCompleted();
@@ -535,7 +530,7 @@ class SharePointRunTest {
             engineCase.configure("data.collector.http.max-body-bytes", "4096");
             Ending refused = engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     position + "/part/1"));
-            assertEquals(WorkerStatus.FAILED, refused.status());
+            assertTrue(refused.isFailed(), refused::toString);
             List<Message> interrupted = engineCase.messages(TOPIC);
             assertTrue(interrupted.stream().anyMatch(message -> message.position().equals(position)));
             // the next run downloads the file again, and asks for its parts again: the first is not written twice

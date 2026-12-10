@@ -17,6 +17,7 @@ import io.descoped.dc.test.simulator.OAuthProvider;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -60,7 +61,8 @@ final class EngineCase extends SpecificationCase {
     private AtomicReference<HealthWorkerResource> health;
 
     private EngineCase(TestUriResolver testServer) {
-        super(testServer);
+        // the scripted source of the test server, which can tell a request the client gave up on
+        super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
         HostLimiters.shared().clear();
     }
 

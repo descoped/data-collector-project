@@ -63,7 +63,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * language. The connector is on the path of its tests, registered as a deployment registers it, so the language dc
  * has includes it.
  * <p>
- * Its words are accepted beside dc's, and its document has the form of the schema and is the golden one; its texts
+ * Its words are accepted beside dc's, and its documents (the JSON document in the form of the schema, the reference
+ * and the TextMate grammar) are written from its tables; its texts
  * use every word, option, alternative and taken word, read with no diagnostic, print back to themselves in the
  * formatter's layout, and are checked with no error; each code of its words is given by a text, at a line of the
  * connector, but the codes its walk gives when its source starts a part over ({@link #walkCodes()}); a name the language has is
@@ -135,12 +136,13 @@ public abstract class ConnectorGrammarContract {
     protected abstract Map<String, String> refused();
 
     /**
-     * The golden document of the connector's feature, which {@code -Dgolden.update=true} writes.
+     * The documents of the connector's feature: its JSON document, its reference and its TextMate grammar, each
+     * written from its tables, which {@code -Dgolden.update=true} writes.
      *
-     * @return the file: {@code src/test/resources/language/<name>-<version>.json} by default
+     * @return the documents: in the module's {@code docs} by default ({@link FeatureDocuments#of(ConnectorProvider)})
      */
-    protected Path document() {
-        return Path.of("src/test/resources/language").resolve(FeatureDocument.fileName(feature()));
+    protected FeatureDocuments documents() {
+        return FeatureDocuments.of(provider());
     }
 
     /**
@@ -207,8 +209,8 @@ public abstract class ConnectorGrammarContract {
     }
 
     @Test
-    void itsDocumentHasTheFormOfTheSchema() {
-        FeatureDocuments.assertDocument(FeatureDocument.json(feature()), document());
+    void itsDocumentsAreWrittenFromItsTables() {
+        documents().assertWritten();
     }
 
     @Test

@@ -3,7 +3,7 @@ package io.descoped.dc.testkit.contract;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.test.connector.CatalogConnector;
 import io.descoped.dc.test.connector.CatalogSource;
-import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.util.Map;
 

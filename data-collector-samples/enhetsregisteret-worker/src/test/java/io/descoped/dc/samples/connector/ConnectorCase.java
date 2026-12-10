@@ -4,7 +4,9 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.util.List;
 
@@ -18,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class ConnectorCase extends SpecificationCase {
 
     private ConnectorCase(TestUriResolver testServer) {
-        super(testServer);
+        // the scripted source of the test server, as core's EngineCase serves it
+        super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
         WorkerSeams.clearSharedHosts();
     }
 

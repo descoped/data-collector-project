@@ -3,16 +3,11 @@ package io.descoped.dc.testkit;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -26,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The kit from an author's side: a text of two pages of events, run against the scripted source and against a
  * recording, tried as one page, interrupted and resumed.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class SpecificationCaseTest {
 
@@ -54,9 +48,6 @@ class SpecificationCaseTest {
     static final String LAST = """
             {"entries": [{"id": "c"}, {"id": "d"}], "next": null}""";
 
-    @Inject
-    TestServer testServer;
-
     static Answer page(Received request) {
         return switch (request.query("page")) {
             case "1" -> Answer.json(FIRST);
@@ -66,7 +57,7 @@ class SpecificationCaseTest {
     }
 
     SpecificationCase events() {
-        SpecificationCase events = SpecificationCase.of(testServer).scripted(API);
+        SpecificationCase events = SpecificationCase.open().scripted(API);
         events.source().script(SpecificationCaseTest::page);
         return events;
     }
@@ -127,17 +118,6 @@ class SpecificationCaseTest {
     }
 
     @Test
-    void thatARunReadsARecordedSource() throws InterruptedException {
-        try (SpecificationCase events = SpecificationCase.of(testServer).recorded(API, "events")) {
-            events.run(EVENTS).assertCompleted();
-
-            assertEquals(List.of("a", "b", "c"), events.positions("events"));
-            assertEquals(List.of("GET /events?kind=all&page=1", "GET /events?kind=all&page=2"),
-                    RecordedSource.requests("events"));
-        }
-    }
-
-    @Test
     void thatAnInterruptedRunResumesToTheSameStream() throws InterruptedException {
         try (SpecificationCase events = events()) {
             events.assertResumes(EVENTS, "events", "c");
@@ -159,7 +139,7 @@ class SpecificationCaseTest {
     // a source that answers the resume with other entries than the first run breaks the guarantees
     @Test
     void thatAResumeThatWritesAnotherStreamFails() {
-        try (SpecificationCase events = SpecificationCase.of(testServer).scripted(API)) {
+        try (SpecificationCase events = SpecificationCase.open().scripted(API)) {
             events.source().script(request -> "1".equals(request.query("page"))
                     ? Answer.json("{\"entries\": [{\"id\": \"a\", \"asked\": " + request.repeat() + "}], \"next\": 2}")
                     : Answer.json(LAST));

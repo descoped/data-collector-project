@@ -45,6 +45,7 @@ repository:
 |---|---|---|---|
 | [css](../../data-collector-query-css/docs/css.md) | 1 | CSS selectors, on HTML | [`css-1.json`](../../data-collector-query-css/docs/css-1.json), [`css.tmLanguage.json`](../../data-collector-query-css/docs/css.tmLanguage.json) |
 | [browser](../../data-collector-fetcher-browser/docs/browser.md) | 1 | Pages rendered in a browser, and a journey's browser session | [`browser-1.json`](../../data-collector-fetcher-browser/docs/browser-1.json), [`browser.tmLanguage.json`](../../data-collector-fetcher-browser/docs/browser.tmLanguage.json) |
+| [sharepoint](../../data-collector-connector-sharepoint/docs/sharepoint.md) | 1 | A connector: the sites, document libraries, files, lists and pages of SharePoint Online through Microsoft Graph; not in the image | [`sharepoint-1.json`](../../data-collector-connector-sharepoint/docs/sharepoint-1.json), [`sharepoint.tmLanguage.json`](../../data-collector-connector-sharepoint/docs/sharepoint.tmLanguage.json) |
 
 `core`, `api`, `crawl`, `journey`, `auth`, `jq`, `xpath` and `regex` are built into dc. `css` is a
 [plug-in](../glossary.md#plug-in) that the server image ships, and so is the fetcher `browser 1`. A deployment adds

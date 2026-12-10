@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The contract of a connector's words, held by {@code sharepoint 1}: its document is
- * {@code src/test/resources/language/sharepoint-1.json}.
+ * The contract of a connector's words, held by {@code sharepoint 1}: its documents are in the module's {@code docs},
+ * its reference among them.
  */
 class SharePointGrammarTest extends ConnectorGrammarContract {
 

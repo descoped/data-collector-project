@@ -429,7 +429,7 @@ Exception in thread "main" io.descoped.dc.server.plugins.PluginException: data.c
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
 ```
 
-The connector `sharepoint` ([Reading SharePoint](sharepoint.md)) is a plug-in of this repository that the image does
+The connector `sharepoint` ([`sharepoint 1`](../../data-collector-connector-sharepoint/docs/sharepoint.md)) is a plug-in of this repository that the image does
 not ship. Build its jar and add it as above, in a folder `connector-sharepoint`; it needs no library beside it:
 
 ```sh

@@ -4,7 +4,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

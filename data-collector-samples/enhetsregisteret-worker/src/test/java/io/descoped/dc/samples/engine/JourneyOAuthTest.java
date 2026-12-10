@@ -150,7 +150,7 @@ class JourneyOAuthTest {
         Path mounted = Files.createDirectories(folder.resolve("mounted"));
         Files.writeString(mounted.resolve(KEY), new ECKey.Builder(Curve.P_256, (ECPublicKey) ec.getPublic())
                 .privateKey((ECPrivateKey) ec.getPrivate()).keyID(KID).build().toJSONString(), StandardCharsets.UTF_8);
-        return SpecificationCase.of(testServer)
+        return SpecificationCase.open()
                 .map(SimulatedSite.hostMapping(testServer, SITE))
                 .map(OAuthProvider.hostMapping(testServer))
                 .configure("rawdata.encryption.secrets.provider", "safe-configuration")

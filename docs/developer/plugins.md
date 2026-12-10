@@ -993,19 +993,20 @@ their path, registered as a deployment registers it.
 
 `ConnectorGrammarContract` holds its words. The hooks: `provider()`; `texts()`, specifications that together use
 every word, option, alternative and taken word; `refused()`, a text for each code its check gives; `walkCodes()`, the
-codes its walk gives and its check never does; `document()`, its golden document
-(`src/test/resources/language/<name>-<version>.json`, which `-Dgolden.update=true` writes); `earlierDocuments()`, the
-documents of the earlier minors of its major; `loggers()`.
+codes its walk gives and its check never does; `documents()`, the documents of its feature, in the module's `docs`
+by default ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)); `earlierDocuments()`, the
+JSON documents of the earlier minors of its major; `loggers()`.
 
 The test connector `catalog 1` has its golden document in two places, each the copy its own test holds:
-`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test) and
+`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test, beside its reference and
+grammar, which `documents()` puts there) and
 `data-collector-samples/enhetsregisteret-worker/src/test/resources/language/catalog-1.json` (`ConnectorsDocumentTest`,
 the document a deployment's server gives). A change to its words changes both, and `-Dgolden.update=true` writes both.
 
 | Test | Holds |
 |---|---|
 | `itsGrammarIsAcceptedBesideDcs` | the language dc has includes the connector, of the kind `connector`, its function word its name, built on `api` |
-| `itsDocumentHasTheFormOfTheSchema` | its document has the form of `feature.schema.json` and is the golden one |
+| `itsDocumentsAreWrittenFromItsTables` | its JSON document has the form of `feature.schema.json`, and it, its reference and its TextMate grammar are as its tables write them |
 | `theTextsUseEveryWord` | the texts use every word, option, alternative and taken word |
 | `eachTextReadsAndPrintsBack` | each text reads with no diagnostic, prints with none in the formatter's layout, and reads back to the same model |
 | `eachTextIsChecked` | the check gives no error |
@@ -1017,7 +1018,7 @@ the document a deployment's server gives). A change to its words changes both, a
 | `itChangesNoOtherText` | texts of dc's built-in features read the same with the connector and without |
 
 `ConnectorContract` holds its run, on dc's engine through the test kit, against a source the test answers at
-`https://source.test`. The hooks: `provider()`; `text()`, a specification with one function of the connector that
+`https://source.test`, which a case of its own serves (`SpecificationCase.open()`). The hooks: `provider()`; `text()`, a specification with one function of the connector that
 writes two entries at least; `layOut()`, which lays the source out anew, as before its first pass; `answer(request)`,
 the source's answer; `change()`, a change of the source after a pass; `answerHeaders(request)`, the headers of the
 answer besides its content type, such as a redirect's `Location`; `origins()`, other origins the source answers at,

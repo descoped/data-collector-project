@@ -80,7 +80,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   of the stored list, and with `files none` the list only. What a text no longer reads that Graph still gives gets
   a record `unread`, and only what Graph no longer gives (a site asked for by its id) `gone`. A page Graph lists and
   answers `404` for is asked for again in the next pass. `specs/sharepoint.dc` is the example, with Graph's budgets
-  and costs; `docs/user/sharepoint.md` the guide. Made-up walks of a simulated tenant, each pass held to what the
+  and costs; `docs/sharepoint.md` of the module its guide and reference. Made-up walks of a simulated tenant, each pass held to what the
   tenant says it must write and each stopped pass resumed to the same stream, test it.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
@@ -212,16 +212,21 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).
-- A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
-  contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`). The part of the kit that
-  runs no specification, `data-collector-testkit-base`, depends on no engine: the contracts, the documents of a
-  plug-in's feature (`FeatureDocuments`), golden files, the captured log and the heap canary. A plug-in's tests use the
-  plug-in API, the kit and their own code only.
+- A test kit (`data-collector-testkit`) runs a specification against a scripted source on a host of the case's own
+  (`SpecificationCase.open()`), or a simulator the test writes on the kit's `SimulatedSource` and `SourceHost`, and
+  there is a contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`). The part of the
+  kit that runs no specification, `data-collector-testkit-base`, depends on no engine: the simulated sources, the
+  contracts, the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream,
+  a store that refuses a publish, the captured log and the heap canary. A plug-in's tests use the plug-in API, the kit
+  and their own code only; a case gives a parameter (`parameter`) and tells how a run ended (`Ending.isFailed()`,
+  `isCompleted()`) without a class of core. SharePoint's tests run on the kit alone, against its own simulated tenant
+  and Entra ID login, and its guide and reference are in its module (`docs/sharepoint.md`).
 - A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
   (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
   its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
   editor or Shiki adds beside `dc.tmLanguage.json`. A plug-in keeps these documents in its module's `docs`, and the
-  test kit's `FeatureDocuments` holds them to its tables: the references of `css 1` and `browser 1` are there now,
+  test kit's `FeatureDocuments` holds them to its tables: the references of `css 1`, `browser 1` and `sharepoint 1`
+  are there now (a connector's through `ConnectorGrammarContract.documents()`),
   and `docs/language` and `dc.tmLanguage.json` hold dc's own features only. A fetcher's reference has a table of its
   options.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular

@@ -7,7 +7,7 @@ import io.descoped.dc.samples.connector.WalkGenerator.StopKind;
 import io.descoped.dc.samples.connector.WalkGenerator.WalkCase;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.test.connector.CatalogSource;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;

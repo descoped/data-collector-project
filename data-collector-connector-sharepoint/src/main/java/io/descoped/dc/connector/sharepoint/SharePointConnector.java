@@ -21,7 +21,7 @@ import java.util.Set;
  * The connector {@code sharepoint 1}: the sites of SharePoint Online, their document libraries and their files, read
  * through Microsoft Graph with the login of its block. Its source is Graph ({@code https://graph.microsoft.com/v1.0}),
  * and every request goes there; a file's download is Graph's redirect to the file's host, which dc follows without the
- * login. See {@link TenantWalk} for the walk, and {@code docs/user/sharepoint.md} for an operator's setup.
+ * login. See {@link TenantWalk} for the walk, and {@code docs/sharepoint.md} of this module for an operator's setup.
  */
 public final class SharePointConnector implements ConnectorProvider {
 

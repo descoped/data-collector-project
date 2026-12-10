@@ -32,17 +32,17 @@
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
         </dependency>
-        <!-- the test kit and its contracts, which run the connector on dc's engine as a deployment does -->
+        <!-- the test kit: the contracts, the documents, the scripted source and the case that runs the connector
+             on dc's engine as a deployment does -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-testkit</artifactId>
+            <artifactId>data-collector-testkit-base</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- Entra's shape of the scripted issuer -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-simulators</artifactId>
+            <artifactId>data-collector-testkit</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
@@ -63,13 +63,7 @@
                     <!-- on the class path, as a deployment's tests with the test kit run: the kit and the harness
                          have no module-info, and dc finds the connector by its services file -->
                     <useModulePath>false</useModulePath>
-                    <!-- a test server opens the store of host state in LMDB when it starts: lmdbjava, on the class
-                         path here, reads the address of a direct buffer, as the samples' tests let it -->
-                    <argLine>
-                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
-                        --add-opens=java.base/java.nio=ALL-UNNAMED
-                        --add-exports=java.base/sun.nio.ch=ALL-UNNAMED
-                    </argLine>
+                    <argLine>@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}</argLine>
                 </configuration>
             </plugin>
         </plugins>

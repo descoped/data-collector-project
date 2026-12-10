@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc-sharepoint",
+  "scopeName": "dc.injection.sharepoint",
+  "injectionSelector": "L:source.dc -comment -string -meta.query -meta.named",
+  "injectTo": ["source.dc"],
+  "patterns": [
+    {"include": "#declaration"},
+    {"include": "#statement"},
+    {"include": "#keyword"}
+  ],
+  "repository": {
+    "declaration": {
+      "match": "^\\s*(sharepoint)\\s+([A-Za-z_][A-Za-z0-9_-]*)",
+      "captures": {
+        "1": {"name": "keyword.control.dc.sharepoint"},
+        "2": {"name": "entity.name.function.dc.sharepoint"}
+      }
+    },
+    "statement": {
+      "match": "^\\s*(sharepoint|site-pages|versions|drives|files|lists|sites)(?![A-Za-z0-9_-])",
+      "captures": {
+        "1": {"name": "keyword.control.dc.sharepoint"}
+      }
+    },
+    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(personal|except|latest|none|all|MB|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.sharepoint"}
+  }
+}
