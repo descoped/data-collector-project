@@ -320,7 +320,10 @@ takes `api`'s request words); the word stays its owner's. [The language in code]
 ### One writer of the stream
 
 The stream has guarantees that no plug-in, thread or timing can break: one message per position, in the source's
-order, each position once, also after a resume, and nothing after a refused publish. `StreamWriter` is the one
+order, each position once, also after a resume, and nothing after a refused publish. Each position once after a
+resume holds for a text with one `items` step whose feed keeps its values; the cases where a later run writes
+positions again, or misses an entry, are in [the odd behaviours](#the-odd-behaviours-the-engine-keeps) and
+[concepts](../user/concepts.md#what-the-stream-guarantees). `StreamWriter` is the one
 writer: nothing else of the engine calls a method of the content store that writes. A feed keeps a page in
 `<topic>-pages` only when it is complete, and no entry of a page is published before the page mark of the page before
 it, so the topic is never more than one page past its last mark. A later run of the same feed starts from the mark

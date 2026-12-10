@@ -54,9 +54,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `previous` (the crawl to compare with).
 - Resuming is dc's: a specification says nothing about it. Each complete page of a feed is kept in `<topic>-pages`
   under a page mark (the feed, a hash of its parameters, the page and the next), and a later run goes on after the last
-  one, writing no position twice. Only the topic's last page mark is read, so with two feeds in one specification only
-  the one that wrote it resumes. A text with more than one `items` step, or a feed whose values are new to the run
-  (a job created again), writes some positions again ([concepts]).
+  one, writing no position twice for a text with one `items` step. Only the topic's last page mark is read, so with two
+  feeds in one specification only the one that wrote it resumes. A text with more than one `items` step, or a feed
+  whose values are new to the run (a job created again), writes some positions again, and a run after a completed one
+  may miss an entry a feed's last page gains ([concepts]).
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.

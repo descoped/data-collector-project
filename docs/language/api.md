@@ -1398,14 +1398,20 @@ those of the mark starts from the mark's `next`, or from the page itself when th
 feed starts from its `start`. So a feed resumes from the page after the last one it completed, and a feed that ended
 asks for its last page again to see whether the source has grown.
 
-A position that a run committed is never written again. A resumed run that asks for its last complete page again does
-not write its page document again. It writes only the entries after the topic's last position, which are those the
-page gained since, when the source's last page grows. The page topic keeps the document as it was first written. In
-the first page that holds the topic's last position, the entries up to and including it are not written again either.
-The stream holds each position once.
+When the text has one `items` step, and its feed has the values it had in the run before, a position that a run
+committed is never written again. A resumed run that asks for its last complete page again does not write its page
+document again. It writes only the entries after the topic's last position, which are those the page gained since,
+when the source's last page grows. The page topic keeps the document as it was first written. In the first page that
+holds the topic's last position, the entries up to and including it are not written again either.
 
 Only the last page mark of the topic is read. A specification with two feeds resumes the one that wrote the last page,
-and starts the other from its start.
+and starts the other from its start, which writes its entries again.
+
+Not finished: a later run of a text with more than one `items` step writes positions again: the entries of a list
+before a feed, those of the first of two feeds, and those of the page the run resumes at, when the run before stopped
+in it. So does a feed whose values are new to the run, as when a start that creates a job gets a new job id. After a
+run that wrote a list before a feed again, the next run takes the feed's last page as written, and an entry that page
+has gained is never written ([what the stream guarantees](../user/concepts.md#what-the-stream-guarantees)).
 
 ## Configuration keys that affect a specification
 

@@ -513,8 +513,10 @@ organisations that are not on the topic yet. Its report, trimmed:
 }
 ```
 
-The task read 476 organisations and published 460: the 16 others were on the topic from the first task. A topic holds
-each position once. [Concepts](concepts.md) tells how the stream keeps this.
+The task read 476 organisations and published 460: the 16 others were on the topic from the first task. A topic of a
+text with one `items` step, like this one, holds each position once.
+[What the stream guarantees](concepts.md#what-the-stream-guarantees) tells how the stream keeps this, and where it does
+not yet.
 
 ## Stop the server
 

@@ -218,8 +218,9 @@ items would store, the requests with the headers dc would add, and the limits of
 ### Content stream
 
 The stream of topics that a content store writes to and reads from. dc publishes each position to it with the
-documents buffered there, in the order of the source, each position once, also after a resume, and nothing after a
-publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
+documents buffered there, in the order of the source, each position once, also after a resume (for a text with one
+`items` step whose feed keeps its values; see [Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing
+after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
 [Concepts](user/concepts.md). Code: `ContentStream`.
 
 ### Topic
