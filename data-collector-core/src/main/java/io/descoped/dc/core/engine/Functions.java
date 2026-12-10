@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -121,6 +122,8 @@ final class Functions {
     // the runs of the specification's journey, its start, and of its crawl, which a journey that gives the crawl's
     // login its session stands beside; empty when it has neither
     private final List<StartRun> runs;
+    // whether the steps of an items step reach a listing, worked out once for each step
+    private final Map<Items, Boolean> nested = new ConcurrentHashMap<>();
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
@@ -464,8 +467,9 @@ final class Functions {
             int at = index;
             if (step instanceof Items itemsStep) {
                 Listing listing = page != null ? page.listing() : list(id, frame);
-                boolean nested = reachesListing(itemsStep.steps(), new HashSet<>());
-                if (!items.run(itemsStep, id, frame, group, page, listing, nested, next,
+                boolean reaches = nested.computeIfAbsent(itemsStep,
+                        written -> reachesListing(written.steps(), new HashSet<>()));
+                if (!items.run(itemsStep, id, frame, group, page, listing, reaches, next,
                         item -> item(itemsStep, item, at))) {
                     return;
                 }

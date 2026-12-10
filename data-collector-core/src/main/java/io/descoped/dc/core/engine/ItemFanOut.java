@@ -247,7 +247,7 @@ final class ItemFanOut {
             if (skipped.contains(slot.position()) && committed.take(slot.position())) {
                 limit.itemStarted();
                 slot.skipped();
-                group.fork(() -> writer.done(slot));
+                group.fork(() -> release(slot));
                 return;
             }
             // the item is written before it starts, as its store will store it
@@ -282,6 +282,19 @@ final class ItemFanOut {
             } finally {
                 places.give();
                 ended.release();
+            }
+        }
+
+        // a skipped item's slot released in its place; a release that fails stops the starts, as an item's failure
+        // does. It took no place and is not waited for
+        private void release(Slot slot) {
+            try {
+                writer.done(slot);
+            } catch (RuntimeException | Error e) {
+                if (failed.compareAndSet(false, true)) {
+                    ended.release(ALL);
+                }
+                throw e;
             }
         }
 

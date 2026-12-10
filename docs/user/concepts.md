@@ -455,7 +455,7 @@ starts. Each listing resumes by its own key, from the state the last record hold
 | its `end`, or a `page` without a `next` | A feed asks for its last page again to see whether the source has grown, and writes only the entries that page did not release; a list lists again and writes only the entries its `end` did not release. | A new pass from the start, which writes its positions again. |
 
 An entry a run does not write again makes no request either: its detail or its file is not asked again. Only an
-entry that calls a feed still runs, so the feed's records go on.
+entry whose steps reach a feed still runs, so the feed's records go on.
 
 A page or a list of more than 10,000 entries keeps no hashes: read again, it skips its entries up to the last one it ended at, in the source's order, and writes those after it. So such a source that adds an entry anywhere but after the last one loses it, and one whose last entry is gone writes every entry again.
 
