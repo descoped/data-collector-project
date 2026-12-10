@@ -502,7 +502,8 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | Message ids | UUIDv7, as rawdata-client gives them. | None: there is no message. |
 | Encryption | Optional, with the keys `rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
 | Required configuration | `rawdata.client.provider`. | None. |
-| Reading a topic back (`read`) | Gives each message's contents, decrypted. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
+| Reading a topic back (`read`) | Gives each message's contents, decrypted: from the first message to a position, or, with each message's id, between two message ids. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
+| The last message (`last`) | Gives the topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, so a run on it starts from nothing. |
 
 The server's image ships `rawdata` only. `discarding` is the default of a `Worker` built without
 `content.store`, which the tests and the samples use. A record dc writes itself, such as a crawl's commit

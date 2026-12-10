@@ -4,6 +4,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
+import io.descoped.dc.api.content.StoredMessage;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
@@ -12,7 +13,9 @@ import io.descoped.dc.core.observer.EngineObservers;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -93,6 +96,16 @@ public final class ObservedContentStore implements ContentStore {
     public void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
         delegate.read(topic, position, each);
+    }
+
+    @Override
+    public boolean last(String topic, Consumer<StoredMessage> each) throws InterruptedException {
+        return delegate.last(topic, each);
+    }
+
+    @Override
+    public void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
+        delegate.read(topic, from, to, each);
     }
 
     @Override

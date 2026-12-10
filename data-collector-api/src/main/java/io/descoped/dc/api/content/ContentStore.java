@@ -4,7 +4,9 @@ import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -28,8 +30,12 @@ import java.util.function.Function;
  *     are stored, and the buffers of every position of the publish are dropped.</li>
  *     <li>{@link #lastPosition} is the last position written to a topic, as soon as the publish returns; a page
  *     document moves the last position of the topic's page topic. What was written can be read again, from a store
- *     that keeps it, once the topic is closed ({@link #closeTopic}), and with {@link #read} while it is written.</li>
- *     <li>After {@link #close()}, reading the last position, buffering and publishing throw a
+ *     that keeps it, once the topic is closed ({@link #closeTopic}), and while it is written with
+ *     {@link #last}, which gives the last message, and with the reads: from the first message to a position
+ *     ({@link #read(String, String, BiConsumer)}), or between two messages, by their ids
+ *     ({@link #read(String, UUID, UUID, Consumer)}). Each closes the topic's producer first, and gives each content
+ *     as the store was given it. A store that keeps no content has no last message and cannot be read.</li>
+ *     <li>After {@link #close()}, reading the last position or a message, buffering and publishing throw a
  *     {@link ClosedContentStreamException}.</li>
  * </ul>
  */
@@ -126,6 +132,39 @@ public interface ContentStore extends AutoCloseable {
      */
     void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException;
+
+    /**
+     * Gives the last message of a topic, as {@link #read(String, String, BiConsumer)} gives a message: the topic's
+     * producer is closed first, so what was published is seen at once in every store, and each content is as the
+     * store was given it (a store that encrypts decrypts it). A run reads the last record of its page topic so.
+     *
+     * @param topic the topic
+     * @param each  given the last message, if the topic has one
+     * @return {@code true} when the topic has a message; {@code false} when it has none, as a store that keeps no
+     * content has none
+     * @throws ClosedContentStreamException when the store is closed
+     * @throws InterruptedException         when the thread is interrupted while it waits for the topic
+     */
+    boolean last(String topic, Consumer<StoredMessage> each) throws InterruptedException;
+
+    /**
+     * Reads the messages of a topic between two messages, by their ids, in the order of the stream: those after the
+     * message {@code from}, to the message {@code to} and with it. The ids are UUIDv7 and ordered by
+     * {@link io.descoped.dc.api.ids.TimeOrderedIds#ORDER}, as the stream is, so a message is found by its id even when
+     * its position is in the topic more than once. The topic's producer is closed first, and each content is as the
+     * store was given it, as {@link #read(String, String, BiConsumer)} gives them. One read of a topic runs at a time.
+     *
+     * @param topic the topic
+     * @param from  the id of the message before the first one read, or {@code null} to read from the topic's first
+     * @param to    the id of the last message read; the read is empty when it is {@code from}
+     * @param each  given each message
+     * @throws IllegalArgumentException     when {@code to} is before {@code from}
+     * @throws IllegalStateException        when the topic has no message {@code to}: a message after it comes first,
+     *                                      or no message comes in time, as from a store that keeps no content
+     * @throws ClosedContentStreamException when the store is closed
+     * @throws InterruptedException         when the thread is interrupted while it waits for a message
+     */
+    void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException;
 
     /**
      * Publishes the buffered content of positions to a topic, in the order given.

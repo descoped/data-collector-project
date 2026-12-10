@@ -904,7 +904,10 @@ The engine is the one writer of a topic. It buffers each document of a position 
 `bufferPaginationEntryDocument`, publishes the positions of a page in their order with `publish`, writes a page
 document at once with `addPaginationDocument`, drops what it will not publish with `discard`, and asks `lastPosition`
 when a run starts. A crawl reads its page topic back with `read` when it resumes, and a recrawl reads an earlier
-crawl's topics. A document without a request is a record dc writes itself, with the resource type `record` in its
+crawl's topics. `last` gives a topic's last message, and `read` with two message ids the messages between them, found
+by their ids (UUIDv7, ordered by `TimeOrderedIds.ORDER`) and not by their positions, which a topic may hold twice;
+each read closes the topic's producer first, so it sees every publish that returned, and gives each content as the
+store was given it. A document without a request is a record dc writes itself, with the resource type `record` in its
 manifest. A worker calls `discard(topic)` when it ends, and `closeTopic` when its topic is done. The rules each call
 keeps are in the Javadoc of `ContentStore`.
 
