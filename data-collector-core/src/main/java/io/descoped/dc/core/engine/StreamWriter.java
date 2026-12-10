@@ -219,6 +219,9 @@ final class StreamWriter {
     }
 
     private void publish(List<Slot> entries) {
+        if (entries.isEmpty()) {
+            return;
+        }
         List<String> stored = new ArrayList<>();
         contentStore.lock(topic);
         try {

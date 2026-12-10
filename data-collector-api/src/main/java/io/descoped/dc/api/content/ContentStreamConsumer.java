@@ -26,7 +26,9 @@ public interface ContentStreamConsumer extends AutoCloseable {
     ContentStreamBuffer receive(int timeout, TimeUnit unit) throws InterruptedException, ClosedContentStreamException;
 
     /**
-     * Moves the consumer to a time in the topic.
+     * Moves the consumer to a time in the topic: the next message it receives is the first one written at that
+     * millisecond or later. The time is inclusive, so a read from a message id that lands in the middle of a
+     * millisecond still finds every message after that id in the same millisecond.
      *
      * @param timestamp the time, in milliseconds since the epoch
      */
