@@ -53,7 +53,7 @@ The server answers HTTP on one port, `http.port` (9990 in the image), on the add
 | `GET` | `/language/{feature}/{version}` | The document of one feature, for tools. See [The language](#the-language). |
 | `GET` | `/limits` | Each host the host limiter holds, with its state. See [Limits per host](#limits-per-host). |
 | `GET` | `/limits/{host}` | The state of one host. See [Limits per host](#limits-per-host). |
-| `DELETE` | `/limits/{host}` | Ends the block in force of a host. See [End a block](#end-a-block). |
+| `DELETE` | `/limits/{host}` | Ends the block, and a hold of the budgets, in force of a host. See [End a block](#end-a-block). |
 | `GET` | `/health`, `/health/alive`, `/health/ready` | Health. See [Health](#health). |
 | any | `/ping` | Answers 200. See [Ping](#ping). |
 | `GET` | `/metrics`, `/metrics/-/healthy` | Metrics in the Prometheus text format. See [Metrics](#metrics). |
@@ -641,8 +641,10 @@ Each element of an item's `stored` is one content the item would store:
 `limits` has the `host`; `atOnce`, the most requests in flight at once, the strictest of the text and the running
 tasks; `spacingMillis`, the least time between two starts; `start`, the limit at once a new gate of the host starts
 at, `null` when the limiter holds the host already; `busyWhen` and `blockedWhen`, the statuses the text says are busy
-or a block, besides 429 and 503; `blockedUnderBytes`, the size under which a 2xx answer is a block page; and `state`,
-what the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`. Since the
+or a block, besides 429 and 503; `blockedUnderBytes`, the size under which a 2xx answer is a block page; `state`,
+what the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`; and
+`cost`, the units of the host's [budgets](../language/api.md#budgets-and-costs) the request would spend before it is
+sent, or `null` when the text gives the host no budget. Since the
 dry run reads none of the server's configuration, an `atOnce` that no text and no running task sets is the default
 number of places of a run, the processors plus two, and not the server's `data.collector.worker.threads`.
 
@@ -730,7 +732,8 @@ Content-Type: application/json
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": null,
-    "state": null
+    "state": null,
+    "cost": null
   },
   "diagnostics": []
 }
@@ -841,7 +844,8 @@ Content-Type: application/json
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": 1024,
-    "state": null
+    "state": null,
+    "cost": null
   },
   "diagnostics": []
 }
@@ -1000,7 +1004,8 @@ Content-Type: application/json
   "stored": false,
   "share": null,
   "instances": 1,
-  "fallback": false
+  "fallback": false,
+  "budgets": []
 }
 ```
 
@@ -1020,6 +1025,7 @@ Content-Type: application/json
 | `share` | When instances of dc share a store of host state: this instance's share of the requests at once, `0` while it holds no part. `null` when it holds the whole. |
 | `instances` | The instances of dc that hold a lease on the host, this one included: 1 alone, 0 for a host only stored. |
 | `fallback` | `true` when this instance could not renew its lease and holds the safe share, one request at once. |
+| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`) and `heldForMillis` (how long a `Retry-After` still holds it, or `null`). Empty when no task declares one. |
 
 ```console
 $ curl -i -H "$AUTH" $DC/limits/example.org
@@ -1037,13 +1043,15 @@ Content-Type: application/json
 ### End a block
 
 `DELETE /limits/{host}` ends the block in force of a host now, as its cool-down would. The next request probes the
-host at one at once. The block is ended in memory and in the store of host state, and the server logs it at `INFO`.
+host at one at once. It also ends a hold of the host's [budgets](../language/api.md#budgets-and-costs) (a `Retry-After`
+longer than `data.collector.http.retry-after.max`), so the next request probes whether the quota is still spent. The
+block and the hold are ended in memory and in the store of host state, and the server logs it at `INFO`.
 
 | Status | Body | When |
 |---|---|---|
-| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block was in force and is ended. |
+| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block or a hold was in force and is ended. |
 | 404 Not Found | `{"message": "The host limiter holds nothing for that host"}` | The limiter and its store hold nothing for the host. |
-| 409 Conflict | `{"message": "The host has no block in force"}` | The host has no block in force. |
+| 409 Conflict | `{"message": "The host has no block or hold in force"}` | The host has no block, and no hold of its budgets, in force. |
 
 ```console
 $ curl -i -H "$AUTH" -X DELETE $DC/limits/data.brreg.no
@@ -1054,7 +1062,7 @@ HTTP/1.1 409 Conflict
 Content-Type: application/json
 
 {
-  "message": "The host has no block in force"
+  "message": "The host has no block or hold in force"
 }
 ```
 

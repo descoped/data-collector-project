@@ -3,6 +3,13 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.api.Accept;
 import io.descoped.dc.dsl.api.Argument;
 import io.descoped.dc.dsl.api.AtMost;
+import io.descoped.dc.dsl.api.Budget;
+import io.descoped.dc.dsl.api.BudgetLine;
+import io.descoped.dc.dsl.api.Cost;
+import io.descoped.dc.dsl.api.CostAnswer;
+import io.descoped.dc.dsl.api.HeaderRead;
+import io.descoped.dc.dsl.api.LeftFrom;
+import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.Binding;
 import io.descoped.dc.dsl.api.BlockedBody;
 import io.descoped.dc.dsl.api.BlockedStatus;
@@ -303,7 +310,63 @@ final class TokenWalk {
                     .token(blocked.status().written()).end();
             case BlockedBody blocked -> new Own(blocked.trivia()).token("blocked").token("when").token("body")
                     .token("under").token(blocked.kilobytes().written()).token("KB").end();
+            case Budget budget -> {
+                Own own = new Own(budget.trivia()).token("budget").token(budget.units().written()).token("per")
+                        .token(budget.window().written());
+                if (budget.fixed()) {
+                    own.token("fixed");
+                }
+                if (budget.close() == null) {
+                    own.end();
+                } else {
+                    own.token("{");
+                    for (BudgetLine inner : budget.lines()) {
+                        switch (inner) {
+                            case LeftFrom left -> header(new Own(left.trivia()).token("left").token("from"),
+                                    left.header()).end();
+                            case RenewsFrom renews -> {
+                                Own renewing = header(new Own(renews.trivia()).token("renews").token("from"),
+                                        renews.header()).token("as");
+                                for (String word : renews.form().words().split(" ")) {
+                                    renewing.token(word);
+                                }
+                                renewing.end();
+                            }
+                        }
+                    }
+                    close(own, budget.close());
+                }
+            }
+            case Cost cost -> {
+                Own own = new Own(cost.trivia()).token("cost").token(cost.units().written());
+                switch (cost.answer()) {
+                    case null -> {
+                        // the fixed cost alone
+                    }
+                    case CostAnswer.PerItem perItem -> query(own.token("plus").token(perItem.units().written())
+                            .token("per").token("item"), perItem.query());
+                    case CostAnswer.ToldByHeader header -> own.token("or").token("header")
+                            .token(header.header().written());
+                    case CostAnswer.ToldByQuery told -> query(own.token("or"), told.query());
+                }
+                if (cost.path() != null) {
+                    own.token("for");
+                    if (cost.method() != null) {
+                        own.token(cost.method());
+                    }
+                    own.token(cost.path().written());
+                }
+                own.end();
+            }
         }
+    }
+
+    private static Own header(Own own, HeaderRead read) {
+        own.token("header").token(read.name().written());
+        if (read.item() != null) {
+            own.token("item").token(read.item().written()).token("key").token(read.key().written());
+        }
+        return own;
     }
 
     // a function's parameters: none, or names in parentheses, each after the first after a comma

@@ -145,6 +145,8 @@ public abstract class EngineObserverContract {
         observer.hostPaused(run.host(), Instant.now().plusSeconds(1), "Retry-After");
         observer.hostBlocked(run.host(), "the host answered 403", false);
         observer.retryRefused(run.host());
+        observer.hostBudgetWaited(run.host(), Duration.ofSeconds(1), "its budget per 1h");
+        observer.hostBudgetEnded(run.host(), "its budget per 1h");
     }
 
     private static void end(EngineObserver observer, Run run, String status, Throwable failure) {

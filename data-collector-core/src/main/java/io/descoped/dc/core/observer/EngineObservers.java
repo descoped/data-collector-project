@@ -231,6 +231,16 @@ public final class EngineObservers implements EngineObserver {
     }
 
     @Override
+    public void hostBudgetWaited(HostEvent host, Duration wait, String what) {
+        each("hostBudgetWaited", observer -> observer.hostBudgetWaited(host, wait, what));
+    }
+
+    @Override
+    public void hostBudgetEnded(HostEvent host, String what) {
+        each("hostBudgetEnded", observer -> observer.hostBudgetEnded(host, what));
+    }
+
+    @Override
     public void retryRefused(HostEvent host) {
         each("retryRefused", observer -> observer.retryRefused(host));
     }

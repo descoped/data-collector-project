@@ -22,9 +22,12 @@ import java.util.List;
  *                     written
  * @param blockedUnder the size in kilobytes (of 1024 bytes) under which a 2xx answer is a block page, not content
  *                     ({@code blocked when body under n KB}), from 1, or {@code null} for none
+ * @param budgets      the budgets of units of the host ({@code budget n per window}), in the order written
+ * @param costs        the costs of the attempts to the host in units of its budgets ({@code cost n ...}), in the
+ *                     order written: the first that holds for an attempt gives its cost
  */
 public record Limits(Integer atOnce, Rate rate, Integer startWith, List<Integer> busyWhen, List<Integer> blockedWhen,
-                     Integer blockedUnder) {
+                     Integer blockedUnder, List<UnitBudget> budgets, List<Cost> costs) {
 
     /**
      * The most kilobytes of {@code blocked when body under}: the size in bytes fits a whole number.
@@ -40,7 +43,9 @@ public record Limits(Integer atOnce, Rate rate, Integer startWith, List<Integer>
      * @param busyWhen     the statuses that say "slow down"
      * @param blockedWhen  the statuses that say dc is blocked
      * @param blockedUnder the size under which an answer is a block page, or {@code null}
-     * @throws NullPointerException     if a list of statuses is {@code null} or holds {@code null}
+     * @param budgets      the budgets
+     * @param costs        the costs
+     * @throws NullPointerException     if a list is {@code null} or holds {@code null}
      * @throws IllegalArgumentException if a number is less than 1, the size is more than {@link #MOST_KILOBYTES}, or
      *                                  a status is not a status code
      */
@@ -53,6 +58,8 @@ public record Limits(Integer atOnce, Rate rate, Integer startWith, List<Integer>
         }
         busyWhen = statuses(busyWhen, "busyWhen");
         blockedWhen = statuses(blockedWhen, "blockedWhen");
+        budgets = ModelCollections.list(budgets, "budgets");
+        costs = ModelCollections.list(costs, "costs");
     }
 
     /**
@@ -62,7 +69,7 @@ public record Limits(Integer atOnce, Rate rate, Integer startWith, List<Integer>
      */
     public boolean isEmpty() {
         return atOnce == null && rate == null && startWith == null && busyWhen.isEmpty() && blockedWhen.isEmpty()
-                && blockedUnder == null;
+                && blockedUnder == null && budgets.isEmpty() && costs.isEmpty();
     }
 
     private static void atLeastOne(Integer value, String what) {

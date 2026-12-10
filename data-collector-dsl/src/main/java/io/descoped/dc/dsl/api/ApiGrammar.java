@@ -36,6 +36,11 @@ import java.util.function.Supplier;
 public final class ApiGrammar {
 
     private static final String HEADER = "header";
+    private static final String FIXED = "fixed";
+    private static final String ITEM = "item";
+    private static final String SECONDS = "seconds";
+    // the methods a cost line may hold for: a crawl asks with head besides a request's methods
+    private static final List<String> COST_METHODS = List.of("get", "head", "post", "put", "delete");
     private static final String FEED = "feed";
     private static final String NEXT = "next";
     private static final String STOP = "stop";
@@ -98,8 +103,11 @@ public final class ApiGrammar {
                 case ApiFeature.AT -> atMost();
                 case ApiFeature.START -> startWith();
                 case ApiFeature.BUSY -> busyStatus();
+                case ApiFeature.BUDGET -> budget();
+                case ApiFeature.COST -> cost();
                 default -> blocked();
             };
+            case ApiFeature.BUDGET -> ApiFeature.LEFT.equals(word.word()) ? leftFrom() : renewsFrom();
             case ApiFeature.FEED -> switch (word.word()) {
                 case "start" -> start();
                 case NEXT -> next();
@@ -205,6 +213,112 @@ public final class ApiGrammar {
             p.expectWord("KB", "after the size");
             return new BlockedBody(p.span(first), sink.trivia(), size);
         });
+    }
+
+    // budget n per window [fixed] [{ ... }]
+    private Budget budget() {
+        return p.statement((sink, first) -> {
+            IntegerLiteral units = p.number("the units of the budget (a whole number) after 'budget'");
+            p.expectWord("per", "after the units of the budget");
+            DurationLiteral window = (DurationLiteral) p.expect(Kind.DURATION, "a window, such as 1h, after 'per'")
+                    .value();
+            boolean fixed = false;
+            if (p.isWord(FIXED)) {
+                p.advance();
+                fixed = true;
+            }
+            if (!p.is(Kind.OPEN_BRACE)) {
+                return new Budget(p.span(first), sink.trivia(), units, window, fixed, List.of(), null);
+            }
+            Token open = p.advance();
+            List<BudgetLine> lines = new ArrayList<>();
+            p.wordLines(open, first, ApiFeature.BUDGET, "the budget", line -> lines.add((BudgetLine) line));
+            Leading close = p.closeBlock(sink);
+            return new Budget(p.span(first), sink.trivia(), units, window, fixed, lines, close);
+        });
+    }
+
+    // cost n [plus m per item query | or header "name" | or query] [for [method] "path"]
+    private Cost cost() {
+        return p.statement((sink, first) -> {
+            IntegerLiteral units = p.number("the units of the cost (a whole number) after 'cost'");
+            CostAnswer answer = null;
+            if (p.isWord("plus")) {
+                p.advance();
+                IntegerLiteral perItem = p.number("the units of an item (a whole number) after 'plus'");
+                p.expectWord("per", "after the units of an item");
+                p.expectWord(ITEM, "after 'per'");
+                answer = new CostAnswer.PerItem(perItem, query("'item'"));
+            } else if (p.isWord("or")) {
+                p.advance();
+                if (p.isWord(HEADER) && p.peekSecond().is(Kind.STRING)) {
+                    p.advance();
+                    answer = new CostAnswer.ToldByHeader(p.string("the name of a header (a string) after"
+                            + " 'header'"));
+                } else {
+                    answer = new CostAnswer.ToldByQuery(query("'or'"));
+                }
+            }
+            String method = null;
+            StringLiteral path = null;
+            if (p.isWord(ApiFeature.FOR)) {
+                p.advance();
+                if (p.is(Kind.WORD) && COST_METHODS.contains(p.peek().text())) {
+                    method = p.advance().text();
+                }
+                path = p.string("a path (a string) after '" + (method == null ? ApiFeature.FOR : method) + "'");
+            }
+            return new Cost(p.span(first), sink.trivia(), units, answer, method, path);
+        });
+    }
+
+    // left from header "name" [item "item" key "key"]
+    private LeftFrom leftFrom() {
+        return p.statement((sink, first) -> {
+            p.expectWord("from", "after 'left'");
+            HeaderRead header = headerRead();
+            return new LeftFrom(p.span(first), sink.trivia(), header);
+        });
+    }
+
+    // renews from header "name" [item "item" key "key"] as seconds | epoch seconds | date
+    private RenewsFrom renewsFrom() {
+        return p.statement((sink, first) -> {
+            p.expectWord("from", "after 'renews'");
+            HeaderRead header = headerRead();
+            p.expectWord("as", "after the header");
+            RenewsForm form;
+            if (p.isWord(SECONDS)) {
+                p.advance();
+                form = RenewsForm.SECONDS;
+            } else if (p.isWord("epoch")) {
+                p.advance();
+                p.expectWord(SECONDS, "after 'epoch'");
+                form = RenewsForm.EPOCH_SECONDS;
+            } else if (p.isWord("date")) {
+                p.advance();
+                form = RenewsForm.DATE;
+            } else {
+                throw p.fail("'seconds', 'epoch seconds' or 'date' after 'as'");
+            }
+            return new RenewsFrom(p.span(first), sink.trivia(), header, form);
+        });
+    }
+
+    // header "name" [item "item" key "key"]
+    private HeaderRead headerRead() {
+        Token first = p.peek();
+        p.expectWord(HEADER, "after 'from'");
+        StringLiteral name = p.string("the name of a header (a string) after 'header'");
+        StringLiteral item = null;
+        StringLiteral key = null;
+        if (p.isWord(ITEM)) {
+            p.advance();
+            item = p.string("an item of the header (a string) after 'item'");
+            p.expectWord("key", "after the item");
+            key = p.string("a parameter of the item (a string) after 'key'");
+        }
+        return new HeaderRead(p.span(first), name, item, key);
     }
 
     // at most n at once, at most n per second, at most n per minute

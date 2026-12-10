@@ -366,7 +366,8 @@ final class PostgresHostStateStore implements HostStateStore {
         }
     }
 
-    // the form, when it was written and when its block ends, from parameter index on
+    // the form, when it was written and until when it is kept whatever its age (its block, the hold of its budgets),
+    // from parameter index on
     private static void setForm(PreparedStatement statement, int index, byte[] form) throws SQLException {
         statement.setBytes(index, form);
         Optional<Instant> written = HostStateForm.written(form);
@@ -375,7 +376,7 @@ final class PostgresHostStateStore implements HostStateStore {
         } else {
             statement.setNull(index + 1, Types.BIGINT);
         }
-        Optional<Instant> until = HostStateForm.blockUntil(form);
+        Optional<Instant> until = HostStateForm.keptUntil(form);
         if (until.isPresent()) {
             statement.setLong(index + 2, millis(until.get()));
         } else {

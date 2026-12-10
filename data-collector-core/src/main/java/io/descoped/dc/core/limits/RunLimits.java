@@ -1,14 +1,18 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.UnitBudget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -42,6 +46,21 @@ public final class RunLimits implements AutoCloseable {
         @Override
         public void answered(Answer answer) {
             // nothing holds it
+        }
+
+        @Override
+        public Cost cost() {
+            return null;
+        }
+
+        @Override
+        public List<UnitBudget> budgets() {
+            return List.of();
+        }
+
+        @Override
+        public void read(long added, List<BudgetWord> words) {
+            // nothing counts it
         }
 
         @Override
@@ -125,8 +144,7 @@ public final class RunLimits implements AutoCloseable {
     public void crawlDelay(String host, Duration delay) {
         HostRules said = rules.getOrDefault(host, HostRules.NONE);
         Caps caps = said.caps();
-        HostRules delayed = new HostRules(new Caps(caps.atOnce(), caps.minSpacing(), delay, caps.ceiling()),
-                said.startWith(), said.signals());
+        HostRules delayed = said.withCaps(new Caps(caps.atOnce(), caps.minSpacing(), delay, caps.ceiling()));
         rules.put(host, delayed);
         Gate gate = registry == null ? null : joined.get(host);
         if (gate != null) {
@@ -145,20 +163,52 @@ public final class RunLimits implements AutoCloseable {
      * @throws HostBlockedException when the host has blocked dc
      */
     public Pass enter(String url) throws InterruptedException {
+        return enter(url, "GET");
+    }
+
+    /**
+     * Waits until an attempt of a method to a URL may be sent, and holds its place until the pass is closed. It costs
+     * the units of the host's budgets the first cost line that holds for it says, else 1.
+     *
+     * @param url    the URL of the attempt
+     * @param method its method
+     * @return the pass
+     * @throws InterruptedException     when the thread is interrupted while it waits; the attempt holds no place then
+     * @throws HostBlockedException     when the host has blocked dc
+     * @throws HostBudgetSpentException when the units of a budget of the host would not come free in time
+     */
+    public Pass enter(String url, String method) throws InterruptedException {
         String host = registry == null ? null : host(url);
         if (host == null) {
             return FREE;
         }
         Gate gate = gate(host);
+        HostRules said = rules.getOrDefault(host, HostRules.NONE);
+        Cost line = said.cost(method, url);
+        Spending.Charge charge = line == null ? Spending.Charge.ONE
+                : new Spending.Charge(line.units(), line, line.reading() != null);
         List<Gate.Change> tell = new ArrayList<>(1);
         Gate.Admission admission;
         try {
-            admission = gate.enter(this, tell);
+            admission = gate.enter(this, charge, tell);
         } finally {
             tell(host, tell);
         }
         open.incrementAndGet();
-        return new GatePass(gate, admission);
+        return new GatePass(gate, admission, line, said.budgets());
+    }
+
+    /**
+     * Whether a budget of the host of a URL is in force: a run on the host declares one. A {@code Retry-After} longer
+     * than the longest pause from such a host holds its budget, and does not fail the request.
+     *
+     * @param url the URL
+     * @return {@code true} when one is
+     */
+    public boolean budgeted(String url) {
+        String host = registry == null ? null : host(url);
+        Gate gate = host == null ? null : joined.get(host);
+        return gate != null && gate.budgeted();
     }
 
     /**
@@ -241,6 +291,16 @@ public final class RunLimits implements AutoCloseable {
                     events.hostBlocked(host, why, last);
                 }
                 case Gate.Change.Window(var window) -> events.limitWindowEnded(host, window);
+                case Gate.Change.Held(var lasts) -> LOG.info("The budgets of {} are held for {} s: its quota is"
+                        + " spent", host, lasts.toSeconds());
+                case Gate.Change.BudgetWait(var wait, var what) -> {
+                    LOG.debug("An attempt to {} waits up to {} ms for {}", host, wait.toMillis(), what);
+                    events.hostBudgetWaited(host, wait, what);
+                }
+                case Gate.Change.BudgetEnded(var what) -> {
+                    LOG.info("The host {}: {} is spent; it ends the run's work on the host", host, what);
+                    events.hostBudgetEnded(host, what);
+                }
             }
         }
     }
@@ -260,27 +320,105 @@ public final class RunLimits implements AutoCloseable {
         void answered(Answer answer);
 
         /**
+         * The cost line that holds for the attempt, whose reading of the answer the caller does.
+         *
+         * @return the line, or {@code null} when the attempt costs 1
+         */
+        Cost cost();
+
+        /**
+         * The budgets the run's text declares of the attempt's host, whose word in the answer the caller reads.
+         *
+         * @return the budgets
+         */
+        List<UnitBudget> budgets();
+
+        /**
+         * Tells what the attempt's answer says of the host's budgets; told at most once, before the pass is closed.
+         *
+         * @param added the units the answer adds to the attempt's cost, or below zero for units it gives back
+         * @param words the source's word on the budgets
+         */
+        void read(long added, List<BudgetWord> words);
+
+        /**
+         * The time now on the limiter's wall clock, against which a source's word on when a budget renews (so many
+         * seconds from now) is read.
+         *
+         * @return the time
+         */
+        default Instant now() {
+            return Instant.now();
+        }
+
+        /**
          * Gives the place back.
          */
         @Override
         void close();
     }
 
+    /**
+     * The source's word on one budget, in an answer.
+     *
+     * @param budget the budget
+     * @param left   what it says is left, or {@code null}
+     * @param renews when it says the budget renews, or {@code null}
+     */
+    public record BudgetWord(UnitBudget budget, Long left, Instant renews) {
+
+        /**
+         * Checks the word.
+         *
+         * @throws NullPointerException when the budget is {@code null}
+         */
+        public BudgetWord {
+            Objects.requireNonNull(budget, "budget");
+        }
+    }
+
     // a place at a gate
     private final class GatePass implements Pass {
         private final Gate gate;
         private final Gate.Admission admission;
+        private final Cost line;
+        private final List<UnitBudget> budgets;
         private Answer answer;
+        private Gate.Reading reading;
         private boolean closed;
 
-        GatePass(Gate gate, Gate.Admission admission) {
+        GatePass(Gate gate, Gate.Admission admission, Cost line, List<UnitBudget> budgets) {
             this.gate = gate;
             this.admission = admission;
+            this.line = line;
+            this.budgets = budgets;
         }
 
         @Override
         public void answered(Answer answer) {
             this.answer = answer;
+        }
+
+        @Override
+        public Cost cost() {
+            return line;
+        }
+
+        @Override
+        public List<UnitBudget> budgets() {
+            return budgets;
+        }
+
+        @Override
+        public Instant now() {
+            return gate.wallNow();
+        }
+
+        @Override
+        public void read(long added, List<BudgetWord> words) {
+            reading = new Gate.Reading(added, words.stream().map(word -> new Gate.Word(new Spending.Key(
+                    word.budget().window(), word.budget().fixed()), word.left(),
+                    word.renews() == null ? null : Spending.millis(word.renews()))).toList());
         }
 
         @Override
@@ -292,11 +430,12 @@ public final class RunLimits implements AutoCloseable {
             open.decrementAndGet();
             List<Gate.Change> tell = new ArrayList<>(1);
             try {
-                gate.release(RunLimits.this, admission, answer, tell);
+                gate.release(RunLimits.this, admission, answer, reading, tell);
             } finally {
                 // what the gate learned is written before anything is told, and a block before the request that met
                 // it fails: the request fails after its pass is closed
-                registry.answered(gate, tell.stream().anyMatch(Gate.Change.Blocked.class::isInstance));
+                registry.answered(gate, tell.stream().anyMatch(change -> change instanceof Gate.Change.Blocked
+                        || change instanceof Gate.Change.Held));
                 tell(gate.host(), tell);
             }
         }

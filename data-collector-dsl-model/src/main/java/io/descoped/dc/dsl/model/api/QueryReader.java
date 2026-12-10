@@ -44,7 +44,8 @@ public final class QueryReader {
     /**
      * The query, and the places of it and of its parts under its address.
      *
-     * @param at the address of the field that holds the query
+     * @param at the address of the field that holds the query, or {@code null} for a query outside a function (a cost
+     *           line of the limits), whose place is not kept
      */
     public static io.descoped.dc.api.model.Query query(Reading reading, Query query, StepAddress at) {
         List<Term> terms = query.terms();
@@ -55,7 +56,9 @@ public final class QueryReader {
         for (Term term : terms) {
             result = term(reading, term, result);
         }
-        places(reading, terms, at);
+        if (at != null) {
+            places(reading, terms, at);
+        }
         return result;
     }
 

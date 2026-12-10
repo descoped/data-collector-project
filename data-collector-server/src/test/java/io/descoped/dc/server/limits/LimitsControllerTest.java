@@ -58,7 +58,8 @@ class LimitsControllerTest {
     }
 
     private static final List<String> FIELDS = List.of("host", "limit", "inFlight", "waiting", "spacingMillis",
-            "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored", "share", "instances", "fallback");
+            "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored", "share", "instances", "fallback",
+            "budgets");
 
     // the test server's URL as localhost
     private String localhost(String path) {
@@ -103,6 +104,7 @@ class LimitsControllerTest {
         assertEquals("localhost", host.get("host").textValue());
         assertTrue(host.get("share").isNull(), "the server's own store is not shared: it holds the whole budget");
         assertEquals(1, host.get("instances").intValue(), "this instance alone");
+        assertEquals(0, host.get("budgets").size(), "the text declares no budget");
         assertFalse(host.get("fallback").booleanValue());
         assertEquals("BLOCKED", host.get("block").get("why").textValue());
         assertEquals(1, host.get("block").get("count").intValue());
@@ -122,7 +124,7 @@ class LimitsControllerTest {
 
         ResponseHelper<String> again = client.delete("/limits/localhost");
         assertEquals(409, again.response().statusCode(), again.body());
-        assertEquals("The host has no block in force", json(again.body()).get("message").textValue());
+        assertEquals("The host has no block or hold in force", json(again.body()).get("message").textValue());
     }
 
     @Test

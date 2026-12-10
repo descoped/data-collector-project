@@ -9,12 +9,16 @@ import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.limits.HostLimiters;
+import io.descoped.dc.core.limits.HostState;
 import io.prometheus.metrics.core.datapoints.Timer;
 import io.prometheus.metrics.core.metrics.Counter;
+import io.prometheus.metrics.core.metrics.CounterWithCallback;
 import io.prometheus.metrics.core.metrics.GaugeWithCallback;
 import io.prometheus.metrics.core.metrics.Histogram;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -28,6 +32,7 @@ public class PrometheusEngineObserver implements EngineObserver {
     private static final String LOCATION = "location";
     private static final String TOPIC = "topic";
     private static final String HOST = "host";
+    private static final String WINDOW = "window";
 
     static final Counter requestStartedCount = Counter.builder()
             .name("dc_client_request_started")
@@ -172,6 +177,42 @@ public class PrometheusEngineObserver implements EngineObserver {
                     .forEach(host -> callback.call(host.spacing().toNanos() / 1e9, host.host())))
             .register();
 
+    static final GaugeWithCallback hostBudgetUnits = GaugeWithCallback.builder()
+            .name("dc_host_budget_units")
+            .help("The units of a budget of a host in its window, of the hosts the server's tasks share")
+            .labelNames(HOST, WINDOW)
+            .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
+                    .forEach(budget -> callback.call(budget.units(), label(host.host()), window(budget)))))
+            .register();
+
+    static final GaugeWithCallback hostBudgetLeft = GaugeWithCallback.builder()
+            .name("dc_host_budget_left")
+            .help("What is left of a budget of a host in its window now, of the hosts the server's tasks share")
+            .labelNames(HOST, WINDOW)
+            .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
+                    .forEach(budget -> callback.call(budget.left(), label(host.host()), window(budget)))))
+            .register();
+
+    static final CounterWithCallback hostUnitsSpent = CounterWithCallback.builder()
+            .name("dc_host_units_spent")
+            .help("The units spent of a budget of a host, of the hosts the server's tasks share")
+            .labelNames(HOST, WINDOW)
+            .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
+                    .forEach(budget -> callback.call(budget.total(), label(host.host()), window(budget)))))
+            .register();
+
+    static final Counter hostBudgetWaitCount = Counter.builder()
+            .name("dc_host_budget_wait")
+            .help("Requests that waited for the units of a budget of their host")
+            .labelNames(HOST)
+            .register();
+
+    static final Counter hostBudgetEndedCount = Counter.builder()
+            .name("dc_host_budget_ended")
+            .help("Runs whose work on a host a budget of the host ended")
+            .labelNames(HOST)
+            .register();
+
     /**
      * Creates the observer; the engine finds it with {@link java.util.ServiceLoader}.
      */
@@ -290,6 +331,21 @@ public class PrometheusEngineObserver implements EngineObserver {
     @Override
     public void retryRefused(HostEvent host) {
         hostRetryRefusedCount.labelValues(label(host.host())).inc();
+    }
+
+    @Override
+    public void hostBudgetWaited(HostEvent host, Duration wait, String what) {
+        hostBudgetWaitCount.labelValues(label(host.host())).inc();
+    }
+
+    @Override
+    public void hostBudgetEnded(HostEvent host, String what) {
+        hostBudgetEndedCount.labelValues(label(host.host())).inc();
+    }
+
+    // the window of a budget as a label: its length in lower case, and fixed when it is: 1h, 24h fixed
+    private static String window(HostState.BudgetState budget) {
+        return budget.window().toString().substring(2).toLowerCase(Locale.ROOT) + (budget.fixed() ? " fixed" : "");
     }
 
     // prometheus: a label is never null

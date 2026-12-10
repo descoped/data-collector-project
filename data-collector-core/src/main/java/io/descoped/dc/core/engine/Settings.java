@@ -44,7 +44,8 @@ import java.time.format.DateTimeParseException;
  * @param limits         the host limiter's settings: {@code data.collector.limits.block-cool-down} (15 minutes),
  *                       {@code data.collector.limits.idle} (10 minutes), {@code data.collector.limits.wait-for-block}
  *                       ({@code false}), {@code data.collector.limits.blocks-per-run} (2),
- *                       {@code data.collector.limits.forget} (7 days), and the longest pause,
+ *                       {@code data.collector.limits.forget} (7 days),
+ *                       {@code data.collector.limits.budget-wait} (1 hour), and the longest pause,
  *                       {@code retryAfterMax}
  */
 public record Settings(Duration requestTimeout, int retryCount, Duration nap, Duration retryAfterMax, Duration backoffFirst,
@@ -75,6 +76,7 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
     private static final String IDLE = "data.collector.limits.idle";
     private static final String WAIT_FOR_BLOCK = "data.collector.limits.wait-for-block";
     private static final String BLOCKS_PER_RUN = "data.collector.limits.blocks-per-run";
+    private static final String BUDGET_WAIT = "data.collector.limits.budget-wait";
 
     /**
      * The settings of a configuration.
@@ -105,7 +107,8 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
                 bool(configuration, WAIT_FOR_BLOCK),
                 blocksPerRun(number(configuration, BLOCKS_PER_RUN, 2)),
                 LimitSettings.forget(configuration.contains(LimitSettings.FORGET)
-                        ? configuration.get(LimitSettings.FORGET) : null));
+                        ? configuration.get(LimitSettings.FORGET) : null))
+                .withBudgetWait(duration(configuration, BUDGET_WAIT, LimitSettings.BUDGET_WAIT));
         return new Settings(
                 Duration.ofSeconds(number(configuration, REQUEST_TIMEOUT, 15)),
                 number(configuration, RETRY_COUNT, 3),

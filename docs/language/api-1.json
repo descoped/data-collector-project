@@ -16,7 +16,15 @@
     {
       "name": "limits",
       "noun": "the limits",
-      "meaning": "What a host allows (its caps), where the limiter starts it, and how it says it is busy or has blocked dc; how the limiter learns and backs off is dc's.",
+      "meaning": "What a host allows (its caps and budgets), where the limiter starts it, how it says it is busy or has blocked dc, and what a request to it costs; how the limiter learns and backs off is dc's.",
+      "sections": ["the lines"],
+      "atLeastOne": null,
+      "entry": []
+    },
+    {
+      "name": "budget",
+      "noun": "the budget",
+      "meaning": "What the source's answers say of the budget: what is left of it, and when it renews; each once.",
       "sections": ["the lines"],
       "atLeastOne": null,
       "entry": []
@@ -425,6 +433,171 @@
       "default": null,
       "meaning": "What tells that the host has blocked dc: an answer with the status, or a 2xx answer (but a 204 or a 205, which has no body) whose body is smaller than the size, in kilobytes of 1024 bytes, which is a block page and not content; the size holds for every request of the run to the host but a login's. The request fails, and the host is stopped until its cool-down ends; the size once.",
       "codes": ["model.out-of-range", "model.duplicate-limit", "limits.busy-and-blocked", "limits.success-status", "limits.reserved-status"]
+    },
+    {
+      "word": "budget",
+      "in": "limits",
+      "group": "limit",
+      "order": 0,
+      "follows": [
+        {"slot": "number", "role": "the units of a window, a whole number from 1"},
+        {"keyword": "per"},
+        {"slot": "duration", "role": "the window, whole minutes from 1m to 24h"},
+        {
+          "option": [
+            {"keyword": "fixed"}
+          ]
+        },
+        {
+          "option": [
+            {"opens": "budget"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A budget of the host: at most so many units in any window of the length, or with fixed in each window that starts at a multiple of the length from midnight UTC (a length that divides a day). A request costs 1 unit unless a cost line says otherwise, so a budget without cost lines counts requests. dc spends its units evenly, with a burst of a sixtieth of it; a request whose units are spent waits for them to renew within data.collector.limits.budget-wait, and else the run's work on the host ends. Every attempt spends: a retry, a redirect hop to the host, a login's request. With several tasks on one host the lower budget of one window holds, and what was spent is the host's.",
+      "codes": ["model.out-of-range", "limits.budget-window", "limits.duplicate-budget"]
+    },
+    {
+      "word": "cost",
+      "in": "limits",
+      "group": "limit",
+      "order": 0,
+      "follows": [
+        {"slot": "number", "role": "the units an attempt spends before it starts, a whole number of 0 or more"},
+        {
+          "option": [
+            {
+              "choice": [
+                [
+                  {"keyword": "plus"},
+                  {"slot": "number", "role": "the units of an item"},
+                  {"keyword": "per"},
+                  {"keyword": "item"},
+                  {"slot": "query", "role": "the items of the answer, as items splits it"}
+                ],
+                [
+                  {"keyword": "or"},
+                  {
+                    "choice": [
+                      [
+                        {"keyword": "header"},
+                        {"slot": "string", "role": "the name of a header of the answer; plain text"}
+                      ],
+                      [
+                        {"slot": "query", "role": "a whole number of the answer"}
+                      ]
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "option": [
+            {"keyword": "for"},
+            {
+              "option": [
+                {
+                  "choice": [
+                    [
+                      {"keyword": "get"}
+                    ],
+                    [
+                      {"keyword": "head"}
+                    ],
+                    [
+                      {"keyword": "post"}
+                    ],
+                    [
+                      {"keyword": "put"}
+                    ],
+                    [
+                      {"keyword": "delete"}
+                    ]
+                  ]
+                }
+              ]
+            },
+            {"slot": "string", "role": "a path; plain text: * is any characters within one segment, ** the rest of the path, only at its end"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "The units an attempt to the host spends of its budgets: so many before it starts; with plus, so many for each item of the answer when it is in; with or, the whole number the answer gives in place of the fixed cost, when it gives one. With for, only an attempt of the method (any without one) whose path matches; the query of a URL is never matched. The first line that matches, in the order written, gives the cost; an attempt no line matches costs 1. A login's answer is never read for its cost.",
+      "codes": ["model.out-of-range", "limits.cost-without-budget", "limits.cost-above-budget", "limits.cost-path", "limits.secret-header"]
+    },
+    {
+      "word": "left",
+      "in": "budget",
+      "group": "budget line",
+      "order": 0,
+      "follows": [
+        {"keyword": "from"},
+        {"keyword": "header"},
+        {"slot": "string", "role": "the name of a header of the answer; plain text"},
+        {
+          "option": [
+            {"keyword": "item"},
+            {"slot": "string", "role": "an item of the header, read as a structured list; plain text"},
+            {"keyword": "key"},
+            {"slot": "string", "role": "the parameter of the item; plain text"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "What the source says is left of the budget: a whole number in the header of an answer, or in the parameter of an item of a structured list (RFC 9651). The lower of dc's count and the source's holds until the budget renews; it never raises what dc may spend.",
+      "codes": ["limits.secret-header"]
+    },
+    {
+      "word": "renews",
+      "in": "budget",
+      "group": "budget line",
+      "order": 0,
+      "follows": [
+        {"keyword": "from"},
+        {"keyword": "header"},
+        {"slot": "string", "role": "the name of a header of the answer; plain text"},
+        {
+          "option": [
+            {"keyword": "item"},
+            {"slot": "string", "role": "an item of the header, read as a structured list; plain text"},
+            {"keyword": "key"},
+            {"slot": "string", "role": "the parameter of the item; plain text"}
+          ]
+        },
+        {"keyword": "as"},
+        {
+          "choice": [
+            [
+              {"keyword": "seconds"}
+            ],
+            [
+              {"keyword": "epoch"},
+              {"keyword": "seconds"}
+            ],
+            [
+              {"keyword": "date"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "When the source says the budget renews: in so many seconds from the answer, at so many seconds since the epoch, or at a date (ISO 8601 or an HTTP date). Once it has come, every unit spent before it is free.",
+      "codes": ["limits.secret-header"]
     },
     {
       "word": "header",
@@ -1374,6 +1547,12 @@
     {"code": "limits.success-status", "meaning": "A status 2xx or 3xx in busy when or blocked when."},
     {"code": "limits.built-in-busy", "meaning": "429 or 503 in busy when: dc reads both as busy already."},
     {"code": "limits.reserved-status", "meaning": "401, 404 or 410 in busy when or blocked when: dc reads them itself, a 401 by the login it renews, a 404 or 410 as an answer."},
+    {"code": "limits.budget-window", "meaning": "The window of a budget under 1m, over 24h or not whole minutes, or fixed with a length that does not divide a day."},
+    {"code": "limits.duplicate-budget", "meaning": "Two budgets of one window in one block of limits."},
+    {"code": "limits.cost-without-budget", "meaning": "A cost line in a block of limits without a budget: it would do nothing."},
+    {"code": "limits.cost-above-budget", "meaning": "A cost above the smallest budget of its block: the request could never start."},
+    {"code": "limits.cost-path", "meaning": "The path of a cost line that is not a path: not led by /, with a ? or a #, or a ** not at its end."},
+    {"code": "limits.secret-header", "meaning": "A cost or a budget that reads a header that carries credentials: Authorization, Proxy-Authorization, Cookie, Set-Cookie, WWW-Authenticate or Proxy-Authenticate."},
     {"code": "fetch.unknown", "meaning": "A fetch with that names http, which is never named, or a name that is not a fetcher dc has."},
     {"code": "fetch.credentials", "meaning": "A request through another fetcher than http that names a login or a signer, that the source's signer would sign, or that has a secret header of its own."},
     {"code": "lower.body-not-sent", "meaning": "A get or a delete with a body."},

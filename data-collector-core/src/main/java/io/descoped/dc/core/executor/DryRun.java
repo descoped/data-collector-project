@@ -28,6 +28,7 @@ import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostPreview;
+import io.descoped.dc.core.limits.HostRules;
 import io.descoped.dc.core.limits.RunLimits;
 import io.descoped.dc.core.limits.Signals;
 import io.descoped.dc.core.security.Masking;
@@ -242,10 +243,12 @@ public final class DryRun {
      * @param blockedUnderBytes the size in bytes under which a 2xx answer is a block page, or {@code null} for none
      * @param state             what the host limiter holds for the host now, or {@code null} when it holds nothing or
      *                          the host is masked
+     * @param cost              the units of the host's budgets the request would spend before it is sent (its cost
+     *                          line's, else 1), or {@code null} when the text gives the host no budget
      */
     public record HostLimitsPreview(String host, Integer atOnce, Long spacingMillis, Integer start,
                                     List<Integer> busyWhen, List<Integer> blockedWhen, Long blockedUnderBytes,
-                                    HostStatus state) {
+                                    HostStatus state, Integer cost) {
     }
 
     /**
@@ -426,7 +429,17 @@ public final class DryRun {
                 signals.blocked().stream().sorted().toList(),
                 signals.blockedUnderBytes() == 0 ? null : signals.blockedUnderBytes(),
                 preview.state() == null || !shownHost ? null
-                        : io.descoped.dc.core.health.HostLimits.host(preview.host()).orElse(null));
+                        : io.descoped.dc.core.health.HostLimits.host(preview.host()).orElse(null),
+                cost(outcome.hostRules().get(preview.host()), answered));
+    }
+
+    // the units of the host's budgets a request would spend before it is sent, or null when the host has no budget
+    private static Integer cost(HostRules rules, io.descoped.dc.core.http.Request request) {
+        if (rules == null || rules.budgets().isEmpty()) {
+            return null;
+        }
+        io.descoped.dc.api.model.api.Cost line = rules.cost(request.method().name(), request.url());
+        return line == null ? 1 : line.units();
     }
 
     private static Processor noProcessor(String name) {

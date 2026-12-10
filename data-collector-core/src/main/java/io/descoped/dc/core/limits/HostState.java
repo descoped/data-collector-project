@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * What the limiter holds for one host now, as the health and the metrics show it: no URL, no header, no body. A host
@@ -24,10 +25,37 @@ import java.time.Duration;
  *                  divides only the spacing)
  * @param instances the instances of dc that hold a lease on the host's budget, this one included; 1 when it is alone
  * @param fallback  whether this instance could not renew its lease and holds the safe share (one at once)
+ * @param budgets   the budgets of the host the runs on it declare now, in the order first seen
  */
 public record HostState(String host, int limit, int inFlight, int waiting, Duration spacing, Duration pause,
                         BlockState block, int runs, int ended, Integer ceiling, boolean stored, Integer share,
-                        int instances, boolean fallback) {
+                        int instances, boolean fallback, List<BudgetState> budgets) {
+
+    /**
+     * Checks the state.
+     *
+     * @throws NullPointerException when the budgets are {@code null}
+     */
+    public HostState {
+        budgets = List.copyOf(budgets);
+    }
+
+    /**
+     * A budget of the host now.
+     *
+     * @param window     its window
+     * @param fixed      whether its windows are fixed from midnight UTC
+     * @param units      its units
+     * @param spent      the units that count in its window now
+     * @param left       what is left: the units, less what was spent and what the attempts in flight hold back
+     * @param renewsIn   how long until units of it come free next, or {@code null} when none is spent
+     * @param sourceLeft what the source last said is left, less what was spent since, or {@code null}
+     * @param heldFor    how long a hold still stops every start (a long {@code Retry-After}), or {@code null}
+     * @param total      the units spent of it since the limiter took the host in, which only grows
+     */
+    public record BudgetState(Duration window, boolean fixed, long units, long spent, long left, Duration renewsIn,
+                              Long sourceLeft, Duration heldFor, long total) {
+    }
 
     /**
      * A block in force.

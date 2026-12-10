@@ -3,10 +3,12 @@ package io.descoped.dc.api.model;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
@@ -28,6 +30,7 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.ClientProof;
@@ -158,6 +161,65 @@ public final class SpecificationDump {
         property(field, "busyWhen", limits.busyWhen());
         property(field, "blockedWhen", limits.blockedWhen());
         property(field, "blockedUnder", limits.blockedUnder());
+        list(field, "budgets", limits.budgets(), this::budget);
+        list(field, "costs", limits.costs(), this::cost);
+    }
+
+    private void budget(UnitBudget budget, int depth) {
+        line(depth, "UnitBudget");
+        int field = depth + 1;
+        property(field, "units", budget.units());
+        property(field, "window", budget.window());
+        property(field, "fixed", budget.fixed());
+        node(field, "left", budget.left(), this::headerRead);
+        node(field, "renews", budget.renews(), this::renews);
+    }
+
+    private void renews(UnitBudget.Renews renews, int depth) {
+        line(depth, "Renews");
+        node(depth + 1, "from", renews.from(), this::headerRead);
+        property(depth + 1, "form", renews.form());
+    }
+
+    private void headerRead(HeaderRead read, int depth) {
+        line(depth, "HeaderRead");
+        property(depth + 1, "header", read.header());
+        property(depth + 1, "item", read.item());
+        property(depth + 1, "key", read.key());
+    }
+
+    private void cost(Cost cost, int depth) {
+        line(depth, "Cost");
+        int field = depth + 1;
+        property(field, "units", cost.units());
+        node(field, "reading", cost.reading(), this::costReading);
+        property(field, "method", cost.method());
+        property(field, "path", cost.path());
+    }
+
+    private void costReading(Cost.CostReading reading, int depth) {
+        switch (reading) {
+            case Cost.PerItem perItem -> {
+                line(depth, "PerItem");
+                property(depth + 1, "units", perItem.units());
+                node(depth + 1, "query", perItem.query(), this::query);
+            }
+            case Cost.Told told -> {
+                line(depth, "Told");
+                switch (told.read()) {
+                    case Cost.HeaderNumber number -> {
+                        line(depth + 1, "read");
+                        line(depth + 2, "HeaderNumber");
+                        property(depth + 3, "header", number.header());
+                    }
+                    case Cost.BodyNumber number -> {
+                        line(depth + 1, "read");
+                        line(depth + 2, "BodyNumber");
+                        node(depth + 3, "query", number.query(), this::query);
+                    }
+                }
+            }
+        }
     }
 
     private void limitsFor(LimitsFor limits, int depth) {

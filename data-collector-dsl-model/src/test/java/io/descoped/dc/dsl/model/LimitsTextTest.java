@@ -2,17 +2,23 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.HeaderRead;
+import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.LimitsFor;
 import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.ModelChecks;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,7 +100,7 @@ class LimitsTextTest {
     private static String place(ReadResult result, Diagnostic diagnostic) {
         SourceMap map = result.sourceMap();
         String field = diagnostic.field();
-        if (field.equals("source.limits")) {
+        if (field.equals("source.limits") || field.startsWith("source.limits.")) {
             return map.limits().map(found -> found.line() + ":" + found.column()).orElse("-");
         }
         int index = Integer.parseInt(field.substring(field.indexOf('[') + 1, field.indexOf(']')));
@@ -104,10 +110,12 @@ class LimitsTextTest {
     @Test
     void everyWordIsReadIntoTheModel() {
         Source source = read(EVERY_WORD).source();
-        assertEquals(new Limits(2, new Rate(1, ChronoUnit.SECONDS), 1, List.of(420), List.of(451, 403), 2),
+        assertEquals(new Limits(2, new Rate(1, ChronoUnit.SECONDS), 1, List.of(420), List.of(451, 403), 2, List.of(),
+                List.of()),
                 source.limits());
         assertEquals(List.of(new LimitsFor(new Template("https://files.example.no"),
-                new Limits(1, new Rate(30, ChronoUnit.MINUTES), null, List.of(), List.of(), null))),
+                new Limits(1, new Rate(30, ChronoUnit.MINUTES), null, List.of(), List.of(), null, List.of(),
+                        List.of()))),
                 source.limitsFor());
         assertEquals(List.of(), ModelChecks.check(read(EVERY_WORD)), "the text's limits fit together");
     }
@@ -231,6 +239,103 @@ class LimitsTextTest {
                 }
                 limits for "http://files.example.no" {
                   at most 2 at once
+                }""")));
+    }
+
+    @Test
+    void theBudgetsAndCostsAreReadIntoTheModelAndPrintBack() {
+        Specification model = read(source("""
+                limits {
+                  at most 4 at once
+                  budget 1250 per 1m
+                  budget 65000 per 1h fixed {
+                    left from header "RateLimit" item "default" key "r"
+                    renews from header "X-Reset" as epoch seconds
+                  }
+                  cost 1 plus 1 per item jq '.results[]'
+                  cost 0 or header "X-Cost" for post "/graphql"
+                  cost 2 or jq '.cost' for "/v1/**"
+                }""").replace("uses api 1", "uses api 1, jq 1"));
+        Limits limits = model.source().limits();
+        assertEquals(List.of(new UnitBudget(1250, Duration.ofMinutes(1), false, null, null),
+                new UnitBudget(65000, Duration.ofHours(1), true, new HeaderRead("RateLimit", "default", "r"),
+                        new UnitBudget.Renews(HeaderRead.of("X-Reset"), UnitBudget.Renews.Form.EPOCH_SECONDS))),
+                limits.budgets());
+        assertEquals(List.of(new Cost(1, new Cost.PerItem(1, new LanguageQuery("jq", ".results[]", null, Map.of())),
+                        null, null),
+                new Cost(0, new Cost.Told(new Cost.HeaderNumber("X-Cost")), "post", "/graphql"),
+                new Cost(2, new Cost.Told(new Cost.BodyNumber(new LanguageQuery("jq", ".cost", null, Map.of()))),
+                        null, "/v1/**")), limits.costs());
+        Printed.assertReadsBack(model, Printed.text(model, "budgets"), "budgets");
+        assertEquals(List.of(), ModelChecks.check(model));
+    }
+
+    @Test
+    void aBudgetsWindowIsWholeMinutesWithinADayAndAFixedOneDividesADay() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_BUDGET_WINDOW + " source.limits.budgets[0] 6:5",
+                ModelCheckCodes.LIMITS_BUDGET_WINDOW + " source.limits.budgets[1] 6:5",
+                ModelCheckCodes.LIMITS_BUDGET_WINDOW + " source.limits.budgets[2] 6:5",
+                ModelCheckCodes.LIMITS_BUDGET_WINDOW + " source.limits.budgets[3] 6:5"), checks(source("""
+                limits {
+                  budget 10 per 30s
+                  budget 10 per 90s
+                  budget 10 per 25h
+                  budget 10 per 7m fixed
+                  budget 10 per 8m
+                  budget 10 per 24h fixed
+                }""")));
+    }
+
+    @Test
+    void twoBudgetsOfOneWindowAreRefused() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_DUPLICATE_BUDGET + " source.limits.budgets[1] 6:5"),
+                checks(source("""
+                        limits {
+                          budget 10 per 1h
+                          budget 20 per 60m fixed
+                        }""")));
+    }
+
+    @Test
+    void aCostNeedsABudgetAndFitsUnderTheSmallest() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_COST_WITHOUT_BUDGET + " source.limits.costs[0] 6:5"),
+                checks(source("""
+                        limits {
+                          cost 2
+                        }""")));
+        assertEquals(List.of(ModelCheckCodes.LIMITS_COST_ABOVE_BUDGET + " source.limits.costs[0] 6:5"),
+                checks(source("""
+                        limits {
+                          budget 100 per 1m
+                          budget 5 per 1h
+                          cost 6
+                          cost 5
+                        }""")));
+    }
+
+    @Test
+    void aCostIsForAPath() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_COST_PATH + " source.limits.costs[0] 6:5",
+                ModelCheckCodes.LIMITS_COST_PATH + " source.limits.costs[1] 6:5",
+                ModelCheckCodes.LIMITS_COST_PATH + " source.limits.costs[2] 6:5"), checks(source("""
+                limits {
+                  budget 100 per 1m
+                  cost 1 for "v1/pages"
+                  cost 1 for "/v1/pages?all"
+                  cost 1 for "/v1/**/pages"
+                  cost 1 for "/v1/*/pages/**"
+                }""")));
+    }
+
+    @Test
+    void noBudgetOrCostReadsAHeaderThatCarriesCredentials() {
+        assertEquals(List.of(ModelCheckCodes.LIMITS_SECRET_HEADER + " source.limits.budgets[0] 6:5",
+                ModelCheckCodes.LIMITS_SECRET_HEADER + " source.limits.costs[0] 6:5"), checks(source("""
+                limits {
+                  budget 100 per 1m {
+                    left from header "authorization"
+                  }
+                  cost 1 or header "Set-Cookie"
                 }""")));
     }
 

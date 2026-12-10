@@ -92,8 +92,9 @@ public interface HostStateStore extends AutoCloseable {
     int count();
 
     /**
-     * Forgets every host whose state was written before a time and holds no block in force now, with its leases. A
-     * state in a form this dc does not read is kept: a later dc may read it.
+     * Forgets every host whose state was written before a time and holds no block, and no hold of its budgets (at most
+     * a day past when it was written), in force now, with its leases. A state in a form this dc does not read is kept:
+     * a later dc may read it.
      *
      * @param writtenBefore the time
      * @param now           the time now, against which a block is in force or not

@@ -138,7 +138,7 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
         try (HostStateStore store = store(10); HostStateStore other = store(10)) {
             assertEquals("postgres", store.name());
             assertTrue(store.shared(), "several instances use it");
-            store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH));
+            store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
             assertEquals(2, other.load("a.test").orElseThrow().limit(), "another instance reads what one wrote");
         }
     }
@@ -208,7 +208,7 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
             configuration.put("data.collector.limits.postgres.timeout", "PT1S");
             configuration.put("data.collector.limits.lease", "PT2S");
             try (HostStateStore store = open(configuration)) {
-                store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH));
+                store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
 
                 proxy.cut();
                 assertThrows(IllegalStateException.class, () -> store.load("a.test"), "the connection is lost");

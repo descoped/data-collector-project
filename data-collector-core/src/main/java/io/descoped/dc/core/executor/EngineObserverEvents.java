@@ -123,6 +123,16 @@ final class EngineObserverEvents implements EngineEvents {
     }
 
     @Override
+    public void hostBudgetWaited(String host, Duration wait, String what) {
+        observers.hostBudgetWaited(new HostEvent(workerId, host), wait, what);
+    }
+
+    @Override
+    public void hostBudgetEnded(String host, String what) {
+        observers.hostBudgetEnded(new HostEvent(workerId, host), what);
+    }
+
+    @Override
     public void retryRefused(String host) {
         observers.retryRefused(new HostEvent(workerId, host));
     }

@@ -984,13 +984,13 @@ instance names one (`data.collector.limits.egress`), never a URL.
 | `save(host, state)` | Keeps a host's state in place of the one kept; its leases stay. |
 | `delete(host)` | Forgets a host, its state and its leases. |
 | `hosts()`, `count()` | The hosts kept, sorted, and their number, also those in a form this dc does not read. |
-| `deleteStale(writtenBefore, now)` | Forgets every host written before a time with no block in force now. |
+| `deleteStale(writtenBefore, now)` | Forgets every host written before a time with no block, and no hold of its budgets, in force now. |
 | `update(key, change)` | Reads the `Budget` (state and every `Lease`), applies the change, and keeps the result, in one transaction. |
 | `close()` | Closes the store. |
 
 A store keeps each state as the bytes of `HostStateForm`, a small JSON object whose `version` says how to read the
 rest. `HostStateForm.write` and `read` turn a `StoredHost` into a form and back, `writeLeases` and `readLeases` do the
-same for the leases, and `written`, `blockUntil` and `stale` read what a store needs for its bound and its sweep
+same for the leases, and `written`, `keptUntil` and `stale` read what a store needs for its bound and its sweep
 without the rest. A form of a version this dc does not read is ignored and logged by the host's name, never a failure,
 and never stale, since a later dc may read it.
 
@@ -1087,7 +1087,7 @@ needs. The main ones:
 | `positionsExpected`, `positionsCompleted`, `positionsReleased`, `entryFannedOut` | Positions and items. |
 | `addingPage`, `publishing` | Writes of the content store. Each gives an `Observation`, closed when the write ends. |
 | `entryBuffered`, `documentBuffered` | Buffers of the content store. |
-| `limitChanged`, `limitWindowEnded`, `hostPaused`, `hostBlocked`, `retryRefused` | The host limiter. |
+| `limitChanged`, `limitWindowEnded`, `hostPaused`, `hostBlocked`, `hostBudgetWaited`, `hostBudgetEnded`, `retryRefused` | The host limiter. |
 
 The events carry no bodies and no request headers. The start of a run carries its settings, with the values of secret
 headers masked, as the health shows them. The worker, run, function and position events carry the worker's id; the

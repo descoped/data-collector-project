@@ -555,14 +555,15 @@ public final class ModelEngine {
         return rules;
     }
 
-    // a block of limits as the rules of its host: its caps, its start and its signals
+    // a block of limits as the rules of its host: its caps, its start, its signals, its budgets and its costs
     private static HostRules rules(Limits limits) {
         Rate rate = limits.rate();
         Duration spacing = rate == null ? null
                 : Duration.ofNanos(rate.per().getDuration().toNanos() / rate.requests());
         Signals signals = new Signals(Set.copyOf(limits.busyWhen()), Set.copyOf(limits.blockedWhen()),
                 limits.blockedUnder() == null ? 0 : limits.blockedUnder() * 1024L);
-        return new HostRules(new Caps(limits.atOnce(), spacing, null, null), limits.startWith(), signals);
+        return new HostRules(new Caps(limits.atOnce(), spacing, null, null), limits.startWith(), signals,
+                limits.budgets(), limits.costs());
     }
 
     // the limiter's events, told as the run's
@@ -581,6 +582,16 @@ public final class ModelEngine {
         @Override
         public void hostPaused(String host, Duration wait, String why) {
             events.hostPaused(host, wait, why);
+        }
+
+        @Override
+        public void hostBudgetWaited(String host, Duration wait, String what) {
+            events.hostBudgetWaited(host, wait, what);
+        }
+
+        @Override
+        public void hostBudgetEnded(String host, String what) {
+            events.hostBudgetEnded(host, what);
         }
 
         @Override

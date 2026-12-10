@@ -73,7 +73,7 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
             assertEquals(location.resolve("_host-limits"), first.directory());
             assertEquals("local", first.name());
             second.close();
-            first.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH));
+            first.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
             assertEquals(1, first.hosts().size(), "open until the last user closes it");
         }
         assertThrows(IllegalArgumentException.class, () -> LmdbEnvironment.named(null, location, "a-topic", "db"),

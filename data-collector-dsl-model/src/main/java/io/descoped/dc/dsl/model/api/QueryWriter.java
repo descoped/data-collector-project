@@ -52,7 +52,7 @@ public final class QueryWriter {
     /**
      * The query as a pipeline.
      *
-     * @param at the address of the query, the field that holds it
+     * @param at the address of the query, the field that holds it, or {@code null} for a query outside a function
      */
     public static io.descoped.dc.dsl.api.Query query(Printing printing, Query query, StepAddress at) {
         List<Query> chain = new ArrayList<>();
@@ -150,6 +150,9 @@ public final class QueryWriter {
     private record Place(StepAddress at, int depth) {
 
         StepAddress address() {
+            if (at == null) {
+                return null;
+            }
             StepAddress address = at;
             for (int i = 0; i < depth; i++) {
                 address = address.part(INPUT);

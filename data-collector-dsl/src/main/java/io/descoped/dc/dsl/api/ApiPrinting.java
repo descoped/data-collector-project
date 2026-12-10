@@ -34,6 +34,7 @@ final class ApiPrinting implements FeaturePrinting {
             case Source source -> source(source, printer);
             case SourceLine line -> sourceLine(line, printer);
             case LimitLine line -> limitLine(line, printer);
+            case BudgetLine line -> budgetLine(line, printer);
             case Request request -> request(request, printer);
             case Feed feed -> feed(feed, printer);
             case RequestLine line -> {
@@ -94,7 +95,61 @@ final class ApiPrinting implements FeaturePrinting {
                     .word("status").word(blocked.status().written()));
             case BlockedBody blocked -> printer.line(blocked.trivia(), new Line().word("blocked").word("when")
                     .word("body").word("under").word(blocked.kilobytes().written()).word("KB"));
+            case Budget budget -> {
+                Line open = new Line().word("budget").word(budget.units().written()).word("per")
+                        .word(budget.window().written());
+                if (budget.fixed()) {
+                    open.word("fixed");
+                }
+                if (budget.close() == null) {
+                    printer.line(budget.trivia(), open);
+                } else {
+                    printer.open(budget.trivia(), open.word(OPEN));
+                    printer.block(budget.trivia(), budget.lines(), budget.close());
+                }
+            }
+            case Cost cost -> printer.line(cost.trivia(), cost(cost));
         }
+    }
+
+    // a cost line: its units, what its answer does, and the requests it holds for
+    private static Line cost(Cost cost) {
+        Line line = new Line().word("cost").word(cost.units().written());
+        switch (cost.answer()) {
+            case null -> {
+                // the fixed cost alone
+            }
+            case CostAnswer.PerItem perItem -> query(line.word("plus").word(perItem.units().written()).word("per")
+                    .word("item"), perItem.query());
+            case CostAnswer.ToldByHeader header -> line.word("or").word("header").word(header.header().written());
+            case CostAnswer.ToldByQuery told -> query(line.word("or"), told.query());
+        }
+        if (cost.path() != null) {
+            line.word("for");
+            if (cost.method() != null) {
+                line.word(cost.method());
+            }
+            line.word(cost.path().written());
+        }
+        return line;
+    }
+
+    private static void budgetLine(BudgetLine line, Printer printer) {
+        switch (line) {
+            case LeftFrom left -> printer.line(left.trivia(), header(new Line().word("left").word("from"),
+                    left.header()));
+            case RenewsFrom renews -> printer.line(renews.trivia(), header(new Line().word("renews").word("from"),
+                    renews.header()).word("as").word(renews.form().words()));
+        }
+    }
+
+    // header "name", with item "item" key "key" when it reads an item of a structured list
+    private static Line header(Line line, HeaderRead read) {
+        line.word("header").word(read.name().written());
+        if (read.item() != null) {
+            line.word("item").word(read.item().written()).word("key").word(read.key().written());
+        }
+        return line;
     }
 
     private static void headerLine(HeaderLine line, Printer printer) {

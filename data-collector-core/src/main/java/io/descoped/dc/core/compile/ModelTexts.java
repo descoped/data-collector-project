@@ -12,7 +12,9 @@ import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Form;
 import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Multipart;
 import io.descoped.dc.api.model.api.Part;
 import io.descoped.dc.api.model.api.Request;
@@ -137,6 +139,12 @@ final class ModelTexts {
             for (int i = 0; i < model.source().limitsFor().size(); i++) {
                 texts.table.value(null, "source.limitsFor[" + i + "].origin", model.source().limitsFor().get(i)
                         .origin());
+            }
+            for (Map.Entry<String, Limits> block : ModelLimits.blocks(model.source()).entrySet()) {
+                List<Cost> costs = block.getValue().costs();
+                for (int i = 0; i < costs.size(); i++) {
+                    texts.costQuery(ModelLimits.costQuery(costs.get(i)), block.getKey() + ".costs[" + i + "]");
+                }
             }
         }
         model.parameters().forEach((name, value) -> texts.table.value(null, "parameters[" + name + "]", value));
@@ -411,6 +419,17 @@ final class ModelTexts {
         }
         if (query.input() != null) {
             query(query.input(), at.part("input"), withoutVariables);
+        }
+    }
+
+    // the query of a cost line, with the queries it reads, each compiled at the cost line's field
+    private void costQuery(Query query, String field) {
+        if (query instanceof LanguageQuery language) {
+            QueryLanguage provider = table.language(language.language());
+            table.query(null, field, provider, language.text());
+            if (language.input() != null) {
+                costQuery(language.input(), field);
+            }
         }
     }
 

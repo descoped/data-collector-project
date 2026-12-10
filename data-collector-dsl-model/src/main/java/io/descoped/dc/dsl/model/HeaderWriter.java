@@ -3,18 +3,28 @@ package io.descoped.dc.dsl.model;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.api.LimitsFor;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.dsl.api.AtMost;
 import io.descoped.dc.dsl.api.BlockedBody;
 import io.descoped.dc.dsl.api.BlockedStatus;
+import io.descoped.dc.dsl.api.Budget;
+import io.descoped.dc.dsl.api.BudgetLine;
 import io.descoped.dc.dsl.api.BusyStatus;
+import io.descoped.dc.dsl.api.CostAnswer;
+import io.descoped.dc.dsl.api.LeftFrom;
+import io.descoped.dc.dsl.api.RenewsForm;
+import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.Certificate;
 import io.descoped.dc.dsl.api.LimitKind;
 import io.descoped.dc.dsl.api.LimitLine;
 import io.descoped.dc.dsl.api.SourceLine;
 import io.descoped.dc.dsl.api.StartWith;
+import io.descoped.dc.dsl.model.api.QueryWriter;
 import io.descoped.dc.dsl.model.api.RequestLineWriter;
 import io.descoped.dc.dsl.model.auth.LoginWriter;
 import io.descoped.dc.dsl.model.core.Printing;
@@ -136,7 +146,58 @@ final class HeaderWriter {
         if (limits.blockedUnder() != null) {
             lines.add(new BlockedBody(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.blockedUnder())));
         }
+        for (int i = 0; i < limits.budgets().size(); i++) {
+            lines.add(budget(limits.budgets().get(i), field + ".budgets[" + i + "]", "budget " + (i + 1) + " of "
+                    + what));
+        }
+        for (int i = 0; i < limits.costs().size(); i++) {
+            lines.add(cost(limits.costs().get(i), field + ".costs[" + i + "]", "cost " + (i + 1) + " of " + what));
+        }
         return lines;
+    }
+
+    // a budget: its units, its window, fixed, and its block when the source says something of it
+    private LimitLine budget(UnitBudget budget, String field, String what) {
+        List<BudgetLine> lines = new ArrayList<>();
+        if (budget.left() != null) {
+            lines.add(new LeftFrom(Printing.NO_SPAN, Printing.NO_TRIVIA, header(budget.left(), field + ".left",
+                    what)));
+        }
+        if (budget.renews() != null) {
+            lines.add(new RenewsFrom(Printing.NO_SPAN, Printing.NO_TRIVIA, header(budget.renews().from(),
+                    field + ".renews", what), switch (budget.renews().form()) {
+                        case SECONDS -> RenewsForm.SECONDS;
+                        case EPOCH_SECONDS -> RenewsForm.EPOCH_SECONDS;
+                        case DATE -> RenewsForm.DATE;
+                    }));
+        }
+        return new Budget(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(budget.units()),
+                RequestLineWriter.duration(printing, budget.window(), null, field + ".window", "the window of "
+                        + what), budget.fixed(), lines, lines.isEmpty() ? null : Leading.NONE);
+    }
+
+    // a cost line: its units, what its answer does, and the requests it holds for
+    private LimitLine cost(Cost cost, String field, String what) {
+        CostAnswer answer = switch (cost.reading()) {
+            case null -> null;
+            case Cost.PerItem perItem -> new CostAnswer.PerItem(Printing.integer(perItem.units()),
+                    QueryWriter.query(printing, perItem.query(), null));
+            case Cost.Told(Cost.HeaderNumber number) -> new CostAnswer.ToldByHeader(ValueWriter.plain(printing,
+                    number.header(), null, field + ".reading", "the header of " + what));
+            case Cost.Told(Cost.BodyNumber number) -> new CostAnswer.ToldByQuery(QueryWriter.query(printing,
+                    number.query(), null));
+        };
+        return new io.descoped.dc.dsl.api.Cost(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(cost.units()),
+                answer, cost.method(), cost.path() == null ? null : ValueWriter.plain(printing, cost.path(), null,
+                field + ".path", "the path of " + what));
+    }
+
+    // the header a number is read from
+    private io.descoped.dc.dsl.api.HeaderRead header(HeaderRead read, String field, String what) {
+        return new io.descoped.dc.dsl.api.HeaderRead(Printing.NO_SPAN, ValueWriter.plain(printing, read.header(),
+                null, field, "the header of " + what), read.item() == null ? null : ValueWriter.plain(printing,
+                read.item(), null, field, "the item of " + what), read.key() == null ? null
+                : ValueWriter.plain(printing, read.key(), null, field, "the key of " + what));
     }
 
     private void duplicate(String field, String what, int status, String line) {

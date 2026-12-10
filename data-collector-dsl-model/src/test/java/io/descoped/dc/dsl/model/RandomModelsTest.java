@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -64,7 +65,9 @@ class RandomModelsTest {
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",
             "Crawl.pages", "Crawl.revisit", "Crawl.robotsAllow", "Within.except", "Crawl.sitemaps", "Crawl.fetch", "Crawl.follow",
             "FollowLinks.region", "Journey.browserSteps", "Journey.steps", "JourneyLogin.origins", "Journey.url", "OAuthLogin.journey",
-            "OAuthLogin.redirect", "OAuthLogin.level");
+            "OAuthLogin.redirect", "OAuthLogin.level", "Limits.budgets", "Limits.costs", "UnitBudget.fixed",
+            "UnitBudget.left", "UnitBudget.renews", "HeaderRead.item", "HeaderRead.key", "Cost.units", "Cost.reading",
+            "Cost.method", "Cost.path", "PerItem.units");
 
     @Test
     void everyRandomModelPrintsAndReadsBackAsItself() {
@@ -119,6 +122,7 @@ class RandomModelsTest {
         constants.addAll(Arrays.asList(Audience.values()));
         constants.addAll(Arrays.asList(TokenBinding.values()));
         constants.addAll(Arrays.asList(OAuthProfile.values()));
+        constants.addAll(Arrays.asList(UnitBudget.Renews.Form.values()));
         // the time of a rate: a second or a minute
         constants.addAll(List.of(ChronoUnit.SECONDS, ChronoUnit.MINUTES));
         assertEquals(constants, coverage.constants);

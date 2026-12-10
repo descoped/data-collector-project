@@ -33,7 +33,7 @@ the parts the configuration chooses:
 | Part | What it is | Where it is |
 |---|---|---|
 | The [content store](../glossary.md#content-store) | Where the topics are written. | In the image: `rawdata`, which writes through a provider of its own to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3. |
-| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, and a [block](../glossary.md#block) in force. | `local`, a database in the server's data directory, by default; `postgres`, a plug-in, for several instances. |
+| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, a [block](../glossary.md#block) in force, and what was spent of each budget of a host. | `local`, a database in the server's data directory, by default; `postgres`, a plug-in, for several instances. |
 | The integrity check indexes | One index of each topic that was checked. | The server's data directory. |
 | A secret store | Where the server's bearer token, the content encryption keys, certificate bundles and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager. |
 | The browsers | Lightpanda, which renders pages for the fetcher `browser`; Chromium behind an egress proxy, for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
@@ -701,6 +701,8 @@ does: give Prometheus the token in a file, as the stack's setup `metrics` does w
 | `dc_content_stream_pagination_entry_publish_position_duration`, `dc_content_stream_pagination_page_publish_duration` | `topic` | Histograms of how long a publish and a page's write took. |
 | `dc_host_limit`, `dc_host_in_flight`, `dc_host_spacing_seconds` | `host` | For each host the tasks share: the most requests at once, the requests in flight, and the time between two starts. |
 | `dc_host_limit_cut_total`, `dc_host_pause_total`, `dc_host_block_total`, `dc_host_retry_refused_total` | `host` | The host limiter's cuts, pauses for `Retry-After`, blocks, and failed requests it did not try again. |
+| `dc_host_budget_units`, `dc_host_budget_left`, `dc_host_units_spent_total` | `host`, `window` | For each [budget](../language/api.md#budgets-and-costs) of a host the tasks share: its units, what is left of it now, and the units spent of it. `window` is the budget's window, such as `1h` or `24h fixed`. The units spent count from when the host limiter made the host's gate: they start again from 0 when a host no task used for `data.collector.limits.idle` is dropped, which `rate()` and `increase()` read as a counter's reset. |
+| `dc_host_budget_wait_total`, `dc_host_budget_ended_total` | `host` | Requests that waited for the units of a budget, and tasks whose work on a host a budget ended (`data.collector.limits.budget-wait`). |
 
 The metrics of tasks and hosts appear once a task has run. The metrics of the JVM and the process (`jvm_*`,
 `process_*`) are there too, unless `prometheus.defaultExports.disabled=true`. After a task of 5 entries:

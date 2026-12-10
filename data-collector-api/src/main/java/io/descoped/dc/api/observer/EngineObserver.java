@@ -260,6 +260,28 @@ public interface EngineObserver {
     }
 
     /**
+     * A request waits for the units of a budget of its host to come free ({@code budget n per window}).
+     *
+     * @param host the host
+     * @param wait how long it waits at most, as the budget says when it starts to wait; zero when it waits for the
+     *             answers in flight
+     * @param what the budget, in words: {@code its budget per 1h}
+     */
+    default void hostBudgetWaited(HostEvent host, Duration wait, String what) {
+    }
+
+    /**
+     * A budget of a host ended the run's work there: a request's units would not come free within
+     * {@code data.collector.limits.budget-wait}, or its cost is above the budget. Every later request of the run to the
+     * host fails at once.
+     *
+     * @param host the host
+     * @param what the budget, in words
+     */
+    default void hostBudgetEnded(HostEvent host, String what) {
+    }
+
+    /**
      * A failed request was not tried again: the host's retry budget is spent, or it blocked dc.
      *
      * @param host the host

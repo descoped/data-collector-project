@@ -1,8 +1,16 @@
 package io.descoped.dc.dsl.model.api;
 
+import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Rate;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.dsl.api.AtMost;
+import io.descoped.dc.dsl.api.Budget;
+import io.descoped.dc.dsl.api.BudgetLine;
+import io.descoped.dc.dsl.api.CostAnswer;
+import io.descoped.dc.dsl.api.LeftFrom;
+import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.BlockedBody;
 import io.descoped.dc.dsl.api.BlockedStatus;
 import io.descoped.dc.dsl.api.BusyStatus;
@@ -11,6 +19,7 @@ import io.descoped.dc.dsl.api.LimitLine;
 import io.descoped.dc.dsl.api.StartWith;
 import io.descoped.dc.dsl.model.ModelCodes;
 import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -26,8 +35,10 @@ import java.util.Map;
  * second or a minute), <code>start with</code> once (the parser refuses a second), each status once in
  * <code>busy when status</code> and once in <code>blocked when status</code>, and <code>blocked when body under</code>
  * once. A second line that says what one before it says is reported ({@link ModelCodes#DUPLICATE_LIMIT}) and left
- * out; a number out of its range is reported ({@link ModelCodes#OUT_OF_RANGE}) and read as a stand-in. Whether the
- * lines fit together (a start under its cap, a status not both busy and blocked) is for the checks of the model.
+ * out; a number out of its range is reported ({@link ModelCodes#OUT_OF_RANGE}) and read as a stand-in. The budgets
+ * and the cost lines are read in the order written, each with its own block or reading, the names of headers and the
+ * path of a cost as plain text. Whether the lines fit together (a start under its cap, a status not both busy and
+ * blocked, a budget's window, a cost under its budgets) is for the checks of the model.
  */
 public final class LimitsReader {
 
@@ -54,6 +65,8 @@ public final class LimitsReader {
         Rate rate = null;
         Integer startWith = null;
         Integer under = null;
+        List<UnitBudget> budgets = new ArrayList<>();
+        List<Cost> costs = new ArrayList<>();
         for (LimitLine line : lines) {
             switch (line) {
                 case AtMost limit -> {
@@ -83,10 +96,69 @@ public final class LimitsReader {
                                 + " when body under");
                     }
                 }
+                case Budget budget -> budgets.add(budget(reading, budget));
+                case io.descoped.dc.dsl.api.Cost cost -> costs.add(cost(reading, cost));
             }
         }
         return new Limits(atOnce, rate, startWith, new ArrayList<>(busy.keySet()), new ArrayList<>(blocked.keySet()),
-                under);
+                under, budgets, costs);
+    }
+
+    // a budget: its units, its window and whether it is fixed, and what the source says of it
+    private static UnitBudget budget(Reading reading, Budget budget) {
+        int units = count(reading, budget.units(), Integer.MAX_VALUE, "the units of a budget");
+        HeaderRead left = null;
+        UnitBudget.Renews renews = null;
+        for (BudgetLine line : budget.lines()) {
+            switch (line) {
+                case LeftFrom from -> left = header(reading, from.header());
+                case RenewsFrom from -> renews = new UnitBudget.Renews(header(reading, from.header()),
+                        switch (from.form()) {
+                            case SECONDS -> UnitBudget.Renews.Form.SECONDS;
+                            case EPOCH_SECONDS -> UnitBudget.Renews.Form.EPOCH_SECONDS;
+                            case DATE -> UnitBudget.Renews.Form.DATE;
+                        });
+            }
+        }
+        return new UnitBudget(units, RequestLineReader.duration(reading, budget.window(), "a budget"),
+                budget.fixed(), left, renews);
+    }
+
+    // a cost line: its units, what its answer does, and the requests it holds for
+    private static Cost cost(Reading reading, io.descoped.dc.dsl.api.Cost cost) {
+        int units = units(reading, cost.units(), "the units of a cost");
+        Cost.CostReading answer = switch (cost.answer()) {
+            case null -> null;
+            case CostAnswer.PerItem perItem -> new Cost.PerItem(units(reading, perItem.units(),
+                    "the units of an item of a cost"), QueryReader.query(reading, perItem.query(), null));
+            case CostAnswer.ToldByHeader header -> new Cost.Told(new Cost.HeaderNumber(ValueReader.name(reading,
+                    header.header(), "the header of a cost")));
+            case CostAnswer.ToldByQuery told -> new Cost.Told(new Cost.BodyNumber(QueryReader.query(reading,
+                    told.query(), null)));
+        };
+        String path = cost.path() == null ? null : ValueReader.plain(reading, cost.path(), "the path of a cost");
+        return new Cost(units, answer, cost.method(), path);
+    }
+
+    // the header a number is read from, and the item and key of a structured one
+    private static HeaderRead header(Reading reading, io.descoped.dc.dsl.api.HeaderRead read) {
+        String name = ValueReader.name(reading, read.name(), "the name of a header");
+        if (read.item() == null) {
+            return HeaderRead.of(name);
+        }
+        return new HeaderRead(name, ValueReader.name(reading, read.item(), "the item of a header"),
+                ValueReader.name(reading, read.key(), "the key of an item of a header"));
+    }
+
+    // a number of units, from 0; a stand-in of 0 when it is out of range, which is reported
+    private static int units(Reading reading, IntegerLiteral number, String what) {
+        long count = number.value();
+        if (count < 0 || count > Integer.MAX_VALUE) {
+            reading.report(ModelCodes.OUT_OF_RANGE, number.span(), what + ", " + Reading.shown(number.written())
+                    + ", is not from 0 to " + Integer.MAX_VALUE);
+            return 0;
+        }
+        return (int) count;
     }
 
     // whether a line is the first of its kind in the block; a second is reported

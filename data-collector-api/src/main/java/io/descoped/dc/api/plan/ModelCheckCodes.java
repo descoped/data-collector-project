@@ -164,6 +164,40 @@ public final class ModelCheckCodes {
     public static final String LIMITS_RESERVED_STATUS = "limits.reserved-status";
 
     /**
+     * The window of a {@code budget} under 1m, over 24h or not whole minutes, or a fixed one whose length does not
+     * divide a day, so its windows could not start at multiples of it from midnight UTC.
+     */
+    public static final String LIMITS_BUDGET_WINDOW = "limits.budget-window";
+
+    /**
+     * Two budgets of one window in one block of limits: a window has one budget.
+     */
+    public static final String LIMITS_DUPLICATE_BUDGET = "limits.duplicate-budget";
+
+    /**
+     * A {@code cost} line in a block of limits without a budget: it would do nothing.
+     */
+    public static final String LIMITS_COST_WITHOUT_BUDGET = "limits.cost-without-budget";
+
+    /**
+     * A {@code cost} above the smallest budget of its block: such a request could never start.
+     */
+    public static final String LIMITS_COST_ABOVE_BUDGET = "limits.cost-above-budget";
+
+    /**
+     * The path of a {@code cost} line that is not a path: not led by {@code /}, with a {@code ?} or a {@code #}, or a
+     * {@code **} not at its end.
+     */
+    public static final String LIMITS_COST_PATH = "limits.cost-path";
+
+    /**
+     * A budget or a cost that reads a header that carries credentials ({@code Authorization},
+     * {@code Proxy-Authorization}, {@code Cookie}, {@code Set-Cookie}, {@code WWW-Authenticate} or
+     * {@code Proxy-Authenticate}) for a number of units.
+     */
+    public static final String LIMITS_SECRET_HEADER = "limits.secret-header";
+
+    /**
      * The model is larger than the checks follow: more steps along its call paths than {@link ModelChecks#MAX_STEPS},
      * or an address deeper than {@link ModelChecks#MAX_DEPTH}.
      */

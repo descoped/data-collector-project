@@ -45,6 +45,61 @@ Specification
           busyWhen [420]
           blockedWhen [451]
           blockedUnder 2
+          budgets
+            UnitBudget
+              units 5000
+              window PT1H
+              fixed true
+              left
+                HeaderRead
+                  header "RateLimit"
+                  item "default"
+                  key "r"
+              renews
+                Renews
+                  from
+                    HeaderRead
+                      header "X-Reset"
+                      item null
+                      key null
+                  form EPOCH_SECONDS
+          costs
+            Cost
+              units 1
+              reading
+                PerItem
+                  units 1
+                  query
+                    LanguageQuery
+                      language "jq"
+                      text ".results[]"
+                      input null
+                      bindings {}
+              method null
+              path null
+            Cost
+              units 0
+              reading
+                Told
+                  read
+                    HeaderNumber
+                      header "X-Cost"
+              method "post"
+              path "/graphql"
+            Cost
+              units 1
+              reading
+                Told
+                  read
+                    BodyNumber
+                      query
+                        LanguageQuery
+                          language "jq"
+                          text ".cost"
+                          input null
+                          bindings {}
+              method null
+              path "/v1/**"
       limitsFor
         LimitsFor
           origin
@@ -57,6 +112,8 @@ Specification
               busyWhen []
               blockedWhen []
               blockedUnder null
+              budgets []
+              costs []
       signer
         Signer
           provider "hmac"

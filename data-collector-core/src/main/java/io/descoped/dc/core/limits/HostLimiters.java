@@ -3,6 +3,7 @@ package io.descoped.dc.core.limits;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Spent;
 import io.descoped.dc.api.limits.StoredHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -219,7 +220,7 @@ public final class HostLimiters {
                     gate = made(host, rules, places, settings, kept);
                     gates.put(host, gate);
                 }
-                gate.register(run, rules.caps(), places, settings, tell);
+                gate.register(run, rules, places, settings, tell);
                 dropped = dropIdleIfDue(settings.idle());
                 sweep = sweepDue();
             }
@@ -235,7 +236,7 @@ public final class HostLimiters {
         synchronized (this) {
             Gate gate = gates.get(host);
             if (gate != null) {
-                gate.register(run, rules.caps(), places, settings, tell);
+                gate.register(run, rules, places, settings, tell);
                 return gate;
             }
             awaitReleased(host);
@@ -263,7 +264,7 @@ public final class HostLimiters {
                     gate.renewed(first.share(), kept.orElse(null), 0, told);
                 }
             }
-            gate.register(run, rules.caps(), places, settings, tell);
+            gate.register(run, rules, places, settings, tell);
             dropped = dropIdleIfDue(settings.idle());
             sweep = sweepDue();
         }
@@ -324,8 +325,45 @@ public final class HostLimiters {
             return new Gate(host, rules, places, settings, seeds.split(), clocks);
         }
         StoredHost state = kept.get();
-        return new Gate(host, rules, places, settings, seeds.split(), clocks, learned(state),
+        Gate gate = new Gate(host, rules, places, settings, seeds.split(), clocks, learned(state),
                 state.block() == null ? "" : state.block().reason());
+        gate.restore(state.spent().stream().map(HostLimiters::kept).toList(),
+                state.holdUntil() == null ? Long.MIN_VALUE : state.holdUntil().toEpochMilli());
+        return gate;
+    }
+
+    // what a store keeps of a budget, as the gate counts it
+    private static Spending.Kept kept(Spent spent) {
+        long millis = spent.bucket().toMillis();
+        long[] units = spent.units().stream().mapToLong(Long::longValue).toArray();
+        return new Spending.Kept(new Spending.Key(spent.window(), spent.fixed()),
+                new UnitWindow.Buckets(Math.floorDiv(spent.first().toEpochMilli(), millis), millis, units),
+                spent.sourceLeft() == null ? -1 : spent.sourceLeft(),
+                spent.sourceAt() == null ? 0 : spent.sourceAt().toEpochMilli(),
+                spent.sourceEnds() == null ? 0 : spent.sourceEnds().toEpochMilli());
+    }
+
+    // what a gate counts of a budget, as a store keeps it: the buckets from the first with units to the last
+    private static Spent spent(Spending.Kept kept) {
+        UnitWindow.Buckets buckets = kept.buckets();
+        long[] units = buckets.units();
+        int from = 0;
+        while (from < units.length && units[from] == 0) {
+            from++;
+        }
+        int to = units.length;
+        while (to > from && units[to - 1] == 0) {
+            to--;
+        }
+        List<Long> counted = new ArrayList<>(to - from);
+        for (int i = from; i < to; i++) {
+            counted.add(units[i]);
+        }
+        boolean said = kept.sourceLeft() >= 0;
+        return new Spent(kept.key().window(), kept.key().fixed(),
+                Instant.ofEpochMilli(Math.multiplyExact(buckets.first() + from, buckets.millis())),
+                Duration.ofMillis(buckets.millis()), counted, said ? kept.sourceLeft() : null,
+                said ? Instant.ofEpochMilli(kept.sourceAt()) : null, said ? Instant.ofEpochMilli(kept.sourceEnds()) : null);
     }
 
     // drops the gates idle for the time: on a shared store each has its lease given back, else each is handed to be
@@ -402,14 +440,15 @@ public final class HostLimiters {
     }
 
     /**
-     * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once. A block
-     * the store keeps of a host the registry has no gate for is ended in the store; on a shared store, the block is
-     * ended in the host's budget too, and the other instances end it at their next renewal. Logged at INFO, by the
-     * host's name alone.
+     * Ends the block in force of a host now, as its cool-down would: the next attempt probes it at 1 at once; and a hold
+     * of its budgets (a long {@code Retry-After}), so the next attempt probes whether the quota is still spent. A block
+     * or a hold the store keeps of a host the registry has no gate for is ended in the store; on a shared store, the
+     * block is ended in the host's budget too, and the other instances end it at their next renewal. Logged at INFO, by
+     * the host's name alone.
      *
      * @param host the host, in any case
-     * @return whether a block was in force and is ended; {@code false} also when the registry holds nothing for the
-     * host
+     * @return whether a block or a hold was in force and is ended; {@code false} also when the registry holds nothing
+     * for the host
      * @throws IllegalStateException when the block kept of a host without a gate, or the block of a shared budget,
      *                               cannot be ended in the store
      */
@@ -421,7 +460,7 @@ public final class HostLimiters {
         }
         boolean cleared = clear(key);
         if (cleared) {
-            LOG.info("The block of the host {} is cleared: its next attempt probes it", key);
+            LOG.info("The block or hold of the host {} is cleared: its next attempt probes it", key);
         }
         return cleared;
     }
@@ -476,7 +515,7 @@ public final class HostLimiters {
             }
             Instant now = clocks.wall().instant();
             Optional<StoredHost> kept = handed != null ? fresh(handed.state()) : read(host, false);
-            if (kept.isEmpty() || !kept.get().blockedAt(now)) {
+            if (kept.isEmpty() || !kept.get().blockedAt(now) && !heldAt(kept.get(), now)) {
                 return false;
             }
             Pending write;
@@ -485,7 +524,7 @@ public final class HostLimiters {
                     // a gate was made, or a write of the host was handed or done, since it was read: look again
                     continue;
                 }
-                write = new Pending(kept.get().withoutBlock().writtenAt(now), store.get());
+                write = new Pending(kept.get().withoutBlock().withoutHold().writtenAt(now), store.get());
                 pending.put(host, write);
             }
             try {
@@ -883,8 +922,9 @@ public final class HostLimiters {
                 case Gate.Change.Pause(var lasts, var why) -> LOG.info("The host {} is paused for {} ms: {}", host,
                         lasts.toMillis(), why);
                 case Gate.Change.Blocked(var why, _) -> LOG.info("The host {} blocked dc: {}", host, why);
-                case Gate.Change.Window _ -> {
-                    // never on a renewal: the windows it ends wait in the controller for a run to tell them to
+                case Gate.Change.Window _, Gate.Change.BudgetEnded _, Gate.Change.BudgetWait _, Gate.Change.Held _ -> {
+                    // never on a renewal: the windows it ends wait in the controller for a run to tell them to, and a
+                    // budget ends a run's work only as an attempt of the run waits
                 }
             }
         }
@@ -1058,6 +1098,11 @@ public final class HostLimiters {
         }
     }
 
+    // whether a state holds a hold of its budgets in force at a time
+    private static boolean heldAt(StoredHost state, Instant now) {
+        return state.holdUntil() != null && state.holdUntil().isAfter(now);
+    }
+
     // a time so long before another, or the least time there is
     private static Instant before(Instant now, Duration distance) {
         try {
@@ -1102,7 +1147,8 @@ public final class HostLimiters {
                 learned.ceiling() == NONE ? null : Math.max(1, learned.ceiling()),
                 learned.baselineNanos() < 0 ? null : Duration.ofNanos(learned.baselineNanos()), kept,
                 Math.max(0, learned.blocks()), learned.blocked() ? clocks.wallOf(learned.lastBlockNanos()) : null,
-                clocks.wall().instant());
+                clocks.wall().instant(), keep.spent().stream().map(HostLimiters::spent).toList(),
+                keep.holdUntil() == Long.MIN_VALUE ? null : Instant.ofEpochMilli(keep.holdUntil()));
     }
 
     // what the store keeps of a host, as the health shows it: nothing in flight, no run
@@ -1112,7 +1158,7 @@ public final class HostLimiters {
         HostState.BlockState blocked = block == null || !block.until().isAfter(now) ? null
                 : new HostState.BlockState(block.why(), Duration.between(now, block.until()), block.count());
         return new HostState(host, state.limit(), 0, 0, Duration.ZERO, Duration.ZERO, blocked, 0, 0,
-                state.ceiling(), true, null, 0, false);
+                state.ceiling(), true, null, 0, false, List.of());
     }
 
     private static String lower(String host) {

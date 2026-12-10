@@ -4,6 +4,7 @@ import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.Lease;
+import io.descoped.dc.api.limits.Spent;
 import io.descoped.dc.api.limits.StoredHost;
 import org.junit.jupiter.api.Test;
 
@@ -107,13 +108,21 @@ public abstract class HostStateStoreContract {
     }
 
     private static StoredHost state(int limit, Instant written) {
-        return new StoredHost(limit, null, null, null, null, 0, null, written);
+        return new StoredHost(limit, null, null, null, null, 0, null, written, List.of(), null);
+    }
+
+    private static StoredHost spent(Instant written) {
+        return new StoredHost(2, null, null, null, null, 0, null, written, List.of(
+                new Spent(Duration.ofHours(1), false, written.minus(Duration.ofMinutes(30)), Duration.ofMinutes(1),
+                        List.of(12L, 0L, 40L), 310L, written, written.plus(Duration.ofMinutes(30))),
+                new Spent(Duration.ofDays(1), true, written.minus(Duration.ofHours(3)), Duration.ofDays(1),
+                        List.of(900L), null, null, null)), written.plus(Duration.ofHours(1)));
     }
 
     private static StoredHost full(Instant written) {
         return new StoredHost(4, 4, 2, Duration.ofMillis(12),
                 new StoredHost.Block(written.plus(Duration.ofMinutes(15)), "BLOCKED", "a cf-mitigated header", 2),
-                2, written, written);
+                2, written, written, List.of(), null);
     }
 
     @Test
@@ -136,6 +145,22 @@ public abstract class HostStateStoreContract {
             assertEquals(Optional.empty(), store.load("a.test"));
             assertEquals(List.of("b.test"), store.hosts());
             assertEquals(1, store.count());
+        }
+    }
+
+    // the units spent of two budgets, one with the source's word, and a hold: kept as they were saved, and a hold
+    // in force keeps a stale host
+    @Test
+    void thatWhatWasSpentOfABudgetAndAHoldAreKept() {
+        try (HostStateStore store = store(10)) {
+            StoredHost spent = spent(T0);
+            store.save("quota.test", spent);
+            assertEquals(Optional.of(spent), store.load("quota.test"), "every bucket, the word and the hold");
+            store.save("old.test", state(1, T0));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofMinutes(5))));
+            assertEquals(List.of("quota.test"), store.hosts(), "a hold in force is kept");
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
+            assertEquals(List.of(), store.hosts(), "and forgotten once it ended");
         }
     }
 
@@ -344,7 +369,7 @@ public abstract class HostStateStoreContract {
             kept = store.update("a.test", UnaryOperator.identity());
             assertEquals(state(3, T0.plusSeconds(1)), kept.state());
             assertEquals(List.of(lease("one", 1, 2, 1, null, T0)), kept.leases(), "a save keeps the leases");
-            StoredHost lower = new StoredHost(1, 1, 1, null, null, 1, T0, T0.plusSeconds(2));
+            StoredHost lower = new StoredHost(1, 1, 1, null, null, 1, T0, T0.plusSeconds(2), List.of(), null);
             assertEquals(lower, store.update("a.test", budget -> new Budget(lower, budget.leases())).state());
             assertTrue(store.delete("a.test"));
             assertEquals(Budget.EMPTY, store.update("a.test", UnaryOperator.identity()), "the leases are forgotten too");

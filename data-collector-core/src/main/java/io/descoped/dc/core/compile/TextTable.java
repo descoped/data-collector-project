@@ -351,6 +351,19 @@ final class TextTable {
      * @param text     its text
      */
     void query(StepAddress at, QueryLanguage language, String text) {
+        query(at, QUERY_TEXT, language, text);
+    }
+
+    /**
+     * Compiles a query, once for its language and its text, reported at a field of its own: the query of a cost line
+     * of the limits, which has no address.
+     *
+     * @param at       the address of the query, or {@code null}
+     * @param field    the field a failure is reported at
+     * @param language its language
+     * @param text     its text
+     */
+    void query(StepAddress at, String field, QueryLanguage language, String text) {
         Map<String, CompiledQuery> texts = queries.computeIfAbsent(language.name(), name -> new LinkedHashMap<>());
         if (text == null || texts.containsKey(text)) {
             return;
@@ -358,12 +371,12 @@ final class TextTable {
         try {
             texts.put(text, Objects.requireNonNull(language.compile(text), "compiled query"));
         } catch (QuerySyntaxException e) {
-            report(at, QUERY_TEXT, QueryCodes.SYNTAX, range(e.range()), "The " + language.title() + " \"" + text
+            report(at, field, QueryCodes.SYNTAX, range(e.range()), "The " + language.title() + " \"" + text
                     + "\" does not compile: " + e.problem());
         } catch (RuntimeException e) {
             // a provider that fails otherwise: its message is not shown, since it may hold anything, so the class of
             // the failure alone says what went wrong
-            report(at, QUERY_TEXT, QueryCodes.SYNTAX, null, "The " + language.title() + " \"" + text
+            report(at, field, QueryCodes.SYNTAX, null, "The " + language.title() + " \"" + text
                     + "\" does not compile: the language failed with " + e.getClass().getName());
         }
     }
