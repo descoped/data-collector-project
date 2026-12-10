@@ -373,7 +373,7 @@ limits of the host.
 
 dc's own fetcher, `http`, gets what the server sends. Some sites make their text or their links with scripts, which
 only a browser runs. For those, the crawl names the [fetcher](../glossary.md#fetcher) `browser`
-([`browser 1`](../../data-collector-fetcher-browser/docs/browser.md)), which renders each
+([`browser 1`](../../plugins/data-collector-fetcher-browser/docs/browser.md)), which renders each
 HTML page in Lightpanda, a headless browser that runs in containers of its own:
 
 ```text

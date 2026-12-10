@@ -4,7 +4,7 @@ Content store provider `rawdata`: dc publishes content to [rawdata-client](https
 topics, optionally encrypted. The rawdata provider dc ships with (`filesystem`, `postgres`, `gcs`, `s3`, and the built-in `memory` and `discard`) is chosen
 with `rawdata.client.provider`.
 
-JPMS module: `io.descoped.dc.content.rawdata`. Part of [Data Collector](../README.md); built and released with the
+JPMS module: `io.descoped.dc.content.rawdata`. Part of [Data Collector](../../README.md); built and released with the
 whole repository.
 
 ## Content encryption
@@ -37,7 +37,7 @@ its UTF-8:
 3. the position;
 4. the content's name in the message (`manifest.json` for the manifest).
 
-See [Security](../docs/user/security.md#encryption-of-content) for every provider and for changing keys.
+See [Security](../../docs/user/security.md#encryption-of-content) for every provider and for changing keys.
 
-- [Configuration](../docs/user/configuration.md)
-- [Architecture](../docs/developer/architecture.md)
+- [Configuration](../../docs/user/configuration.md)
+- [Architecture](../../docs/developer/architecture.md)

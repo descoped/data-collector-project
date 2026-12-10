@@ -33,14 +33,14 @@
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
         <module>data-collector-simulators</module>
-        <module>data-collector-content-store-discarding</module>
-        <module>data-collector-content-store-rawdata</module>
-        <module>data-collector-query-css</module>
-        <module>data-collector-limits-postgres</module>
-        <module>data-collector-fetcher-browser</module>
+        <module>plugins/data-collector-content-store-discarding</module>
+        <module>plugins/data-collector-content-store-rawdata</module>
+        <module>plugins/data-collector-query-css</module>
+        <module>plugins/data-collector-limits-postgres</module>
+        <module>plugins/data-collector-fetcher-browser</module>
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
-        <module>data-collector-connector-sharepoint</module>
+        <module>plugins/data-collector-connector-sharepoint</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
         <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->

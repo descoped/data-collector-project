@@ -116,7 +116,7 @@ and the [`uses` line](../glossary.md#uses-line) names every feature the text use
 | [`jq 1`](../language/jq.md) | query language | Queries of JSON. |
 | [`xpath 1`](../language/xpath.md) | query language | Queries of XML. |
 | [`regex 1`](../language/regex.md) | query language | Regular expressions on a text. |
-| [`css 1`](../../data-collector-query-css/docs/css.md) | query language | CSS selectors on HTML. |
+| [`css 1`](../../plugins/data-collector-query-css/docs/css.md) | query language | CSS selectors on HTML. |
 
 A plug-in a deployment installs is a feature too: a query language, a provider of functions, a provider of signers or
 a fetcher. The server's image has the fetcher `browser`. The server lists the features it has, and gives a document of

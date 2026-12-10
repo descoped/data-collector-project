@@ -404,9 +404,9 @@ A plug-in is code that runs with the server's rights. Install only plug-ins you 
 Mount the plug-ins on the folder:
 
 ```sh
-mkdir -p plugins/limits-postgres
-cp data-collector-limits-postgres-*.jar plugins/limits-postgres/
-docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/plugins:/opt/dc/plugins:ro" ... data-collector:dev
+mkdir -p dc-plugins/limits-postgres
+cp data-collector-limits-postgres-*.jar dc-plugins/limits-postgres/
+docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/dc-plugins:/opt/dc/plugins:ro" ... data-collector:dev
 ```
 
 or build an image of your own that holds them:
@@ -429,13 +429,13 @@ Exception in thread "main" io.descoped.dc.server.plugins.PluginException: data.c
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
 ```
 
-The connector `sharepoint` ([`sharepoint 1`](../../data-collector-connector-sharepoint/docs/sharepoint.md)) is a plug-in of this repository that the image does
+The connector `sharepoint` ([`sharepoint 1`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.md)) is a plug-in of this repository that the image does
 not ship. Build its jar and add it as above, in a folder `connector-sharepoint`; it needs no library beside it:
 
 ```sh
-./mvnw package -pl data-collector-connector-sharepoint -am -DskipTests
-mkdir -p plugins/connector-sharepoint
-cp data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar plugins/connector-sharepoint/
+./mvnw package -pl plugins/data-collector-connector-sharepoint -am -DskipTests
+mkdir -p dc-plugins/connector-sharepoint
+cp plugins/data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar dc-plugins/connector-sharepoint/
 ```
 
 What a plug-in author must know is in [The SDK](../developer/sdk.md).
@@ -532,9 +532,9 @@ The store `postgres` is a plug-in, which the image does not ship, and no release
 jar from the tag of the image's version (`v<version>`), and add it as a [plug-in](#adding-plug-ins):
 
 ```sh
-./mvnw package -pl data-collector-limits-postgres -am -DskipTests
-mkdir -p plugins/limits-postgres
-cp data-collector-limits-postgres/target/data-collector-limits-postgres-*.jar plugins/limits-postgres/
+./mvnw package -pl plugins/data-collector-limits-postgres -am -DskipTests
+mkdir -p dc-plugins/limits-postgres
+cp plugins/data-collector-limits-postgres/target/data-collector-limits-postgres-*.jar dc-plugins/limits-postgres/
 ```
 
 The PostgreSQL driver and the secrets client are in the image. Then give each instance the same store:

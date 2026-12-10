@@ -221,6 +221,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   and their own code only; a case gives a parameter (`parameter`) and tells how a run ended (`Ending.isFailed()`,
   `isCompleted()`) without a class of core. SharePoint's tests run on the kit alone, against its own simulated tenant
   and Entra ID login, and its guide and reference are in its module (`docs/sharepoint.md`).
+- The plug-ins of this repository are under `plugins/`: `plugins/data-collector-content-store-discarding`,
+  `-content-store-rawdata`, `-query-css`, `-limits-postgres`, `-fetcher-browser` and `-connector-sharepoint`. Their
+  module names, artifact ids and packages are the same; a build of one names its folder, as
+  `./mvnw package -pl plugins/data-collector-limits-postgres -am`.
 - A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
   repository writes a plug-in, on the published plug-in API, test kit and BOM alone, with its contract, its documents
   and a run of a text that uses it. CI builds it after the reactor; [writing a plug-in] starts from it.

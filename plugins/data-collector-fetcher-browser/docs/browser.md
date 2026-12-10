@@ -14,9 +14,9 @@ This document is the reference of `browser 1`, the fetcher that renders a page i
 it. It tells how a text names the fetcher, what each option does, and which mistakes dc reports. It is for people who
 write specifications for sites whose pages are made by scripts, and for crawls of such sites. How to run the browsers
 beside dc, and what changes in a crawl with them, is in the guide
-[Crawling: pages made by scripts](../../docs/user/crawling.md#pages-made-by-scripts-the-browser).
+[Crawling: pages made by scripts](../../../docs/user/crawling.md#pages-made-by-scripts-the-browser).
 
-The fetcher is a [plug-in](../../docs/glossary.md#plug-in) that the server image ships. A text that uses it names it
+The fetcher is a [plug-in](../../../docs/glossary.md#plug-in) that the server image ships. A text that uses it names it
 on its `uses` line, as in `uses api 1, crawl 1, browser 1`, and names it where a request or a crawl is fetched:
 
 ```dc
@@ -27,9 +27,9 @@ crawl site "/" {
 }
 ```
 
-`fetch with` is a word of [`api 1`](../../docs/language/api.md); a crawl takes it ([crawl 1](../../docs/language/crawl.md)).
+`fetch with` is a word of [`api 1`](../../../docs/language/api.md); a crawl takes it ([crawl 1](../../../docs/language/crawl.md)).
 A journey opens its browser session through the same fetcher, with `engine = 'chromium'`
-([journey 1](../../docs/language/journey.md)).
+([journey 1](../../../docs/language/journey.md)).
 
 ## Grammar
 

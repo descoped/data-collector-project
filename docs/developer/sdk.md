@@ -65,7 +65,7 @@ content store). The server and the plug-ins it
 ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
 `descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
 `discarding` and the store of host state `postgres` are built from the tag of the version, for example
-`./mvnw package -pl data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
+`./mvnw package -pl plugins/data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|

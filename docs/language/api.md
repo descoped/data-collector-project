@@ -28,7 +28,7 @@ specifications. [Writing a specification](../user/specifications.md) builds one 
 `api` stands on [the core](core.md), whose words, values and rules it uses. A specification that collects from an API
 names it in its [uses line](../glossary.md#uses-line), with the query languages it reads answers with:
 `uses api 1, jq 1`. Each [query language](../glossary.md#query-language) is a feature of its own, with a document of
-its own: [`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md) and [`css`](../../data-collector-query-css/docs/css.md). Logins are the feature
+its own: [`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md) and [`css`](../../plugins/data-collector-query-css/docs/css.md). Logins are the feature
 [`auth`](auth.md), which adds the line `auth name` to a request and a feed. A crawl of a web site is a function of the
 feature [`crawl`](crawl.md), and a login in a browser a function of [`journey`](journey.md). Both build on `api` and
 take its source, the source's headers and its limits.

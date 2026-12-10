@@ -87,7 +87,7 @@ writes it at a new position, its new eTag's, and the old item keeps the parts wr
 
 ## The specification
 
-The example is `data-collector-connector-sharepoint/specs/sharepoint.dc`:
+The example is `plugins/data-collector-connector-sharepoint/specs/sharepoint.dc`:
 
 ```dc
 specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
@@ -169,12 +169,12 @@ again from its start, fails the run; another drive or list may resync once in th
 ## Setting it up
 
 In Entra, the tenant's administrator registers an app, gives it a client secret (or a certificate, with `client
-certificate` and `audience token endpoint`: [Logins](../../docs/user/logins.md)), and grants it the application permission
+certificate` and `audience token endpoint`: [Logins](../../../docs/user/logins.md)), and grants it the application permission
 `Sites.Read.All` with admin consent, or `Sites.Selected` and a `read` grant for each site it may read.
 
 | Setting | Value |
 |---|---|
-| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](../../docs/user/operations.md#adding-plug-ins)) |
+| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](../../../docs/user/operations.md#adding-plug-ins)) |
 | `data.collector.credentials.sharepoint-client-secret.issuers` | `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
 | `spec.entra.clientId` | the app's client id |
@@ -186,7 +186,7 @@ certificate` and `audience token endpoint`: [Logins](../../docs/user/logins.md))
 
 The block, the words, the word it takes of `auth` and the codes of `sharepoint 1`, written from the connector's own
 tables. Its JSON document, for tools, is [`sharepoint-1.json`](sharepoint-1.json), and its TextMate grammar, which
-colours its words beside [`dc.tmLanguage.json`](../../docs/language/dc.tmLanguage.json), is
+colours its words beside [`dc.tmLanguage.json`](../../../docs/language/dc.tmLanguage.json), is
 [`sharepoint.tmLanguage.json`](sharepoint.tmLanguage.json).
 
 <!-- generated blocks -->

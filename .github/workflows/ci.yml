@@ -125,7 +125,7 @@ jobs:
           exit 1
 
       # Chromium, the browser of a journey's session, from chromedp/headless-shell pinned by digest and unchanged, as an
-      # operator runs it: behind an egress proxy (Squid, Canonical's image, data-collector-fetcher-browser/src/test/egress)
+      # operator runs it: behind an egress proxy (Squid, Canonical's image, plugins/data-collector-fetcher-browser/src/test/egress)
       # that lets through the test's site alone and refuses loopback, private, link-local, shared and metadata addresses
       # but the site's, restarted by Docker each time a session ends it, its CDP port on the loopback address only and at
       # a fixed number, which a restart keeps.
@@ -138,7 +138,7 @@ jobs:
           echo "$gateway/32" > "$egress/site-address"
           docker network create dc-browser
           docker run -d --name egress --network dc-browser --add-host=host.docker.internal:host-gateway \
-            -v "$PWD/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
+            -v "$PWD/plugins/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
             -v "$egress/allowed-hosts:/etc/squid/allowed-hosts:ro" -v "$egress/site-address:/etc/squid/site-address:ro" \
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
           docker run -d --name chromium --network dc-browser --restart always -p 127.0.0.1:9223:9222 \

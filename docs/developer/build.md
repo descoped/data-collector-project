@@ -41,8 +41,10 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules, and nothing else. |
+| `plugins/<module>` | The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`), modules of the reactor like the others, each with its documents in its `docs`. Their parent is the root POM, two folders up (`relativePath`). |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
 | `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
+| `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
@@ -457,14 +459,14 @@ environment variable is not set, so a build without them passes. CI starts all t
 | `ChromiumTest` (data-collector-fetcher-browser) | Chromium (`chromedp/headless-shell`) behind a Squid egress proxy | `DC_CHROMIUM_ENDPOINT` (`http://127.0.0.1:9223`), `DC_CHROMIUM_EGRESS` (the proxy as the browser reaches it, `http://egress:3128`), and the two `DC_BROWSER_SITE_*` |
 
 To run them on a workstation, start the services as the steps `Lightpanda` and `Chromium` of `ci.yml` do (the same
-images by digest, the same flags; Squid with `data-collector-fetcher-browser/src/test/egress/squid.conf`), and give the
+images by digest, the same flags; Squid with `plugins/data-collector-fetcher-browser/src/test/egress/squid.conf`), and give the
 same variables. A PostgreSQL 18 on localhost is enough for the first:
 
 ```sh
 docker run -d --name dc-postgres -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD=dc \
     -p 127.0.0.1:5432:5432 postgres:18
 DC_LIMITS_POSTGRES_HOST=localhost DC_LIMITS_POSTGRES_USER=dc DC_LIMITS_POSTGRES_DATABASE=dc \
-    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl data-collector-limits-postgres -am
+    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl plugins/data-collector-limits-postgres -am
 ```
 
 The plug-ins' tests extend the contracts of their kinds (`FetcherContract`, `HostStateStoreContract`, ...), which
