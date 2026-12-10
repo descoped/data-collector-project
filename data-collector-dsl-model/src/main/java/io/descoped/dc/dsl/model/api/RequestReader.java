@@ -1,30 +1,40 @@
 package io.descoped.dc.dsl.model.api;
 
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FeedLine;
 import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Started;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * A request, with its lines ({@link RequestLineReader}) and its steps, and a feed, with its request lines, its start,
- * its steps, its next and its stop. A function is at {@code StepAddress.of(id)} in the source map, from its first
- * word; the start, the next and the stop of a feed are its {@code .part("start")}, {@code .part("next")} and
- * {@code .part("stop")}, each the line, with their fields under them.
+ * its steps, its next, its stop and its carry lines. A function is at {@code StepAddress.of(id)} in the source map,
+ * from its first word; the start, the next and the stop of a feed are its {@code .part("start")}, {@code .part("next")}
+ * and {@code .part("stop")}, and its carry lines {@code .part("carry").index(i)}, each the line, with their fields
+ * under them.
  */
 public final class RequestReader {
 
     private static final String START = "start";
     private static final String NEXT = "next";
     private static final String STOP = "stop";
+    private static final String CARRY = "carry";
+    private static final String RESTART = "restart";
     private static final String QUERY = "query";
 
     private final Reading reading;
@@ -78,6 +88,8 @@ public final class RequestReader {
         Start start = null;
         Next next = null;
         Stop stop = null;
+        List<Carry> carry = new ArrayList<>();
+        Restart restart = null;
         for (FeedLine line : feed.paging()) {
             switch (line) {
                 case io.descoped.dc.dsl.api.Start written -> {
@@ -95,11 +107,22 @@ public final class RequestReader {
                         stop = stop(written, at.part(STOP));
                     }
                 }
+                case io.descoped.dc.dsl.api.Carry written -> carry.add(carry(written, at.part(CARRY)
+                        .index(carry.size())));
+                case io.descoped.dc.dsl.api.Restart written -> {
+                    if (reading.once(seen, RESTART, written.span())) {
+                        reading.put(at.part(RESTART), written.span());
+                        reading.put(at.part(RESTART).part("statuses"), written.span());
+                        restart = new Restart(written.statuses().stream()
+                                .map(status -> Math.clamp(status.value(), 0, 999)).toList());
+                    }
+                }
             }
         }
         // the parser refuses a feed without its start or its next
         return new io.descoped.dc.api.model.api.Feed(id, parameters, url, lines.login(), lines.signer(), lines.fetch(),
-                lines.headers(), lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
+                lines.headers(), lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop,
+                carry, restart);
     }
 
     private Start start(io.descoped.dc.dsl.api.Start start, StepAddress at) {
@@ -120,6 +143,32 @@ public final class RequestReader {
         reading.put(at.part("name"), next.name().span());
         return new Next(next.name().text(), QueryReader.query(reading, next.query(), at.part(QUERY)),
                 ApiReader.add(reading, next, at));
+    }
+
+    private Carry carry(io.descoped.dc.dsl.api.Carry carry, StepAddress at) {
+        reading.put(at, carry.span());
+        reading.put(at.part("name"), carry.name().span());
+        if (carry.started() == null) {
+            return new Carry(carry.name().text(), new CarryQuery(QueryReader.query(reading, carry.query(),
+                    at.part(QUERY))));
+        }
+        Started started = carry.started();
+        Duration minus = null;
+        if (started.minus() != null) {
+            reading.put(at.part("minus"), started.minus().span());
+            minus = RequestLineReader.duration(reading, started.minus(), "the overlap of a carried time");
+        }
+        String pattern = null;
+        if (started.pattern() != null) {
+            reading.put(at.part("pattern"), started.pattern().span());
+            pattern = ValueReader.plain(reading, started.pattern(), "the pattern of a carried time");
+        }
+        String zone = null;
+        if (started.zone() != null) {
+            reading.put(at.part("zone"), started.zone().span());
+            zone = ValueReader.plain(reading, started.zone(), "the zone of a carried time");
+        }
+        return new Carry(carry.name().text(), new CarryStarted(minus, pattern, zone));
     }
 
     private Stop stop(io.descoped.dc.dsl.api.Stop stop, StepAddress at) {

@@ -277,12 +277,37 @@ of its key decides how it starts (`Listing.of`), and which positions each page s
 |---|---|---|
 | none | a new pass from the start | |
 | in a pass | it goes on, at the `next`, or at the page its pass started at; the first page skips up to its `open` entry | `REPLACES`: a new pass; every page skips each position the pass not ended wrote, once, read back from the topic from the `since` of its `pass` record (`TopicState.writtenSince`): every position written in that window, those of other listings too, which a page of this one may give and then skips |
+| ended with carried values | `CARRIED`: a new pass from them, which skips nothing; `FeedLoop` puts each carried parameter in the feed's variables, but one the task gave (`Setup.given`), and a carried paging value is the first page | a new pass from the start |
 | ended | a new pass: a feed reads its last page again and skips the hashes it released, a list the hashes its `end` released (each up to its `last` past `Listing.MOST_RELEASED`, 10,000 positions) | a new pass from the start |
 
 The released hashes are in the state only (the key's summary), never in a record's own fields, so a mark holds them
 once. Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
 in the open page. A skipped entry still runs its steps and holds its slot; the writer discards its content. A page
-every entry of which was skipped is kept without its document.
+every entry of which was skipped is kept without its document. A pass keeps the values carried into it in every summary but its `end`, so a pass that
+goes on sees them again.
+
+**Carried values.** `Functions` reads a feed's `carry` queries on the page whose pass ends there (`Page.endsPass`:
+not cut, and its next gives nothing, its stop holds or it has no items), before the page's steps are told done, and
+fails the run when one finds nothing (`carry.missing`) or is longer than 64 KiB (`carry.too-long`). `Listing.end`
+writes them in the `end` record as `carry`, with the page it ended at beside it when that page had no items. A dry
+run reads none.
+
+**A carried time.** A feed that carries `started` gives its pass the time of the worker's clock (`Listing.starts`,
+`Setup.clock`); the pass keeps it in every summary but its `end`, so a pass that goes on keeps the time it started
+at. `PageTopic` writes `passAt` in the summary of such a pass record, where the pass started in the page topic (the
+id of the page topic's last message when the run started, and the records the run wrote before it), and carries it
+on to the pass's later records. A pass from a carried time with an overlap reads the page topic back from there
+(`TopicState.releasedSince`) and skips each position the `page` records of that key released, once
+(`Listing.overlaps`); its own pages release every position they list, skipped or not, so the pass after it skips
+them too. `FunctionShape` checks the pattern and the zone, and that the pattern writes one width over two years.
+
+**Starting over.** A feed with a restart line marks the first page of a pass from what an earlier pass left (`END`,
+`CARRIED`, `RESUMES`; `Listing.fromEarlierPass`) restartable; `Functions` sends it with a request that also accepts
+the restart statuses and throws `Restarted` on one of them, before the page's steps. `FeedLoop` catches it, makes the
+new pass (`Listing.restart`, `From.RESTART`, its `pass` record with the `status`): from the pass's start
+(`Listing.passStart`, which the summaries of a feed with a restart line keep as `start`) with its carried values and
+time when a pass that goes on was refused at a later page, else from the feed's start without them; it skips what the
+refused pass wrote, as a replacing pass does (`TopicState.writtenSince`), and its first page is not restartable.
 
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,

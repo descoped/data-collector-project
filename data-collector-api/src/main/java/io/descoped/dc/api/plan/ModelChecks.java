@@ -13,6 +13,7 @@ import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.OAuthProfile;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.model.auth.TokenBinding;
+import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 
 import java.net.URI;
@@ -160,7 +161,12 @@ public final class ModelChecks {
                     "The start function " + start.id() + " takes parameters, and nothing calls it to give them: a"
                     + " value a task gives is a parameter of the specification");
         }
-        Set<String> reached = CallPaths.follow(model.functions(), start, findings);
+        Set<String> reached = new HashSet<>(CallPaths.follow(model.functions(), start, findings));
+        if (start instanceof Journey) {
+            // a crawl beside a journey, the start, runs once the journey has ended
+            model.functions().values().stream().filter(Crawl.class::isInstance).map(Function::id)
+                    .forEach(reached::add);
+        }
         if (!findings.isTooLarge()) {
             for (String id : model.functions().keySet()) {
                 if (!reached.contains(id)) {

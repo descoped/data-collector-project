@@ -1,0 +1,63 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)",
+  "value": [
+    {
+      "id": "02-plan",
+      "name": "plan.txt",
+      "eTag": "\"{02-plan},4\"",
+      "cTag": "\"c:{02-plan},4\"",
+      "lastModifiedDateTime": "2026-12-04T13:05:00Z",
+      "size": 2304,
+      "file": {
+        "mimeType": "text/plain"
+      },
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "root",
+        "path": "/drive/root:"
+      }
+    },
+    {
+      "id": "05-notes",
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "root"
+      },
+      "deleted": {
+        "state": "deleted"
+      }
+    },
+    {
+      "id": "01-reports",
+      "name": "Reports",
+      "eTag": "\"{01-reports},2\"",
+      "cTag": "\"c:{01-reports},2\"",
+      "lastModifiedDateTime": "2026-12-05T07:30:00Z",
+      "folder": {
+        "childCount": 3
+      },
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "root",
+        "path": "/drive/root:"
+      }
+    },
+    {
+      "id": "06-q1",
+      "name": "q1.pdf",
+      "eTag": "\"{06-q1},1\"",
+      "cTag": "\"c:{06-q1},1\"",
+      "lastModifiedDateTime": "2026-12-05T07:30:00Z",
+      "size": 76800,
+      "file": {
+        "mimeType": "application/pdf"
+      },
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "01-reports",
+        "path": "/drive/root:"
+      }
+    }
+  ],
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?token=delta-2"
+}

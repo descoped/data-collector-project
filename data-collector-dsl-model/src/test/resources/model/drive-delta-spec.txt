@@ -1,0 +1,90 @@
+Specification
+  id "DRIVE-DELTA"
+  name "Collect the changes of a drive by its delta"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+  topic
+    Template "drive-changes"
+  parameters
+    "drive"
+      Template "drive-1"
+  source
+    Source
+      url
+        Template "https://graph.microsoft.com/v1.0"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
+      limits null
+      limitsFor []
+      signer null
+  logins []
+  functions
+    Feed
+      id "changes"
+      parameters []
+      url
+        Template "${link}"
+      login null
+      signer null
+      fetch null
+      headers {}
+      retry null
+      accept []
+      start
+        Start
+          name "link"
+          value
+            Template "https://graph.microsoft.com/v1.0/drives/${drive}/root/delta"
+          url null
+          query null
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".value[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".id + \"@\" + (.eTag // \"deleted\")"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "item"
+              state {}
+      next
+        Next
+          name "link"
+          query
+            LanguageQuery
+              language "jq"
+              text ".\"@odata.nextLink\""
+              input null
+              bindings {}
+          add 0
+      stop null
+      carry
+        Carry
+          name "link"
+          value
+            CarryQuery
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".\"@odata.deltaLink\""
+                  input null
+                  bindings {}
+      restart
+        Restart
+          statuses [410]
+  start "changes"

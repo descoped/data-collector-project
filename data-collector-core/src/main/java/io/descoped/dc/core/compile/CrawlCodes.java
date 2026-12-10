@@ -11,7 +11,8 @@ public final class CrawlCodes {
 
     /**
      * A crawl beside another function: a crawl owns the order of its topic and of its pages, so it is the only
-     * function of its specification.
+     * function of its specification, but for a browser journey, its start, with no steps on its page, that gives the
+     * crawl's login its session ({@code auth name from journey}).
      */
     public static final String NOT_ALONE = "crawl.not-alone";
 

@@ -459,6 +459,27 @@ Specification
               bindings
                 "a" "a"
                 "b" "token"
+      carry
+        Carry
+          name "from"
+          value
+            CarryQuery
+              query
+                LanguageQuery
+                  language "jq"
+                  text ".delta"
+                  input null
+                  bindings {}
+        Carry
+          name "start"
+          value
+            CarryStarted
+              minus PT10M
+              pattern "uuuu-MM-dd HH:mm"
+              zone "Europe/Oslo"
+      restart
+        Restart
+          statuses [410, 404]
     Feed
       id "stream-loop"
       parameters ["folder"]
@@ -501,6 +522,8 @@ Specification
               bindings {}
           add 0
       stop null
+      carry []
+      restart null
     Request
       id "stream"
       parameters []

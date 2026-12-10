@@ -1,0 +1,20 @@
+specification CHANGED-RECORDS "Collect the records changed since the pass before, with an overlap" {
+  uses api 1, jq 1
+  topic "changed-records"
+  parameter since = "2026-12-01T00:00:00Z"
+
+  source "https://records.example.test/api/v1" {
+    header accept = "application/json"
+  }
+
+  // each pass asks for the records changed since the pass before it started, less ten minutes for a change the
+  // source shows late; what the pass before listed in those ten minutes is not written again
+  feed changed "/records?changed-since=${since}&page=${page}" {
+    start page = 1
+    items jq '.records[]' key jq '.id + "@" + (.version | tostring)' {
+      store record
+    }
+    next page = jq '.nextPage'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
+  }
+}

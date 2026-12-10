@@ -249,6 +249,20 @@ its call path from the start function, and its records in the page topic: a `pas
 after each page a feed keeps, and an `end` after its last entry. A later run resumes each listing by its own records.
 See [Concepts](user/concepts.md#pages-page-marks-and-resume). Code: `Listing`.
 
+### Pass
+
+One traversal of a [listing](#listing) from its start, or from the values the pass before it carried, to its end,
+possibly over several runs: a run that stops in a pass leaves it open, and the next run goes on with it. Its `pass`
+record says where it is from, and its `end` record holds what it carries. See
+[Concepts](user/concepts.md#pages-page-marks-and-resume).
+
+### Carried value
+
+A value a feed's pass ends with, read by a `carry` line on the page where the pass ends and kept in its `end` record,
+which the next pass starts from: a delta link as the first page, or a time as a parameter of the specification;
+`carry name = started minus 10m` carries the time the pass started, less an overlap, whose positions the next pass
+skips. A value the task gives the parameter wins for that run. See [api](language/api.md#carried-values). Code: `Carry`.
+
 ### Page mark
 
 What says where a feed is: the mark of the record of a page in the page topic, under the content key `mark` beside the

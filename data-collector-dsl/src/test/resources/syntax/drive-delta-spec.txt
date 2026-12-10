@@ -1,0 +1,102 @@
+SpecificationFile 0-828 1:1
+  specification Specification 0-827 1:1
+    id Name 14-25 1:15 text="DRIVE-DELTA" written="DRIVE-DELTA"
+    name StringLiteral 26-71 1:27 written="\"Collect the changes of a drive by its delta\""
+      parts
+        TextPart 27-70 1:28 written="Collect the changes of a drive by its delta" text="Collect the changes of a drive by its delta"
+    uses Uses 76-92 2:3
+      features
+        FeatureUse 81-86 2:8
+          feature Name 81-84 2:8 text="api" written="api"
+          version VersionLiteral 85-86 2:12 written="1" major=1 minor=0
+        FeatureUse 88-92 2:15
+          feature Name 88-90 2:15 text="jq" written="jq"
+          version VersionLiteral 91-92 2:18 written="1" major=1 minor=0
+    headers
+      Topic 95-116 3:3
+        topic StringLiteral 101-116 3:9 written="\"drive-changes\""
+          parts
+            TextPart 102-115 3:10 written="drive-changes" text="drive-changes"
+      Parameter 119-146 4:3
+        name Name 129-134 4:13 text="drive" written="drive"
+        value StringLiteral 137-146 4:21 written="\"drive-1\""
+          parts
+            TextPart 138-145 4:22 written="drive-1" text="drive-1"
+      Source 150-236 6:3
+        trivia blankLines=1
+        url StringLiteral 157-191 6:10 written="\"https://graph.microsoft.com/v1.0\""
+          parts
+            TextPart 158-190 6:11 written="https://graph.microsoft.com/v1.0" text="https://graph.microsoft.com/v1.0"
+        lines
+          HeaderLine 198-232 7:5
+            name Name 205-211 7:12 text="accept" written="accept"
+            value StringLiteral 214-232 7:21 written="\"application/json\""
+              parts
+                TextPart 215-231 7:22 written="application/json" text="application/json"
+    functions
+      Feed 517-825 13:3
+        trivia blankLines=0
+          before Comment 240-352 10:3 text="// the first pass lists every item of the drive; its last page gives the delta link, which the pass carries, and" blankLinesBefore=1
+          before Comment 355-467 11:3 text="// the next pass asks it for what changed since. A delta link the source no longer has is answered 410: the feed" blankLinesBefore=0
+          before Comment 470-514 12:3 text="// then lists the drive again from its start" blankLinesBefore=0
+        name Name 522-529 13:8 text="changes" written="changes"
+        parameters []
+        url StringLiteral 530-539 13:16 written="\"${link}\""
+          parts
+            Placeholder 531-538 13:17 written="${link}"
+              name Name 533-537 13:19 text="link" written="link"
+              call null
+        lines []
+        paging
+          Start 546-620 14:5
+            name Name 552-556 14:11 text="link" written="link"
+            value StringLiteral 559-620 14:18 written="\"https://graph.microsoft.com/v1.0/drives/${drive}/root/delta\""
+              parts
+                TextPart 560-600 14:19 written="https://graph.microsoft.com/v1.0/drives/" text="https://graph.microsoft.com/v1.0/drives/"
+                Placeholder 600-608 14:59 written="${drive}"
+                  name Name 602-607 14:61 text="drive" written="drive"
+                  call null
+                TextPart 608-619 14:67 written="/root/delta" text="/root/delta"
+            url null
+            query null
+          Next 716-751 18:5
+            name Name 721-725 18:10 text="link" written="link"
+            query Query 728-751 18:17
+              terms
+                LanguageTerm 728-751 18:17
+                  language Name 728-730 18:17 text="jq" written="jq"
+                  text RawLiteral 731-751 18:20 written="'.\"@odata.nextLink\"'" text=".\"@odata.nextLink\""
+                  bindings []
+            offset null
+          Carry 756-793 19:5
+            name Name 762-766 19:11 text="link" written="link"
+            query Query 769-793 19:18
+              terms
+                LanguageTerm 769-793 19:18
+                  language Name 769-771 19:18 text="jq" written="jq"
+                  text RawLiteral 772-793 19:21 written="'.\"@odata.deltaLink\"'" text=".\"@odata.deltaLink\""
+                  bindings []
+            started null
+          Restart 798-821 20:5
+            statuses
+              IntegerLiteral 818-821 20:25 written="410" value=410
+        steps
+          Items 625-711 15:5
+            split Query 631-644 15:11
+              terms
+                LanguageTerm 631-644 15:11
+                  language Name 631-633 15:11 text="jq" written="jq"
+                  text RawLiteral 634-644 15:14 written="'.value[]'" text=".value[]"
+                  bindings []
+            key Query 649-686 15:29
+              terms
+                LanguageTerm 649-686 15:29
+                  language Name 649-651 15:29 text="jq" written="jq"
+                  text RawLiteral 652-686 15:32 written="'.id + \"@\" + (.eTag // \"deleted\")'" text=".id + \"@\" + (.eTag // \"deleted\")"
+                  bindings []
+            variables []
+            steps
+              Store 695-705 16:7
+                name Name 701-705 16:13 text="item" written="item"
+                value null
+                state null

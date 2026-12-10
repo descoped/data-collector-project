@@ -3,15 +3,21 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamItems;
@@ -19,14 +25,22 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -59,9 +73,27 @@ final class Functions {
 
     private static final Logger LOG = LoggerFactory.getLogger(Functions.class);
 
+    /**
+     * The code of a run whose feed finds no value of a carry on the page its pass ends at: nothing of the pass's end is
+     * kept, so the next run reads that page again.
+     */
+    static final String CARRY_MISSING = "carry.missing";
+
+    /**
+     * The code of a run whose feed carries a value longer than {@link #MOST_CARRIED} bytes.
+     */
+    static final String CARRY_TOO_LONG = "carry.too-long";
+
+    /**
+     * The most bytes of a carried value, as text in UTF-8, which keeps the state of a page topic small.
+     */
+    static final int MOST_CARRIED = 64 * 1024;
+
     private final Map<String, Function> functions;
     // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
     private final Map<String, Request> pages = new LinkedHashMap<>();
+    // the page request of a feed with a restart line, which accepts its restart statuses too
+    private final Map<String, Request> restarting = new LinkedHashMap<>();
     private final Map<String, Request> starts = new LinkedHashMap<>();
     // the Accept dc sends with a function's request when its text sets none, by the function's id, and with the
     // request that finds a feed's start
@@ -81,13 +113,20 @@ final class Functions {
     private final boolean debug;
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
-    // the run of the specification's crawl or journey, its start, or null when it has neither
-    private final StartRun start;
+    // the parameters a task gave a value, which wins over one a feed carries
+    private final Set<String> given;
+    // what the time a pass starts is read from
+    private final Clock clock;
+    // the runs of the specification's journey, its start, and of its crawl, which a journey that gives the crawl's
+    // login its session stands beside; empty when it has neither
+    private final List<StartRun> runs;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, StartRun start) {
+              Rehearsal rehearsal, List<StartRun> runs, Set<String> given, Clock clock) {
+        this.given = given;
+        this.clock = clock;
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -102,13 +141,16 @@ final class Functions {
         this.readAhead = readAhead;
         this.debug = debug;
         this.rehearsal = rehearsal;
-        this.start = start;
+        this.runs = List.copyOf(runs);
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         functions.values().forEach(function -> {
             switch (function) {
                 case Request request -> accepts.put(request.id(), defaults.of(request));
                 case Feed feed -> {
                     pages.put(feed.id(), feed.page());
+                    if (feed.restart() != null) {
+                        restarting.put(feed.id(), restarting(feed.page(), feed.restart()));
+                    }
                     accepts.put(feed.id(), defaults.ofPage(feed));
                     if (feed.start().isRequest()) {
                         starts.put(feed.id(), feed.startRequest());
@@ -147,7 +189,8 @@ final class Functions {
      * @param page       the page
      */
     void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
-        request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null);
+        request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null,
+                null);
     }
 
     /**
@@ -160,7 +203,11 @@ final class Functions {
      */
     void page(Feed feed, Map<String, Object> variables, Frame caller, Page page) {
         control.check();
-        request(pages.get(feed.id()), variables, caller, page, feed);
+        if (page.isRestartable() && feed.restart() != null) {
+            request(restarting.get(feed.id()), variables, caller, page, feed, feed.restart());
+        } else {
+            request(pages.get(feed.id()), variables, caller, page, feed, null);
+        }
     }
 
     /**
@@ -191,7 +238,7 @@ final class Functions {
 
     private void run(Function function, Map<String, Object> variables, Frame caller) {
         switch (function) {
-            case Request request -> request(request, variables, caller, null, null);
+            case Request request -> request(request, variables, caller, null, null, null);
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawlFunction -> crawl(crawlFunction);
             case Journey journeyFunction -> journey(journeyFunction, variables, caller);
@@ -203,7 +250,8 @@ final class Functions {
     // a journey, the start function of its specification: its steps in the browser, then its steps on the page the
     // browser ended on, as a request function's on its response
     private void journey(Journey function, Map<String, Object> variables, Frame caller) {
-        if (start == null || !start.isOf(function)) {
+        StartRun start = startRun(function);
+        if (start == null) {
             throw new IllegalStateException("The journey " + function.id() + " runs only as its specification's"
                     + " start");
         }
@@ -221,11 +269,23 @@ final class Functions {
         } finally {
             page.deleteFile();
         }
+        // a crawl beside the journey, whose login the journey gave its session, runs once the journey has ended
+        for (Function other : functions.values()) {
+            if (other instanceof Crawl crawl) {
+                crawl(crawl);
+            }
+        }
+    }
+
+    // the run of a function that is not api's own, or null when there is none
+    private StartRun startRun(Function function) {
+        return runs.stream().filter(run -> run.isOf(function)).findFirst().orElse(null);
     }
 
     // a crawl, the start function of its specification, the only one
     private void crawl(Crawl function) {
-        if (start == null || !start.isOf(function)) {
+        StartRun start = startRun(function);
+        if (start == null) {
             throw new IllegalStateException("The crawl " + function.id() + " runs only as its specification's start");
         }
         try {
@@ -240,8 +300,8 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()))
-                    .run(variables);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()), given,
+                    clock).run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -263,9 +323,14 @@ final class Functions {
 
     // a request function, or the page of a feed: its request, then its steps on its response; then the file of an
     // item stream is deleted
-    private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed) {
+    private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed,
+                         Restart restart) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, accepts.get(request.id()), variables, retry, streamsItems(request));
+        if (restart != null && restart.statuses().contains(fetched.response().statusCode())) {
+            fetched.deleteFile();
+            throw new Restarted(fetched.response().statusCode());
+        }
         try {
             Frame frame = caller.function(variables, fetched, retry);
             debug(request.id(), frame);
@@ -273,6 +338,17 @@ final class Functions {
         } finally {
             fetched.deleteFile();
         }
+    }
+
+    // a feed's page request that also accepts its restart statuses, so that the answer is read, not refused
+    private static Request restarting(Request page, Restart restart) {
+        // a page without accept accepts a 200 only, which it keeps beside the restart statuses
+        List<Accept> accept = new ArrayList<>(page.accept().isEmpty()
+                ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : page.accept());
+        accept.add(new Accept(restart.statuses().stream().map(status -> new StatusRange(status, status)).toList(),
+                null));
+        return new Request(page.id(), page.parameters(), page.method(), page.url(), page.login(), page.signer(),
+                page.fetch(), page.headers(), page.body(), page.retry(), accept, page.steps());
     }
 
     private static boolean streamsItems(Request request) {
@@ -312,6 +388,10 @@ final class Functions {
                             && Stops.holds(feed, queries, frame.document(), frame.responseDocument(),
                             frame.variables());
                 }
+                boolean endsPass = !page.isCut() && (page.isEndOfStream() || next.value == null || stop);
+                if (endsPass && feed != null && page.listing() != null && !feed.carry().isEmpty()) {
+                    page.carried(carried(feed, frame, page.listing()));
+                }
                 page.stepsDone(next.value, stop);
             }
         } catch (RuntimeException e) {
@@ -320,6 +400,37 @@ final class Functions {
             }
             throw e;
         }
+    }
+
+    // the values a feed's pass carries to the next, read on the page where it ends; each is stored, so it must be found
+    // and fit, and a message names the feed and the value, never what it holds
+    private Map<String, Object> carried(Feed feed, Frame frame, Listing listing) {
+        Map<String, Object> carried = new LinkedHashMap<>();
+        for (Carry carry : feed.carry()) {
+            if (carry.value() instanceof CarryStarted started) {
+                carried.put(carry.name(), time(started, listing.started()));
+            } else if (carry.value() instanceof CarryQuery(var query)) {
+                Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
+                        frame.variables());
+                if (value == null) {
+                    throw new ExecutionException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
+                            + " its carry " + carry.name() + " on the page its pass ends at");
+                }
+                if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > MOST_CARRIED) {
+                    throw new ExecutionException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"
+                            + feed.id() + "' is longer than " + MOST_CARRIED + " bytes");
+                }
+                carried.put(carry.name(), value);
+            }
+        }
+        return carried;
+    }
+
+    // a carried time: when the pass started, less its overlap, in its pattern and zone, which the checks read
+    private static String time(CarryStarted started, Instant at) {
+        Instant time = started.minus() == null ? at : at.minus(started.minus());
+        return DateTimeFormatter.ofPattern(started.patternOrDefault(), Locale.ROOT)
+                .withZone(ZoneId.of(started.zoneOrDefault())).format(time);
     }
 
     // the next value of the page of a feed, read once, from its response

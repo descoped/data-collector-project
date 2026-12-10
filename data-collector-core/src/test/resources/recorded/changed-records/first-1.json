@@ -1,0 +1,17 @@
+{
+  "records": [
+    {
+      "id": "r1",
+      "version": 3,
+      "changedAt": "2026-12-05T14:12:09Z",
+      "title": "Quarterly report"
+    },
+    {
+      "id": "r2",
+      "version": 1,
+      "changedAt": "2026-12-10T07:56:40Z",
+      "title": "Supplier contract"
+    }
+  ],
+  "nextPage": 2
+}

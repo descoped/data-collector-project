@@ -93,6 +93,7 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         }
         diagnostics.addAll(ModelChecks.check(model));
         diagnostics.addAll(CrawlChecks.check(model));
+        diagnostics.addAll(CarryChecks.check(model));
         diagnostics.addAll(JourneyChecks.check(model));
         diagnostics.addAll(ConnectorChecks.check(model, ConnectorProviders.installed()));
         if (hasErrors(diagnostics)) {

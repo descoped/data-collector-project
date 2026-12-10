@@ -1,0 +1,6 @@
+[
+  {"method": "GET", "target": "/api/v1/records?changed-since=2026-12-01T00:00:00Z&page=1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "first-1.json"},
+  {"method": "GET", "target": "/api/v1/records?changed-since=2026-12-01T00:00:00Z&page=2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "first-2.json"},
+  {"method": "GET", "target": "/api/v1/records?changed-since=2026-12-10T07:50:00Z&page=1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "second.json"},
+  {"method": "GET", "target": "/api/v1/records?changed-since=2026-12-10T07:54:00Z&page=1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "third.json"}
+]

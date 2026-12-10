@@ -14,7 +14,7 @@ import java.util.Objects;
  * and runs its steps on each answer. The first page takes the value of its {@link Start}, or, in a run that resumes,
  * the value where an earlier run of the same feed stopped; each later page the value its {@link Next} read from the
  * page before it. A feed ends when its next value is {@code null}, when a page has no items, or when its {@link Stop}
- * holds.
+ * holds. Its {@link Carry} values are read where a pass ends, and the next pass starts from them.
  *
  * @param id         the function's id
  * @param parameters the names of its parameters, in the order written; a run resumes the feed only for the same
@@ -31,10 +31,14 @@ import java.util.Objects;
  * @param steps   the steps run on each page, in order
  * @param next    the paging value of the page after a page, read from its answer
  * @param stop    the comparison that ends the feed at a page, or {@code null} for none
+ * @param carry   the values a pass ends with and the next pass starts from, in the order written
+ * @param restart the statuses with which the source refuses where a pass starts from what an earlier pass left, so
+ *                that a new pass starts over, or {@code null} for none
  */
 public record Feed(String id, List<String> parameters, Value url, String login, Signer signer, Fetch fetch,
                    Map<String, List<Value>> headers,
-                   Retry retry, List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop)
+                   Retry retry, List<Accept> accept, Start start, List<Step> steps, Next next, Stop stop,
+                   List<Carry> carry, Restart restart)
         implements Function {
 
     /**
@@ -53,6 +57,8 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
      * @param steps   the steps
      * @param next    the paging value of the next page
      * @param stop    the comparison that ends the feed, or {@code null}
+     * @param carry   the values a pass ends with
+     * @param restart the statuses that start a pass over, or {@code null}
      * @throws NullPointerException     if a part that is not optional is {@code null}, or a list holds {@code null}
      * @throws IllegalArgumentException if the id, a parameter, the login or a header's name is blank, a
      *                                  parameter is named twice, or if a header has no value
@@ -67,6 +73,7 @@ public record Feed(String id, List<String> parameters, Value url, String login, 
         Objects.requireNonNull(start, "start");
         steps = ModelCollections.list(steps, "steps");
         Objects.requireNonNull(next, "next");
+        carry = ModelCollections.list(carry, "carry");
     }
 
     /**

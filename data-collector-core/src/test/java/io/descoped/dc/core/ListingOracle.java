@@ -25,8 +25,9 @@ import java.util.List;
  * job created again with a new id replaces the one not ended.</li>
  * <li>Once the source has grown, the run after writes only what it gained, listing by listing: each list's new entry,
  * each feed's new entry on its last page, wherever the source puts it, after the last entry, before the first, or in
- * place of the last, which is gone. A job created again after one that ended is a new pass, which writes every
- * entry of the job again: a position a source gives again in a new pass is written again, by the rule.</li>
+ * place of the last, which is gone; for a feed that carries a delta, the entry the delta gives. A job created again
+ * after one that ended is a new pass, which writes every entry of the job again: a position a source gives again in a
+ * new pass is written again, by the rule.</li>
  * </ul>
  */
 final class ListingOracle {
@@ -133,6 +134,11 @@ final class ListingOracle {
                     + again.status() + " " + again.causes());
             check(broken, grown(listingCase).equals(engineCase.positions(topic)), "the run after the source grew"
                     + " writes what it gained, " + grown(listingCase) + ": " + engineCase.positions(topic));
+            if (listingCase.shape() == Shape.CARRIED) {
+                List<String> lines = engineCase.source().lines();
+                check(broken, "GET /l0?page=d0".equals(lines.getLast()), "the pass after the source grew asks the"
+                        + " delta its pass before carried, and nothing else of the feed: " + lines);
+            }
         }
         return broken;
     }

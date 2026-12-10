@@ -45,6 +45,8 @@ public final class ApiGrammar {
     private static final String FEED = "feed";
     private static final String NEXT = "next";
     private static final String STOP = "stop";
+    private static final String CARRY = "carry";
+    private static final String RESTART = "restart";
     private static final String STEP = "step";
     private static final String EQUALS_SIGN = "'='";
     private static final String A_VARIABLE_AFTER = "a variable after '";
@@ -113,6 +115,8 @@ public final class ApiGrammar {
                 case "start" -> start();
                 case NEXT -> next();
                 case STOP -> stop();
+                case CARRY -> carry();
+                case RESTART -> restart();
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
@@ -122,10 +126,13 @@ public final class ApiGrammar {
 
     // ---- where a block ends besides its '}'
 
-    /** In a block inside a feed, a next or stop line first on its line belongs to the feed, and closes the block. */
+    /** In a block inside a feed, a next, stop, carry or restart line first on its line belongs to the feed, and
+     * closes the block. */
     boolean closes(Token open, Token token) {
         return feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
-                && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !p.peekSecond().is(Kind.EQUALS);
+                && (NEXT.equals(token.text()) || STOP.equals(token.text()) || CARRY.equals(token.text())
+                || RESTART.equals(token.text()))
+                && !p.peekSecond().is(Kind.EQUALS);
     }
 
     // ---- the headers of the specification
@@ -635,6 +642,56 @@ public final class ApiGrammar {
             Query right = query("'" + comparison.sign() + "'");
             return new Stop(p.span(first), sink.trivia(), left, comparison, right);
         });
+    }
+
+    // carry name = query
+    private Carry carry() {
+        return p.statement((sink, first) -> {
+            Name name = p.name("the name of the value after 'carry'");
+            p.expect(Kind.EQUALS, Parser.EQUALS_AFTER + "value");
+            if (p.isWord(ApiFeature.STARTED)) {
+                return new Carry(p.span(first), sink.trivia(), name, null, started());
+            }
+            Query query = query(EQUALS_SIGN);
+            return new Carry(p.span(first), sink.trivia(), name, query, null);
+        });
+    }
+
+    // restart when status n, ...
+    private Restart restart() {
+        return p.statement((sink, first) -> {
+            p.expectWord("when", "after 'restart'");
+            p.expectWord("status", "after 'when'");
+            List<IntegerLiteral> statuses = new ArrayList<>();
+            statuses.add(p.number("a status code (a whole number) after 'status'"));
+            while (p.is(Kind.COMMA)) {
+                p.advance();
+                statuses.add(p.number("a status code (a whole number) after ','"));
+            }
+            return new Restart(p.span(first), sink.trivia(), statuses);
+        });
+    }
+
+    // started [minus duration] [as "pattern"] [in "zone"]
+    private Started started() {
+        Token at = p.advance();
+        DurationLiteral minus = null;
+        StringLiteral pattern = null;
+        StringLiteral zone = null;
+        if (p.isWord(ApiFeature.MINUS)) {
+            p.advance();
+            minus = (DurationLiteral) p.expect(Kind.DURATION, "the overlap, a duration such as 10m, after 'minus'")
+                    .value();
+        }
+        if (p.isWord(ApiFeature.AS)) {
+            p.advance();
+            pattern = p.string("the pattern of the time (a string) after 'as'");
+        }
+        if (p.isWord(ApiFeature.IN)) {
+            p.advance();
+            zone = p.string("the zone of the time (a string) after 'in'");
+        }
+        return new Started(p.span(at), minus, pattern, zone);
     }
 
     // ---- steps

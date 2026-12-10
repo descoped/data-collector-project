@@ -22,11 +22,11 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.limits.Caps;
 import io.descoped.dc.core.limits.HostLimiters;
@@ -386,7 +386,8 @@ public final class DryRun {
             throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
         }
         ModelEngine.Setup setup = new ModelEngine.Setup(model, topic, store, client, configurationMap,
-                read, compiled.queries(), null, CredentialStore.of(Map.of()), values, Map.of(), null,
+                read, compiled.queries(), null, CredentialStore.of(Map.of()), values, parameters.keySet(), Map.of(),
+                null,
                 new AtomicLong(-1), 0, false, new TopicState(), DryRun::noProcessor, EngineEvents.NONE,
                 // a dry run takes no place at any host, and checks no address: it sends nothing
                 new HostLimiters(), AddressGuard.of(Map.of(), AddressGuard.Resolver.SYSTEM), null, Clock.systemUTC());

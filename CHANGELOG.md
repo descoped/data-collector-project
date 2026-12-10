@@ -90,6 +90,18 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   the one not ended and skips what it wrote. The paging values are in the mark, not the position, so a continuation
   token may be of any length and an encrypting store encrypts it. A page topic of another layout, or a topic with
   messages and no record, fails the run before anything is sent ([concepts]).
+- A feed carries a value from one pass to the next: `carry name = query`, read on the page where the pass ends and
+  kept in its `end` record, starts the next pass at a carried paging value (a delta link), or with a carried parameter
+  of the specification in its place; a value the task gives the parameter wins for that run ([carry]). A pass that ends
+  at a page without items keeps that page in its `end` record. `examples/specs/drive-delta-spec.dc` shows a delta.
+  `carry name = started minus 10m as "pattern" in "zone"` carries the time the pass started, less an overlap, as text
+  of one width; the next pass skips what the pass before listed in the overlap.
+  `examples/specs/changed-records-spec.dc` shows a window of time. `restart when status 410` starts a feed over when
+  the source refuses where a pass starts from what an earlier pass left (an expired delta link): a new pass, marked
+  `restart` in the page topic, replaces the refused one; a second refusal in a run fails it.
+- A crawl may stand beside a browser journey that logs in for it (`auth site from signin`, `auth site` in
+  the crawl): the journey, the start, writes nothing, and the crawl reads the site with its session ([crawl]). Each
+  run, a resume too, runs the journey again. A crawl's fingerprint counts the name of its login.
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.
@@ -327,6 +339,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [Getting started]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/getting-started.md
 [language]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/README.md
 [limits]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#limits
+[carry]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#carried-values
 [headers]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#the-headers-dc-adds
 [credentials]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#where-credentials-go
 [auth]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/auth.md

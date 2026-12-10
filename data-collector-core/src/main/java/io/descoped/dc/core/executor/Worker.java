@@ -14,9 +14,9 @@ import io.descoped.dc.core.compile.CompiledModel;
 import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
-import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Headers;
@@ -855,7 +855,7 @@ public class Worker {
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, read, compiled.queries(),
-                    services.get(CertificateFactory.class), credentials, values, headers.asMap(),
+                    services.get(CertificateFactory.class), credentials, values, parameters.keySet(), headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE, limiters(), guard, previous, clock);
             return new Worker(model.id(), model.name(), workerObservers, services,
@@ -864,7 +864,7 @@ public class Worker {
 
         // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name
         private void requirePrevious(String runTopic) {
-            if (!(model.functions().get(model.start()) instanceof Crawl)) {
+            if (model.functions().values().stream().noneMatch(Crawl.class::isInstance)) {
                 throw new ParameterException("The setting previous is a crawl's: the specification crawls nothing",
                         null);
             }

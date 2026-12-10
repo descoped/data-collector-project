@@ -72,6 +72,26 @@ public final class ApiFeature {
     public static final String WITH = "with";
 
     /**
+     * The value of a carry line that is the time its pass started.
+     */
+    public static final String STARTED = "started";
+
+    /**
+     * The overlap a carried time takes off, after {@code started}.
+     */
+    public static final String MINUS = "minus";
+
+    /**
+     * The pattern of a carried time, after {@code started}.
+     */
+    public static final String AS = "as";
+
+    /**
+     * The zone of a carried time, after {@code started}.
+     */
+    public static final String IN = "in";
+
+    /**
      * The place of a term of a query: a word in it starts a term.
      */
     public static final String QUERY = Language.QUERY;
@@ -357,6 +377,34 @@ public final class ApiFeature {
                 .follows(keyword("when"), slot(QUERY_SLOT, "a value of the page"), slot("comparison", "how the"
                         + " two compare"), slot(QUERY_SLOT, "another value of the page"))
                 .means("Ends the feed at a page when the comparison of two of its values holds.").build());
+        words.add(word("carry", FEED, "paging line", 5)
+                .follows(slot(NAME_SLOT, "the paging value, or a parameter of the specification"), sign("="),
+                        choice(List.of(slot(QUERY_SLOT, "its value, read on the page where the pass ends")),
+                                List.of(keyword(STARTED),
+                                        option(keyword(MINUS), slot("duration", "the overlap, more than zero")),
+                                        option(keyword(AS), slot("string", "the pattern of the time, of one width;"
+                                                + " uuuu-MM-dd'T'HH:mm:ssxxx when it is left out")),
+                                        option(keyword(IN), slot("string", "the zone of the time; UTC when it is"
+                                                + " left out")))))
+                .means("A value a pass ends with, read on the page where it ends (its next gives nothing, its stop"
+                        + " holds, or it has no items), or the time the pass started (from the worker's clock, kept"
+                        + " across the runs of the pass) less an overlap, as text in a pattern of one width and a"
+                        + " zone; kept when every entry of the pass is written. The next pass of the same values"
+                        + " starts from it: at the paging value it names, its start not asked, or with the parameter"
+                        + " it names in the parameter's place, also one the feed does not read. A value a task gives"
+                        + " the parameter wins for that run. A pass from a time with an overlap skips the positions"
+                        + " the pass before it listed.")
+                .codes("check.carry-name", "check.carry-secret", "check.carry-pattern", "check.carry-zone")
+                .build());
+        words.add(word("restart", FEED, "paging line", 6)
+                .follows(keyword("when"), keyword("status"), slot("number", "a status, a 4xx or a 5xx"),
+                        repeat(sign(","), slot("number", "another status")))
+                .means("The statuses with which the source refuses where a pass starts from what an earlier pass"
+                        + " left (a carried delta that expired). Such an answer to the first request of the pass"
+                        + " starts a new pass, which replaces it and skips what it wrote: from the start of the pass,"
+                        + " or from the start of the feed without carried values when the refused request was the"
+                        + " pass's first. A second refusal in a run fails it.")
+                .codes("check.restart-status").build());
         // an items block and an each block
         words.add(word("var", ITEMS, "variable", 0)
                 .follows(slot(NAME_SLOT, "the name of the variable"), sign("="), slot(QUERY_SLOT, "its value,"
@@ -533,8 +581,9 @@ public final class ApiFeature {
                 new Block(REQUEST, "the request", "The lines of a request, then the steps that run on its"
                         + " response.", List.of("the request lines", "the steps"), null, List.of()),
                 new Block(FEED, "the feed", "The lines of the feed's request, its start, the steps of each page,"
-                        + " its next and its stop.", List.of("the request lines", "the start", "the steps",
-                        "the next line", "the stop line"), null, List.of()),
+                        + " its next, its stop and what a pass carries to the next.", List.of("the request lines",
+                        "the start", "the steps", "the next line", "the stop line", "the carry lines", "the restart line"), null,
+                        List.of()),
                 new Block(ITEMS, "the items block", "The variables of an item, then the steps that run for it.",
                         List.of("the variables", "the steps"), null, List.of()),
                 new Block(EACH, "the each block", "The steps that run for each element.", List.of("the steps"),
@@ -595,6 +644,16 @@ public final class ApiFeature {
                 new DiagnosticCode("check.nested-items", "An items step inside another items or an each, in its"
                         + " function or through calls."),
                 new DiagnosticCode("check.next-name", "The next of a feed names another value than its start."),
+                new DiagnosticCode("check.carry-name", "A carry of a feed that names neither its paging value nor a"
+                        + " parameter of the specification, or one name carried twice."),
+                new DiagnosticCode("check.carry-secret", "A carry of a parameter whose name is secret, or whose"
+                        + " default reads a secret, a setting or a call: a carried value is stored."),
+                new DiagnosticCode("check.carry-pattern", "A carried time whose pattern Java cannot read, or whose"
+                        + " text varies in width, so its values would not compare as text."),
+                new DiagnosticCode("check.carry-zone", "A carried time whose zone Java does not know."),
+                new DiagnosticCode("check.restart-status", "A restart of a feed on no status, on a status twice, on"
+                        + " 401, 429 or 503, which dc answers itself, or on a status that is not a 4xx or a"
+                        + " 5xx."),
                 new DiagnosticCode("check.store-outside-items", "A store that a call path reaches outside any"
                         + " items."),
                 new DiagnosticCode("check.misplaced-stream-items", "json-items or xml-items anywhere but as the"

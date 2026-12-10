@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Fetch;
@@ -480,6 +481,11 @@ final class ModelVariables {
         if (feed.stop() != null) {
             query(feed.stop().left(), at.part("stop").part("left"), after, "the stop" + of);
             query(feed.stop().right(), at.part("stop").part("right"), after, "the stop" + of);
+        }
+        for (int i = 0; i < feed.carry().size(); i++) {
+            if (feed.carry().get(i).value() instanceof CarryQuery(var query)) {
+                query(query, at.part("carry").index(i).part("query"), after, "the carry" + of);
+            }
         }
     }
 

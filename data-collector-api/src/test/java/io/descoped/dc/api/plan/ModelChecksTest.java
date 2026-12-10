@@ -41,11 +41,11 @@ import static io.descoped.dc.api.plan.CheckModels.assertError;
 import static io.descoped.dc.api.plan.CheckModels.assertFinding;
 import static io.descoped.dc.api.plan.CheckModels.call;
 import static io.descoped.dc.api.plan.CheckModels.each;
+import static io.descoped.dc.api.plan.CheckModels.feed;
 import static io.descoped.dc.api.plan.CheckModels.get;
 import static io.descoped.dc.api.plan.CheckModels.items;
 import static io.descoped.dc.api.plan.CheckModels.jq;
 import static io.descoped.dc.api.plan.CheckModels.only;
-import static io.descoped.dc.api.plan.CheckModels.feed;
 import static io.descoped.dc.api.plan.CheckModels.request;
 import static io.descoped.dc.api.plan.CheckModels.specification;
 import static io.descoped.dc.api.plan.CheckModels.step;
@@ -390,7 +390,7 @@ class ModelChecksTest {
         Feed feed = feed(LOOP, items(store()));
         Feed other = new Feed(LOOP, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(), feed.start(),
                 feed.steps(),
-                new Next(CheckModels.NEXT, jq(".next")), null);
+                new Next(CheckModels.NEXT, jq(".next")), null, List.of(), null);
         Diagnostic finding = only(specification(other));
         assertError(ModelCheckCodes.NEXT_NAME, StepAddress.of(LOOP).part("next"), "name", finding);
         assertEquals("The next value of the feed loop is named next, and its paging value is from: a feed has one"
@@ -430,7 +430,7 @@ class ModelChecksTest {
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
                 only(specification(new Feed(PAGE, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(),
                         feed.start(),
-                        feed.steps(), new Next(CheckModels.FROM, json), null))));
+                        feed.steps(), new Next(CheckModels.FROM, json), null, List.of(), null))));
         Call call = new Call(PAGE, Map.of("argument", xml));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
                 only(specification(get(LIST, call), get(PAGE, List.of("argument")))));
@@ -481,7 +481,7 @@ class ModelChecksTest {
                         get(PAGE, List.of(A)))));
         Feed feed = feed(LOOP, items(store()));
         Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, null, null, Map.of(), null,
-                List.of(), feed.start(), feed.steps(), feed.next(), null);
+                List.of(), feed.start(), feed.steps(), feed.next(), null, List.of(), null);
         assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(LOOP).part("start"), "name",
                 only(specification(get(LIST, new Call(LOOP, Map.of(CheckModels.FROM, jq(".f")))),
                         takesItsPagingValue)));

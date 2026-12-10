@@ -1,0 +1,48 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)",
+  "value": [
+    {
+      "id": "root",
+      "name": "root",
+      "eTag": "\"{root},1\"",
+      "cTag": "\"c:{root},1\"",
+      "lastModifiedDateTime": "2026-11-02T08:00:00Z",
+      "folder": {
+        "childCount": 3
+      },
+      "root": {}
+    },
+    {
+      "id": "01-reports",
+      "name": "Reports",
+      "eTag": "\"{01-reports},1\"",
+      "cTag": "\"c:{01-reports},1\"",
+      "lastModifiedDateTime": "2026-11-02T08:01:00Z",
+      "folder": {
+        "childCount": 2
+      },
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "root",
+        "path": "/drive/root:"
+      }
+    },
+    {
+      "id": "02-plan",
+      "name": "plan.txt",
+      "eTag": "\"{02-plan},3\"",
+      "cTag": "\"c:{02-plan},3\"",
+      "lastModifiedDateTime": "2026-11-20T10:15:00Z",
+      "size": 2048,
+      "file": {
+        "mimeType": "text/plain"
+      },
+      "parentReference": {
+        "driveId": "drive-1",
+        "id": "root",
+        "path": "/drive/root:"
+      }
+    }
+  ],
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/drive-1/root/delta?token=page-2"
+}

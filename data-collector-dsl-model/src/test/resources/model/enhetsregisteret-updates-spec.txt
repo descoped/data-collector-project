@@ -87,6 +87,8 @@ Specification
               bindings {}
           add 1
       stop null
+      carry []
+      restart null
     Request
       id "event"
       parameters ["url"]

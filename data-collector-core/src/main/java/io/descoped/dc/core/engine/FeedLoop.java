@@ -2,11 +2,13 @@ package io.descoped.dc.core.engine;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 
+import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -31,7 +33,10 @@ import java.util.concurrent.locks.ReentrantLock;
  * A page completes when its items are done: it is then kept, as a {@code page} record of its key, when it has items
  * and the entry limit did not cut it, with the page beside it unless every entry of it was written before. The paging
  * ends at a complete page that ended the stream or that the feed ends at: its next value is {@code null}, or its stop
- * holds; the feed then writes its {@code end} record, unless the entry limit cut the page. When no page is asked for
+ * holds, or a page without items; the feed then writes its {@code end} record, unless the entry limit cut the page,
+ * with the values its {@code carry} lines read on that page, and that page beside it when it had no items. A pass that
+ * starts from carried values has a carried paging value as its first page, or else the feed's start; either way the
+ * feed sees each carried parameter in its place, but one the task gives a value. When no page is asked for
  * once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A page that
  * failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
  * <p>
@@ -62,6 +67,7 @@ final class FeedLoop implements Page.Listener {
     private final EngineEvents events;
     private final int readAhead;
     private final Masking masking;
+    private final Set<String> given;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final ArrayDeque<Page> pages = new ArrayDeque<>();
@@ -69,15 +75,23 @@ final class FeedLoop implements Page.Listener {
     private final Map<Page, RecordSlot> records = new IdentityHashMap<>();
     private Listing listing;
     private Page last;
-    // whether the paging ended: a page ended the stream or the feed ends at it, and the limit did not cut it
-    private boolean ended;
+    // the page the paging ended at: it ended the stream or the feed ends at it, and the limit did not cut it
+    private Page ended;
     private boolean prefetch;
     private long expectedTotal;
     private long releasedTotal;
     private int pending = 1;
 
+    // the paging value of the first page the pass in this run asked for, and whether the next page started is the
+    // first of a pass from what an earlier pass left
+    private Object firstAsked;
+    private boolean restartable;
+    // what the time a pass starts is read from
+    private final Clock clock;
+
     FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, TopicState committed,
-             EngineEvents events, int readAhead, Masking masking) {
+             EngineEvents events, int readAhead, Masking masking, Set<String> given, Clock clock) {
+        this.clock = clock;
         this.feed = feed;
         this.caller = caller;
         this.functions = functions;
@@ -86,6 +100,7 @@ final class FeedLoop implements Page.Listener {
         this.events = events;
         this.readAhead = readAhead;
         this.masking = masking;
+        this.given = given;
     }
 
     /**
@@ -97,9 +112,66 @@ final class FeedLoop implements Page.Listener {
     void run(Map<String, Object> variables) throws InterruptedException {
         String values = Listing.values(feed.parameters(), feed.headers(), variables, masking);
         listing = Listing.of(Listing.FEED, caller.path(), feed.id(), values, committed);
-        Object first = listing.firstPage();
+        if (feed.carry().stream().anyMatch(carry -> carry.value() instanceof CarryStarted)) {
+            listing.starts(clock.instant());
+        }
+        if (overlaps()) {
+            listing.overlaps(committed);
+        }
+        if (feed.restart() != null) {
+            listing.keepsStart();
+        }
+        try {
+            pass(variables, null);
+        } catch (CompletionException e) {
+            if (!(e.getCause() instanceof Restarted restarted)) {
+                throw e;
+            }
+            // the refused page started and never completes: it is done for the observers, which count the pages
+            // in flight
+            events.pageComplete(feed.id());
+            restart(variables, restarted.status());
+        }
+    }
+
+    // the pass that replaces the one whose first request the source refused with a restart status: from the start of
+    // the pass, or from the start of the feed without carried values when the refused request was the pass's first.
+    // Its first request is not restartable: a second refusal fails the run
+    private void restart(Map<String, Object> variables, int status) throws InterruptedException {
+        Object passStart = listing.passStart();
+        boolean fromPassStart = listing.from() == Listing.From.RESUMES && passStart != null
+                && !passStart.equals(firstAsked);
+        listing = listing.restart(status, committed, fromPassStart, clock.instant());
+        // the pass's pages are gone: its group ended with the refused page, so no page thread reads them now, but each
+        // field is the lock's, as every other write of it is
+        lock.lock();
+        try {
+            pages.clear();
+            records.clear();
+            last = null;
+            prefetch = false;
+            pending = 1;
+            ended = null;
+        } finally {
+            lock.unlock();
+        }
+        pass(variables, fromPassStart ? passStart : null);
+    }
+
+    // a pass of the feed, from the paging value given, or as the listing starts
+    private void pass(Map<String, Object> variables, Object restartAt) throws InterruptedException {
+        Map<String, Object> carried = carried();
+        Map<String, Object> feedVariables = new LinkedHashMap<>(variables);
+        carried.forEach((name, value) -> {
+            if (!name.equals(feed.start().name()) && !given.contains(name)) {
+                feedVariables.put(name, value);
+            }
+        });
+        Object first = restartAt != null ? restartAt
+                : listing.from() == Listing.From.CARRIED ? carried.get(feed.start().name())
+                : listing.from() == Listing.From.RESTART ? null : listing.firstPage();
         if (first == null) {
-            first = functions.start(feed, variables, caller);
+            first = functions.start(feed, feedVariables, caller);
         }
         if (first == null) {
             return;
@@ -107,16 +179,35 @@ final class FeedLoop implements Page.Listener {
         if (listing.startsPass()) {
             writer.record(listing.pass(first));
         }
+        firstAsked = first;
+        restartable = feed.restart() != null && listing.fromEarlierPass() && listing.from() != Listing.From.RESTART;
         try (TaskGroup group = TaskGroup.independent()) {
-            start(group, variables, first);
+            start(group, feedVariables, first);
             while (!step(group)) {
                 // the next page, or the next change
             }
             group.join();
         }
-        if (ended) {
-            writer.record(listing.end());
+        if (ended != null) {
+            writer.record(listing.end(ended));
         }
+    }
+
+    // whether the feed carries a time with an overlap: a pass from it lists again what the pass before it listed
+    private boolean overlaps() {
+        return feed.carry().stream().anyMatch(carry -> carry.value() instanceof CarryStarted started
+                && started.minus() != null && !started.minus().isZero());
+    }
+
+    // the values carried from the pass before that the feed still carries, by name
+    private Map<String, Object> carried() {
+        Map<String, Object> carried = new LinkedHashMap<>();
+        feed.carry().forEach(carry -> {
+            if (listing.carried().containsKey(carry.name())) {
+                carried.put(carry.name(), listing.carried().get(carry.name()));
+            }
+        });
+        return carried;
     }
 
     /**
@@ -159,7 +250,7 @@ final class FeedLoop implements Page.Listener {
         removeHead();
         complete(head);
         if (head.isEndOfStream() || head.ends()) {
-            ended = !head.isCut();
+            ended = head.isCut() ? null : head;
             return true;
         }
         if (isEmpty()) {
@@ -226,6 +317,11 @@ final class FeedLoop implements Page.Listener {
         lock.lock();
         try {
             page = new Page(variables, value, listing, this);
+            if (restartable) {
+                // the first page of a pass from what an earlier pass left
+                page.restartable();
+                restartable = false;
+            }
             pages.add(page);
             last = page;
             // a page asked for is pending until its items are counted, also when the read-ahead did not ask for it

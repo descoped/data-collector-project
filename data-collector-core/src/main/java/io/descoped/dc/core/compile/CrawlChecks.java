@@ -5,9 +5,11 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.crawl.CanonicalUrl;
@@ -43,6 +45,17 @@ final class CrawlChecks {
         this.model = model;
     }
 
+    // whether the crawl's one other function is a journey, the start, with no steps on its page, whose session the
+    // crawl's login is (auth name from journey): the journey logs in and writes nothing, and the crawl owns the topic
+    private boolean besideItsJourney(Crawl crawl) {
+        if (model.functions().size() != 2 || crawl.login() == null
+                || !(model.functions().get(model.start()) instanceof Journey journey) || !journey.steps().isEmpty()) {
+            return false;
+        }
+        return model.logins().stream().anyMatch(login -> login instanceof JourneyLogin from
+                && from.id().equals(crawl.login()) && from.journey().equals(journey.id()));
+    }
+
     /**
      * Checks the crawls of a model.
      *
@@ -62,10 +75,10 @@ final class CrawlChecks {
     private void crawl(Crawl crawl) {
         StepAddress at = StepAddress.of(crawl.id());
         String of = " of the crawl " + crawl.id();
-        if (model.functions().size() > 1) {
+        if (model.functions().size() > 1 && !besideItsJourney(crawl)) {
             error(CrawlCodes.NOT_ALONE, at, null, "The crawl " + crawl.id() + " is not the only function of its"
                     + " specification: a crawl owns the order of its topic, so a specification with a crawl has no"
-                    + " other function");
+                    + " other function but a journey, its start, that only gives the crawl's login its session");
         }
         secret(crawl.url(), at, "url", "the URL" + of);
         List<Scope.Line> lines = new ArrayList<>();

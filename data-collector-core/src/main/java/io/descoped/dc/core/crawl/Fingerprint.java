@@ -10,8 +10,9 @@ import java.util.List;
  * The fingerprint of a crawl: 16 hex digits of a SHA-256 over its id, the rule of its records, and its values as a run
  * fills them in, each canonical: its URL, every {@code within} and {@code except}, where its sitemaps come from, the
  * links it follows (its depth and the query of its region), the kinds it keeps, its most entries N, every
- * {@code robots allow}, and the fetcher of its HTML pages as the text writes it, when it is not {@code http} (a page a
- * browser renders has other links); and, of a run that has them, the days of its {@code revisit after} and the topic of
+ * {@code robots allow}, the fetcher of its HTML pages as the text writes it, when it is not {@code http} (a page a
+ * browser renders has other links), and the name of its login, when it has one (another login may see other pages);
+ * and, of a run that has them, the days of its {@code revisit after} and the topic of
  * the earlier crawl it compares with. Any of them changes the frontier or the stream, so a run
  * resumes a crawl's topic only when its fingerprint is the topic's: a resumed crawl is the same crawl.
  *
@@ -30,9 +31,10 @@ import java.util.List;
  * @param robotsAllow its override's prefixes, canonical, in order
  * @param fetch       the fetcher of its HTML pages and its options as the text writes them, or {@code null} for
  *                    {@code http}
+ * @param login       the name of its login, or {@code null} for none
  */
 public record Fingerprint(String crawl, String url, Scope scope, List<String> sitemaps, int follow, String region,
-                          List<String> keep, long most, List<String> robotsAllow, String fetch) {
+                          List<String> keep, long most, List<String> robotsAllow, String fetch, String login) {
 
     private static final int DIGITS = 16;
 
@@ -86,6 +88,9 @@ public record Fingerprint(String crawl, String url, Scope scope, List<String> si
             // an option's text may hold a tab or a line break: escaped, so that two fetches never write one line
             line(text, "fetch", fetch.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
                     .replace("\r", "\\r"));
+        }
+        if (login != null) {
+            line(text, "login", login);
         }
         if (revisit != null) {
             line(text, "revisit", String.valueOf(revisit));

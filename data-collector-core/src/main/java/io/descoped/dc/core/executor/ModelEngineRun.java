@@ -17,8 +17,8 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.util.ConfigurationMap;
@@ -112,13 +112,14 @@ final class ModelEngineRun {
         return names;
     }
 
-    // whether the start function reaches a feed, which keeps its pages, or is a crawl, which keeps its commit records
+    // whether the start function reaches a feed, which keeps its pages, or the specification has a crawl, the start
+    // or beside its journey, which keeps its commit records
     private static boolean keepsPages(Specification model) {
         Set<String> reached = new LinkedHashSet<>();
         new Walk(model, _ -> {
         }, reached).function(model.start());
-        return reached.stream().map(model.functions()::get)
-                .anyMatch(function -> function instanceof Feed || function instanceof Crawl);
+        return reached.stream().map(model.functions()::get).anyMatch(Feed.class::isInstance)
+                || model.functions().values().stream().anyMatch(Crawl.class::isInstance);
     }
 
     // a function's kind as the event of the run's start names it: Feed, or the method of a request (Get, Post, Put or

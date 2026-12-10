@@ -1,0 +1,22 @@
+specification DRIVE-DELTA "Collect the changes of a drive by its delta" {
+  uses api 1, jq 1
+  topic "drive-changes"
+  parameter drive = "drive-1"
+
+  source "https://graph.microsoft.com/v1.0" {
+    header accept = "application/json"
+  }
+
+  // the first pass lists every item of the drive; its last page gives the delta link, which the pass carries, and
+  // the next pass asks it for what changed since. A delta link the source no longer has is answered 410: the feed
+  // then lists the drive again from its start
+  feed changes "${link}" {
+    start link = "https://graph.microsoft.com/v1.0/drives/${drive}/root/delta"
+    items jq '.value[]' key jq '.id + "@" + (.eTag // "deleted")' {
+      store item
+    }
+    next link = jq '."@odata.nextLink"'
+    carry link = jq '."@odata.deltaLink"'
+    restart when status 410
+  }
+}

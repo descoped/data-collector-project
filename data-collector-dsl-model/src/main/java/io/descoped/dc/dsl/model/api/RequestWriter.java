@@ -1,11 +1,15 @@
 package io.descoped.dc.dsl.model.api;
 
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FeedLine;
 import io.descoped.dc.dsl.api.Next;
+import io.descoped.dc.dsl.api.Started;
 import io.descoped.dc.dsl.api.Stop;
 import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.core.ValueWriter;
@@ -82,6 +86,27 @@ public final class RequestWriter {
                     QueryWriter.query(printing, feed.stop().left(), stop.part("left")),
                     ApiWriter.comparison(feed.stop().comparison()),
                     QueryWriter.query(printing, feed.stop().right(), stop.part("right"))));
+        }
+        for (int i = 0; i < feed.carry().size(); i++) {
+            Carry carry = feed.carry().get(i);
+            StepAddress line = at.part("carry").index(i);
+            Name carried = printing.name(carry.name(), line, "name", "the carried value");
+            paging.add(switch (carry.value()) {
+                case CarryQuery(var query) -> new io.descoped.dc.dsl.api.Carry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                        carried, QueryWriter.query(printing, query, line.part(QUERY)), null);
+                case CarryStarted(var minus, var pattern, var zone) -> new io.descoped.dc.dsl.api.Carry(
+                        Printing.NO_SPAN, Printing.NO_TRIVIA, carried, null, new Started(Printing.NO_SPAN,
+                        minus == null ? null : RequestLineWriter.duration(printing, minus, line, "minus",
+                                "the overlap of the carried time " + carry.name()),
+                        pattern == null ? null : ValueWriter.plain(printing, pattern, line, "pattern",
+                                "the pattern of the carried time " + carry.name()),
+                        zone == null ? null : ValueWriter.plain(printing, zone, line, "zone",
+                                "the zone of the carried time " + carry.name())));
+            });
+        }
+        if (feed.restart() != null) {
+            paging.add(new io.descoped.dc.dsl.api.Restart(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    feed.restart().statuses().stream().map(status -> Printing.integer(status)).toList()));
         }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)

@@ -16,6 +16,9 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
@@ -36,6 +39,7 @@ import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
@@ -278,7 +282,32 @@ final class RandomModels {
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::loginName), optional(this::signer),
                 optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
-                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
+                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop, carry(paging),
+                optional(this::restart));
+    }
+
+    // the statuses that start a pass over: one or two refusals
+    private Restart restart() {
+        List<Integer> statuses = new ArrayList<>();
+        for (int i = 1 + random.nextInt(2); i > 0; i--) {
+            statuses.add(400 + random.nextInt(200));
+        }
+        return new Restart(statuses);
+    }
+
+    // the patterns and zones of a carried time
+    private static final String[] PATTERNS = {"uuuu-MM-dd HH:mm", "uuuu-MM-dd'T'HH:mm:ss'Z'", "uuuuMMddHHmmss"};
+    private static final String[] ZONES = {"UTC", "Europe/Oslo", "America/New_York"};
+
+    // what a feed carries: none, or its paging value and now and then another name, each by a query
+    private List<Carry> carry(String paging) {
+        List<Carry> carry = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            carry.add(new Carry(i == 1 ? paging : name(), random.nextBoolean() ? new CarryQuery(query())
+                    : new CarryStarted(optional(this::duration), optional(() -> PATTERNS[random.nextInt(
+                    PATTERNS.length)]), optional(() -> ZONES[random.nextInt(ZONES.length)]))));
+        }
+        return carry;
     }
 
     // a crawl: a within or two, with excepts now and then, robots or a sitemap's URL or both, and its optional lines;

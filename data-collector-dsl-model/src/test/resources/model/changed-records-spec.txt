@@ -1,0 +1,85 @@
+Specification
+  id "CHANGED-RECORDS"
+  name "Collect the records changed since the pass before, with an overlap"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+  topic
+    Template "changed-records"
+  parameters
+    "since"
+      Template "2026-12-01T00:00:00Z"
+  source
+    Source
+      url
+        Template "https://records.example.test/api/v1"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
+      limits null
+      limitsFor []
+      signer null
+  logins []
+  functions
+    Feed
+      id "changed"
+      parameters []
+      url
+        Template "/records?changed-since=${since}&page=${page}"
+      login null
+      signer null
+      fetch null
+      headers {}
+      retry null
+      accept []
+      start
+        Start
+          name "page"
+          value
+            Literal 1
+          url null
+          query null
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text ".records[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".id + \"@\" + (.version | tostring)"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "record"
+              state {}
+      next
+        Next
+          name "page"
+          query
+            LanguageQuery
+              language "jq"
+              text ".nextPage"
+              input null
+              bindings {}
+          add 0
+      stop null
+      carry
+        Carry
+          name "since"
+          value
+            CarryStarted
+              minus PT10M
+              pattern "uuuu-MM-dd'T'HH:mm:ss'Z'"
+              zone "UTC"
+      restart null
+  start "changed"

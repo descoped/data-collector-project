@@ -101,7 +101,7 @@ class ModelChecksSecretsTest {
         Feed loop = new Feed(LOOP, List.of(), TEMPLATE, null, null, null, Map.of(), null, List.of(), Start.get("from",
                 TEMPLATE, nested),
                 List.of(new Call(LIST, Map.of(ARGUMENT, QUERY))), new Next("next", nested),
-                new Stop(QUERY, Comparison.EQUAL, nested));
+                new Stop(QUERY, Comparison.EQUAL, nested), List.of(), null);
         Request unused = new Request("unused", List.of("key"), Method.GET, TEMPLATE, null, null, null, Map.of(), null, null,
                 List.of(), List.of());
         Map<String, Function> functions = new LinkedHashMap<>();

@@ -1,8 +1,13 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
@@ -22,6 +27,7 @@ import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
@@ -40,8 +46,6 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
-import io.descoped.dc.api.grammar.Field;
-import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
@@ -54,7 +58,6 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
-
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -122,7 +125,9 @@ class ModelSecretsTest {
         RequestLogin login = (RequestLogin) specification.logins().getFirst();
         List<Object> records = new ArrayList<>(List.of(specification, specification.logins().getLast(), login,
                 login.requests().getFirst(),
-                request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), accept, accept.when(),
+                request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), feed.carry().getFirst(),
+                feed.carry().getFirst().value(), feed.restart(),
+                new CarryStarted(Duration.ofMinutes(10), null, null), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE), multipart,
                 multipart.parts().getFirst(), TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
@@ -187,7 +192,8 @@ class ModelSecretsTest {
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),
                 List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
-                new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)));
+                new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)),
+                List.of(new Carry("from", new CarryQuery(QUERY))), new Restart(List.of(410)));
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates",

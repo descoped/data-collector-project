@@ -90,9 +90,9 @@ final class MaskedModel {
                     new Request(id, parameters, method, url(url), login, signer(signer), fetch, headers(headers), body,
                             retry, accept, steps(steps));
             case Feed(var id, var parameters, var url, var login, var signer, var fetch, var headers, var retry,
-                      var accept, var start, var steps, var next, var stop) ->
+                      var accept, var start, var steps, var next, var stop, var carry, var restart) ->
                     new Feed(id, parameters, url(url), login, signer(signer), fetch, headers(headers), retry, accept,
-                            start(start), steps(steps), next, stop);
+                            start(start), steps(steps), next, stop, carry, restart);
             // a crawl reads no secret (crawl.secret); its URLs are masked as every URL is
             case Crawl(var id, var url, var login, var fetch, var within, var sitemaps, var follow, var keep, var pages,
                        var revisit, var robotsAllow) ->

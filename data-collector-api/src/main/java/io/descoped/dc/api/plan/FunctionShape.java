@@ -4,6 +4,9 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
@@ -22,8 +25,15 @@ import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.WaitFor;
 
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,6 +64,8 @@ final class FunctionShape {
     private static final String NAME = "name";
     private static final String TOKEN_MARKS = "!#$%&'*+-.^_`|~";
     private static final int MAX_SHOWN = 40;
+    // the statuses dc answers itself, which a restart cannot name
+    private static final Set<Integer> RESTART_RESERVED = Set.of(401, 429, 503);
 
     // the parameters of each function, by its id
     private final Map<String, List<String>> parameters;
@@ -266,6 +278,102 @@ final class FunctionShape {
             query(feed.stop().left(), false, at.part("stop"), "left");
             query(feed.stop().right(), false, at.part("stop"), "right");
         }
+        carry(feed, at);
+        if (feed.restart() != null) {
+            restart(feed, at.part("restart"));
+        }
+    }
+
+    // the statuses of a feed's restart: at least one, each once, each a refusal (a 4xx or a 5xx) that dc does not
+    // answer itself: a 401 runs the login again, and a 429 or a 503 is the host limiter's to wait on
+    private void restart(Feed feed, StepAddress at) {
+        String of = "The feed " + feed.id() + " starts a pass over ";
+        if (feed.restart().statuses().isEmpty()) {
+            findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "on no status");
+        }
+        Set<Integer> seen = new HashSet<>();
+        for (int status : feed.restart().statuses()) {
+            if (status < 400 || status > 599) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which is not a refusal: a source refuses with a 4xx or a 5xx");
+            } else if (RESTART_RESERVED.contains(status)) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which dc answers itself: a 401 runs the login again, and a 429 or a 503 makes the host's"
+                        + " limiter wait and ask again");
+            }
+            if (!seen.add(status)) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which it names twice");
+            }
+        }
+    }
+
+    // the carried values of a feed: each names its paging value or a parameter of the specification, once
+    private void carry(Feed feed, StepAddress at) {
+        Set<String> carried = new LinkedHashSet<>();
+        for (int i = 0; i < feed.carry().size(); i++) {
+            Carry carry = feed.carry().get(i);
+            StepAddress line = at.part("carry").index(i);
+            String name = carry.name();
+            if (!name.equals(feed.start().name()) && !specificationParameters.contains(name)) {
+                findings.error(ModelCheckCodes.CARRY_NAME, line, NAME, "The feed " + feed.id() + " carries " + name
+                        + ", which is neither its paging value " + feed.start().name() + " nor a parameter of the"
+                        + " specification: the next pass starts from its paging value or sees a parameter");
+            } else if (!carried.add(name)) {
+                findings.error(ModelCheckCodes.CARRY_NAME, line, NAME, "The feed " + feed.id() + " carries " + name
+                        + " twice: a pass ends with one value of it");
+            }
+            switch (carry.value()) {
+                case CarryQuery(var query) -> query(query, false, line, "query");
+                case CarryStarted started -> started(feed, carry.name(), started, line);
+            }
+        }
+    }
+
+    // a carried time: a zone Java knows, and a pattern Java reads whose text has one width in that zone
+    private void started(Feed feed, String name, CarryStarted started, StepAddress line) {
+        ZoneId zone = null;
+        try {
+            zone = ZoneId.of(started.zoneOrDefault());
+        } catch (DateTimeException _) {
+            findings.error(ModelCheckCodes.CARRY_ZONE, line, "zone", "The feed " + feed.id() + " carries " + name
+                    + " as a time in the zone '" + started.zoneOrDefault() + "', which Java does not know");
+        }
+        DateTimeFormatter formatter;
+        try {
+            formatter = DateTimeFormatter.ofPattern(started.patternOrDefault(), Locale.ROOT);
+        } catch (IllegalArgumentException _) {
+            findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', which Java cannot"
+                    + " read");
+            return;
+        }
+        if (zone != null && !oneWidth(formatter.withZone(zone))) {
+            findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', whose text varies in"
+                    + " width, so its values do not compare as text: write each field with a fixed width (uuuu,"
+                    + " MM, dd, HH, mm, ss, xxx), never the name of a month or a day");
+        }
+    }
+
+    // whether a formatter writes times of each month, early and late in the day, in two years, all of one width
+    private static boolean oneWidth(DateTimeFormatter formatter) {
+        Set<Integer> widths = new LinkedHashSet<>();
+        for (int year : new int[]{2001, 2038}) {
+            for (int month = 1; month <= 12; month++) {
+                for (int day : new int[]{1, 28}) {
+                    for (int hour : new int[]{0, 13}) {
+                        Instant time = LocalDateTime.of(year, month, day, hour, 5, 7).toInstant(ZoneOffset.UTC);
+                        try {
+                            widths.add(formatter.format(time).length());
+                        } catch (DateTimeException _) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return widths.size() == 1;
     }
 
     private void login(String login, StepAddress at, String kind) {

@@ -3,31 +3,31 @@ package io.descoped.dc.dsl;
 import io.descoped.dc.dsl.api.Accept;
 import io.descoped.dc.dsl.api.Argument;
 import io.descoped.dc.dsl.api.AtMost;
-import io.descoped.dc.dsl.api.Budget;
-import io.descoped.dc.dsl.api.BudgetLine;
-import io.descoped.dc.dsl.api.Cost;
-import io.descoped.dc.dsl.api.CostAnswer;
-import io.descoped.dc.dsl.api.HeaderRead;
-import io.descoped.dc.dsl.api.LeftFrom;
-import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.Binding;
 import io.descoped.dc.dsl.api.BlockedBody;
 import io.descoped.dc.dsl.api.BlockedStatus;
 import io.descoped.dc.dsl.api.Body;
 import io.descoped.dc.dsl.api.BodyTerm;
+import io.descoped.dc.dsl.api.Budget;
+import io.descoped.dc.dsl.api.BudgetLine;
 import io.descoped.dc.dsl.api.BusyStatus;
 import io.descoped.dc.dsl.api.Call;
+import io.descoped.dc.dsl.api.Carry;
 import io.descoped.dc.dsl.api.Certificate;
 import io.descoped.dc.dsl.api.Code;
+import io.descoped.dc.dsl.api.Cost;
+import io.descoped.dc.dsl.api.CostAnswer;
 import io.descoped.dc.dsl.api.Each;
 import io.descoped.dc.dsl.api.Feed;
 import io.descoped.dc.dsl.api.FeedLine;
 import io.descoped.dc.dsl.api.FetchWith;
 import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.api.HeaderRead;
 import io.descoped.dc.dsl.api.ItemVariable;
 import io.descoped.dc.dsl.api.Items;
 import io.descoped.dc.dsl.api.JsonItemsTerm;
 import io.descoped.dc.dsl.api.LanguageTerm;
+import io.descoped.dc.dsl.api.LeftFrom;
 import io.descoped.dc.dsl.api.LimitLine;
 import io.descoped.dc.dsl.api.Limits;
 import io.descoped.dc.dsl.api.LiteralTerm;
@@ -36,7 +36,9 @@ import io.descoped.dc.dsl.api.Next;
 import io.descoped.dc.dsl.api.Part;
 import io.descoped.dc.dsl.api.Process;
 import io.descoped.dc.dsl.api.Query;
+import io.descoped.dc.dsl.api.RenewsFrom;
 import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Restart;
 import io.descoped.dc.dsl.api.Retry;
 import io.descoped.dc.dsl.api.SignedBy;
 import io.descoped.dc.dsl.api.Source;
@@ -51,9 +53,6 @@ import io.descoped.dc.dsl.api.Term;
 import io.descoped.dc.dsl.api.XmlItemsTerm;
 import io.descoped.dc.dsl.auth.Audience;
 import io.descoped.dc.dsl.auth.Auth;
-import io.descoped.dc.dsl.connector.ConnectorFunction;
-import io.descoped.dc.dsl.connector.Piece;
-import io.descoped.dc.dsl.connector.WordLine;
 import io.descoped.dc.dsl.auth.AuthFrom;
 import io.descoped.dc.dsl.auth.AuthRequest;
 import io.descoped.dc.dsl.auth.Bind;
@@ -72,6 +71,9 @@ import io.descoped.dc.dsl.auth.Redirect;
 import io.descoped.dc.dsl.auth.RequestAuth;
 import io.descoped.dc.dsl.auth.Resource;
 import io.descoped.dc.dsl.auth.Scope;
+import io.descoped.dc.dsl.connector.ConnectorFunction;
+import io.descoped.dc.dsl.connector.Piece;
+import io.descoped.dc.dsl.connector.WordLine;
 import io.descoped.dc.dsl.core.Lexer;
 import io.descoped.dc.dsl.core.Reporter;
 import io.descoped.dc.dsl.core.Token;
@@ -99,8 +101,8 @@ import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.ConnectorLine;
 import io.descoped.dc.dsl.syntax.CrawlLine;
-import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
+import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.InnerComment;
@@ -729,6 +731,35 @@ final class TokenWalk {
                 Own own = new Own(stop.trivia()).token("stop").token("when");
                 query(own, stop.left());
                 query(own.token(stop.comparison().sign()), stop.right());
+                own.end();
+            }
+            case Restart restart -> {
+                Own own = new Own(restart.trivia()).token("restart").token("when").token("status");
+                for (int i = 0; i < restart.statuses().size(); i++) {
+                    if (i > 0) {
+                        own.token(",");
+                    }
+                    own.token(restart.statuses().get(i).written());
+                }
+                own.end();
+            }
+            case Carry carry -> {
+                Own own = new Own(carry.trivia()).token("carry").name(carry.name()).token("=");
+                if (carry.started() == null) {
+                    query(own, carry.query());
+                } else {
+                    own.token("started");
+                    if (carry.started().minus() != null) {
+                        own.token("minus").token(carry.started().minus().written());
+                    }
+                    if (carry.started().pattern() != null) {
+                        own.token("as").token(carry.started().pattern().written());
+                    }
+                    if (carry.started().zone() != null) {
+                        own.token("in").token(carry.started().zone().written());
+                    }
+                    own.end();
+                }
                 own.end();
             }
         }

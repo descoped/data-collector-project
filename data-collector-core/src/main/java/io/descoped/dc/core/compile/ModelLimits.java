@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
@@ -211,6 +212,11 @@ final class ModelLimits {
         if (feed.stop() != null) {
             query(feed.stop().left(), at.part("stop").part("left"));
             query(feed.stop().right(), at.part("stop").part("right"));
+        }
+        for (int i = 0; i < feed.carry().size(); i++) {
+            if (feed.carry().get(i).value() instanceof CarryQuery(var query)) {
+                query(query, at.part("carry").index(i).part("query"));
+            }
         }
         retry(feed.retry(), at);
     }

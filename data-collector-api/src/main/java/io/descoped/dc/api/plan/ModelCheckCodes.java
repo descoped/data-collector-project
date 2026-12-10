@@ -42,6 +42,35 @@ public final class ModelCheckCodes {
     public static final String NEXT_NAME = "check.next-name";
 
     /**
+     * A carried value of a feed names neither its paging value nor a parameter of the specification, or a feed carries
+     * one name twice.
+     */
+    public static final String CARRY_NAME = "check.carry-name";
+
+    /**
+     * A carried value of a feed names a parameter of the specification whose name is secret, or whose default reads a
+     * secret, a setting or a call: a carried value is stored.
+     */
+    public static final String CARRY_SECRET = "check.carry-secret";
+
+    /**
+     * A carried time whose pattern Java cannot read, or whose text varies in width, so that its values would not
+     * compare as text.
+     */
+    public static final String CARRY_PATTERN = "check.carry-pattern";
+
+    /**
+     * A carried time whose zone Java does not know.
+     */
+    public static final String CARRY_ZONE = "check.carry-zone";
+
+    /**
+     * A feed's {@code restart when status} names no status, a status twice, a status that is not a 4xx or a 5xx, or one
+     * that dc answers itself: 401 (the login runs again), 429 and 503 (the host limiter waits).
+     */
+    public static final String RESTART_STATUS = "check.restart-status";
+
+    /**
      * A call path from the start function reaches a store step without passing through an items step.
      */
     public static final String STORE_OUTSIDE_ITEMS = "check.store-outside-items";

@@ -177,6 +177,21 @@ final class ApiPrinting implements FeaturePrinting {
         printer.block(feed.trivia(), statements, feed.close());
     }
 
+    // the time of a carry line: started, then its overlap, its pattern and its zone, each when it is given
+    private static Line started(Line line, Started started) {
+        line.word(ApiFeature.STARTED);
+        if (started.minus() != null) {
+            line.word(ApiFeature.MINUS).word(started.minus().written());
+        }
+        if (started.pattern() != null) {
+            line.word(ApiFeature.AS).word(started.pattern().written());
+        }
+        if (started.zone() != null) {
+            line.word(ApiFeature.IN).word(started.zone().written());
+        }
+        return line;
+    }
+
     // the parameters of a function: (a, b) right after its name, nothing when it takes none
     private static Line parameters(Line line, List<Name> parameters) {
         if (parameters.isEmpty()) {
@@ -261,6 +276,19 @@ final class ApiPrinting implements FeaturePrinting {
             case Next next -> printer.line(next.trivia(), next(next));
             case Stop stop -> printer.line(stop.trivia(), query(query(new Line().word("stop").word("when"),
                     stop.left()).word(stop.comparison().sign()), stop.right()));
+            case Carry carry -> printer.line(carry.trivia(), carry.started() == null
+                    ? query(new Line().word("carry").name(carry.name()).word(EQUALS), carry.query())
+                    : started(new Line().word("carry").name(carry.name()).word(EQUALS), carry.started()));
+            case Restart restart -> {
+                Line text = new Line().word("restart").word("when").word("status");
+                for (int i = 0; i < restart.statuses().size(); i++) {
+                    if (i > 0) {
+                        text.tight(COMMA);
+                    }
+                    text.word(restart.statuses().get(i).written());
+                }
+                printer.line(restart.trivia(), text);
+            }
         }
     }
 

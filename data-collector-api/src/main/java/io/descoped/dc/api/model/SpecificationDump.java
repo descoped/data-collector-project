@@ -1,8 +1,14 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.api.model.api.CarryValue;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
@@ -21,6 +27,7 @@ import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
@@ -30,16 +37,14 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
-import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
-import io.descoped.dc.api.grammar.Field;
-import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
@@ -464,6 +469,34 @@ public final class SpecificationDump {
         list(field, STEPS, feed.steps(), this::step);
         node(field, "next", feed.next(), this::next);
         node(field, "stop", feed.stop(), this::stop);
+        list(field, "carry", feed.carry(), this::carry);
+        node(field, "restart", feed.restart(), this::restart);
+    }
+
+    private void restart(Restart restart, int depth) {
+        line(depth, "Restart");
+        property(depth + 1, "statuses", restart.statuses());
+    }
+
+    private void carry(Carry carry, int depth) {
+        line(depth, "Carry");
+        property(depth + 1, NAME, carry.name());
+        node(depth + 1, VALUE, carry.value(), this::carryValue);
+    }
+
+    private void carryValue(CarryValue value, int depth) {
+        switch (value) {
+            case CarryQuery(var query) -> {
+                line(depth, "CarryQuery");
+                node(depth + 1, QUERY, query, this::query);
+            }
+            case CarryStarted(var minus, var pattern, var zone) -> {
+                line(depth, "CarryStarted");
+                property(depth + 1, "minus", minus);
+                property(depth + 1, "pattern", pattern);
+                property(depth + 1, "zone", zone);
+            }
+        }
     }
 
     private void start(Start start, int depth) {
