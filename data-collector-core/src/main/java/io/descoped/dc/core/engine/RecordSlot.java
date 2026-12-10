@@ -12,10 +12,11 @@ import io.descoped.dc.api.fetch.FetchInfo;
  */
 final class RecordSlot extends Slot {
 
-    private volatile String position;
-    private volatile String key;
-    private volatile byte[] content;
-    private volatile FetchInfo info;
+    // the record, given whole in one write so a reader sees all of it or none of it
+    private record Held(String position, String key, byte[] content, FetchInfo info) {
+    }
+
+    private volatile Held held;
     private volatile boolean written;
 
     RecordSlot() {
@@ -31,10 +32,7 @@ final class RecordSlot extends Slot {
      * @param fetchInfo      the request of a page, or {@code null} for a record of no request
      */
     void record(String recordPosition, String contentKey, byte[] record, FetchInfo fetchInfo) {
-        this.position = recordPosition;
-        this.key = contentKey;
-        this.content = record;
-        this.info = fetchInfo;
+        this.held = new Held(recordPosition, contentKey, record, fetchInfo);
         stored();
     }
 
@@ -45,19 +43,20 @@ final class RecordSlot extends Slot {
      */
     @Override
     String position() {
-        return position;
+        Held at = held;
+        return at == null ? null : at.position();
     }
 
     String key() {
-        return key;
+        return held.key();
     }
 
     byte[] content() {
-        return content;
+        return held.content();
     }
 
     FetchInfo info() {
-        return info;
+        return held.info();
     }
 
     boolean isWritten() {
