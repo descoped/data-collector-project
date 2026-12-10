@@ -11,7 +11,9 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.content.MetadataContent;
+import io.descoped.dc.api.content.StoredMessage;
 import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.ids.TimeOrderedIds;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -21,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -31,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * What every content store does, as tests: a provider's test class extends it, says how its store is made, and
@@ -538,6 +542,9 @@ public abstract class ContentStoreContract {
         refused(closed, "bufferPaginationEntryDocument", () -> store.bufferPaginationEntryDocument(TOPIC, "2", ENTRY, bytes("x"), request(), Map.of()));
         refused(closed, "addPaginationDocument", () -> store.addPaginationDocument(TOPIC, "2", "page", bytes("x"), request()));
         refused(closed, "publish", () -> store.publish(TOPIC, "1"));
+        refused(closed, "last", () -> store.last(TOPIC, message -> fail("no message")));
+        UUID id = TimeOrderedIds.generate();
+        refused(closed, "read", () -> store.read(TOPIC, null, id, message -> fail("no message")));
         ContentStream stream = store.contentStream();
         refused(closed, "the stream's lastPosition", () -> stream.lastPosition(TOPIC));
         refused(closed, "the stream's lastMessage", () -> stream.lastMessage(TOPIC));
@@ -737,6 +744,120 @@ public abstract class ContentStoreContract {
             refused(NullPointerException.class, "a read without a position",
                     () -> store.read(PAGES, null, (position, contents) -> read.add(position)));
         }
+    }
+
+    /**
+     * The last message of a topic is read while the topic is written, its producer open: its id, its position and its
+     * content under a key, as the store was given it (decrypted where the store encrypts), the manifest among them. The
+     * read closes the producer, and the next write opens it again; a page topic is read the same way. A topic with no
+     * message gives none, and so does every topic of a store that keeps no content.
+     *
+     * @throws InterruptedException if the topic cannot be read
+     */
+    @Test
+    public void thatTheLastMessageIsReadWhileTheTopicIsWritten() throws InterruptedException {
+        try (ContentStore store = store()) {
+            List<String> read = new ArrayList<>();
+            assertFalse(store.last(TOPIC, message -> read.add(message.position())), "a topic with no message");
+            store.bufferDocument(TOPIC, "1", DOCUMENT, bytes("one"), request());
+            store.bufferDocument(TOPIC, "2", DOCUMENT, bytes("two"), request());
+            store.publish(TOPIC, "1", "2");
+            store.addPaginationDocument(TOPIC, "p1", "commit", bytes("a record"), null);
+            if (!keepsContent()) {
+                assertFalse(store.last(TOPIC, message -> read.add(message.position())), "no last message");
+                assertFalse(store.last(PAGES, message -> read.add(message.position())), "no last record");
+                assertEquals(List.of(), read);
+                return;
+            }
+            List<UUID> ids = new ArrayList<>();
+            assertTrue(store.last(TOPIC, message -> {
+                ids.add(message.id());
+                read.add(described(message, DOCUMENT));
+            }));
+            assertEquals(List.of("2 two true"), read, "the last message, its content and its manifest decrypted");
+            assertNotNull(ids.getFirst(), "a kept message has an id");
+
+            store.bufferDocument(TOPIC, "3", DOCUMENT, bytes("three"), request());
+            store.publish(TOPIC, "3");
+            assertEquals("3", store.lastPosition(TOPIC), "the next write opens the producer again");
+            assertTrue(store.last(TOPIC, message -> {
+                ids.add(message.id());
+                read.add(described(message, DOCUMENT));
+            }));
+            assertEquals(List.of("2 two true", "3 three true"), read);
+            assertTrue(TimeOrderedIds.ORDER.compare(ids.get(0), ids.get(1)) < 0, "a later message has a later id");
+
+            read.clear();
+            assertTrue(store.last(PAGES, message -> read.add(described(message, "commit") + " "
+                    + (message.content("absent") == null))));
+            assertEquals(List.of("p1 a record true true"), read, "the page topic's last record, a key it lacks null");
+            refused(NullPointerException.class, "a read of the last message without a consumer",
+                    () -> store.last(TOPIC, null));
+        }
+    }
+
+    /**
+     * A topic is read between two messages, by their ids, while it is written: the messages after the first, to the
+     * second and with it, each content as the store was given it (decrypted where the store encrypts). A message is
+     * found by its id when its position is in the topic twice, a read from no message starts at the topic's first, and
+     * a read to the message it starts after is empty. A read that ends before it starts is refused, and so is one
+     * without its last message. A store that keeps no content cannot be read.
+     *
+     * @throws InterruptedException if the topic cannot be read
+     */
+    @Test
+    public void thatATopicIsReadBetweenTwoMessagesByTheirIds() throws InterruptedException {
+        try (ContentStore store = store()) {
+            List<UUID> ids = new ArrayList<>();
+            for (String position : List.of("1", "2", "1", "3")) {
+                store.bufferDocument(TOPIC, position, DOCUMENT, bytes("at " + ids.size()), request());
+                store.publish(TOPIC, position);
+                if (keepsContent()) {
+                    assertTrue(store.last(TOPIC, message -> ids.add(message.id())));
+                }
+            }
+            List<String> read = new ArrayList<>();
+            if (!keepsContent()) {
+                UUID from = TimeOrderedIds.generate();
+                UUID to = TimeOrderedIds.generate();
+                refused(IllegalStateException.class, "a topic of a store that keeps no content",
+                        () -> store.read(TOPIC, from, to, message -> read.add(message.position())));
+                assertEquals(List.of(), read);
+                return;
+            }
+            store.read(TOPIC, ids.get(0), ids.get(2), message -> read.add(described(message, DOCUMENT)));
+            assertEquals(List.of("2 at 1 true", "1 at 2 true"), read, "after the first message, to the third and with"
+                    + " it: the position 1 again, by its id");
+
+            read.clear();
+            store.read(TOPIC, null, ids.get(1), message -> read.add(message.position()));
+            assertEquals(List.of("1", "2"), read, "from the topic's first message");
+
+            store.bufferDocument(TOPIC, "4", DOCUMENT, bytes("at 4"), request());
+            store.publish(TOPIC, "4");
+            assertTrue(store.last(TOPIC, message -> ids.add(message.id())), "the next write opens the producer again");
+            read.clear();
+            store.read(TOPIC, ids.get(2), ids.get(4), message -> read.add(message.id().equals(ids.get(read.size() + 3))
+                    + " " + message.position()));
+            assertEquals(List.of("true 3", "true 4"), read);
+
+            read.clear();
+            store.read(TOPIC, ids.get(1), ids.get(1), message -> read.add(message.position()));
+            assertEquals(List.of(), read, "a read to the message it starts after");
+            refused(IllegalArgumentException.class, "a read that ends before it starts",
+                    () -> store.read(TOPIC, ids.get(2), ids.get(1), message -> read.add(message.position())));
+            refused(NullPointerException.class, "a read without its last message",
+                    () -> store.read(TOPIC, ids.get(0), null, message -> read.add(message.position())));
+            assertEquals(List.of(), read);
+        }
+    }
+
+    // a message read back: its position, its content under a key, and whether its manifest names its position
+    private static String described(StoredMessage message, String contentKey) {
+        byte[] content = message.content(contentKey);
+        return message.position() + " " + (content == null ? null : new String(content, StandardCharsets.UTF_8))
+                + " " + new String(message.content(MetadataContent.CONTENT_KEY), StandardCharsets.UTF_8)
+                .contains("\"position\":\"" + message.position() + "\"");
     }
 
     private static String line(JsonNode manifestEntry) {

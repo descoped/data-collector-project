@@ -4,6 +4,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
+import io.descoped.dc.api.content.StoredMessage;
 import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.ArrayList;
@@ -14,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -121,6 +124,16 @@ final class DryRunStore implements ContentStore {
 
     @Override
     public void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each) {
+        throw new UnsupportedOperationException("A dry run has no content stream");
+    }
+
+    @Override
+    public boolean last(String topic, Consumer<StoredMessage> each) {
+        throw new UnsupportedOperationException("A dry run has no content stream");
+    }
+
+    @Override
+    public void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) {
         throw new UnsupportedOperationException("A dry run has no content stream");
     }
 

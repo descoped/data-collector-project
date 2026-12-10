@@ -108,6 +108,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   observers. `GET /language` lists the features a server has, with a JSON description of each for tools.
 - A Java application can run dc without the server: `SpecificationReader`, `SpecificationCheck`, `Worker` and
   `DryRun`, with an optional check that refuses destinations of its own choosing.
+- A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
+  decrypted, as soon as the publish returns; `discarding` has none.
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
   contract test for each kind of plug-in.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular

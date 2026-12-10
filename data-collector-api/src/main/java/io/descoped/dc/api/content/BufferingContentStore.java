@@ -1,6 +1,7 @@
 package io.descoped.dc.api.content;
 
 import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.ids.TimeOrderedIds;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -269,14 +272,110 @@ public abstract class BufferingContentStore implements ContentStore {
                             + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
                             + " content gives none");
                 }
-                each.accept(message.position(), contentKey -> {
-                    byte[] content = message.get(contentKey);
-                    return content == null ? null : given(topic, message.position(), contentKey, content);
-                });
+                each.accept(message.position(), new Read(topic, message)::content);
                 if (position.equals(message.position())) {
                     return;
                 }
             }
+        }
+    }
+
+    @Override
+    public boolean last(String topic, Consumer<StoredMessage> each) throws InterruptedException {
+        requireOpen();
+        ContentTopics.requireValid(topic);
+        Objects.requireNonNull(each, "each");
+        Lock lock = topicLock(topic);
+        lock.lockInterruptibly();
+        try {
+            // a store may show a topic's messages only once its producer is closed: the next write opens it again
+            closeTopic(topic);
+            ContentStreamBuffer message = contentStream().lastMessage(topic);
+            if (message == null) {
+                return false;
+            }
+            each.accept(new Read(topic, message));
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
+        requireOpen();
+        ContentTopics.requireValid(topic);
+        Objects.requireNonNull(to, "to");
+        Objects.requireNonNull(each, "each");
+        if (from != null && TimeOrderedIds.ORDER.compare(to, from) < 0) {
+            throw new IllegalArgumentException("The last message of a read is before the message it reads after");
+        }
+        if (to.equals(from)) {
+            return;
+        }
+        Lock lock = topicLock(topic);
+        lock.lockInterruptibly();
+        try {
+            readLocked(topic, from, to, each);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // from the first message after from, which the consumer seeks by the time its id holds, to the message to
+    private void readLocked(String topic, UUID from, UUID to, Consumer<StoredMessage> each)
+            throws InterruptedException {
+        closeTopic(topic);
+        try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
+            if (from != null) {
+                consumer.seek(TimeOrderedIds.timestamp(from));
+            }
+            while (true) {
+                ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
+                if (message == null) {
+                    throw new IllegalStateException("The topic " + topic + " cannot be read to the message: no"
+                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
+                            + " content gives none");
+                }
+                UUID id = message.id();
+                if (from != null && TimeOrderedIds.ORDER.compare(id, from) <= 0) {
+                    continue;
+                }
+                if (TimeOrderedIds.ORDER.compare(id, to) > 0) {
+                    throw new IllegalStateException("The topic " + topic + " has no message with the id to read to");
+                }
+                each.accept(new Read(topic, message));
+                if (id.equals(to)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    // a message read back: its content as the store was given it
+    private final class Read implements StoredMessage {
+        private final String topic;
+        private final ContentStreamBuffer message;
+
+        Read(String topic, ContentStreamBuffer message) {
+            this.topic = topic;
+            this.message = message;
+        }
+
+        @Override
+        public UUID id() {
+            return message.id();
+        }
+
+        @Override
+        public String position() {
+            return message.position();
+        }
+
+        @Override
+        public byte[] content(String contentKey) {
+            byte[] content = message.get(contentKey);
+            return content == null ? null : given(topic, message.position(), contentKey, content);
         }
     }
 

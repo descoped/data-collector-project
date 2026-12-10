@@ -2,8 +2,9 @@ package io.descoped.dc.core.engine;
 
 /**
  * The place of one item in the stream: its position, whether the item stored anything there, and whether it is done.
+ * A record dc writes to the page topic has a place in the same order ({@link RecordSlot}).
  */
-final class Slot {
+sealed class Slot permits RecordSlot {
 
     /**
      * What a slot's owner is told when the writer has released slots of it.

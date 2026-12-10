@@ -83,14 +83,14 @@ import java.util.function.Predicate;
  * reported again, so the records are the same as a run's that was not stopped.
  * <p>
  * <b>Batches.</b> F is cut into batches of {@value Frontier#BATCH} ({@link Frontier#cut}). Each batch's entries have
- * their slots in the stream in F's order, the slots of a batch behind a gate that the commit of the batch before it
- * opens, so the stream is at most one batch past the last commit record. An entry starts when its batch is cut, a
- * place is free ({@code data.collector.worker.threads}), and it is less than twice the places after the first entry
- * not released. Its record (content key {@code crawl}) is buffered, then its document ({@code document}) when it is of
- * a kind the crawl keeps; the entries are released in F's order, and the run fails at the
- * {@code data.collector.crawl.failures-in-a-row}th entry in a row that failed, before it is released. A batch
- * whose every entry is released commits: its record is written to the page topic, and the next batch's gate opens. The
- * last record, when F is exhausted, says {@code ended}.
+ * their slots in the stream in F's order, the slots of a batch behind the slot of the commit record of the batch
+ * before it ({@link StreamWriter#record()}), so the stream is at most one batch past the last commit record. An entry
+ * starts when its batch is cut, a place is free ({@code data.collector.worker.threads}), and it is less than twice the
+ * places after the first entry not released. Its record (content key {@code crawl}) is buffered, then its document
+ * ({@code document}) when it is of a kind the crawl keeps; the entries are released in F's order, and the run fails at
+ * the {@code data.collector.crawl.failures-in-a-row}th entry in a row that failed, before it is released. A batch
+ * whose every entry is released commits: its record is written to the page topic, and the entries of the next batch
+ * follow. The last record, when F is exhausted, says {@code ended}.
  * <p>
  * <b>Resume.</b> A resumed run starts at the batch after the last commit; when the topic's last position is in that
  * batch, its entries up to it are fetched again and not written ({@link CommittedPositions}); when it is in no batch
@@ -475,7 +475,7 @@ final class CrawlLoop {
         CrawlEntry entry = new CrawlEntry(canonical, found, depth, null, false, null);
         frontier = new Frontier(plan.most());
         frontier.offer(entry);
-        List<Slot> slots = writer.expect(List.of(entry.position()), null, null);
+        List<Slot> slots = writer.expect(List.of(entry.position()), null);
         rehearsal.expected(List.of(entry.position()));
         rehearsing = true;
         Fetch fetch = fetch(entry);
@@ -597,7 +597,7 @@ final class CrawlLoop {
             boolean keeps = commit == 1 && (plan.previous() != null || plan.crawl().revisit() != null);
             CommitRecord commitRecord = new CommitRecord(commit, null, appended, List.of(), 0, seeded, reports,
                     seeded && frontier.size() == 0, keeps ? plan.base() : null, keeps ? started : null);
-            writer.pageRecord(mark(commit), COMMIT, commitRecord.json());
+            writer.record(mark(commit), COMMIT, commitRecord.json(), null);
             appended.clear();
             reports.clear();
         }
@@ -965,21 +965,21 @@ final class CrawlLoop {
         return fetch.crawlRecord().withLinks(listing.links());
     }
 
-    // a batch of F, cut: its slots, behind its gate, and how many of them the writer released
+    // a batch of F, cut: its slots, how many of them the writer released, and the slot of its commit record when the
+    // batch after it is cut before it commits
     private final class Batch implements Slot.Owner {
         private final int start;
         private final int end;
-        private final Slot gate;
         private List<Slot> slots;
+        private RecordSlot record;
         private int released;
 
-        Batch(int start, int end, Slot gate) {
+        Batch(int start, int end) {
             this.start = start;
             this.end = end;
-            this.gate = gate;
         }
 
-        // told on the thread of the crawl, which alone marks slots done and opens gates
+        // told on the thread of the crawl, which alone marks slots done and writes the records
         @Override
         public void released(int count) {
             released += count;
@@ -1076,9 +1076,12 @@ final class CrawlLoop {
                 committed.committedInPage(false, positions);
                 first = false;
             }
-            Slot gate = cut.isEmpty() ? null : StreamWriter.gate();
-            Batch batch = new Batch(cutEnd, end, gate);
-            batch.slots = writer.expect(positions, batch, gate);
+            if (!cut.isEmpty()) {
+                // the entries of the batch wait behind the commit record of the batch before it
+                cut.peekLast().record = writer.record();
+            }
+            Batch batch = new Batch(cutEnd, end);
+            batch.slots = writer.expect(positions, batch);
             cut.add(batch);
             cutEnd = end;
             events.pageStarted(id);
@@ -1187,7 +1190,8 @@ final class CrawlLoop {
             }
         }
 
-        // the commit of a batch: the links of its pages appended, its record, then the gate of the batch after it opens
+        // the commit of a batch: the links of its pages appended, its record, then the entries of the batch after it
+        // follow
         private void commitBatch(Batch batch) {
             commit++;
             List<CrawlEntry> appended = frontier.appendLinks();
@@ -1195,13 +1199,16 @@ final class CrawlLoop {
             CommitRecord commitRecord = new CommitRecord(commit, new int[]{batch.start, batch.end}, appended, seen,
                     failedInARow, null, List.of(), ended);
             seen.clear();
-            writer.pageRecord(mark(commit), COMMIT, commitRecord.json());
+            if (batch.record == null) {
+                writer.record(mark(commit), COMMIT, commitRecord.json(), null);
+            } else {
+                writer.write(batch.record, mark(commit), COMMIT, commitRecord.json(), null);
+            }
             events.pageStepsDone(id);
             events.pageComplete(id);
             frontier.forget(batch.end);
-            Batch after = cut.peekFirst();
-            if (after != null && after.gate != null) {
-                writer.open(after.gate);
+            if (batch.record != null) {
+                writer.done(batch.record);
             }
         }
     }
