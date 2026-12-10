@@ -72,7 +72,9 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   the `justfile`'s recipe `dev`.
 - **4.0.0 keeps what dc can do, not how it is said** (owner's decision, 2026-12-03: dc has no users, the modernisation
   is a full refurbish and breaks compatibility on purpose). Held: the stream's guarantees (one message per position, in
-  the source's order, each position once, also after a resume; nothing after a refused publish; a page in
+  the source's order, each position once, also after a resume (today only for a text with one `items` step whose
+  feed keeps its values: the other cases are pinned in `ListingResumePinsTest` until the state between runs closes
+  them); nothing after a refused publish; a page in
   `<topic>-pages`, under its page mark, only when it is complete) and the feature set, which the golden runs prove: what
   every specification in `examples/specs` and `page-test.dc` collects, it still collects (the `*GoldenRunTest` classes
   of data-collector-core and their files in `src/test/resources/golden`; each run starts from the example's text, read
