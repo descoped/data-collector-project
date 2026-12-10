@@ -199,6 +199,7 @@ class CheckSpecificationsTest {
         Path err = dir.resolve("err.txt");
         List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                 "--add-modules", "ALL-MODULE-PATH",
                 "--module-path", System.getProperty("jdk.module.path"),
                 "--class-path", System.getProperty("java.class.path"),
