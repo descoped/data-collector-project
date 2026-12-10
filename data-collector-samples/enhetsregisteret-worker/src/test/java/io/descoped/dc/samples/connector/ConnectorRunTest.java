@@ -110,7 +110,7 @@ class ConnectorRunTest {
     @Test
     void aWalkWritesEachShelfAndItsBooksInOrder() throws InterruptedException {
         CatalogSource catalog = catalog();
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.source().script(catalog::answer);
             engineCase.run(TEXT).assertCompleted();
             List<String> positions = engineCase.positions(TOPIC);
@@ -136,7 +136,7 @@ class ConnectorRunTest {
     @Test
     void aSecondPassWritesOnlyWhatChanged() throws InterruptedException {
         CatalogSource catalog = catalog();
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.source().script(catalog::answer);
             engineCase.run(TEXT).assertCompleted();
             int first = engineCase.positions(TOPIC).size();
@@ -164,14 +164,14 @@ class ConnectorRunTest {
     @Test
     void aStoppedRunGoesOnAndWritesEachPositionOnce() throws InterruptedException {
         List<String> whole;
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.source().script(catalog()::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
         }
         for (int threads = 1; threads <= 4; threads += 3) {
             for (String position : whole) {
-                try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+                try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
                     engineCase.configure("data.collector.worker.threads", String.valueOf(threads));
                     engineCase.source().script(catalog()::answer);
                     Ending refused = engineCase.run(TEXT, RefusingContentStore.refusingFrom(engineCase.store(),
@@ -188,7 +188,7 @@ class ConnectorRunTest {
     @Test
     void aShelfTheSourceStartsOverWritesNoPositionAgain() throws InterruptedException {
         List<String> whole;
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.source().script(catalog().pageSize(1)::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
@@ -196,7 +196,7 @@ class ConnectorRunTest {
         // stopped within the shelf fiction, after its first page, whose links the catalog then refuses: the shelf is
         // listed again from its start
         for (int stop = 2; stop <= 3; stop++) {
-            try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
                 CatalogSource catalog = catalog().pageSize(1);
                 engineCase.source().script(catalog::answer);
                 engineCase.run(TEXT, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, whole.get(stop)));
@@ -216,13 +216,13 @@ class ConnectorRunTest {
     @Test
     void aCheckpointBoundsWhatARunReads() throws InterruptedException {
         List<String> whole;
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.source().script(catalog().pageSize(1)::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
         }
         for (String position : whole) {
-            try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
                 // a checkpoint after every walk record, each part a record of its own
                 engineCase.configure("data.collector.walk.checkpoint-records", "1")
                         .configure("data.collector.walk.checkpoint-bytes", "10");
@@ -244,7 +244,7 @@ class ConnectorRunTest {
     void theStreamIsTheSameOnOneThreadAndOnMany() throws InterruptedException {
         List<List<String>> streams = new ArrayList<>();
         for (int threads : new int[]{1, 2, 4}) {
-            try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
                 engineCase.configure("data.collector.worker.threads", String.valueOf(threads));
                 CatalogSource catalog = catalog();
                 engineCase.source().script(request -> catalog.answer(request).after(java.time.Duration.ofMillis(
@@ -265,7 +265,7 @@ class ConnectorRunTest {
     }
 
     private void assertRefused(Walk walk, String code) throws InterruptedException {
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             Ending ending = probe(engineCase, walk);
             assertEquals(WorkerStatus.FAILED, ending.status(), code);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(code)), ending.causes().toString());
@@ -277,7 +277,7 @@ class ConnectorRunTest {
     void anAskGoesOnlyToTheSourcesOrigin() throws InterruptedException {
         assertRefused(context -> context.send(Ask.get("https://elsewhere.test/a")), "connector.origin");
         assertRefused(context -> context.send(Ask.get("https://source.test:8443/a")), "connector.origin");
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             probe(engineCase, context -> {
                 assertEquals(200, context.send(Ask.get("/relative?x=1")).status());
                 assertEquals(200, context.send(Ask.get("https://source.test/absolute")).status());
@@ -336,7 +336,7 @@ class ConnectorRunTest {
     @Test
     void aWalkStoresOnlyWhatDcGaveIt() throws InterruptedException {
         AtomicReference<Throwable> refused = new AtomicReference<>();
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             probe(engineCase, context -> {
                 StreamSlot slot = context.expect("a");
                 Answer forged = new Answer() {
@@ -390,7 +390,7 @@ class ConnectorRunTest {
 
     @Test
     void aWalkFillsTheValuesOfItsBlockAndReadsItsOwnConfiguration() throws InterruptedException {
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.configure("data.collector.connector.probe.page-size", "50")
                     .configure("data.collector.connector.other.page-size", "60");
             AtomicReference<String> note = new AtomicReference<>();

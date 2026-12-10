@@ -304,7 +304,7 @@ final class WalkOracle {
         TreeMap<String, Part> parts = new TreeMap<>();
         List<Place> expected = new ArrayList<>();
         AtomicReference<Integer> limit = new AtomicReference<>();
-        try (SpecificationCase engineCase = SpecificationCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.worker(builder -> {
                 if (limit.get() != null) {
                     builder.stopAtNumberOfIterations(limit.get());

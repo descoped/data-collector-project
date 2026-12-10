@@ -4,6 +4,7 @@ import io.descoped.dc.core.http.BodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
+import io.descoped.dc.core.limits.HostLimiters;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -12,11 +13,37 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * What the samples' tests give a worker's builder that the embedding API does not have, as core's own tests do
  * through their {@code WorkerInternals}: the samples run on the class path, so this class, in the builder's package,
- * reaches its package-private seams. A journey runs only here, where the fetchers of the tests are installed.
+ * reaches its package-private seams, and the engine's packages that are not exported. A journey and a connector run
+ * only here, where the fetchers and the connectors of the tests are installed.
  */
 public final class WorkerSeams {
 
     private WorkerSeams() {
+    }
+
+    /**
+     * Clears the host limiters of the JVM, which the workers of a test share when their builders call
+     * {@link Worker.WorkerBuilder#shareHostLimits()}: a case starts from no host.
+     */
+    public static void clearSharedHosts() {
+        HostLimiters.shared().clear();
+    }
+
+    /**
+     * What the runs on the JVM's host limiters left behind, as core's {@code EngineCase} asserts it: the places at a
+     * host not given back, and the hosts a run has not left.
+     *
+     * @return each, as text; empty when every run gave back every place it took and left its hosts
+     */
+    public static List<String> hostsLeft() {
+        List<String> left = new java.util.ArrayList<>();
+        int open = HostLimiters.shared().openPasses();
+        if (open != 0) {
+            left.add(open + " places at a host not given back");
+        }
+        HostLimiters.shared().hosts().stream().filter(host -> host.runs() > 0)
+                .forEach(host -> left.add("a run has not left " + host.host()));
+        return left;
     }
 
     /**

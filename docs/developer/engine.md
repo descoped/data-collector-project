@@ -751,7 +751,8 @@ Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connecto
 registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
 position on one place and four, a shelf started over, checkpoints of every size, the rules, with `catalog 1` and the
 probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
-`WalkOracle`.
+`WalkOracle`. Each of their cases (`ConnectorCase`) asserts, as `EngineCase` does, that every run gave back every
+place it took at a host and left its hosts.
 
 ## The dry run
 
