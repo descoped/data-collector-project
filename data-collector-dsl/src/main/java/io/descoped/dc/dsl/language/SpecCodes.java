@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * The codes of conformance: whether a text says which features it uses, and uses only those, in versions a server
  * has. The parser gives those about the text ({@link #MISSING_USES}, {@link #DUPLICATE_FEATURE},
- * {@link #CORE_NAMED}, {@link #NOT_IN_USES}); the check of a specification gives those about what a server has
+ * {@link #CORE_NAMED}, {@link #NOT_IN_USES}, {@link #LATER_WORD}), and {@link #UNKNOWN_VERSION} for a feature whose
+ * words it reads by their tables, a domain; the check of a specification gives those about what a server has
  * ({@link #UNKNOWN_FEATURE}, {@link #UNKNOWN_VERSION}) and {@link #NOT_IN_USES} for a model.
  */
 public final class SpecCodes {
@@ -42,10 +43,16 @@ public final class SpecCodes {
     public static final String UNKNOWN_VERSION = "spec.unknown-version";
 
     /**
+     * A word of a later minor version of its feature than the {@code uses} line names: the text is not written for
+     * the version it names.
+     */
+    public static final String LATER_WORD = "spec.later-word";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(MISSING_USES, DUPLICATE_FEATURE, CORE_NAMED, NOT_IN_USES,
-            UNKNOWN_FEATURE, UNKNOWN_VERSION);
+            UNKNOWN_FEATURE, UNKNOWN_VERSION, LATER_WORD);
 
     private SpecCodes() {
     }

@@ -202,8 +202,8 @@ Content-Type: application/json
 ```
 
 The same text with `uses api 1.1, jq 1` is refused at its `uses` line, with the code `spec.unknown-version` and the
-message `dc has api 1, which does not read api 1.1: a version reads a text of its major, written for its minor or an
-earlier one`.
+message `the language has api 1, which does not read api 1.1: a version reads a text of its major, written for its
+minor or an earlier one`.
 
 A diagnostic has a code, a place in the text (line, column and the range of characters) and a message. A message
 never shows the text of a string or a query's quotes, since a specification may hold a secret there.

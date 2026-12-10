@@ -133,15 +133,20 @@ class SpecificationCheckTest {
     void theConformanceOfTheSpecificationComesFirst() {
         String unknown = CALL_OF_NOTHING.replace("uses api 1", "uses api 1, sign 1");
         assertEquals(List.of("spec.unknown-feature uses[sign]"), codesAndFields(SpecificationCheck.of(model(unknown))));
-        String later = CALL_OF_NOTHING.replace("uses api 1", "uses api 1.1");
-        List<Diagnostic> version = SpecificationCheck.of(model(later)).diagnostics();
+        // a model built in code: the parser refuses a text that names a version of api it does not read
+        Specification read = model(CALL_OF_NOTHING);
+        Specification later = new Specification(read.id(), read.name(), Map.of("api", new FeatureVersion(1, 1)),
+                read.topic(), read.parameters(), read.source(), read.logins(), read.functions(), read.start());
+        List<Diagnostic> version = SpecificationCheck.of(later).diagnostics();
         assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(version));
         assertEquals("dc has api 1, which does not read api 1.1: a version reads a text of its major, written for its"
                 + " minor or an earlier one", version.getFirst().message());
-        String nextMajor = CALL_OF_NOTHING.replace("uses api 1", "uses api 2");
-        assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(SpecificationCheck.of(model(nextMajor))));
+        Specification nextMajor = new Specification(read.id(), read.name(), Map.of("api", FeatureVersion.of(2)),
+                read.topic(), read.parameters(), read.source(), read.logins(), read.functions(), read.start());
+        assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(SpecificationCheck.of(nextMajor)));
+        assertEquals(List.of("spec.unknown-version"), SpecificationReader.read("test.dc", CALL_OF_NOTHING.replace(
+                "uses api 1", "uses api 1.1")).diagnostics().stream().map(Diagnostic::code).toList());
 
-        Specification read = model(CALL_OF_NOTHING);
         Specification withoutApi = new Specification(read.id(), read.name(), Map.of(), read.topic(), read.parameters(),
                 read.source(), read.logins(), read.functions(), read.start());
         assertEquals(List.of("spec.not-in-uses uses"), codesAndFields(SpecificationCheck.of(withoutApi)));

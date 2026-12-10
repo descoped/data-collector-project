@@ -151,7 +151,7 @@ class LanguageTest {
         Word get = language.word(AuthFeature.LOGIN, "get");
         Block block = new Block("other-block", "the other block", "A block.", List.of("the lines"), null, List.of());
         Word inOther = new Word("get", "other-block", "line", 0, List.of(), false, true, List.of(), null, "A word.",
-                List.of());
+                List.of(), 0);
         List<Feature> takesFromNoBase = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block,
                 List.of(), List.of(new Feature.Taken(ApiFeature.NAME, inOther))));
         IllegalArgumentException notABase = assertThrows(IllegalArgumentException.class,
@@ -164,7 +164,7 @@ class LanguageTest {
                 () -> new Language(takesIntoAnother));
         assertTrue(notItsBlock.getMessage().contains("not a block of its own"), notItsBlock.getMessage());
         Word inRequest = new Word("other", ApiFeature.REQUEST, "line", 0, List.of(), false, true, List.of(), null,
-                "A word.", List.of());
+                "A word.", List.of(), 0);
         List<Feature> addsToNoBase = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, domain(List.of(), block,
                 List.of(inRequest), List.of()));
         IllegalArgumentException notBuilt = assertThrows(IllegalArgumentException.class,
@@ -293,7 +293,7 @@ class LanguageTest {
     private static Feature domain(List<String> buildsOn, Block block, List<Word> words, List<Feature.Taken> takes) {
         List<Word> all = new ArrayList<>(words);
         all.add(new Word("other-word", block.name(), "line", 0, List.of(), false, true, List.of(), null, "A word.",
-                List.of()));
+                List.of(), 0));
         return new Feature("other", ONE, Feature.Kind.DOMAIN, "Other", "Another.", buildsOn, null, List.of(block),
                 List.of(), all, takes, List.of(), List.of(), List.of(), List.of(), List.of());
     }

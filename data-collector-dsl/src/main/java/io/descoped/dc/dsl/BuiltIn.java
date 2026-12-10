@@ -58,9 +58,10 @@ public final class BuiltIn {
     }
 
     /**
-     * Checks that the parser can read a language: it has the core, and each of its domains is a built-in feature as
-     * this class has it, since the parser has a grammar for those alone. Its other features, of any kind but a domain,
-     * are read by their kind.
+     * Checks that the parser can read a language: it has the core, and each of its domains is one of the built-in
+     * features, since the parser has a grammar for those alone. A domain is read by the grammar of the built-in domain
+     * of its name, so its tables are that domain's, in a version of its own. Its other features, of any kind but a
+     * domain, are read by their kind.
      *
      * @param language the language
      * @return the language
@@ -69,15 +70,13 @@ public final class BuiltIn {
      */
     static Language readable(Language language) {
         Objects.requireNonNull(language, "language");
-        List<Feature> builtIn = LANGUAGE.features();
         if (!language.features().contains(CoreFeature.FEATURE)) {
             throw new IllegalArgumentException("the language has not the core, which every text is");
         }
         for (Feature feature : language.features()) {
-            if ((feature.kind() == Feature.Kind.CORE || feature.kind() == Feature.Kind.DOMAIN)
-                    && !builtIn.contains(feature)) {
+            if (feature.kind() == Feature.Kind.DOMAIN && LANGUAGE.feature(feature.name()) == null) {
                 throw new IllegalArgumentException("the parser has no grammar of the domain " + feature.name()
-                        + ": a language has the built-in domains as dc has them, and features of the other kinds");
+                        + ": a language has the built-in domains, and features of the other kinds");
             }
         }
         return language;

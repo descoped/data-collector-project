@@ -7,6 +7,7 @@ import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.language.SyntaxCodes;
+import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
@@ -61,7 +62,8 @@ import java.util.stream.Collectors;
  * <p>
  * Conformance: the first line of the specification names the features the text uses; a word, a query language or a
  * provider of functions of a feature it does not name is reported, once for each feature. Without a {@code uses} line
- * that is reported once, and no word is reported for it.
+ * that is reported once, and no word is reported for it. A domain named in a version the language does not read, and a
+ * word of a later minor of its feature than the line names, are reported.
  * <p>
  * Recovery: a statement that fails is reported once and skipped to the next statement of its block (a word that
  * starts one, first on its line) or to the block's <code>}</code>; a function word first on its line, and not
@@ -257,6 +259,8 @@ public final class Parser {
     private int lastReported = -1;
     // conformance: the features the uses line names, once it is read; null without one, which is reported once
     private Set<String> used;
+    // the version the uses line names of each feature
+    private final Map<String, Version> asked = new LinkedHashMap<>();
     private final Set<String> reportedFeatures = new HashSet<>();
 
     /**
@@ -444,10 +448,30 @@ public final class Parser {
             return;
         }
         // a feature of the language's tables is named in its version; a plug-in's version is dc's to say
-        String use = language.features().stream().filter(known -> known.name().equals(feature)).findFirst()
-                .map(Feature::use).orElse(Reporter.shown(feature) + " 1");
+        Feature known = language.feature(feature);
+        String use = known != null ? known.use() : Reporter.shown(feature) + " 1";
         report(SpecCodes.NOT_IN_USES, at, what + " of the feature " + Reporter.shown(feature) + ", which the uses"
                 + " line does not name: a text names every feature it uses there, such as uses " + use);
+    }
+
+    /**
+     * Whether a word may stand where it is: its feature is named on the uses line ({@link #conform}), in a version
+     * that has the word. A word of a later minor of its feature than the line names is reported: the text is not
+     * written for the version it names.
+     *
+     * @param word the word, as the language has it where it stands
+     * @param at   where it is
+     */
+    public void conformWord(Word word, Span at) {
+        Feature owner = language.owner(word);
+        conform(owner.name(), at, "'" + word.word() + "' is a word");
+        Version version = asked.get(owner.name());
+        if (version != null && version.major() == owner.version().major() && word.since() > version.minor()) {
+            String since = new Version(version.major(), word.since()).written();
+            report(SpecCodes.LATER_WORD, at, "'" + word.word() + "' is a word of " + owner.name() + " " + since
+                    + ", and the uses line names " + owner.name() + " " + version.written() + ": name the version the"
+                    + " text is written for, such as uses " + owner.name() + " " + since);
+        }
     }
 
     // ---- blocks and recovery
@@ -493,7 +517,7 @@ public final class Parser {
                 throw fail(block.expected());
             }
             Token at = peek();
-            conform(language.owner(word).name(), at.span(), "'" + word.word() + "' is a word");
+            conformWord(word, at.span());
             block.see(word, at);
             Grammar grammar = grammars.values().stream().filter(candidate -> candidate.takes(word)).findFirst()
                     .orElseGet(() -> grammars.get(language.owner(word).name()));
@@ -698,9 +722,29 @@ public final class Parser {
             }
             if (firstLine) {
                 used = names;
+                for (FeatureUse use : features) {
+                    String name = use.feature().text();
+                    if (!name.equals(CoreFeature.NAME) && !asked.containsKey(name)) {
+                        asked.put(name, new Version(use.version().major(), use.version().minor()));
+                        readsVersion(use);
+                    }
+                }
             }
             return new Uses(span(first), sink.trivia(), features);
         });
+    }
+
+    // the version of a feature whose words the parser reads by their tables, a domain: the language's version of it
+    // reads a text written for the version named, or the text is not read as written; the version of a feature of
+    // another kind is checked where the feature is
+    private void readsVersion(FeatureUse use) {
+        Feature feature = language.feature(use.feature().text());
+        Version version = asked.get(use.feature().text());
+        if (feature != null && feature.kind() == Feature.Kind.DOMAIN && !feature.version().reads(version)) {
+            report(SpecCodes.UNKNOWN_VERSION, use.span(), "the language has " + feature.use() + ", which does not read "
+                    + feature.name() + " " + version.written() + ": a version reads a text of its major, written for its"
+                    + " minor or an earlier one");
+        }
     }
 
     private FeatureUse featureUse(String expected, Set<String> names) {

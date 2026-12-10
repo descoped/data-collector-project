@@ -185,7 +185,8 @@
         "excludes": {"type": "array", "items": {"$ref": "#/$defs/name"}},
         "default": {"type": ["string", "null"]},
         "meaning": {"$ref": "#/$defs/text"},
-        "codes": {"type": "array", "items": {"$ref": "#/$defs/codeName"}}
+        "codes": {"type": "array", "items": {"$ref": "#/$defs/codeName"}},
+        "since": {"$ref": "#/$defs/since"}
       }
     },
     "word": {
@@ -234,8 +235,14 @@
           "description": "The codes of the diagnostics about it, besides those of every statement.",
           "type": "array",
           "items": {"$ref": "#/$defs/codeName"}
-        }
+        },
+        "since": {"$ref": "#/$defs/since"}
       }
+    },
+    "since": {
+      "description": "The minor version of its feature the word came in, only when it is not the first (absent is 0): a text whose uses line names an earlier minor does not use it (spec.later-word).",
+      "type": "integer",
+      "minimum": 1
     },
     "parts": {
       "type": "array",

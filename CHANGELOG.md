@@ -26,6 +26,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   features are `api` (collecting from an API), `auth` (logins), `crawl`, `journey` (steps in a browser), the query
   languages `jq`, `xpath`, `regex` and `css`, and what plug-ins add. A feature or word the line does not name is
   refused.
+- Each word says the minor version of its feature it came in (`since` in the feature's JSON document). A text that
+  names an earlier minor and writes a later word is refused at the word (`spec.later-word`), and a version of `api`,
+  `crawl`, `journey` or `auth` that dc does not read is refused at the `uses` line before anything else is checked.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its

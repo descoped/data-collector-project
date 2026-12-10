@@ -99,7 +99,8 @@ public final class CoreFeature {
                             .means("The features the text uses, each with its version; the first line of the"
                                     + " specification. The core is never named: every text is the core.")
                             .codes(SpecCodes.MISSING_USES, SpecCodes.DUPLICATE_FEATURE, SpecCodes.CORE_NAMED,
-                                    SpecCodes.UNKNOWN_FEATURE, SpecCodes.UNKNOWN_VERSION).build(),
+                                    SpecCodes.UNKNOWN_FEATURE, SpecCodes.UNKNOWN_VERSION, SpecCodes.LATER_WORD)
+                            .build(),
                     word("topic", SPECIFICATION, HEADER, 1).required().once()
                             .follows(slot("string", "the topic, which the parameters fill in"))
                             .means("The topic the run publishes to.")
@@ -174,6 +175,8 @@ public final class CoreFeature {
                             + " message names those it has."),
                     new DiagnosticCode(SpecCodes.UNKNOWN_VERSION, "A version of a feature the server does not"
                             + " read; the message names the version it has."),
+                    new DiagnosticCode(SpecCodes.LATER_WORD, "A word of a later minor version of its feature than"
+                            + " the uses line names."),
                     new DiagnosticCode("model.duplicate-parameter", "Two parameters of the specification, or of a"
                             + " function, with the same name."),
                     new DiagnosticCode("model.escaped-placeholder", "A string that holds an escaped ${."),

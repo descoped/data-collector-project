@@ -21,7 +21,8 @@ import java.util.Map;
  *     <li>{@code slots}: each kind of slot it defines, with {@code kind} and {@code meaning};</li>
  *     <li>{@code words}: each word where it stands, with {@code word}, {@code in}, {@code group}, {@code order} (the
  *     index of its section in its block), {@code follows} (the parts that follow it, in order), {@code required},
- *     {@code repeats}, {@code excludes}, {@code default} (or {@code null}), {@code meaning} and {@code codes};</li>
+ *     {@code repeats}, {@code excludes}, {@code default} (or {@code null}), {@code meaning} and {@code codes}, and
+ *     {@code since}, the minor of the feature the word came in, only when it is not the first;</li>
  *     <li>{@code takes}, only for a feature whose blocks take words of the features it builds on: each such word
  *     where it stands, in the form of {@code words}, with {@code owner}, the feature that defines it, first;</li>
  *     <li>{@code reserved}: the words kept for a later version;</li>
@@ -132,6 +133,9 @@ public final class FeatureDocument {
         object.put("default", word.byDefault());
         object.put("meaning", word.meaning());
         object.put("codes", word.codes());
+        if (word.since() > 0) {
+            object.put("since", word.since());
+        }
         return object;
     }
 

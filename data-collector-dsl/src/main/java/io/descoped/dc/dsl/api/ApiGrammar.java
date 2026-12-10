@@ -858,7 +858,7 @@ public final class ApiGrammar {
         Word word = first.is(Kind.WORD) ? p.language().word(ApiFeature.QUERY, first.text()) : null;
         // the name of a query language is a word of its own feature, which the term of a language reads below
         if (word != null && p.language().owner(word).kind() != Feature.Kind.QUERY_LANGUAGE) {
-            p.conform(p.language().owner(word).name(), first.span(), "'" + first.text() + "' is a word");
+            p.conformWord(word, first.span());
             p.advance();
             return switch (first.text()) {
                 case "body" -> new BodyTerm(p.span(first));

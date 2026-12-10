@@ -84,6 +84,11 @@ minor, and refuses any other ([The uses line and conformance](core.md#the-uses-l
 feature says changes only with a new version of it: a new minor when it only adds, and a new major when it changes
 or removes.
 
+Each word says the minor of its feature it came in. A word of the first version says nothing, and its JSON document
+has no `since`; a word that `api 1.3` adds has `since` 3. A text that names `api 1.1` and writes a word of `api 1.3`
+is refused at the word (`spec.later-word`): it is not written for the version it names, and a server with only
+`api 1.1` would not read it. The text names the version it is written for, `uses api 1.3`.
+
 Not finished: dc is not released yet. Until it is, no text has been written against a published version, so the
 built-in features stay at their first version (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`,
 `xpath 1`, `regex 1` and `css 1`) and change in place. Each change comes with its documents. From the first release
@@ -104,7 +109,8 @@ and is never edited by hand. dc's tests fail when a document and the tables diff
 [The language in code](../developer/language.md) tells how a feature is changed and its documents written again.
 
 A word's "Written" column uses the notation of [the core's grammar](core.md#grammar). Its "Rules" column says
-whether the word is required, whether it stands once in its block, and which words it excludes.
+whether the word is required, whether it stands once in its block, which words it excludes, its default, and the
+version it came in when that is not the feature's first.
 
 ## The JSON documents
 
@@ -119,7 +125,7 @@ against it. The members, in order:
 | `buildsOn` | Only for a feature that builds on others: their names |
 | `blocks` | Each block it defines: `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of words it has at least one of, or `null`), `entry` (what a line is when its lines are entries) |
 | `slots` | Each kind of slot it defines, what an author writes in a part of a statement: `kind`, `meaning` |
-| `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes` |
+| `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes`, and `since`, the minor it came in, when it is not the feature's first |
 | `takes` | Only for a feature whose blocks take words of a feature it builds on: each such word as `words` has it, with its `owner` |
 | `reserved` | The words kept for a later version |
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |

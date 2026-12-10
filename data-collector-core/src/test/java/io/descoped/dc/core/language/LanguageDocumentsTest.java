@@ -173,7 +173,7 @@ class LanguageDocumentsTest {
 
     private static Word word(String name, String in, String group, int order, List<Part> follows,
                              List<String> excludes, List<String> codes) {
-        return new Word(name, in, group, order, follows, false, true, excludes, null, "A word.", codes);
+        return new Word(name, in, group, order, follows, false, true, excludes, null, "A word.", codes, 0);
     }
 
     private static Block block(String atLeastOne, List<Part> entry) {

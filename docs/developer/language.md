@@ -211,8 +211,11 @@ always used. Each feature is reported once, at its first use. Without a `uses` l
 once and nothing more about conformance.
 
 The parser also reports a feature named twice (`spec.duplicate-feature`) and the core named (`spec.core-named`). It
-does not compare versions. It reads every word of the built-in features whatever version the line names. Whether the
-server has a feature, and in a version that reads the one asked for, is the compile's question
+compares versions for the features whose words it reads by their tables, the domains: a domain named in a version
+its language does not read is `spec.unknown-version`, at its entry on the line, and its words are still read. Each
+word has the minor of its feature it came in (`Word.since`); `Parser.conformWord` reports a word of a later minor
+than the line names (`spec.later-word`), at the word. Whether the server has a feature of another kind, and in a
+version that reads the one asked for, is the compile's question
 ([the features of a server](#the-features-of-a-server)).
 
 ### Recovery and limits
@@ -374,6 +377,7 @@ classDiagram
         byDefault
         meaning
         codes
+        since
     }
     class Block {
         name
@@ -413,8 +417,9 @@ classDiagram
   or `value` for a word in a value. `group` names its group for people (`header`, `step`, `request line`). `order` is
   the index of its section in its block. `follows` is what comes after it, as `Part`s. `required`, `repeats` and
   `excludes` are the rules `BlockLines` holds. `byDefault` is what holds when the block does not have it, and
-  `meaning` is one sentence. `codes` are the codes of the diagnostics about it. The tables build words with
-  `WordBuilder`: by default a word may repeat, is not required, excludes nothing and has no default.
+  `meaning` is one sentence. `codes` are the codes of the diagnostics about it. `since` is the minor of its feature
+  it came in, 0 for the first. The tables build words with `WordBuilder`: by default a word may repeat, is not
+  required, excludes nothing, has no default and came in the first version.
 - A **`Block`** is the lines between a `{` and its `}`. `sections` names the sections of its lines in order (a feed
   has the request lines, the start, the steps, the next and the stop). `atLeastOne` is the group it must have one of.
   A block whose lines are entries, as the `with` block of a `store`, has an `entry` instead of words.
@@ -446,8 +451,9 @@ of the language, with an `IllegalArgumentException`:
 
 - two features with one name, or two features that define one block;
 - a word that is a word of another feature, or a word that is reserved;
-- a word that stands in a block no feature defines (`query` and `value` aside), or in a block of a feature its own
-  feature does not build on (the core's blocks are open to every feature);
+- a feature named as a word of another feature;
+- a word that stands in a block no feature defines (`query`, `value`, `signer` and `fetcher` aside), or in a block of
+  a feature its own feature does not build on (the core's blocks are open to every feature);
 - a feature that builds on one that is not there;
 - a taken word that is not a word of the owner it names, of a feature the taker builds on, or that stands in a block
   that is not the taker's own;
@@ -556,7 +562,7 @@ the code that gives them.
 | Family | Defined in | Given by |
 |---|---|---|
 | `syntax.*` | `SyntaxCodes` (data-collector-dsl) | the lexer and the parser |
-| `spec.*` | `SpecCodes` (data-collector-dsl) | the parser (`missing-uses`, `duplicate-feature`, `core-named`, `not-in-uses`); `ModelFeatures` in core (`unknown-feature`, `unknown-version`, `core-named`, `not-in-uses`) |
+| `spec.*` | `SpecCodes` (data-collector-dsl) | the parser (`missing-uses`, `duplicate-feature`, `core-named`, `not-in-uses`, `later-word`, and `unknown-version` for a domain); `ModelFeatures` in core (`unknown-feature`, `unknown-version`, `core-named`, `not-in-uses`) |
 | `model.*` | `ModelCodes` (data-collector-dsl-model) | `SpecificationReader` |
 | `print.*` | `PrintCodes` (data-collector-dsl-model) | `SpecificationPrinter` |
 | `check.*`, `auth.*`, `limits.*` | `ModelCheckCodes` and `AuthCodes` (data-collector-api, `io.descoped.dc.api.plan`) | the checks of the model (`ModelChecks`), and some `auth.*` by `OAuthReader` |

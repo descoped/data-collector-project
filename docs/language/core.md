@@ -238,7 +238,12 @@ Conformance is strict, because dc collects data and a guess is worse than a refu
 - When dc checks a specification, each feature on the line must be one the server has (`spec.unknown-feature`, whose
   message names the features it has), in a version it reads (`spec.unknown-version`). `api` must always be named,
   `crawl` when the text has a crawl, `journey` when it has a journey, and `auth` when it has a login or a function
-  that names one. A specification that fails here is checked no further.
+  that names one. A specification that fails here is checked no further. The parser reads the words of `api`,
+  `crawl`, `journey` and `auth` by their tables, so it refuses a version of one of them it does not read at the
+  `uses` line, before anything else is checked.
+- A word of a later minor of its feature than the line names is `spec.later-word`, at the word: a text that names
+  `api 1.1` and writes a word that came in `api 1.3` is not written for `api 1.1`
+  ([Versions](README.md#versions)).
 - No feature takes a word of the core or of another feature. dc refuses a query language, a provider of functions,
   a provider of signers or a fetcher whose name is a word of a built-in feature (`core`, `api`, `crawl`, `journey`,
   `auth`), a reserved word, or the name of a built-in feature. A fetcher may not be named `http`, the name of dc's
@@ -709,6 +714,7 @@ The codes of the diagnostics the core can give: the parser's mistakes (`syntax.*
 | `spec.not-in-uses` | A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the uses line does not name. |
 | `spec.unknown-feature` | A feature the server does not have; the message names those it has. |
 | `spec.unknown-version` | A version of a feature the server does not read; the message names the version it has. |
+| `spec.later-word` | A word of a later minor version of its feature than the uses line names. |
 | `model.duplicate-parameter` | Two parameters of the specification, or of a function, with the same name. |
 | `model.escaped-placeholder` | A string that holds an escaped ${. |
 | `model.not-plain-text` | A placeholder where the text is plain text, or a ${ in a text argument of a call. |

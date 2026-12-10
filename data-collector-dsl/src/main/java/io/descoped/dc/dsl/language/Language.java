@@ -160,6 +160,21 @@ public final class Language {
     }
 
     /**
+     * A feature by its name.
+     *
+     * @param name the name
+     * @return the feature, or {@code null} when the language has none of the name
+     */
+    public Feature feature(String name) {
+        for (Feature feature : features) {
+            if (feature.name().equals(name)) {
+                return feature;
+            }
+        }
+        return null;
+    }
+
+    /**
      * A word where it stands.
      *
      * @param in   the block, or {@code query} or {@code value}

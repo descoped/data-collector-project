@@ -71,7 +71,7 @@
       "excludes": [],
       "default": null,
       "meaning": "The features the text uses, each with its version; the first line of the specification. The core is never named: every text is the core.",
-      "codes": ["spec.missing-uses", "spec.duplicate-feature", "spec.core-named", "spec.unknown-feature", "spec.unknown-version"]
+      "codes": ["spec.missing-uses", "spec.duplicate-feature", "spec.core-named", "spec.unknown-feature", "spec.unknown-version", "spec.later-word"]
     },
     {
       "word": "topic",
@@ -190,6 +190,7 @@
     {"code": "spec.not-in-uses", "meaning": "A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the uses line does not name."},
     {"code": "spec.unknown-feature", "meaning": "A feature the server does not have; the message names those it has."},
     {"code": "spec.unknown-version", "meaning": "A version of a feature the server does not read; the message names the version it has."},
+    {"code": "spec.later-word", "meaning": "A word of a later minor version of its feature than the uses line names."},
     {"code": "model.duplicate-parameter", "meaning": "Two parameters of the specification, or of a function, with the same name."},
     {"code": "model.escaped-placeholder", "meaning": "A string that holds an escaped ${."},
     {"code": "model.not-plain-text", "meaning": "A placeholder where the text is plain text, or a ${ in a text argument of a call."},

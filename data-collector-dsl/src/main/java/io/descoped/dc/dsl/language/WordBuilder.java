@@ -19,6 +19,7 @@ public final class WordBuilder {
     private String byDefault;
     private String meaning;
     private List<String> codes = List.of();
+    private int since;
 
     private WordBuilder(String word, String in, String group, int order) {
         this.word = word;
@@ -116,11 +117,23 @@ public final class WordBuilder {
     }
 
     /**
+     * The minor version of its feature the word comes in; without it, the first, 0.
+     *
+     * @param minor the minor
+     * @return this builder
+     */
+    public WordBuilder since(int minor) {
+        this.since = minor;
+        return this;
+    }
+
+    /**
      * The word.
      *
      * @return the word
      */
     public Word build() {
-        return new Word(word, in, group, order, follows, required, repeats, excludes, byDefault, meaning, codes);
+        return new Word(word, in, group, order, follows, required, repeats, excludes, byDefault, meaning, codes,
+                since);
     }
 }
