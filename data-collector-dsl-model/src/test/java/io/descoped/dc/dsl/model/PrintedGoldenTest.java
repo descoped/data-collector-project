@@ -140,7 +140,7 @@ class PrintedGoldenTest {
                 Start.of(FROM_PAGE, new Template("${firstPage}")),
                 List.of(new Call(PAGE, arguments)),
                 new Next(FROM_PAGE, jq(".page"), 1L),
-                new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, jq(".pages")), List.of());
+                new Stop(jq(".page"), Comparison.GREATER_OR_EQUAL, jq(".pages")), List.of(), null);
     }
 
     // a feed whose start is a request and whose pages end only when next gives nothing
@@ -148,7 +148,7 @@ class PrintedGoldenTest {
         return new Feed("links", List.of(), new Template("${nextURL}"), null, null, null, Map.of(), null, List.of(),
                 Start.get("nextURL", new Template("/first"), jq(".next")),
                 List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
-                        Map.of())))), new Next("nextURL", jq(".next")), null, List.of());
+                        Map.of())))), new Next("nextURL", jq(".next")), null, List.of(), null);
     }
 
     private static Request page() {

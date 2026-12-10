@@ -13,6 +13,7 @@ import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.dsl.api.Started;
+import io.descoped.dc.api.model.api.Restart;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,6 +34,7 @@ public final class RequestReader {
     private static final String NEXT = "next";
     private static final String STOP = "stop";
     private static final String CARRY = "carry";
+    private static final String RESTART = "restart";
     private static final String QUERY = "query";
 
     private final Reading reading;
@@ -87,6 +89,7 @@ public final class RequestReader {
         Next next = null;
         Stop stop = null;
         List<Carry> carry = new ArrayList<>();
+        Restart restart = null;
         for (FeedLine line : feed.paging()) {
             switch (line) {
                 case io.descoped.dc.dsl.api.Start written -> {
@@ -106,12 +109,20 @@ public final class RequestReader {
                 }
                 case io.descoped.dc.dsl.api.Carry written -> carry.add(carry(written, at.part(CARRY)
                         .index(carry.size())));
+                case io.descoped.dc.dsl.api.Restart written -> {
+                    if (reading.once(seen, RESTART, written.span())) {
+                        reading.put(at.part(RESTART), written.span());
+                        reading.put(at.part(RESTART).part("statuses"), written.span());
+                        restart = new Restart(written.statuses().stream()
+                                .map(status -> Math.clamp(status.value(), 0, 999)).toList());
+                    }
+                }
             }
         }
         // the parser refuses a feed without its start or its next
         return new io.descoped.dc.api.model.api.Feed(id, parameters, url, lines.login(), lines.signer(), lines.fetch(),
                 lines.headers(), lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop,
-                carry);
+                carry, restart);
     }
 
     private Start start(io.descoped.dc.dsl.api.Start start, StepAddress at) {

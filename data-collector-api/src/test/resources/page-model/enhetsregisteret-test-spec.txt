@@ -72,4 +72,5 @@ Specification
           add 1
       stop null
       carry []
+      restart null
   start "enheter"

@@ -96,7 +96,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   at a page without items keeps that page in its `end` record. `examples/specs/drive-delta-spec.dc` shows a delta.
   `carry name = started minus 10m as "pattern" in "zone"` carries the time the pass started, less an overlap, as text
   of one width; the next pass skips what the pass before listed in the overlap.
-  `examples/specs/changed-records-spec.dc` shows a window of time.
+  `examples/specs/changed-records-spec.dc` shows a window of time. `restart when status 410` starts a feed over when
+  the source refuses where a pass starts from what an earlier pass left (an expired delta link): a new pass, marked
+  `restart` in the page topic, replaces the refused one; a second refusal in a run fails it.
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.

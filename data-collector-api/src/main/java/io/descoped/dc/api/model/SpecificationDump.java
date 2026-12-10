@@ -58,6 +58,7 @@ import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.api.model.api.Restart;
 
 import java.util.Collection;
 import java.util.List;
@@ -469,6 +470,12 @@ public final class SpecificationDump {
         node(field, "next", feed.next(), this::next);
         node(field, "stop", feed.stop(), this::stop);
         list(field, "carry", feed.carry(), this::carry);
+        node(field, "restart", feed.restart(), this::restart);
+    }
+
+    private void restart(Restart restart, int depth) {
+        line(depth, "Restart");
+        property(depth + 1, "statuses", restart.statuses());
     }
 
     private void carry(Carry carry, int depth) {

@@ -1,0 +1,7 @@
+[
+  {"method": "GET", "target": "/v1.0/drives/drive-1/root/delta", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-1.json"},
+  {"method": "GET", "target": "/v1.0/drives/drive-1/root/delta?token=page-2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-2.json"},
+  {"method": "GET", "target": "/v1.0/drives/drive-1/root/delta?token=delta-1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "delta-1.json"},
+  {"method": "GET", "target": "/v1.0/drives/drive-1/root/delta?token=delta-2", "status": 410, "headers": {"Content-Type": ["application/json"]}, "body": "expired.json"},
+  {"method": "GET", "target": "/v1.0/drives/drive-1/root/delta", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "listed-again.json"}
+]

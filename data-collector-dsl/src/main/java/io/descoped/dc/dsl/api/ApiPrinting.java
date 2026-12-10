@@ -279,6 +279,16 @@ final class ApiPrinting implements FeaturePrinting {
             case Carry carry -> printer.line(carry.trivia(), carry.started() == null
                     ? query(new Line().word("carry").name(carry.name()).word(EQUALS), carry.query())
                     : started(new Line().word("carry").name(carry.name()).word(EQUALS), carry.started()));
+            case Restart restart -> {
+                Line text = new Line().word("restart").word("when").word("status");
+                for (int i = 0; i < restart.statuses().size(); i++) {
+                    if (i > 0) {
+                        text.tight(COMMA);
+                    }
+                    text.word(restart.statuses().get(i).written());
+                }
+                printer.line(restart.trivia(), text);
+            }
         }
     }
 

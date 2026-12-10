@@ -93,6 +93,8 @@ final class Listing {
     private static final String CARRIED = "carried";
     // the time a pass that carries it started, kept in every record of the pass but its end
     private static final String STARTED = "started";
+    // the status a restarted pass was refused with
+    private static final String STATUS = "status";
     // the fields of a feed's last page, which a summary keeps from one record of its pass to the next
     private static final List<String> PAGE_FIELDS = List.of(PAGE, NEXT, LAST, RELEASED);
 
@@ -119,7 +121,11 @@ final class Listing {
         /**
          * The pass an earlier run did not end, with the same values, goes on.
          */
-        RESUMES;
+        RESUMES,
+        /**
+         * A new pass that replaces a pass whose first request the source refused with a restart status.
+         */
+        RESTART;
 
         String text() {
             return name().toLowerCase(Locale.ROOT);
@@ -143,6 +149,11 @@ final class Listing {
     private final Set<String> replaced = ConcurrentHashMap.newKeySet();
     // when the pass started, for a feed that carries the time; null for one that does not
     private Instant started;
+    // the paging value the pass started at, kept in every record of the pass but its end for a feed with a restart
+    // line, which starts the pass over from it; the status a restarted pass was refused with
+    private boolean keepsStart;
+    private Object passStart;
+    private int status;
     private boolean first = true;
     // the fields of the last page the pass kept, in this run or in one before
     private ObjectNode lastPage;
@@ -199,6 +210,9 @@ final class Listing {
         }
         if (inPass && summary.path(STARTED).isTextual()) {
             listing.started = Instant.parse(summary.get(STARTED).asText());
+        }
+        if (inPass && summary.has(START)) {
+            listing.passStart = MarkValues.value(summary.get(START));
         }
         if (summary.path(TopicState.OPEN).isTextual()) {
             listing.upTo.add(summary.get(TopicState.OPEN).asText());
@@ -349,6 +363,62 @@ final class Listing {
     }
 
     /**
+     * Makes a feed with a restart line keep the paging value its pass started at in every record of the pass, so that
+     * a pass that goes on knows where to start over.
+     */
+    void keepsStart() {
+        keepsStart = true;
+    }
+
+    /**
+     * The paging value the pass started at, as its records keep it for a feed with a restart line.
+     *
+     * @return the value, or {@code null} when none is kept
+     */
+    Object passStart() {
+        return passStart;
+    }
+
+    /**
+     * Whether the pass starts from what an earlier pass left (an end it reads again, carried values, or a pass that
+     * goes on), so that a source may refuse its first request with a restart status.
+     *
+     * @return whether it does
+     */
+    boolean fromEarlierPass() {
+        return from == From.END || from == From.CARRIED || from == From.RESUMES;
+    }
+
+    /**
+     * The new pass that replaces this one after the source refused its first request with a restart status. It skips
+     * every position this pass wrote: those an earlier run wrote of a pass that goes on, read back from the topic; a
+     * pass this run started wrote none. It starts over from the start of the pass, with its carried values and the
+     * time it started; or, when the refused request was the pass's first, from the start of the feed, without them.
+     *
+     * @param refused       the status the source refused with
+     * @param state         what the run read when it started
+     * @param fromPassStart whether it starts from the start of the pass
+     * @param now           the time now, for a feed that carries the time its pass started
+     * @return the new pass's listing
+     * @throws InterruptedException when the thread is interrupted while the replaced pass is read back
+     */
+    Listing restart(int refused, TopicState state, boolean fromPassStart, Instant now) throws InterruptedException {
+        Listing restarted = new Listing(kind, key, function, values, null, From.RESTART);
+        restarted.status = refused;
+        restarted.keepsStart = keepsStart;
+        if (from == From.RESUMES && summary != null) {
+            restarted.replaced.addAll(state.writtenSince(summary.get(PageTopic.SINCE)));
+        }
+        if (fromPassStart) {
+            restarted.carried.putAll(carried);
+            restarted.started = started;
+        } else if (started != null) {
+            restarted.started = now;
+        }
+        return restarted;
+    }
+
+    /**
      * Whether the listing writes a {@code pass} record: a new pass does, one that goes on does not.
      *
      * @return whether it starts a pass
@@ -414,6 +484,10 @@ final class Listing {
         }
         if (FEED.equals(kind)) {
             fields.set(START, MarkValues.json(page));
+            passStart = page;
+        }
+        if (from == From.RESTART) {
+            fields.put(STATUS, status);
         }
         if (!carried.isEmpty()) {
             fields.set(CARRIED, json(carried));
@@ -525,6 +599,9 @@ final class Listing {
         }
         if (!RecordPosition.END.equals(at) && started != null) {
             summary.put(STARTED, started.toString());
+        }
+        if (!RecordPosition.END.equals(at) && keepsStart && passStart != null) {
+            summary.set(START, MarkValues.json(passStart));
         }
         return summary;
     }

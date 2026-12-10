@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Microsoft Graph's driveItem delta (recorded/drive-delta): its pages are linked by @odata.nextLink, and the last one
  * gives @odata.deltaLink, which the feed carries. The first pass lists the drive's six items on two pages and ends with
  * the delta link; then the drive changes (a file edited, one deleted, one added, and their folder with them), and the
- * next pass asks the carried link alone, which gives those four changes and the next delta link. Each run is the
+ * next pass asks the carried link alone, which gives those four changes and the next delta link. In
+ * recorded/drive-delta-resync that next delta link has expired when a third run asks it: the source answers 410, and
+ * the feed lists the drive again from its start in a new pass, which writes every item it gives again. Each run is the
  * example's text (SpecificationSource), read into the model.
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
@@ -40,12 +42,18 @@ class DriveDeltaGoldenRunTest {
     @Inject
     TestServer testServer;
 
+    static final String RESYNC = "drive-delta-resync";
+
     Map<String, String> configuration() {
+        return configuration(RECORDING);
+    }
+
+    Map<String, String> configuration(String recording) {
         return Map.of(
                 "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://graph.microsoft.com",
-                        RECORDING));
+                        recording));
     }
 
     ContentStore store() {
@@ -54,9 +62,13 @@ class DriveDeltaGoldenRunTest {
 
     // one run on a given store, which stays open; null for no entry limit
     void run(ContentStore contentStore, Integer limit) {
+        run(contentStore, limit, RECORDING);
+    }
+
+    void run(ContentStore contentStore, Integer limit, String recording) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(SpecificationSource.example(EXAMPLE))
-                .configuration(configuration())
+                .configuration(configuration(recording))
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
         ExampleSettings.apply(builder, EXAMPLE, limit);
@@ -88,6 +100,26 @@ class DriveDeltaGoldenRunTest {
             assertEquals(List.of(DELTA, DELTA + "?token=page-2", DELTA + "?token=delta-1"),
                     RecordedSource.requests(RECORDING), "the second pass asks the carried delta link alone");
             assertGolden(contentStore);
+        }
+    }
+
+    // the delta link delta-2 has expired when the third run asks it: 410, and the drive is listed again from its start
+    // in a pass that replaces the refused one; the page topic says the source started over
+    @Test
+    @Timeout(60)
+    void driveDeltaResync() throws Exception {
+        RecordedSource.reset(RESYNC);
+        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration(RESYNC))) {
+            run(contentStore, null, RESYNC);
+            run(contentStore, null, RESYNC);
+            run(contentStore, null, RESYNC);
+
+            assertEquals(List.of(DELTA, DELTA + "?token=page-2", DELTA + "?token=delta-1", DELTA + "?token=delta-2",
+                    DELTA), RecordedSource.requests(RESYNC));
+            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "drive-changes"),
+                    GOLDEN.resolve("resync-stream.txt"));
+            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "drive-changes-pages"),
+                    GOLDEN.resolve("resync-pages.txt"));
         }
     }
 

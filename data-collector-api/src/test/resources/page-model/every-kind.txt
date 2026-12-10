@@ -477,6 +477,9 @@ Specification
               minus PT10M
               pattern "uuuu-MM-dd HH:mm"
               zone "Europe/Oslo"
+      restart
+        Restart
+          statuses [410, 404]
     Feed
       id "stream-loop"
       parameters ["folder"]
@@ -520,6 +523,7 @@ Specification
           add 0
       stop null
       carry []
+      restart null
     Request
       id "stream"
       parameters []

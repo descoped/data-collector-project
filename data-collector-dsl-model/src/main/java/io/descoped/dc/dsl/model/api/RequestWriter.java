@@ -104,6 +104,10 @@ public final class RequestWriter {
                                 "the zone of the carried time " + carry.name())));
             });
         }
+        if (feed.restart() != null) {
+            paging.add(new io.descoped.dc.dsl.api.Restart(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                    feed.restart().statuses().stream().map(status -> Printing.integer(status)).toList()));
+        }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)
                         .lines(feed.login(), feed.signer(), feed.fetch(), feed.headers(), null, feed.retry(),

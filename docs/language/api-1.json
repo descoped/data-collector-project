@@ -41,7 +41,7 @@
       "name": "feed",
       "noun": "the feed",
       "meaning": "The lines of the feed's request, its start, the steps of each page, its next, its stop and what a pass carries to the next.",
-      "sections": ["the request lines", "the start", "the steps", "the next line", "the stop line", "the carry lines"],
+      "sections": ["the request lines", "the start", "the steps", "the next line", "the stop line", "the carry lines", "the restart line"],
       "atLeastOne": null,
       "entry": []
     },
@@ -1262,6 +1262,30 @@
       "codes": ["check.carry-name", "check.carry-secret", "check.carry-pattern", "check.carry-zone"]
     },
     {
+      "word": "restart",
+      "in": "feed",
+      "group": "paging line",
+      "order": 6,
+      "follows": [
+        {"keyword": "when"},
+        {"keyword": "status"},
+        {"slot": "number", "role": "a status, a 4xx or a 5xx"},
+        {
+          "repeat": [
+            {"sign": ","},
+            {"slot": "number", "role": "another status"}
+          ],
+          "separator": ","
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "The statuses with which the source refuses where a pass starts from what an earlier pass left (a carried delta that expired). Such an answer to the first request of the pass starts a new pass, which replaces it and skips what it wrote: from the start of the pass, or from the start of the feed without carried values when the refused request was the pass's first. A second refusal in a run fails it.",
+      "codes": ["check.restart-status"]
+    },
+    {
       "word": "var",
       "in": "items",
       "group": "variable",
@@ -1574,6 +1598,7 @@
     {"code": "check.carry-secret", "meaning": "A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored."},
     {"code": "check.carry-pattern", "meaning": "A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text."},
     {"code": "check.carry-zone", "meaning": "A carried time whose zone Java does not know."},
+    {"code": "check.restart-status", "meaning": "A restart of a feed on a status that is not a 4xx or a 5xx."},
     {"code": "check.store-outside-items", "meaning": "A store that a call path reaches outside any items."},
     {"code": "check.misplaced-stream-items", "meaning": "json-items or xml-items anywhere but as the split of items directly in a request or a feed."},
     {"code": "check.header-name", "meaning": "A header whose name is not a token of HTTP."},

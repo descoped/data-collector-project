@@ -65,6 +65,11 @@ public final class ModelCheckCodes {
     public static final String CARRY_ZONE = "check.carry-zone";
 
     /**
+     * A feed's {@code restart when status} names a status that is not a 4xx or a 5xx.
+     */
+    public static final String RESTART_STATUS = "check.restart-status";
+
+    /**
      * A call path from the start function reaches a store step without passing through an items step.
      */
     public static final String STORE_OUTSIDE_ITEMS = "check.store-outside-items";

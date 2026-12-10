@@ -43,7 +43,7 @@
       }
     },
     "statement": {
-      "match": "^\\s*(specification|certificate|parameter|audience|redirect|resource|sitemaps|blocked|expires|journey|process|profile|revisit|accept|budget|client|delete|follow|header|issuer|limits|renews|robots|select|signed|source|within|carry|claim|click|crawl|fetch|grant|items|level|pages|retry|scope|start|store|topic|auth|bind|body|busy|call|cost|each|feed|keep|left|next|part|post|stop|type|uses|wait|for|get|put|var|at|go)(?![A-Za-z0-9_-])",
+      "match": "^\\s*(specification|certificate|parameter|audience|redirect|resource|sitemaps|blocked|expires|journey|process|profile|restart|revisit|accept|budget|client|delete|follow|header|issuer|limits|renews|robots|select|signed|source|within|carry|claim|click|crawl|fetch|grant|items|level|pages|retry|scope|start|store|topic|auth|bind|body|busy|call|cost|each|feed|keep|left|next|part|post|stop|type|uses|wait|for|get|put|var|at|go)(?![A-Za-z0-9_-])",
       "captures": {
         "1": {"name": "keyword.control.dc"}
       }

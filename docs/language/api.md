@@ -578,6 +578,8 @@ feed enheter "/enheter/?page=${page}&size=${pageSize}" {
   the same values starts from it ([Carried values](#carried-values)). **`carry name = started minus d as "pattern"
   in "zone"`** carries the time the pass started instead ([A carried time](#a-carried-time)). A feed may carry more
   than one value.
+- **`restart when status n, ...`** names the statuses with which the source refuses where a pass starts from what
+  an earlier pass left, so that the feed starts over ([Starting over](#starting-over)).
 
 **A feed ends** at the first of these, and only there:
 
@@ -663,6 +665,24 @@ feed changed "/records?changed-since=${since}&page=${page}" {
   read back from the page topic, from that pass's `pass` record to its `end`. A page of more than 10,000 entries
   keeps no hashes, and its positions are not skipped.
 - `started` is a value only a `carry` line takes; a name `started` cannot be carried by name.
+
+#### Starting over
+
+A source may no longer have what an earlier pass left: a delta link that expired (Microsoft Graph answers `410`), a
+page it dropped. `restart when status 410` names such refusals, each a 4xx or a 5xx (`check.restart-status`):
+
+- It applies to the first request of a pass that starts from what an earlier pass left: a carried value, the last
+  page of a pass that ended read again, or the page a pass that a later run goes on with starts at. Any other request
+  refused so fails as any refusal does.
+- The feed then starts a new pass, which replaces the refused one: from the start of the pass, with the values it
+  carried, when a pass that goes on was refused at a later page; else from the feed's start, without carried values.
+  The new pass skips every position the refused pass wrote, read back from the topic. A position the source gives
+  again in the new pass that the refused pass did not write is written again, as in any new pass.
+- Its `pass` record says so: `"from":"restart"` and `"status":410`, so a reader of the page topic sees where the
+  source started over.
+- A second refusal in a run fails it: the new pass's first request is not tried again.
+- A feed with a restart line keeps the paging value its pass started at in every record of the pass (`start`), so a
+  pass that goes on knows where to start over.
 
 **A feed gives nothing back** to its caller. The call gives it its parameters: the arguments are read once from the
 caller's document, and they are the same on every page. A feed that is the start function takes no parameters
@@ -1506,8 +1526,8 @@ page before it, is published: the page under the content key `page`, and its pag
 The feed's pass has a `pass` record before its first page and an `end` record after its last, as the items of a
 request function have before and after their entries. The `end` record holds the values the pass carries
 (`"carry":{"link":"..."}`), and, when the pass ended at a page without items, that page under the content key `page`,
-as the source sent it. A `pass` record says where the pass is from (`"from"`: `start`, `end`, `carried`, `replaces`)
-and the values carried into it (`"carried"`). The
+as the source sent it. A `pass` record says where the pass is from (`"from"`: `start`, `end`, `carried`, `replaces`,
+`restart` with the refused `"status"`) and the values carried into it (`"carried"`). The
 record's position names it and holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)):
 `{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`. The page mark is a JSON object; of the feed it holds:
 
@@ -1610,7 +1630,7 @@ Real specifications are in [`examples/specs`](../../examples/specs). The tests o
 | [`extract-job-spec.dc`](../../examples/specs/extract-job-spec.dc) | an extract job: a request starts it and calls a feed with its id (`call batches(jobId = ...)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
 | [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
 | [`changed-records-spec.dc`](../../examples/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
-| [`drive-delta-spec.dc`](../../examples/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed |
+| [`drive-delta-spec.dc`](../../examples/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
 
 The [collectors](../../collectors/README.md) hold the specifications of one domain each, run by their own golden
 runs against a simulator of their source:
@@ -1646,7 +1666,7 @@ column is the word and what follows it, in the notation of the [grammar](#gramma
 | `limits` | What a host allows (its caps and budgets), where the limiter starts it, how it says it is busy or has blocked dc, and what a request to it costs; how the limiter learns and backs off is dc's. | the lines |  |
 | `budget` | What the source's answers say of the budget: what is left of it, and when it renews; each once. | the lines |  |
 | `request` | The lines of a request, then the steps that run on its response. | the request lines, then the steps |  |
-| `feed` | The lines of the feed's request, its start, the steps of each page, its next, its stop and what a pass carries to the next. | the request lines, then the start, then the steps, then the next line, then the stop line, then the carry lines |  |
+| `feed` | The lines of the feed's request, its start, the steps of each page, its next, its stop and what a pass carries to the next. | the request lines, then the start, then the steps, then the next line, then the stop line, then the carry lines, then the restart line |  |
 | `items` | The variables of an item, then the steps that run for it. | the variables, then the steps |  |
 | `each` | The steps that run for each element. | the steps |  |
 | `with` | The state stored with an item: entries, each a name and a value. | entries: `data-name "=" value` |  |
@@ -1718,6 +1738,7 @@ Besides [the core's](core.md#slots):
 | `next` | `feed`, the next line | `"next" name "=" query [ ( "+" \| "-" ) number ]` | required; once | The paging value of the next page; when it gives nothing the feed ends. |
 | `stop` | `feed`, the stop line | `"stop" "when" query comparison query` | once | Ends the feed at a page when the comparison of two of its values holds. |
 | `carry` | `feed`, the carry lines | `"carry" name "=" ( query \| "started" [ "minus" duration ] [ "as" string ] [ "in" string ] )` |  | A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items), or the time the pass started (from the worker's clock, kept across the runs of the pass) less an overlap, as text in a pattern of one width and a zone; kept when every entry of the pass is written. The next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run. A pass from a time with an overlap skips the positions the pass before it listed. |
+| `restart` | `feed`, the restart line | `"restart" "when" "status" number "," number { "," "," number }` |  | The statuses with which the source refuses where a pass starts from what an earlier pass left (a carried delta that expired). Such an answer to the first request of the pass starts a new pass, which replaces it and skips what it wrote: from the start of the pass, or from the start of the feed without carried values when the refused request was the pass's first. A second refusal in a run fails it. |
 | `var` | `items`, the variables | `"var" name "=" query` |  | A value of the item, which its steps see. |
 | `call` | `items`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `items`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
@@ -1764,6 +1785,7 @@ a fetcher (`fetch.*`), what dc cannot run (`lower.*`), and whether a feed's URL 
 | `check.carry-secret` | A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored. |
 | `check.carry-pattern` | A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text. |
 | `check.carry-zone` | A carried time whose zone Java does not know. |
+| `check.restart-status` | A restart of a feed on a status that is not a 4xx or a 5xx. |
 | `check.store-outside-items` | A store that a call path reaches outside any items. |
 | `check.misplaced-stream-items` | json-items or xml-items anywhere but as the split of items directly in a request or a feed. |
 | `check.header-name` | A header whose name is not a token of HTTP. |

@@ -107,4 +107,5 @@ Specification
           add 0
       stop null
       carry []
+      restart null
   start "books"

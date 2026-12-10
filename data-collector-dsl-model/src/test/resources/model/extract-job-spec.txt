@@ -101,6 +101,7 @@ Specification
           add 1
       stop null
       carry []
+      restart null
     Request
       id "customer"
       parameters ["id"]

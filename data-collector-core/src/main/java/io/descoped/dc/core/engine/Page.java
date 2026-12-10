@@ -47,6 +47,8 @@ final class Page implements Slot.Owner {
     private volatile boolean stops;
     private volatile Map<String, Object> carried = Map.of();
     private volatile boolean stepsDone;
+    // the first page of a pass from what an earlier pass left, whose refusal by a restart status starts the pass over
+    private volatile boolean restartable;
     // read and written by the thread of the feed alone
     private boolean stepsTold;
     private volatile boolean complete;
@@ -241,6 +243,22 @@ final class Page implements Slot.Owner {
 
     Throwable failure() {
         return failure;
+    }
+
+    /**
+     * Makes the page the one whose refusal by a status of its feed's {@code restart when status} starts the pass over.
+     */
+    void restartable() {
+        restartable = true;
+    }
+
+    /**
+     * Whether a refusal by a restart status starts the pass over.
+     *
+     * @return whether it does
+     */
+    boolean isRestartable() {
+        return restartable;
     }
 
     void fail(Throwable cause) {

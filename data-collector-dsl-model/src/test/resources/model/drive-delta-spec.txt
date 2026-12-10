@@ -84,4 +84,7 @@ Specification
                   text ".\"@odata.deltaLink\""
                   input null
                   bindings {}
+      restart
+        Restart
+          statuses [410]
   start "changes"

@@ -301,6 +301,14 @@ on to the pass's later records. A pass from a carried time with an overlap reads
 (`Listing.overlaps`); its own pages release every position they list, skipped or not, so the pass after it skips
 them too. `FunctionShape` checks the pattern and the zone, and that the pattern writes one width over two years.
 
+**Starting over.** A feed with a restart line marks the first page of a pass from what an earlier pass left (`END`,
+`CARRIED`, `RESUMES`; `Listing.fromEarlierPass`) restartable; `Functions` sends it with a request that also accepts
+the restart statuses and throws `Restarted` on one of them, before the page's steps. `FeedLoop` catches it, makes the
+new pass (`Listing.restart`, `From.RESTART`, its `pass` record with the `status`): from the pass's start
+(`Listing.passStart`, which the summaries of a feed with a restart line keep as `start`) with its carried values and
+time when a pass that goes on was refused at a later page, else from the feed's start without them; it skips what the
+refused pass wrote, as a replacing pass does (`TopicState.writtenSince`), and its first page is not restartable.
+
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
 a paging value longer than a position), `CommittedPositionsPinsTest`, `ListingResumeTest` (every hand-over between

@@ -81,4 +81,5 @@ Specification
               minus PT10M
               pattern "uuuu-MM-dd'T'HH:mm:ss'Z'"
               zone "UTC"
+      restart null
   start "changed"

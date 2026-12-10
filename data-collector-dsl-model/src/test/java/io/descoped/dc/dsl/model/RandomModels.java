@@ -74,6 +74,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.api.model.api.Restart;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -281,7 +282,17 @@ final class RandomModels {
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::loginName), optional(this::signer),
                 optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
-                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop, carry(paging));
+                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop, carry(paging),
+                optional(this::restart));
+    }
+
+    // the statuses that start a pass over: one or two refusals
+    private Restart restart() {
+        List<Integer> statuses = new ArrayList<>();
+        for (int i = 1 + random.nextInt(2); i > 0; i--) {
+            statuses.add(400 + random.nextInt(200));
+        }
+        return new Restart(statuses);
     }
 
     // the patterns and zones of a carried time

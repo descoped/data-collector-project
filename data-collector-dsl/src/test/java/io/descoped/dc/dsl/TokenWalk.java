@@ -121,6 +121,7 @@ import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Trivia;
 import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.Value;
+import io.descoped.dc.dsl.api.Restart;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -730,6 +731,16 @@ final class TokenWalk {
                 Own own = new Own(stop.trivia()).token("stop").token("when");
                 query(own, stop.left());
                 query(own.token(stop.comparison().sign()), stop.right());
+                own.end();
+            }
+            case Restart restart -> {
+                Own own = new Own(restart.trivia()).token("restart").token("when").token("status");
+                for (int i = 0; i < restart.statuses().size(); i++) {
+                    if (i > 0) {
+                        own.token(",");
+                    }
+                    own.token(restart.statuses().get(i).written());
+                }
                 own.end();
             }
             case Carry carry -> {

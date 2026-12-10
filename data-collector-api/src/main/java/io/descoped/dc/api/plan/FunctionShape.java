@@ -276,6 +276,15 @@ final class FunctionShape {
             query(feed.stop().right(), false, at.part("stop"), "right");
         }
         carry(feed, at);
+        if (feed.restart() != null) {
+            for (int status : feed.restart().statuses()) {
+                if (status < 400 || status > 599) {
+                    findings.error(ModelCheckCodes.RESTART_STATUS, at.part("restart"), "statuses", "The feed "
+                            + feed.id() + " starts a pass over when status " + status + ", which is not a refusal:"
+                            + " a source refuses with a 4xx or a 5xx");
+                }
+            }
+        }
     }
 
     // the carried values of a feed: each names its paging value or a parameter of the specification, once

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "resyncRequired",
+    "message": "The delta link is no longer valid: list the drive again from its start."
+  }
+}

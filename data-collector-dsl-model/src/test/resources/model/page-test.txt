@@ -96,6 +96,7 @@ Specification
           add 0
       stop null
       carry []
+      restart null
     Request
       id "event"
       parameters ["id"]

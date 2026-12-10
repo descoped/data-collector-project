@@ -1,1 +1,1 @@
-17:5 [413-418] syntax.expected: expected a request line (header, signed, fetch, accept, auth), start, a step (call, items, each, store, process), next, stop, carry or '}', found 'strat'
+17:5 [413-418] syntax.expected: expected a request line (header, signed, fetch, accept, auth), start, a step (call, items, each, store, process), next, stop, carry, restart or '}', found 'strat'

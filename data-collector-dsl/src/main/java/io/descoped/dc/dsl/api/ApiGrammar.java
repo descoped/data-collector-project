@@ -46,6 +46,7 @@ public final class ApiGrammar {
     private static final String NEXT = "next";
     private static final String STOP = "stop";
     private static final String CARRY = "carry";
+    private static final String RESTART = "restart";
     private static final String STEP = "step";
     private static final String EQUALS_SIGN = "'='";
     private static final String A_VARIABLE_AFTER = "a variable after '";
@@ -115,6 +116,7 @@ public final class ApiGrammar {
                 case NEXT -> next();
                 case STOP -> stop();
                 case CARRY -> carry();
+                case RESTART -> restart();
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
@@ -124,11 +126,12 @@ public final class ApiGrammar {
 
     // ---- where a block ends besides its '}'
 
-    /** In a block inside a feed, a next, stop or carry line first on its line belongs to the feed, and closes the
-     * block. */
+    /** In a block inside a feed, a next, stop, carry or restart line first on its line belongs to the feed, and
+     * closes the block. */
     boolean closes(Token open, Token token) {
         return feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
-                && (NEXT.equals(token.text()) || STOP.equals(token.text()) || CARRY.equals(token.text()))
+                && (NEXT.equals(token.text()) || STOP.equals(token.text()) || CARRY.equals(token.text())
+                || RESTART.equals(token.text()))
                 && !p.peekSecond().is(Kind.EQUALS);
     }
 
@@ -651,6 +654,21 @@ public final class ApiGrammar {
             }
             Query query = query(EQUALS_SIGN);
             return new Carry(p.span(first), sink.trivia(), name, query, null);
+        });
+    }
+
+    // restart when status n, ...
+    private Restart restart() {
+        return p.statement((sink, first) -> {
+            p.expectWord("when", "after 'restart'");
+            p.expectWord("status", "after 'when'");
+            List<IntegerLiteral> statuses = new ArrayList<>();
+            statuses.add(p.number("a status code (a whole number) after 'status'"));
+            while (p.is(Kind.COMMA)) {
+                p.advance();
+                statuses.add(p.number("a status code (a whole number) after ','"));
+            }
+            return new Restart(p.span(first), sink.trivia(), statuses);
         });
     }
 

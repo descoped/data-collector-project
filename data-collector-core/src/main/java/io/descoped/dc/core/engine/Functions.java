@@ -24,6 +24,9 @@ import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.Restart;
+import io.descoped.dc.api.model.api.StatusRange;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,6 +41,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.ArrayList;
 
 /**
  * Runs the functions of a specification and their steps.
@@ -88,6 +92,8 @@ final class Functions {
     private final Map<String, Function> functions;
     // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
     private final Map<String, Request> pages = new LinkedHashMap<>();
+    // the page request of a feed with a restart line, which accepts its restart statuses too
+    private final Map<String, Request> restarting = new LinkedHashMap<>();
     private final Map<String, Request> starts = new LinkedHashMap<>();
     // the Accept dc sends with a function's request when its text sets none, by the function's id, and with the
     // request that finds a feed's start
@@ -141,6 +147,9 @@ final class Functions {
                 case Request request -> accepts.put(request.id(), defaults.of(request));
                 case Feed feed -> {
                     pages.put(feed.id(), feed.page());
+                    if (feed.restart() != null) {
+                        restarting.put(feed.id(), restarting(feed.page(), feed.restart()));
+                    }
                     accepts.put(feed.id(), defaults.ofPage(feed));
                     if (feed.start().isRequest()) {
                         starts.put(feed.id(), feed.startRequest());
@@ -179,7 +188,8 @@ final class Functions {
      * @param page       the page
      */
     void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
-        request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null);
+        request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null,
+                null);
     }
 
     /**
@@ -192,7 +202,11 @@ final class Functions {
      */
     void page(Feed feed, Map<String, Object> variables, Frame caller, Page page) {
         control.check();
-        request(pages.get(feed.id()), variables, caller, page, feed);
+        if (page.isRestartable() && feed.restart() != null) {
+            request(restarting.get(feed.id()), variables, caller, page, feed, feed.restart());
+        } else {
+            request(pages.get(feed.id()), variables, caller, page, feed, null);
+        }
     }
 
     /**
@@ -223,7 +237,7 @@ final class Functions {
 
     private void run(Function function, Map<String, Object> variables, Frame caller) {
         switch (function) {
-            case Request request -> request(request, variables, caller, null, null);
+            case Request request -> request(request, variables, caller, null, null, null);
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawlFunction -> crawl(crawlFunction);
             case Journey journeyFunction -> journey(journeyFunction, variables, caller);
@@ -295,9 +309,14 @@ final class Functions {
 
     // a request function, or the page of a feed: its request, then its steps on its response; then the file of an
     // item stream is deleted
-    private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed) {
+    private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed,
+                         Restart restart) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, accepts.get(request.id()), variables, retry, streamsItems(request));
+        if (restart != null && restart.statuses().contains(fetched.response().statusCode())) {
+            fetched.deleteFile();
+            throw new Restarted(fetched.response().statusCode());
+        }
         try {
             Frame frame = caller.function(variables, fetched, retry);
             debug(request.id(), frame);
@@ -305,6 +324,17 @@ final class Functions {
         } finally {
             fetched.deleteFile();
         }
+    }
+
+    // a feed's page request that also accepts its restart statuses, so that the answer is read, not refused
+    private static Request restarting(Request page, Restart restart) {
+        // a page without accept accepts a 200 only, which it keeps beside the restart statuses
+        List<Accept> accept = new ArrayList<>(page.accept().isEmpty()
+                ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : page.accept());
+        accept.add(new Accept(restart.statuses().stream().map(status -> new StatusRange(status, status)).toList(),
+                null));
+        return new Request(page.id(), page.parameters(), page.method(), page.url(), page.login(), page.signer(),
+                page.fetch(), page.headers(), page.body(), page.retry(), accept, page.steps());
     }
 
     private static boolean streamsItems(Request request) {

@@ -57,6 +57,7 @@ import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.api.model.api.Restart;
 
 import org.junit.jupiter.api.Test;
 
@@ -126,7 +127,8 @@ class ModelSecretsTest {
         List<Object> records = new ArrayList<>(List.of(specification, specification.logins().getLast(), login,
                 login.requests().getFirst(),
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), feed.carry().getFirst(),
-                feed.carry().getFirst().value(), new CarryStarted(Duration.ofMinutes(10), null, null), accept, accept.when(),
+                feed.carry().getFirst().value(), feed.restart(),
+                new CarryStarted(Duration.ofMinutes(10), null, null), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE), multipart,
                 multipart.parts().getFirst(), TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),
@@ -192,7 +194,7 @@ class ModelSecretsTest {
                 List.of(new Call(REQUEST, ordered(entry("argument", QUERY)))),
                 new Next("from", new LanguageQuery("regex", MARKER, QUERY, ordered(entry(BOUND, "token")))),
                 new Stop(QUERY, Comparison.LESS, new Literal(MARKER_NUMBER)),
-                List.of(new Carry("from", new CarryQuery(QUERY))));
+                List.of(new Carry("from", new CarryQuery(QUERY))), new Restart(List.of(410)));
         return new Specification("secrets", "Secrets", Map.of("api", FeatureVersion.of(1)), new Template("secrets"),
                 parameters,
                 new Source(TEMPLATE, ordered(entry("Authorization", List.of(TEMPLATE))), "certificates",
