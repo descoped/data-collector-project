@@ -75,6 +75,7 @@ SpecificationFile 0-688 1:1
                   language Name 657-659 18:18 text="jq" written="jq"
                   text RawLiteral 660-681 18:21 written="'.\"@odata.deltaLink\"'" text=".\"@odata.deltaLink\""
                   bindings []
+            started null
         steps
           Items 513-599 14:5
             split Query 519-532 14:11

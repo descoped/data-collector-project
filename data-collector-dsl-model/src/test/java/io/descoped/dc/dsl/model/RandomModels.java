@@ -73,6 +73,7 @@ import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -283,11 +284,17 @@ final class RandomModels {
                 new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop, carry(paging));
     }
 
+    // the patterns and zones of a carried time
+    private static final String[] PATTERNS = {"uuuu-MM-dd HH:mm", "uuuu-MM-dd'T'HH:mm:ss'Z'", "uuuuMMddHHmmss"};
+    private static final String[] ZONES = {"UTC", "Europe/Oslo", "America/New_York"};
+
     // what a feed carries: none, or its paging value and now and then another name, each by a query
     private List<Carry> carry(String paging) {
         List<Carry> carry = new ArrayList<>();
         for (int i = random.nextInt(3); i > 0; i--) {
-            carry.add(new Carry(i == 1 ? paging : name(), new CarryQuery(query())));
+            carry.add(new Carry(i == 1 ? paging : name(), random.nextBoolean() ? new CarryQuery(query())
+                    : new CarryStarted(optional(this::duration), optional(() -> PATTERNS[random.nextInt(
+                    PATTERNS.length)]), optional(() -> ZONES[random.nextInt(ZONES.length)]))));
         }
         return carry;
     }

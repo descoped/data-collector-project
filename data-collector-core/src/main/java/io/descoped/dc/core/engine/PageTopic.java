@@ -41,11 +41,20 @@ final class PageTopic {
      */
     static final String SINCE = "since";
 
+    /**
+     * The field of a summary that holds where its pass started in the page topic, for a pass that carries the time it
+     * started: {@code after}, the id of the page topic's last message when the run started, and {@code count}, the
+     * records the run wrote before the pass's {@code pass} record.
+     */
+    static final String PASS_AT = "passAt";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ContentStore contentStore;
     private final String topic;
     private final UUID after;
+    private final UUID pagesAfter;
+    private final long first;
     private ObjectNode state;
     private long last;
 
@@ -60,8 +69,10 @@ final class PageTopic {
         this.contentStore = contentStore;
         this.topic = topic;
         this.after = state.lastEntryId();
+        this.pagesAfter = state.lastRecordId();
         this.state = state.initialState();
         this.last = state.lastRecordNumber();
+        this.first = last;
     }
 
     /**
@@ -82,8 +93,17 @@ final class PageTopic {
         summary.remove(TopicState.OPEN);
         if (RecordPosition.PASS.equals(record.kind())) {
             summary.set(SINCE, streamAt.deepCopy());
-        } else if (state.get(record.key()) instanceof ObjectNode before && before.has(SINCE)) {
-            summary.set(SINCE, before.get(SINCE).deepCopy());
+            if (summary.has("started")) {
+                ObjectNode passAt = summary.putObject(PASS_AT);
+                passAt.put("after", pagesAfter == null ? null : pagesAfter.toString());
+                passAt.put("count", last - first);
+            }
+        } else if (state.get(record.key()) instanceof ObjectNode before) {
+            for (String place : new String[]{SINCE, PASS_AT}) {
+                if (before.has(place)) {
+                    summary.set(place, before.get(place).deepCopy());
+                }
+            }
         }
         ObjectNode next = state.deepCopy();
         next.set(record.key(), summary);

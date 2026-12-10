@@ -200,7 +200,10 @@ public final class StreamSnapshot {
         }
         maskPlace(object.get("streamAt"));
         if (object.get("state") instanceof ObjectNode state) {
-            state.forEach(summary -> maskPlace(summary.get("since")));
+            state.forEach(summary -> {
+                maskPlace(summary.get("since"));
+                maskPlace(summary.get("passAt"));
+            });
         }
         return Optional.of(object.toString());
     }

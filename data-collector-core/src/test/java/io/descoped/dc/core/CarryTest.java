@@ -18,6 +18,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import javax.inject.Inject;
 import java.time.Duration;
 import java.util.List;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -71,8 +78,60 @@ class CarryTest {
             }
             """;
 
+    // a window of time: every record changed since the time the pass before started, less ten minutes
+    static final String STARTED = """
+            specification CARRY "a window of time" {
+              uses api 1, jq 1
+              topic "carried"
+              parameter since = "2026-01-01T00:00"
+
+              feed changed "https://source.test/times?since=${since}&page=${page}" {
+                start page = 0
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next page = jq '.next'
+                carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm" in "UTC"
+              }
+            }
+            """;
+
+    static final Instant EIGHT = Instant.parse("2026-12-10T08:00:00Z");
+
     @Inject
     TestServer testServer;
+
+    // a source of records each changed at a time, which it shows once the clock has passed it: those changed since a
+    // time, in the order they changed, on one page
+    static final class Times {
+
+        private static final Map<String, String> CHANGED = new LinkedHashMap<>();
+
+        static {
+            CHANGED.put("a", "2026-12-10T07:00");
+            CHANGED.put("b", "2026-12-10T07:56");
+            CHANGED.put("c", "2026-12-10T08:02");
+            CHANGED.put("d", "2026-12-10T08:06");
+        }
+
+        private volatile Instant now = EIGHT;
+
+        Answer answer(Received request) {
+            String since = request.query("since");
+            String shown = LocalDateTime.ofInstant(now, ZoneOffset.UTC).toString();
+            String items = CHANGED.entrySet().stream()
+                    .filter(entry -> entry.getValue().compareTo(since) >= 0 && entry.getValue().compareTo(shown) <= 0)
+                    .map(entry -> "{\"id\": \"" + entry.getKey() + "\"}").collect(Collectors.joining(", "));
+            return Answer.json("{\"items\": [" + items + "]}");
+        }
+    }
+
+    // a run of the window at a time of the clock
+    static Ending at(EngineCase engineCase, Times times, Instant now) throws InterruptedException {
+        times.now = now;
+        engineCase.settings().clock(Clock.fixed(now, ZoneOffset.UTC));
+        return engineCase.run(STARTED);
+    }
 
     // the source the tests script. The delta: the token start gives d1 and d2 and the next page, p2 gives d3 and the
     // delta t1; t1 gives nothing until the source grows, then d4, and the delta t2; t2 gives nothing. The window: since
@@ -251,6 +310,69 @@ class CarryTest {
             assertEquals(List.of("pass start start", "page start"), records(engineCase),
                     "the page the pass ends at is not kept, nor is the end");
         }
+    }
+
+    // a carried time is the time the pass started less its overlap, in its pattern and zone; the next pass asks from
+    // it, and skips what the pass before it listed in the overlap: b, which the second pass skipped, the third skips
+    // too, though it never wrote it. Runs at 08:00, 08:04 and 08:08 ask since 07:50 and 07:54
+    @Test
+    @Timeout(60)
+    void thatACarriedTimeOverlapsAndSkipsWhatThePassBeforeListed() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Times times = new Times();
+            engineCase.source().script(times::answer);
+            for (int minutes : new int[]{0, 4, 8}) {
+                Ending ending = at(engineCase, times, EIGHT.plus(Duration.ofMinutes(minutes)));
+                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            }
+
+            assertEquals(List.of("a", "b", "c", "d"), engineCase.positions(TOPIC));
+            assertEquals(List.of("GET /times?since=2026-01-01T00:00&page=0", "GET /times?since=2026-12-10T07:50&page=0",
+                    "GET /times?since=2026-12-10T07:54&page=0"), engineCase.source().lines());
+            List<JsonNode> passes = PageRecords.of(engineCase.store(), TOPIC).stream()
+                    .filter(record -> "pass".equals(record.position().kind())).map(PageRecords::mark)
+                    .toList();
+            assertEquals(List.of("2026-12-10T08:00:00Z", "2026-12-10T08:04:00Z", "2026-12-10T08:08:00Z"),
+                    passes.stream().map(mark -> mark.path("started").asText()).toList());
+        }
+    }
+
+    // a pass that goes on in a later run keeps the time it started at: the run at 08:30 ends the pass of 08:00, which
+    // carries 07:50
+    @Test
+    @Timeout(60)
+    void thatAPassThatGoesOnKeepsTheTimeItStartedAt() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Times times = new Times();
+            engineCase.source().script(times::answer);
+            times.now = EIGHT;
+            engineCase.settings().clock(Clock.fixed(EIGHT, ZoneOffset.UTC));
+            Ending refused = engineCase.run(STARTED, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    "b"));
+            assertEquals(WorkerStatus.FAILED, refused.status(), refused.causes()::toString);
+
+            Ending ending = at(engineCase, times, EIGHT.plus(Duration.ofMinutes(30)));
+            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+
+            assertEquals("end carry {\"since\":\"2026-12-10T07:50\"}", records(engineCase).getLast());
+        }
+    }
+
+    // a carried time's pattern is one Java reads, of one width, so its values compare as text; its zone one Java knows
+    @Test
+    void thatACarriedTimeIsChecked() {
+        String carry = "carry since = started minus 10m as \"uuuu-MM-dd'T'HH:mm\" in \"UTC\"";
+        assertEquals(List.of(), codes(STARTED));
+        assertEquals(List.of("check.carry-pattern changed:carry[0] pattern"),
+                codes(STARTED.replace(carry, "carry since = started as \"d MMMM uuuu\"")));
+        assertEquals(List.of("check.carry-pattern changed:carry[0] pattern"),
+                codes(STARTED.replace(carry, "carry since = started as \"uuuu-MM-dd'T\"")));
+        assertEquals(List.of("check.carry-pattern changed:carry[0] pattern"),
+                codes(STARTED.replace(carry, "carry since = started as \"uuuu-MM-dd'T'HH:mmXXX\" in"
+                        + " \"Europe/London\"")));
+        assertEquals(List.of("check.carry-zone changed:carry[0] zone"),
+                codes(STARTED.replace(carry, "carry since = started in \"Mars/Olympus\"")));
+        assertEquals(List.of(), codes(STARTED.replace(carry, "carry since = started")));
     }
 
     // a carry names the paging value or a parameter of the specification, once; a carried parameter is stored, so

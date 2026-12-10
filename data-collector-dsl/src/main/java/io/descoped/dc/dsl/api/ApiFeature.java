@@ -72,6 +72,26 @@ public final class ApiFeature {
     public static final String WITH = "with";
 
     /**
+     * The value of a carry line that is the time its pass started.
+     */
+    public static final String STARTED = "started";
+
+    /**
+     * The overlap a carried time takes off, after {@code started}.
+     */
+    public static final String MINUS = "minus";
+
+    /**
+     * The pattern of a carried time, after {@code started}.
+     */
+    public static final String AS = "as";
+
+    /**
+     * The zone of a carried time, after {@code started}.
+     */
+    public static final String IN = "in";
+
+    /**
      * The place of a term of a query: a word in it starts a term.
      */
     public static final String QUERY = Language.QUERY;
@@ -359,13 +379,23 @@ public final class ApiFeature {
                 .means("Ends the feed at a page when the comparison of two of its values holds.").build());
         words.add(word("carry", FEED, "paging line", 5)
                 .follows(slot(NAME_SLOT, "the paging value, or a parameter of the specification"), sign("="),
-                        slot(QUERY_SLOT, "its value, read on the page where the pass ends"))
+                        choice(List.of(slot(QUERY_SLOT, "its value, read on the page where the pass ends")),
+                                List.of(keyword(STARTED),
+                                        option(keyword(MINUS), slot("duration", "the overlap, more than zero")),
+                                        option(keyword(AS), slot("string", "the pattern of the time, of one width;"
+                                                + " uuuu-MM-dd'T'HH:mm:ssxxx when it is left out")),
+                                        option(keyword(IN), slot("string", "the zone of the time; UTC when it is"
+                                                + " left out")))))
                 .means("A value a pass ends with, read on the page where it ends (its next gives nothing, its stop"
-                        + " holds, or it has no items) and kept when every entry of the pass is written; the next"
-                        + " pass of the same values starts from it: at the paging value it names, its start not"
-                        + " asked, or with the parameter it names in the parameter's place, also one the feed does"
-                        + " not read. A value a task gives the parameter wins for that run.")
-                .codes("check.carry-name", "check.carry-secret").build());
+                        + " holds, or it has no items), or the time the pass started (from the worker's clock, kept"
+                        + " across the runs of the pass) less an overlap, as text in a pattern of one width and a"
+                        + " zone; kept when every entry of the pass is written. The next pass of the same values"
+                        + " starts from it: at the paging value it names, its start not asked, or with the parameter"
+                        + " it names in the parameter's place, also one the feed does not read. A value a task gives"
+                        + " the parameter wins for that run. A pass from a time with an overlap skips the positions"
+                        + " the pass before it listed.")
+                .codes("check.carry-name", "check.carry-secret", "check.carry-pattern", "check.carry-zone")
+                .build());
         // an items block and an each block
         words.add(word("var", ITEMS, "variable", 0)
                 .follows(slot(NAME_SLOT, "the name of the variable"), sign("="), slot(QUERY_SLOT, "its value,"
@@ -609,6 +639,9 @@ public final class ApiFeature {
                         + " parameter of the specification, or one name carried twice."),
                 new DiagnosticCode("check.carry-secret", "A carry of a parameter whose name is secret, or whose"
                         + " default reads a secret, a setting or a call: a carried value is stored."),
+                new DiagnosticCode("check.carry-pattern", "A carried time whose pattern Java cannot read, or whose"
+                        + " text varies in width, so its values would not compare as text."),
+                new DiagnosticCode("check.carry-zone", "A carried time whose zone Java does not know."),
                 new DiagnosticCode("check.store-outside-items", "A store that a call path reaches outside any"
                         + " items."),
                 new DiagnosticCode("check.misplaced-stream-items", "json-items or xml-items anywhere but as the"

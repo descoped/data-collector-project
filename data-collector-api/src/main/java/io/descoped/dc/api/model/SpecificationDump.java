@@ -57,6 +57,7 @@ import io.descoped.dc.api.model.journey.JourneyStep;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import java.util.Collection;
 import java.util.List;
@@ -481,6 +482,12 @@ public final class SpecificationDump {
             case CarryQuery(var query) -> {
                 line(depth, "CarryQuery");
                 node(depth + 1, QUERY, query, this::query);
+            }
+            case CarryStarted(var minus, var pattern, var zone) -> {
+                line(depth, "CarryStarted");
+                property(depth + 1, "minus", minus);
+                property(depth + 1, "pattern", pattern);
+                property(depth + 1, "zone", zone);
             }
         }
     }

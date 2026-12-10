@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.time.Clock;
 
 /**
  * One run of a feed: its pages, each on a thread of its own, read ahead, and completed in order on the thread that
@@ -80,8 +82,12 @@ final class FeedLoop implements Page.Listener {
     private long releasedTotal;
     private int pending = 1;
 
+    // what the time a pass starts is read from
+    private final Clock clock;
+
     FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, TopicState committed,
-             EngineEvents events, int readAhead, Masking masking, Set<String> given) {
+             EngineEvents events, int readAhead, Masking masking, Set<String> given, Clock clock) {
+        this.clock = clock;
         this.feed = feed;
         this.caller = caller;
         this.functions = functions;
@@ -102,6 +108,12 @@ final class FeedLoop implements Page.Listener {
     void run(Map<String, Object> variables) throws InterruptedException {
         String values = Listing.values(feed.parameters(), feed.headers(), variables, masking);
         listing = Listing.of(Listing.FEED, caller.path(), feed.id(), values, committed);
+        if (feed.carry().stream().anyMatch(carry -> carry.value() instanceof CarryStarted)) {
+            listing.starts(clock.instant());
+        }
+        if (overlaps()) {
+            listing.overlaps(committed);
+        }
         Map<String, Object> carried = carried();
         Map<String, Object> feedVariables = new LinkedHashMap<>(variables);
         carried.forEach((name, value) -> {
@@ -130,6 +142,12 @@ final class FeedLoop implements Page.Listener {
         if (ended != null) {
             writer.record(listing.end(ended));
         }
+    }
+
+    // whether the feed carries a time with an overlap: a pass from it lists again what the pass before it listed
+    private boolean overlaps() {
+        return feed.carry().stream().anyMatch(carry -> carry.value() instanceof CarryStarted started
+                && started.minus() != null && !started.minus().isZero());
     }
 
     // the values carried from the pass before that the feed still carries, by name

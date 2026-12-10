@@ -388,7 +388,8 @@ final class EngineCase extends SpecificationCase {
         }
 
         /**
-         * Gives the runs a clock, which a crawl with {@code revisit after} reads the time from.
+         * Gives the runs a clock, which a crawl with {@code revisit after} and a feed that carries the time its pass
+         * started read the time from.
          *
          * @param time the clock
          * @return these settings

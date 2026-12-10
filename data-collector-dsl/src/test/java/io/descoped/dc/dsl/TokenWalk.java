@@ -734,7 +734,21 @@ final class TokenWalk {
             }
             case Carry carry -> {
                 Own own = new Own(carry.trivia()).token("carry").name(carry.name()).token("=");
-                query(own, carry.query());
+                if (carry.started() == null) {
+                    query(own, carry.query());
+                } else {
+                    own.token("started");
+                    if (carry.started().minus() != null) {
+                        own.token("minus").token(carry.started().minus().written());
+                    }
+                    if (carry.started().pattern() != null) {
+                        own.token("as").token(carry.started().pattern().written());
+                    }
+                    if (carry.started().zone() != null) {
+                        own.token("in").token(carry.started().zone().written());
+                    }
+                    own.end();
+                }
                 own.end();
             }
         }

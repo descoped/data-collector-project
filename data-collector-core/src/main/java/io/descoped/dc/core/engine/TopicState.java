@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
 
@@ -99,16 +100,18 @@ public final class TopicState {
         });
         String[] position = new String[1];
         byte[][] mark = new byte[1][];
+        UUID[] recordId = new UUID[1];
         contentStore.last(topic + "-pages", message -> {
             position[0] = message.position();
             mark[0] = message.content(PageTopic.MARK);
+            recordId[0] = message.id();
         });
         if (position[0] == null) {
             if (entry[0] != null) {
                 // every entry is of a listing or a crawl, whose record comes before it
                 throw otherLayout(topic);
             }
-            read.set(new Read(contentStore, topic, null, null, null, null, Read.NONE.state()));
+            read.set(new Read(contentStore, topic, null, null, null, null, null, Read.NONE.state()));
             return;
         }
         RecordPosition record = RecordPosition.parse(position[0]);
@@ -116,15 +119,16 @@ public final class TopicState {
         if (lastMark == null || !(lastMark.get(STATE) instanceof ObjectNode readState)) {
             throw otherLayout(topic);
         }
-        read.set(new Read(contentStore, topic, entry[0], entryId[0], record, lastMark, readState));
+        read.set(new Read(contentStore, topic, entry[0], entryId[0], record, recordId[0], lastMark, readState));
     }
 
     // what a run read when it started: the topic's last message and the page topic's last record; its nodes are
     // never changed, and given out as copies
     private record Read(ContentStore contentStore, String topic, String lastEntry, UUID lastEntryId,
-                        RecordPosition lastRecord, ObjectNode lastMark, ObjectNode state) {
+                        RecordPosition lastRecord, UUID lastRecordId, ObjectNode lastMark, ObjectNode state) {
 
-        static final Read NONE = new Read(null, null, null, null, null, null, JsonNodeFactory.instance.objectNode());
+        static final Read NONE = new Read(null, null, null, null, null, null, null,
+                JsonNodeFactory.instance.objectNode());
     }
 
     /**
@@ -176,6 +180,54 @@ public final class TopicState {
      */
     RecordPosition lastRecord() {
         return read.get().lastRecord();
+    }
+
+    /**
+     * The id of the page topic's last message, as the worker read it: where a pass's {@code passAt} counts from.
+     *
+     * @return the id, or {@code null} when the page topic has none
+     */
+    UUID lastRecordId() {
+        return read.get().lastRecordId();
+    }
+
+    /**
+     * The hashes of the positions a key's {@code page} records released after a place in the page topic, to its last
+     * record as the worker read it: what a pass listed, written or skipped, which an overlapping pass after it skips.
+     * The place is where the pass's {@code pass} record was written ({@code passAt}): the messages after the message
+     * {@code after} (all, when it is {@code null}), less the first {@code count} of them. A page of more than
+     * {@value Listing#MOST_RELEASED} positions lists none.
+     *
+     * @param passAt the place
+     * @param key    the key
+     * @return the hashes ({@link #hash})
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    Set<String> releasedSince(JsonNode passAt, String key) throws InterruptedException {
+        Set<String> released = new HashSet<>();
+        Read now = read.get();
+        if (now.lastRecordId() == null || passAt == null || !passAt.isObject()) {
+            return released;
+        }
+        UUID after = passAt.path("after").isTextual() ? UUID.fromString(passAt.get("after").asText()) : null;
+        if (now.lastRecordId().equals(after)) {
+            return released;
+        }
+        AtomicLong skip = new AtomicLong(passAt.path("count").asLong());
+        now.contentStore().read(now.topic() + "-pages", after, now.lastRecordId(), message -> {
+            if (skip.getAndDecrement() > 0) {
+                return;
+            }
+            RecordPosition record = RecordPosition.parse(message.position());
+            if (record == null || !key.equals(record.key()) || !RecordPosition.PAGE.equals(record.kind())) {
+                return;
+            }
+            ObjectNode mark = mark(message.content(PageTopic.MARK));
+            if (mark != null && mark.path(STATE).path(key).get(Listing.RELEASED) instanceof ArrayNode hashes) {
+                hashes.forEach(hash -> released.add(hash.asText()));
+            }
+        });
+        return released;
     }
 
     /**

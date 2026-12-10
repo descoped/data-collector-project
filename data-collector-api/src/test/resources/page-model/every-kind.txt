@@ -470,6 +470,13 @@ Specification
                   text ".delta"
                   input null
                   bindings {}
+        Carry
+          name "start"
+          value
+            CarryStarted
+              minus PT10M
+              pattern "uuuu-MM-dd HH:mm"
+              zone "Europe/Oslo"
     Feed
       id "stream-loop"
       parameters ["folder"]

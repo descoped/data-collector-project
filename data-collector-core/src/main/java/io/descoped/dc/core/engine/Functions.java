@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
+import io.descoped.dc.api.model.api.CarryStarted;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +33,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /**
  * Runs the functions of a specification and their steps.
@@ -103,14 +109,17 @@ final class Functions {
     private final Rehearsal rehearsal;
     // the parameters a task gave a value, which wins over one a feed carries
     private final Set<String> given;
+    // what the time a pass starts is read from
+    private final Clock clock;
     // the run of the specification's crawl or journey, its start, or null when it has neither
     private final StartRun start;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, StartRun start, Set<String> given) {
+              Rehearsal rehearsal, StartRun start, Set<String> given, Clock clock) {
         this.given = given;
+        this.clock = clock;
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -263,8 +272,8 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()), given)
-                    .run(variables);
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()), given,
+                    clock).run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(e);
@@ -337,7 +346,7 @@ final class Functions {
                 }
                 boolean endsPass = !page.isCut() && (page.isEndOfStream() || next.value == null || stop);
                 if (endsPass && feed != null && page.listing() != null && !feed.carry().isEmpty()) {
-                    page.carried(carried(feed, frame));
+                    page.carried(carried(feed, frame, page.listing()));
                 }
                 page.stepsDone(next.value, stop);
             }
@@ -351,10 +360,12 @@ final class Functions {
 
     // the values a feed's pass carries to the next, read on the page where it ends; each is stored, so it must be found
     // and fit, and a message names the feed and the value, never what it holds
-    private Map<String, Object> carried(Feed feed, Frame frame) {
+    private Map<String, Object> carried(Feed feed, Frame frame, Listing listing) {
         Map<String, Object> carried = new LinkedHashMap<>();
         for (Carry carry : feed.carry()) {
-            if (carry.value() instanceof CarryQuery(var query)) {
+            if (carry.value() instanceof CarryStarted started) {
+                carried.put(carry.name(), time(started, listing.started()));
+            } else if (carry.value() instanceof CarryQuery(var query)) {
                 Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
                         frame.variables());
                 if (value == null) {
@@ -369,6 +380,13 @@ final class Functions {
             }
         }
         return carried;
+    }
+
+    // a carried time: when the pass started, less its overlap, in its pattern and zone, which the checks read
+    private static String time(CarryStarted started, Instant at) {
+        Instant time = started.minus() == null ? at : at.minus(started.minus());
+        return DateTimeFormatter.ofPattern(started.patternOrDefault(), Locale.ROOT)
+                .withZone(ZoneId.of(started.zoneOrDefault())).format(time);
     }
 
     // the next value of the page of a feed, read once, from its response

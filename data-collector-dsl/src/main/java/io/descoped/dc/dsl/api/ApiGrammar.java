@@ -646,9 +646,34 @@ public final class ApiGrammar {
         return p.statement((sink, first) -> {
             Name name = p.name("the name of the value after 'carry'");
             p.expect(Kind.EQUALS, Parser.EQUALS_AFTER + "value");
+            if (p.isWord(ApiFeature.STARTED)) {
+                return new Carry(p.span(first), sink.trivia(), name, null, started());
+            }
             Query query = query(EQUALS_SIGN);
-            return new Carry(p.span(first), sink.trivia(), name, query);
+            return new Carry(p.span(first), sink.trivia(), name, query, null);
         });
+    }
+
+    // started [minus duration] [as "pattern"] [in "zone"]
+    private Started started() {
+        Token at = p.advance();
+        DurationLiteral minus = null;
+        StringLiteral pattern = null;
+        StringLiteral zone = null;
+        if (p.isWord(ApiFeature.MINUS)) {
+            p.advance();
+            minus = (DurationLiteral) p.expect(Kind.DURATION, "the overlap, a duration such as 10m, after 'minus'")
+                    .value();
+        }
+        if (p.isWord(ApiFeature.AS)) {
+            p.advance();
+            pattern = p.string("the pattern of the time (a string) after 'as'");
+        }
+        if (p.isWord(ApiFeature.IN)) {
+            p.advance();
+            zone = p.string("the zone of the time (a string) after 'in'");
+        }
+        return new Started(p.span(at), minus, pattern, zone);
     }
 
     // ---- steps

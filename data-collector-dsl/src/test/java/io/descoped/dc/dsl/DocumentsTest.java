@@ -28,8 +28,8 @@ class DocumentsTest {
     }
 
     @Test
-    void thereAreEightDocuments() {
-        assertEquals(8, documents().size());
+    void thereAreNineDocuments() {
+        assertEquals(9, documents().size());
     }
 
     @TestFactory

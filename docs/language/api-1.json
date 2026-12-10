@@ -1225,14 +1225,41 @@
       "follows": [
         {"slot": "name", "role": "the paging value, or a parameter of the specification"},
         {"sign": "="},
-        {"slot": "query", "role": "its value, read on the page where the pass ends"}
+        {
+          "choice": [
+            [
+              {"slot": "query", "role": "its value, read on the page where the pass ends"}
+            ],
+            [
+              {"keyword": "started"},
+              {
+                "option": [
+                  {"keyword": "minus"},
+                  {"slot": "duration", "role": "the overlap, more than zero"}
+                ]
+              },
+              {
+                "option": [
+                  {"keyword": "as"},
+                  {"slot": "string", "role": "the pattern of the time, of one width; uuuu-MM-dd'T'HH:mm:ssxxx when it is left out"}
+                ]
+              },
+              {
+                "option": [
+                  {"keyword": "in"},
+                  {"slot": "string", "role": "the zone of the time; UTC when it is left out"}
+                ]
+              }
+            ]
+          ]
+        }
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items) and kept when every entry of the pass is written; the next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run.",
-      "codes": ["check.carry-name", "check.carry-secret"]
+      "meaning": "A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items), or the time the pass started (from the worker's clock, kept across the runs of the pass) less an overlap, as text in a pattern of one width and a zone; kept when every entry of the pass is written. The next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run. A pass from a time with an overlap skips the positions the pass before it listed.",
+      "codes": ["check.carry-name", "check.carry-secret", "check.carry-pattern", "check.carry-zone"]
     },
     {
       "word": "var",
@@ -1545,6 +1572,8 @@
     {"code": "check.next-name", "meaning": "The next of a feed names another value than its start."},
     {"code": "check.carry-name", "meaning": "A carry of a feed that names neither its paging value nor a parameter of the specification, or one name carried twice."},
     {"code": "check.carry-secret", "meaning": "A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored."},
+    {"code": "check.carry-pattern", "meaning": "A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text."},
+    {"code": "check.carry-zone", "meaning": "A carried time whose zone Java does not know."},
     {"code": "check.store-outside-items", "meaning": "A store that a call path reaches outside any items."},
     {"code": "check.misplaced-stream-items", "meaning": "json-items or xml-items anywhere but as the split of items directly in a request or a feed."},
     {"code": "check.header-name", "meaning": "A header whose name is not a token of HTTP."},

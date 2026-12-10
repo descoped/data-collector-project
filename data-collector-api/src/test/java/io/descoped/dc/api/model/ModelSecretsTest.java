@@ -56,6 +56,7 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import org.junit.jupiter.api.Test;
 
@@ -125,7 +126,7 @@ class ModelSecretsTest {
         List<Object> records = new ArrayList<>(List.of(specification, specification.logins().getLast(), login,
                 login.requests().getFirst(),
                 request, feed, feed.start(), Start.of("from", TEMPLATE), feed.next(), feed.stop(), feed.carry().getFirst(),
-                feed.carry().getFirst().value(), accept, accept.when(),
+                feed.carry().getFirst().value(), new CarryStarted(Duration.ofMinutes(10), null, null), accept, accept.when(),
                 accept.codes().getFirst(), request.retry(), request.body(), new Form(TEMPLATE), multipart,
                 multipart.parts().getFirst(), TEMPLATE, SETTING, CALL, QUERY,
                 new ResponseBody(), new StreamItems(StreamFormat.XML), specification.source(),

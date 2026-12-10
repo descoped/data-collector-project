@@ -467,7 +467,8 @@ public final class ModelEngine {
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl, setup.given());
+                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl, setup.given(),
+                setup.clock());
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
     }
 

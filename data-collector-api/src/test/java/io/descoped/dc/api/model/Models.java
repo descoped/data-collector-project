@@ -57,6 +57,7 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -215,7 +216,9 @@ final class Models {
                         new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of()), Comparison.GREATER_OR_EQUAL,
                         new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
                                 ordered(entry("a", "a"), entry("b", TOKEN)))),
-                List.of(new Carry("from", new CarryQuery(jq(".delta")))));
+                List.of(new Carry("from", new CarryQuery(jq(".delta"))),
+                        new Carry("start", new CarryStarted(Duration.ofMinutes(10), "uuuu-MM-dd HH:mm",
+                                "Europe/Oslo"))));
 
         Feed streamLoop = new Feed("stream-loop", List.of("folder"), new Template("/markers/${folder}/${marker}"), null,
                 new Signer("hmac", "sha256", Map.of()), null, Map.of(), null, List.of(), Start.get("marker",

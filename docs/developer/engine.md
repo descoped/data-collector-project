@@ -292,6 +292,15 @@ fails the run when one finds nothing (`carry.missing`) or is longer than 64 KiB 
 writes them in the `end` record as `carry`, with the page it ended at beside it when that page had no items. A dry
 run reads none.
 
+**A carried time.** A feed that carries `started` gives its pass the time of the worker's clock (`Listing.starts`,
+`Setup.clock`); the pass keeps it in every summary but its `end`, so a pass that goes on keeps the time it started
+at. `PageTopic` writes `passAt` in the summary of such a pass record, where the pass started in the page topic (the
+id of the page topic's last message when the run started, and the records the run wrote before it), and carries it
+on to the pass's later records. A pass from a carried time with an overlap reads the page topic back from there
+(`TopicState.releasedSince`) and skips each position the `page` records of that key released, once
+(`Listing.overlaps`); its own pages release every position they list, skipped or not, so the pass after it skips
+them too. `FunctionShape` checks the pattern and the zone, and that the pattern writes one width over two years.
+
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
 a paging value longer than a position), `CommittedPositionsPinsTest`, `ListingResumeTest` (every hand-over between

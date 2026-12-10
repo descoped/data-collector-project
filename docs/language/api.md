@@ -575,7 +575,9 @@ feed enheter "/enheter/?page=${page}&size=${pageSize}" {
 
   A name that the feed does not see is refused before the run (`variable.unset`).
 - **`carry name = query`** reads a value on the page where the [pass](../glossary.md#pass) ends, and the next pass of
-  the same values starts from it ([Carried values](#carried-values)). A feed may carry more than one value.
+  the same values starts from it ([Carried values](#carried-values)). **`carry name = started minus d as "pattern"
+  in "zone"`** carries the time the pass started instead ([A carried time](#a-carried-time)). A feed may carry more
+  than one value.
 
 **A feed ends** at the first of these, and only there:
 
@@ -628,6 +630,39 @@ feed changes "${link}" {
   name is secret, or whose default reads a secret, a setting or a call, is refused (`check.carry-secret`).
 - Carried values belong to the values of the feed's parameters: a pass with other values starts from the start. A
   pass that a later run goes on with keeps the values it started from.
+
+#### A carried time
+
+A source that lists what changed since a time needs the next pass to ask from when the pass before started:
+
+```dc
+parameter since = "2026-12-01T00:00:00Z"
+
+feed changed "/records?changed-since=${since}&page=${page}" {
+  start page = 1
+  items jq '.records[]' key jq '.id + "@" + (.version | tostring)' {
+    store record
+  }
+  next page = jq '.nextPage'
+  carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
+}
+```
+
+- `started` is the time the pass started, from the worker's clock. The `pass` record keeps it (`"started"`), and a
+  pass that a later run goes on with keeps the time it started at.
+- `minus d` takes an overlap off it (`10m`; a duration as `retry while` writes it, more than zero), for a change the
+  source shows late.
+- `as "pattern"` writes it in a pattern of Java's `DateTimeFormatter`, `uuuu-MM-dd'T'HH:mm:ssxxx` when it is left out
+  (`2026-12-10T07:50:00+00:00`); `in "zone"` in a zone, `UTC` when it is left out. The pattern has one width in its
+  zone, so two values compare as text as they compare as times: one that Java cannot read, or whose text varies in
+  width (the name of a month, or an offset written `Z` in one season and `+01:00` in another), is refused
+  (`check.carry-pattern`), and so is a zone Java does not know (`check.carry-zone`). Write the parameter's default
+  in the same pattern.
+- A pass from a carried time with an overlap lists again what the pass before it listed in the overlap, and skips
+  those positions: every position the pass before listed on its pages, those it wrote and those it skipped in turn,
+  read back from the page topic, from that pass's `pass` record to its `end`. A page of more than 10,000 entries
+  keeps no hashes, and its positions are not skipped.
+- `started` is a value only a `carry` line takes; a name `started` cannot be carried by name.
 
 **A feed gives nothing back** to its caller. The call gives it its parameters: the arguments are read once from the
 caller's document, and they are the same on every page. A feed that is the start function takes no parameters
@@ -1574,6 +1609,7 @@ Real specifications are in [`examples/specs`](../../examples/specs). The tests o
 | [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
 | [`extract-job-spec.dc`](../../examples/specs/extract-job-spec.dc) | an extract job: a request starts it and calls a feed with its id (`call batches(jobId = ...)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
 | [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
+| [`changed-records-spec.dc`](../../examples/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
 | [`drive-delta-spec.dc`](../../examples/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed |
 
 The [collectors](../../collectors/README.md) hold the specifications of one domain each, run by their own golden
@@ -1681,7 +1717,7 @@ Besides [the core's](core.md#slots):
 | `process` | `feed`, the steps | `"process" string [ "yields" name { "," name } ]` |  | Runs a processor of the deployment on the response; the names it yields are seen by the later steps. |
 | `next` | `feed`, the next line | `"next" name "=" query [ ( "+" \| "-" ) number ]` | required; once | The paging value of the next page; when it gives nothing the feed ends. |
 | `stop` | `feed`, the stop line | `"stop" "when" query comparison query` | once | Ends the feed at a page when the comparison of two of its values holds. |
-| `carry` | `feed`, the carry lines | `"carry" name "=" query` |  | A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items) and kept when every entry of the pass is written; the next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run. |
+| `carry` | `feed`, the carry lines | `"carry" name "=" ( query \| "started" [ "minus" duration ] [ "as" string ] [ "in" string ] )` |  | A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items), or the time the pass started (from the worker's clock, kept across the runs of the pass) less an overlap, as text in a pattern of one width and a zone; kept when every entry of the pass is written. The next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run. A pass from a time with an overlap skips the positions the pass before it listed. |
 | `var` | `items`, the variables | `"var" name "=" query` |  | A value of the item, which its steps see. |
 | `call` | `items`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `items`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
@@ -1726,6 +1762,8 @@ a fetcher (`fetch.*`), what dc cannot run (`lower.*`), and whether a feed's URL 
 | `check.next-name` | The next of a feed names another value than its start. |
 | `check.carry-name` | A carry of a feed that names neither its paging value nor a parameter of the specification, or one name carried twice. |
 | `check.carry-secret` | A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored. |
+| `check.carry-pattern` | A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text. |
+| `check.carry-zone` | A carried time whose zone Java does not know. |
 | `check.store-outside-items` | A store that a call path reaches outside any items. |
 | `check.misplaced-stream-items` | json-items or xml-items anywhere but as the split of items directly in a request or a feed. |
 | `check.header-name` | A header whose name is not a token of HTTP. |

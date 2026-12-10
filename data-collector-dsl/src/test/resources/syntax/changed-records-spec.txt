@@ -1,0 +1,99 @@
+SpecificationFile 0-780 1:1
+  specification Specification 0-779 1:1
+    id Name 14-29 1:15 text="CHANGED-RECORDS" written="CHANGED-RECORDS"
+    name StringLiteral 30-98 1:31 written="\"Collect the records changed since the pass before, with an overlap\""
+      parts
+        TextPart 31-97 1:32 written="Collect the records changed since the pass before, with an overlap" text="Collect the records changed since the pass before, with an overlap"
+    uses Uses 103-119 2:3
+      features
+        FeatureUse 108-113 2:8
+          feature Name 108-111 2:8 text="api" written="api"
+          version VersionLiteral 112-113 2:12 written="1" major=1 minor=0
+        FeatureUse 115-119 2:15
+          feature Name 115-117 2:15 text="jq" written="jq"
+          version VersionLiteral 118-119 2:18 written="1" major=1 minor=0
+    headers
+      Topic 122-145 3:3
+        topic StringLiteral 128-145 3:9 written="\"changed-records\""
+          parts
+            TextPart 129-144 3:10 written="changed-records" text="changed-records"
+      Parameter 148-188 4:3
+        name Name 158-163 4:13 text="since" written="since"
+        value StringLiteral 166-188 4:21 written="\"2026-12-01T00:00:00Z\""
+          parts
+            TextPart 167-187 4:22 written="2026-12-01T00:00:00Z" text="2026-12-01T00:00:00Z"
+      Source 192-281 6:3
+        trivia blankLines=1
+        url StringLiteral 199-236 6:10 written="\"https://records.example.test/api/v1\""
+          parts
+            TextPart 200-235 6:11 written="https://records.example.test/api/v1" text="https://records.example.test/api/v1"
+        lines
+          HeaderLine 243-277 7:5
+            name Name 250-256 7:12 text="accept" written="accept"
+            value StringLiteral 259-277 7:21 written="\"application/json\""
+              parts
+                TextPart 260-276 7:22 written="application/json" text="application/json"
+    functions
+      Feed 491-777 12:3
+        trivia blankLines=0
+          before Comment 285-394 10:3 text="// each pass asks for the records changed since the pass before it started, less ten minutes for a change the" blankLinesBefore=1
+          before Comment 397-488 11:3 text="// source shows late; what the pass before listed in those ten minutes is not written again" blankLinesBefore=0
+        name Name 496-503 12:8 text="changed" written="changed"
+        parameters []
+        url StringLiteral 504-550 12:16 written="\"/records?changed-since=${since}&page=${page}\""
+          parts
+            TextPart 505-528 12:17 written="/records?changed-since=" text="/records?changed-since="
+            Placeholder 528-536 12:40 written="${since}"
+              name Name 530-535 12:42 text="since" written="since"
+              call null
+            TextPart 536-542 12:48 written="&page=" text="&page="
+            Placeholder 542-549 12:54 written="${page}"
+              name Name 544-548 12:56 text="page" written="page"
+              call null
+        lines []
+        paging
+          Start 557-571 13:5
+            name Name 563-567 13:11 text="page" written="page"
+            value IntegerLiteral 570-571 13:18 written="1" value=1
+            url null
+            query null
+          Next 672-698 17:5
+            name Name 677-681 17:10 text="page" written="page"
+            query Query 684-698 17:17
+              terms
+                LanguageTerm 684-698 17:17
+                  language Name 684-686 17:17 text="jq" written="jq"
+                  text RawLiteral 687-698 17:20 written="'.nextPage'" text=".nextPage"
+                  bindings []
+            offset null
+          Carry 703-716 18:5
+            name Name 709-714 18:11 text="since" written="since"
+            query null
+            started Started 717-773 18:19
+              minus DurationLiteral 731-734 18:33 written="10m" amount=10 unit="m"
+              pattern StringLiteral 738-764 18:40 written="\"uuuu-MM-dd'T'HH:mm:ss'Z'\""
+                parts
+                  TextPart 739-763 18:41 written="uuuu-MM-dd'T'HH:mm:ss'Z'" text="uuuu-MM-dd'T'HH:mm:ss'Z'"
+              zone StringLiteral 768-773 18:70 written="\"UTC\""
+                parts
+                  TextPart 769-772 18:71 written="UTC" text="UTC"
+        steps
+          Items 576-667 14:5
+            split Query 582-597 14:11
+              terms
+                LanguageTerm 582-597 14:11
+                  language Name 582-584 14:11 text="jq" written="jq"
+                  text RawLiteral 585-597 14:14 written="'.records[]'" text=".records[]"
+                  bindings []
+            key Query 602-640 14:31
+              terms
+                LanguageTerm 602-640 14:31
+                  language Name 602-604 14:31 text="jq" written="jq"
+                  text RawLiteral 605-640 14:34 written="'.id + \"@\" + (.version | tostring)'" text=".id + \"@\" + (.version | tostring)"
+                  bindings []
+            variables []
+            steps
+              Store 649-661 15:7
+                name Name 655-661 15:13 text="record" written="record"
+                value null
+                state null

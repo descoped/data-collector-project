@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.time.Instant;
 
 /**
  * A listing as a run reaches it: an {@code items} step, of a feed (many pages) or of a request function or a journey
@@ -87,9 +88,11 @@ final class Listing {
     private static final String PAGE = "page";
     private static final String NEXT = "next";
     private static final String LAST = "last";
-    private static final String RELEASED = "released";
+    static final String RELEASED = "released";
     private static final String CARRY = "carry";
     private static final String CARRIED = "carried";
+    // the time a pass that carries it started, kept in every record of the pass but its end
+    private static final String STARTED = "started";
     // the fields of a feed's last page, which a summary keeps from one record of its pass to the next
     private static final List<String> PAGE_FIELDS = List.of(PAGE, NEXT, LAST, RELEASED);
 
@@ -136,8 +139,10 @@ final class Listing {
     private Set<String> released;
     // whether the first page is the last page of the pass before, read again
     private boolean rereads;
-    // every page skips the positions a replaced pass wrote, each once
+    // every page skips the positions a replaced pass wrote, or the pass before an overlapping pass listed, each once
     private final Set<String> replaced = ConcurrentHashMap.newKeySet();
+    // when the pass started, for a feed that carries the time; null for one that does not
+    private Instant started;
     private boolean first = true;
     // the fields of the last page the pass kept, in this run or in one before
     private ObjectNode lastPage;
@@ -191,6 +196,9 @@ final class Listing {
         Listing listing = new Listing(kind, key, function, values, summary, inPass ? From.RESUMES : From.END);
         if (inPass && summary.get(CARRIED) instanceof ObjectNode carried) {
             listing.carried.putAll(values(carried));
+        }
+        if (inPass && summary.path(STARTED).isTextual()) {
+            listing.started = Instant.parse(summary.get(STARTED).asText());
         }
         if (summary.path(TopicState.OPEN).isTextual()) {
             listing.upTo.add(summary.get(TopicState.OPEN).asText());
@@ -306,6 +314,41 @@ final class Listing {
     }
 
     /**
+     * Gives a feed that carries the time its pass started that time: a new pass starts now; a pass that goes on keeps
+     * the time it started at, which its records hold.
+     *
+     * @param now the time now, from the worker's clock
+     */
+    void starts(Instant now) {
+        if (from != From.RESUMES || started == null) {
+            started = now;
+        }
+    }
+
+    /**
+     * When the pass started, for a feed that carries the time.
+     *
+     * @return the time, or {@code null} for a feed that does not carry it
+     */
+    Instant started() {
+        return started;
+    }
+
+    /**
+     * Makes a pass from a carried time with an overlap skip every position the pass before it listed, each once: the
+     * positions its {@code page} records released, those it wrote and those it skipped as the pass before it had
+     * listed them, read back from the page topic from that pass's {@code pass} record to its end.
+     *
+     * @param state what the run read when it started
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    void overlaps(TopicState state) throws InterruptedException {
+        if (from == From.CARRIED && summary != null) {
+            replaced.addAll(state.releasedSince(summary.get(PageTopic.PASS_AT), key));
+        }
+    }
+
+    /**
      * Whether the listing writes a {@code pass} record: a new pass does, one that goes on does not.
      *
      * @return whether it starts a pass
@@ -335,7 +378,8 @@ final class Listing {
     /**
      * The positions of a page of the listing that are not written again, in the page's order: in its first page, the
      * entries up to its open entry, and those the page or list its pass before ended at released (or the entries up to
-     * its last one, past {@value #MOST_RELEASED}); in every page, those a replaced pass wrote, each once.
+     * its last one, past {@value #MOST_RELEASED}); in every page, those a replaced pass wrote, or the pass before an
+     * overlapping pass listed, each once.
      *
      * @param positions the page's positions, in its order
      * @return the positions skipped
@@ -365,6 +409,9 @@ final class Listing {
     PageRecord pass(Object page) {
         ObjectNode fields = common();
         fields.put(FROM, from.text());
+        if (started != null) {
+            fields.put(STARTED, started.toString());
+        }
         if (FEED.equals(kind)) {
             fields.set(START, MarkValues.json(page));
         }
@@ -475,6 +522,9 @@ final class Listing {
         summary.setAll(fields.deepCopy());
         if (!RecordPosition.END.equals(at) && !carried.isEmpty()) {
             summary.set(CARRIED, json(carried));
+        }
+        if (!RecordPosition.END.equals(at) && started != null) {
+            summary.put(STARTED, started.toString());
         }
         return summary;
     }

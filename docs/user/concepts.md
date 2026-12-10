@@ -432,6 +432,7 @@ The mark holds the rest:
 | `page` | The paging value of the page. |
 | `next` | The paging value of the page after it, or `null` when the feed ended at this page. |
 | `from`, `carried` | Of a `pass`: where it is from (`start`, `end`, `carried`, `replaces`), and the values carried into it. |
+| `started` | Of a `pass` of a feed that carries a time: when it started, by the worker's clock. The state holds it, and where the pass started in the page topic (`passAt`), which a pass from a carried time with an overlap reads back. |
 | `carry` | Of an `end`: the values the pass carries to the next, read by the feed's `carry` lines on the page it ended at. That page, when it had no items, is kept beside the record. |
 | `last`, `released` | The last position of a page or of a list's `end`, and in the state a hash of each of its positions (128 bits each): what a later run that reads the page or the list again does not write again, wherever the source now puts them. |
 | `state` | The latest of every key: so the last record of the page topic holds all a run needs. |

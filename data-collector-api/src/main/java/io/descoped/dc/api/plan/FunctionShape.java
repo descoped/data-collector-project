@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.WaitFor;
+import io.descoped.dc.api.model.api.CarryStarted;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -32,6 +33,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
@@ -286,10 +293,57 @@ final class FunctionShape {
                 findings.error(ModelCheckCodes.CARRY_NAME, line, NAME, "The feed " + feed.id() + " carries " + name
                         + " twice: a pass ends with one value of it");
             }
-            if (carry.value() instanceof CarryQuery(var query)) {
-                query(query, false, line, "query");
+            switch (carry.value()) {
+                case CarryQuery(var query) -> query(query, false, line, "query");
+                case CarryStarted started -> started(feed, carry.name(), started, line);
             }
         }
+    }
+
+    // a carried time: a zone Java knows, and a pattern Java reads whose text has one width in that zone
+    private void started(Feed feed, String name, CarryStarted started, StepAddress line) {
+        ZoneId zone = null;
+        try {
+            zone = ZoneId.of(started.zoneOrDefault());
+        } catch (DateTimeException _) {
+            findings.error(ModelCheckCodes.CARRY_ZONE, line, "zone", "The feed " + feed.id() + " carries " + name
+                    + " as a time in the zone '" + started.zoneOrDefault() + "', which Java does not know");
+        }
+        DateTimeFormatter formatter;
+        try {
+            formatter = DateTimeFormatter.ofPattern(started.patternOrDefault(), Locale.ROOT);
+        } catch (IllegalArgumentException _) {
+            findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', which Java cannot"
+                    + " read");
+            return;
+        }
+        if (zone != null && !oneWidth(formatter.withZone(zone))) {
+            findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', whose text varies in"
+                    + " width, so its values do not compare as text: write each field with a fixed width (uuuu,"
+                    + " MM, dd, HH, mm, ss, xxx), never the name of a month or a day");
+        }
+    }
+
+    // whether a formatter writes times of each month, early and late in the day, in two years, all of one width
+    private static boolean oneWidth(DateTimeFormatter formatter) {
+        Set<Integer> widths = new LinkedHashSet<>();
+        for (int year : new int[]{2001, 2038}) {
+            for (int month = 1; month <= 12; month++) {
+                for (int day : new int[]{1, 28}) {
+                    for (int hour : new int[]{0, 13}) {
+                        Instant time = LocalDateTime.of(year, month, day, hour, 5, 7).toInstant(ZoneOffset.UTC);
+                        try {
+                            widths.add(formatter.format(time).length());
+                        } catch (DateTimeException _) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return widths.size() == 1;
     }
 
     private void login(String login, StepAddress at, String kind) {

@@ -259,8 +259,9 @@ record says where it is from, and its `end` record holds what it carries. See
 ### Carried value
 
 A value a feed's pass ends with, read by a `carry` line on the page where the pass ends and kept in its `end` record,
-which the next pass starts from: a delta link as the first page, or a time as a parameter of the specification. A
-value the task gives the parameter wins for that run. See [api](language/api.md#carried-values). Code: `Carry`.
+which the next pass starts from: a delta link as the first page, or a time as a parameter of the specification;
+`carry name = started minus 10m` carries the time the pass started, less an overlap, whose positions the next pass
+skips. A value the task gives the parameter wins for that run. See [api](language/api.md#carried-values). Code: `Carry`.
 
 ### Page mark
 

@@ -13,6 +13,8 @@ import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
+import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.dsl.api.Started;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -88,11 +90,19 @@ public final class RequestWriter {
         for (int i = 0; i < feed.carry().size(); i++) {
             Carry carry = feed.carry().get(i);
             StepAddress line = at.part("carry").index(i);
-            if (carry.value() instanceof CarryQuery(var query)) {
-                paging.add(new io.descoped.dc.dsl.api.Carry(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                        printing.name(carry.name(), line, "name", "the carried value"),
-                        QueryWriter.query(printing, query, line.part(QUERY))));
-            }
+            Name carried = printing.name(carry.name(), line, "name", "the carried value");
+            paging.add(switch (carry.value()) {
+                case CarryQuery(var query) -> new io.descoped.dc.dsl.api.Carry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                        carried, QueryWriter.query(printing, query, line.part(QUERY)), null);
+                case CarryStarted(var minus, var pattern, var zone) -> new io.descoped.dc.dsl.api.Carry(
+                        Printing.NO_SPAN, Printing.NO_TRIVIA, carried, null, new Started(Printing.NO_SPAN,
+                        minus == null ? null : RequestLineWriter.duration(printing, minus, line, "minus",
+                                "the overlap of the carried time " + carry.name()),
+                        pattern == null ? null : ValueWriter.plain(printing, pattern, line, "pattern",
+                                "the pattern of the carried time " + carry.name()),
+                        zone == null ? null : ValueWriter.plain(printing, zone, line, "zone",
+                                "the zone of the carried time " + carry.name())));
+            });
         }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)

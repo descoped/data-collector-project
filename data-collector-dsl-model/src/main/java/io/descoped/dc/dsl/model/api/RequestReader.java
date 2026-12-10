@@ -11,11 +11,14 @@ import io.descoped.dc.dsl.api.Request;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.api.model.api.CarryStarted;
+import io.descoped.dc.dsl.api.Started;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Duration;
 
 /**
  * A request, with its lines ({@link RequestLineReader}) and its steps, and a feed, with its request lines, its start,
@@ -134,8 +137,27 @@ public final class RequestReader {
     private Carry carry(io.descoped.dc.dsl.api.Carry carry, StepAddress at) {
         reading.put(at, carry.span());
         reading.put(at.part("name"), carry.name().span());
-        return new Carry(carry.name().text(), new CarryQuery(QueryReader.query(reading, carry.query(),
-                at.part(QUERY))));
+        if (carry.started() == null) {
+            return new Carry(carry.name().text(), new CarryQuery(QueryReader.query(reading, carry.query(),
+                    at.part(QUERY))));
+        }
+        Started started = carry.started();
+        Duration minus = null;
+        if (started.minus() != null) {
+            reading.put(at.part("minus"), started.minus().span());
+            minus = RequestLineReader.duration(reading, started.minus(), "the overlap of a carried time");
+        }
+        String pattern = null;
+        if (started.pattern() != null) {
+            reading.put(at.part("pattern"), started.pattern().span());
+            pattern = ValueReader.plain(reading, started.pattern(), "the pattern of a carried time");
+        }
+        String zone = null;
+        if (started.zone() != null) {
+            reading.put(at.part("zone"), started.zone().span());
+            zone = ValueReader.plain(reading, started.zone(), "the zone of a carried time");
+        }
+        return new Carry(carry.name().text(), new CarryStarted(minus, pattern, zone));
     }
 
     private Stop stop(io.descoped.dc.dsl.api.Stop stop, StepAddress at) {

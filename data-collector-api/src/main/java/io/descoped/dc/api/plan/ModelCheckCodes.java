@@ -54,6 +54,17 @@ public final class ModelCheckCodes {
     public static final String CARRY_SECRET = "check.carry-secret";
 
     /**
+     * A carried time whose pattern Java cannot read, or whose text varies in width, so that its values would not
+     * compare as text.
+     */
+    public static final String CARRY_PATTERN = "check.carry-pattern";
+
+    /**
+     * A carried time whose zone Java does not know.
+     */
+    public static final String CARRY_ZONE = "check.carry-zone";
+
+    /**
      * A call path from the start function reaches a store step without passing through an items step.
      */
     public static final String STORE_OUTSIDE_ITEMS = "check.store-outside-items";
