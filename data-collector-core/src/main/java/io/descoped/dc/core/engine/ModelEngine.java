@@ -4,16 +4,19 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.LimitsFor;
 import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.connector.ConnectorProviders;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
 import io.descoped.dc.core.executor.TerminationException;
@@ -469,10 +472,23 @@ public final class ModelEngine {
                     settings.places(), setup.debug(), url -> login != null && origins.forLogin(login, url), queries,
                     setup.clock());
         }
+        // a connector's walk, the one function of its specification; a dry run refuses a connector before
+        WalkLoop walk = null;
+        if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Connector connector) {
+            ConnectorProviders connectors = ConnectorProviders.installed();
+            ConnectorProvider provider = connectors.find(connector.feature()).orElseThrow(() ->
+                    new ExecutionException("The connector " + connector.feature() + " is not installed"));
+            Set<String> codes = new HashSet<>();
+            connectors.grammar(connector.feature()).ifPresent(grammar -> grammar.codes()
+                    .forEach(code -> codes.add(code.code())));
+            walk = new WalkLoop(connector, provider, codes, writer, setup.committed(), limit, control,
+                    settings.places(), values, setup.parameters(), setup.configuration(), secrets.masking(),
+                    settings.maxBodyBytes(), setup.contentStore().limits());
+        }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
                 setup.readAhead(), setup.debug(), rehearsal,
-                Stream.of(journey, crawling).filter(Objects::nonNull).toList(), setup.given(), setup.clock());
+                Stream.of(journey, crawling, walk).filter(Objects::nonNull).toList(), setup.given(), setup.clock());
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawling);
     }
 

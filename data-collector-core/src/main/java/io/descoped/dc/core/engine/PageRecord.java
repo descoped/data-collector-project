@@ -15,6 +15,40 @@ import java.util.Objects;
  */
 final class PageRecord {
 
+    /**
+     * Where a record is among the records of a walk's checkpoint ({@link PageTopic}).
+     */
+    enum Checkpoint {
+        /**
+         * Of no checkpoint.
+         */
+        NONE,
+        /**
+         * The first record of a checkpoint of more than one.
+         */
+        OPENS,
+        /**
+         * A record of a checkpoint between its first and its last.
+         */
+        WITHIN,
+        /**
+         * The last record of a checkpoint of more than one.
+         */
+        CLOSES,
+        /**
+         * A checkpoint of one record.
+         */
+        WHOLE;
+
+        boolean opens() {
+            return this == OPENS || this == WHOLE;
+        }
+
+        boolean closes() {
+            return this == CLOSES || this == WHOLE;
+        }
+    }
+
     private final String kind;
     private final String key;
     private final ObjectNode fields;
@@ -22,6 +56,7 @@ final class PageRecord {
     private final String documentKey;
     private final byte[] document;
     private final FetchInfo info;
+    private final Checkpoint checkpoint;
 
     /**
      * Makes a record.
@@ -37,6 +72,25 @@ final class PageRecord {
      */
     PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey, byte[] document,
                FetchInfo info) {
+        this(kind, key, fields, summary, documentKey, document, info, Checkpoint.NONE);
+    }
+
+    /**
+     * Makes a record of a walk, which may be of its checkpoint.
+     *
+     * @param kind        the record's kind
+     * @param key         the key of the walk
+     * @param fields      the fields of its kind, in the order written
+     * @param summary     what the state keeps of the key once the record is written
+     * @param documentKey the content key of the record's content, or {@code null} for none
+     * @param document    the content, or {@code null} for none
+     * @param info        {@code null}: a walk's records are of no request
+     * @param checkpoint  where it is among the records of a checkpoint
+     * @throws NullPointerException if the kind, the key, the fields, the summary or the checkpoint is {@code null}
+     */
+    PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey, byte[] document,
+               FetchInfo info, Checkpoint checkpoint) {
+        this.checkpoint = Objects.requireNonNull(checkpoint, "checkpoint");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.key = Objects.requireNonNull(key, "key");
         this.fields = Objects.requireNonNull(fields, "fields");
@@ -72,5 +126,9 @@ final class PageRecord {
 
     FetchInfo info() {
         return info;
+    }
+
+    Checkpoint checkpoint() {
+        return checkpoint;
     }
 }

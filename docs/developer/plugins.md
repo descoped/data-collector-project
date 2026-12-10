@@ -177,7 +177,8 @@ weakens one.
 | `FunctionProviderContract` | `provider()`, `call(function, secret)` | `sameForSameArguments(function)`, `loggers()` |
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
-| `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `document()`, `earlierDocuments()`, `loggers()` |
+| `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `document()`, `earlierDocuments()`, `loggers()` |
+| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `settings()`, `incremental()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
@@ -842,9 +843,10 @@ The contract's site answers without a content coding, so no test of it holds tha
 ## A connector
 
 A connector reads one product's API in words of its own: the function of a specification is the connector's, and
-its block holds lines of the connector's words. It is a feature of the language, named on the `uses` line. dc does
-not run a connector yet: it reads, prints and checks its text, and refuses to run it (`connector.not-built`). How a
-connector runs comes with the first connector that runs.
+its block holds lines of the connector's words. It is a feature of the language, named on the `uses` line. It runs as
+a walk: the connector decides what to ask its source next and what to keep, and dc sends every request, writes the
+stream and its page topic, and keeps the walk's state. A specification with a connector has it as its one function,
+beside its logins (`connector.not-alone`), and has a source (`connector.no-source`).
 
 ### The interface
 
@@ -856,6 +858,7 @@ public interface ConnectorProvider {
     String meaning();
     FeatureGrammar grammar();
     default List<Problem> check(Connector connector) { return List.of(); }
+    Walk walk(Connector connector);
 }
 ```
 
@@ -871,7 +874,7 @@ itself, the connector's name followed by the function's id, and the block it ope
 | `Word` | A word of a block: its section (`order`), whether the block must have it or may have it more than once, the words it excludes, its default, its meaning, its codes and the minor it came in (`since`), and the `Part`s that follow it. |
 | `Part` | `Keyword`, `Sign` (`=`, `(` or `)`), `Slot` (a value of a `SlotKind`: `name`, `data-name`, `string`, `number`, `duration` or `value`, with a name the connector reads it by), `Option`, `Choice`, `Repeat` (separated by `,`) and `Opens`, a block of the connector, the last part. |
 | `Taken` | A word of dc's the connector's block takes: today only `auth`'s login line (`TakenWord.AUTH`). |
-| `Code` | A code of the connector's own check, `<name>.<words>`. |
+| `Code` | A code of the connector's, `<name>.<words>`: one its own check gives, or one its walk gives when its source starts a part over (`WalkContext.restarted`). |
 
 The language holds the words to rules that let one grammar read them by the next token alone
 ([Connectors](../language/README.md#connectors)). A connector's own words stand in its blocks only, so they may be
@@ -894,14 +897,67 @@ words. When it checks a specification, after its own checks of the connector's v
 model's `Connector`. Each `Problem` names one of the very `Line`s it was given (dc finds its place by the line
 itself; `connector.unknown-line` otherwise), a slot or none, one of the codes its words declare
 (`connector.unknown-code` otherwise) and a message that names the slot and never its value. dc gives each problem at
-its place in the text. A check that throws fails the check of the specification, with the class of the failure.
+its place in the text. A check that throws, or gives no list, is a diagnostic at the function
+(`connector.check-failed`), with the class of the failure alone.
 
-### The contract
+### A connector's run
 
-`ConnectorGrammarContract` is in `data-collector-testkit`, package `io.descoped.dc.testkit.contract`, since it reads,
-prints and checks texts with dc. The connector's tests have it on their path, registered as a deployment registers
-it. The hooks: `provider()`; `texts()`, specifications that together use every word, option, alternative and taken
-word; `refused()`, a text for each code of its words; `document()`, its golden document
+`walk(connector)` gives the run of a function of the connector, a `Walk` (`io.descoped.dc.api.connector`), which dc
+calls once a run with a `WalkContext` and which returns when the pass it walks has ended:
+
+```java
+public interface Walk {
+    void run(WalkContext context) throws InterruptedException;
+}
+```
+
+The walk decides what to ask next and what to keep. Everything else is dc's: it sends every request, with the login
+of the block, the limits of the host, the address guard and the redirects; it writes the stream and its page topic;
+and the walk never sees a token, a secret, the HTTP client or the content store. What the walk asks of dc:
+
+| Call | What it does |
+|---|---|
+| `fill(value)` | The text of a value of the block, as dc fills a value of its own words: a template's names, and a setting or a call in a hidden slot. Only the values of the block the connector was given. dc remembers the text of a setting or a call: wherever the walk puts it in the URL or a header of an ask, a log, a message and the manifest show it masked, as they show a request function's. |
+| `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. The URL is a path after the source's URL, or an absolute URL at the source's origin or one the login lists with `for` (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews the login; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
+| `expect(position)` | Asks for the next place in the stream, a `StreamSlot`, after every place asked for before it. The walk fills it (`entry` with a record of an answer, `document` with an answer's body, `record` with a JSON of its own) and finishes it (`done`) in any order and on any thread; dc publishes the places in the order they were asked for. A position is at most the store's most bytes (`connector.position`); a batch holds at most 10 000 places (`connector.batch`). A position is written once in a pass, at its first place: a place at a position asked for before in the pass, in the run or a run before it, stores nothing. |
+| `commit(changes)` | Commits the batch, the places asked for since the last commit, with the parts of the state it changed (`PartChanges`: puts, each a JSON state, and removes). dc writes a `walk` record after the batch's entries. A part's key is 1 to 200 printable ASCII characters, no space and no `@` (`connector.part`); a state is JSON of at most 64 KiB, the changes of a commit at most 1 MiB (`connector.state`). |
+| `restarted(part, code)` | The source refused what a part's state asked for, and the walk lists the part again from its start. The code is one the connector's words declare (`connector.unknown-code`); the next `walk` record names the part and the code. dc writes no position again that the part wrote in the pass, nor one of the batches not yet written. |
+| `state()` | The pass, whether an earlier run began it (`resumed`), and each part as the last commit left it (`WalkState`). |
+| `tasks()` | A group of work at once (`WalkTasks`): each piece on a virtual thread of dc's, which waits for a place of the run (`data.collector.worker.threads`) before its work starts; the first piece that fails cancels the others, and a stop of the run cancels every piece. The walk closes each group it makes: one left open when the walk, or the piece of work that made it, ends is closed by dc, which cancels what it still runs, and fails the run (`connector.open-group`). |
+| `maxBodyBytes()` | The most bytes of a body dc stores: the least of `data.collector.http.max-body-bytes` and what one message of the store holds. |
+| `configuration(key)` | A key of the connector's own, `data.collector.connector.<name>.<key>`, and no other. |
+| `check()` | Throws when the run was stopped. |
+
+`expect`, `commit` and `restarted` are called on the thread that runs the walk only (`connector.thread`); a walk that
+returns with a place not done fails the run (`connector.open-slot`). A refusal of dc's fails the run with its code; the
+walk lets it pass. A refusal, and the task's limit of entries, stop the walk for good: every call after it throws it
+again, and when the walk returns, even after it caught one, the run ends with it (the limit as the end of the run, the
+pass going on in the next), before a checkpoint or the end of the pass is written. A walk that meets what it cannot go on from throws a `WalkFailedException` with a reason of its own,
+which dc logs as it is, so the reason names what went wrong and never a value.
+
+**The state and the stream.** A part is a unit of the walk with a small JSON state of its own, such as a drive with
+the link of its next page; its key is made of ids and hashes, since the page topic keeps it. A run that stops goes on
+from the last commit: the walk is given the state of that commit, asks for the batch after it again, and dc writes no
+position of it that the stopped run wrote. So a pass writes each position once, however often it is stopped. The walk
+makes a position unique across the parts of a pass: a part's id goes into a position wherever the source gives one
+event in more than one part. A position that a later pass gives again is written again, by dc's rule. When the walk
+returns, dc writes a checkpoint of every part and the end of the pass, and the next run starts a new pass with the
+state the walk left. The records are in [the engine](engine.md#a-connectors-walk).
+
+The test connector `catalog 1` (`CatalogConnector`, data-collector-testutils) is a whole connector on the plug-in API
+alone, over a made-up catalog (`CatalogSource`): shelves as parts, pages of books as batches, a cursor of the changes
+since a listing as the state that a later pass goes on from, a shelf the catalog starts over (`catalog.reset`), and
+each book's content and pages fetched at once.
+
+### The contracts
+
+`ConnectorGrammarContract` and `ConnectorContract` are in `data-collector-testkit`, package
+`io.descoped.dc.testkit.contract`, since they read, check and run texts with dc. The connector's tests have them on
+their path, registered as a deployment registers it.
+
+`ConnectorGrammarContract` holds its words. The hooks: `provider()`; `texts()`, specifications that together use
+every word, option, alternative and taken word; `refused()`, a text for each code its check gives; `walkCodes()`, the
+codes its walk gives and its check never does; `document()`, its golden document
 (`src/test/resources/language/<name>-<version>.json`, which `-Dgolden.update=true` writes); `earlierDocuments()`, the
 documents of the earlier minors of its major; `loggers()`.
 
@@ -916,13 +972,28 @@ the document a deployment's server gives). A change to its words changes both, a
 | `itsDocumentHasTheFormOfTheSchema` | its document has the form of `feature.schema.json` and is the golden one |
 | `theTextsUseEveryWord` | the texts use every word, option, alternative and taken word |
 | `eachTextReadsAndPrintsBack` | each text reads with no diagnostic, prints with none in the formatter's layout, and reads back to the same model |
-| `eachTextIsChecked` | the check gives no error but `connector.not-built` |
-| `everyCodeIsGiven` | each code of its words is given by its text, at a line of the connector, and its check gives no other |
+| `eachTextIsChecked` | the check gives no error |
+| `everyCodeIsGiven` | each code of its words but its walk's is given by its text, at a line of the connector, and its check gives no other |
 | `conflictsAreRefused` | its words under a name the language has (`crawl`, `topic`, `items`, `if`, an installed feature), with a function's block not named after it, or twice, are refused (`SpecificationCheck.language(connectors)`) |
 | `secretsAndSettingsStayDcs` | in each value slot a secret gives `connector.secret`, and a setting `connector.hidden-value` unless the slot is hidden |
 | `noValueInAMessageOrALog` | a random text in every value slot is in no diagnostic, no problem and no line it logs |
 | `aMinorOnlyAdds` | every word of an earlier minor is kept with its parts, and a new word comes in a later minor |
 | `itChangesNoOtherText` | texts of dc's built-in features read the same with the connector and without |
+
+`ConnectorContract` holds its run, on dc's engine through the test kit, against a source the test answers at
+`https://source.test`. The hooks: `provider()`; `text()`, a specification with one function of the connector that
+writes two entries at least; `layOut()`, which lays the source out anew, as before its first pass; `answer(request)`,
+the source's answer; `change()`, a change of the source after a pass; `settings()`, the configuration keys the text
+reads, with their values; `incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`,
+the connector's package and dc's engine by default.
+
+| Test | Holds |
+|---|---|
+| `aRunStoppedAnywhereAndTheRunAfterWriteEachPositionOnce` | a run stopped by a refused publish, at up to 12 positions over the stream, and the run after it write the stream of one run, each position once (`StreamGuarantees`) |
+| `aRunStoppedWhenAskedEndsAndTheRunAfterCompletesTheStream` | a run stopped after its first entry ends, and the run after it completes the stream |
+| `theStreamIsTheSameOnOnePlaceAndOnFour` | the stream on one place of the run is the stream on four |
+| `aLaterPassWritesWhatChanged` | after `change()`, the next pass writes each position once and, when incremental, something and no position of the first pass; a pass with nothing changed writes nothing |
+| `noValueOfASettingIsInAPositionThePageTopicOrALog` | no value of `settings()` is in a position, a record of the page topic or a line logged |
 
 ## A content store
 

@@ -756,7 +756,7 @@ example: its pull request touched each of the places below.
 
 A connector needs no change to the language either: its tables are its grammar. data-collector-dsl-model reads its
 function into a `Connector` and prints it back by the same tables (`ConnectorReader`, `ConnectorWriter` in
-`io.descoped.dc.dsl.model.connector`). dc does not yet find one in a plug-in.
+`io.descoped.dc.dsl.model.connector`).
 
 A feature of a query language, of functions, of signers or of a fetcher is a plug-in. It needs no change to the
 language: its provider says its name, version and meaning, `LanguageFeatures` builds its feature, the parser accepts

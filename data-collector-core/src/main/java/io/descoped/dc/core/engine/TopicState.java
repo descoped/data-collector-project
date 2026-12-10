@@ -183,7 +183,8 @@ public final class TopicState {
     }
 
     /**
-     * The id of the page topic's last message, as the worker read it: where a pass's {@code passAt} counts from.
+     * The id of the page topic's last message, as the worker read it: where a pass's {@code passAt} counts from, and
+     * where a read of the records a run wrote starts after.
      *
      * @return the id, or {@code null} when the page topic has none
      */

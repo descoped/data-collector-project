@@ -5,6 +5,7 @@ import io.descoped.dc.test.connector.CatalogConnector;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The contract of a connector's words, held by the test connector {@code catalog 1} of data-collector-testutils,
@@ -52,6 +53,11 @@ class CatalogGrammarContractTest extends ConnectorGrammarContract {
                     tag("new")
                     tag("old")
                 """, false));
+    }
+
+    @Override
+    protected Set<String> walkCodes() {
+        return Set.of(CatalogConnector.RESET);
     }
 
     @Override

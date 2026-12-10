@@ -58,7 +58,8 @@ import java.util.stream.Collectors;
  * items reads neither: it ends the stream.
  * <p>
  * A journey, the start of its specification, runs its steps in the browser first ({@link StartRun}); its steps on
- * the page then run on the page the browser ended on, as a request function's steps on its response.
+ * the page then run on the page the browser ended on, as a request function's steps on its response. A crawl and a
+ * connector's walk are the start and the one function of their specifications, and run as their {@link StartRun}.
  * <p>
  * A {@code store} directly in an item stores the item, with its state, under the item's slot; anywhere else under the
  * item (in an {@code each}, or in a called function) it stores the response of its function. A {@code process} step
@@ -164,7 +165,7 @@ final class Functions {
                     // a journey's browser opens its pages (its StartRun)
                 }
                 case Connector _ -> {
-                    // a connector does not run: dc refuses it before the run
+                    // a connector's walk sends its own requests (its StartRun)
                 }
             }
         });
@@ -242,8 +243,7 @@ final class Functions {
             case Feed feed -> feed(feed, variables, caller);
             case Crawl crawlFunction -> crawl(crawlFunction);
             case Journey journeyFunction -> journey(journeyFunction, variables, caller);
-            case Connector connector -> throw new IllegalStateException("The connector " + connector.id()
-                    + " does not run: dc refuses it before the run");
+            case Connector connector -> connector(connector);
         }
     }
 
@@ -280,6 +280,21 @@ final class Functions {
     // the run of a function that is not api's own, or null when there is none
     private StartRun startRun(Function function) {
         return runs.stream().filter(run -> run.isOf(function)).findFirst().orElse(null);
+    }
+
+    // a connector, the start function of its specification, the only one: its walk
+    private void connector(Connector function) {
+        StartRun start = startRun(function);
+        if (start == null) {
+            throw new IllegalStateException("The connector " + function.id() + " runs only as its specification's"
+                    + " start");
+        }
+        try {
+            start.run(sender);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ExecutionException(e);
+        }
     }
 
     // a crawl, the start function of its specification, the only one
@@ -528,8 +543,8 @@ final class Functions {
                     + " function of its specification: nothing calls it");
             case Journey function -> throw new IllegalStateException("The journey " + function.id() + " is the"
                     + " start of its specification: nothing calls it");
-            case Connector function -> throw new IllegalStateException("The connector " + function.id()
-                    + " does not run: nothing calls it");
+            case Connector function -> throw new IllegalStateException("The connector " + function.id() + " is the"
+                    + " only function of its specification: nothing calls it");
         };
     }
 

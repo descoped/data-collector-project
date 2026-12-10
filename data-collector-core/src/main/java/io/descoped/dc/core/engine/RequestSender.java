@@ -492,6 +492,56 @@ public final class RequestSender {
     }
 
     /**
+     * Whether a request of a connector may go to a URL: a path after the source's URL, or an absolute URL at the
+     * origin of the source's URL or at one the connector's login lists with {@code for}.
+     *
+     * @param login the id of the connector's login, or {@code null}
+     * @param url   the URL as the walk gave it
+     * @return whether it may
+     */
+    boolean connectorMayGo(String login, String url) {
+        if (url.startsWith("/")) {
+            return source != null;
+        }
+        return credentials.origins().toSource(url) || login != null && credentials.origins().forLogin(login, url);
+    }
+
+    /**
+     * Sends a request a connector's walk asked for, as a function of the connector with no steps: its method, its URL
+     * and each header's value given as a variable, so no value of the walk is read as a template, its body as the
+     * walk gave it, the connector's login, and the source's headers and signer on the source's origin. A {@code HEAD}
+     * is sent as a {@code get} that asks for the headers alone.
+     *
+     * @param function the request, a function of the connector, whose URL and header values read the variables
+     * @param variables the pieces of the URL and the values of its headers
+     * @param hidden    the variables that hold what a setting or a call of the connector's block gave, which a log, a
+     *                  message and the health output show masked, as they show a request function's
+     * @param hiddenHeaders the headers with such a value, which the manifest masks and no redirect carries to another
+     *                  origin
+     * @param head      whether it is a {@code HEAD}
+     * @param body      the body of a {@code post}, or {@code null}
+     * @return the answer
+     */
+    Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body) {
+        Prepared prepared = null;
+        try {
+            prepared = prepare(function, AcceptDefaults.ANY, variables, false, body);
+            prepared.head = head;
+            prepared.hidden = Set.copyOf(hidden);
+            prepared.masking = settings.masking().withSecretHeaders(hiddenHeaders);
+            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            Request request = first(prepared, session);
+            return fetch(prepared, request, session, null, null, null);
+        } catch (RuntimeException e) {
+            if (function.method() == Method.GET) {
+                events.getFailed(prepared == null ? "" : Masking.url(prepared.shown(prepared.url)), e);
+            }
+            throw e;
+        }
+    }
+
+    /**
      * A token request of the refresh token grant, which must never send a refresh token the issuer may have taken:
      * it is tried again only after a {@code 429} or a {@code 503}, which a server gives before it processes a request;
      * no answer, or another {@code 5xx}, fails it, as the refresh token may have been used. Its waits are at most
@@ -639,15 +689,21 @@ public final class RequestSender {
     // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
     private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin) {
-        return prepare(function, accept, variables, ofALogin, null);
+        return prepare(function, accept, variables, ofALogin, (RequestBodies.Body) null);
     }
 
     // form: the body of a token request of an oauth login, which dc made itself, else null
     private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin, byte[] form) {
+        return prepare(function, accept, variables, ofALogin, form == null ? null : RequestBodies.form(form));
+    }
+
+    // given: a body made before, a token request's form or a connector's body, else null
+    private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
+                             boolean ofALogin, RequestBodies.Body given) {
         Read read = new Read();
         RequestBodies.Body body = switch (function.method()) {
-            case POST, PUT -> form != null ? RequestBodies.form(form)
+            case POST, PUT -> given != null ? given
                     : bodies.body(function.body(), variables, read.body::add);
             case GET, DELETE -> null;
         };
@@ -736,11 +792,11 @@ public final class RequestSender {
     // whether a header line of the request's own may go to another origin than the request's, where the secrets it
     // read are bound: a line secret by its name never does, nor one secret by what it holds that read no secret (a
     // setting or a call, which no binding of the operator says where it may go)
-    private boolean goesElsewhere(Line line) {
+    private boolean goesElsewhere(Prepared prepared, Line line) {
         if (settings.names().isSecret(line.name())) {
             return false;
         }
-        return !settings.masking().isSecret(line.name()) || !line.secrets().isEmpty();
+        return !prepared.masking.isSecret(line.name()) || !line.secrets().isEmpty();
     }
 
     /**
@@ -877,7 +933,7 @@ public final class RequestSender {
         long started = System.nanoTime();
         Response response;
         try {
-            Acceptance acceptance = new Acceptance(function.accept(), queries, settings.masking(), prepared::shown);
+            Acceptance acceptance = new Acceptance(function.accept(), queries, prepared.masking, prepared::shown);
             attempts = new Attempts(prepared, request, session, acceptance, retry, file, fresh, refreshing);
             response = attempts.send();
         } catch (RuntimeException | Error e) {
@@ -895,7 +951,7 @@ public final class RequestSender {
             throw new IllegalStateException("No response received. An unhandled error occurred: "
                     + Masking.url(prepared.shown(attempts.request.url())), attempts.lastFailure);
         }
-        Masking masking = settings.masking();
+        Masking masking = prepared.masking;
         Request sent = attempts.request;
         // the manifest keeps the URL the request asked for, and the URL of the answer and the redirects it followed
         if (response instanceof FetchedResponse fetched) {
@@ -1006,8 +1062,14 @@ public final class RequestSender {
         private LoginCookies cookies;
         // of a request of a crawl: how the crawl sends it; else null
         private Crawling crawling;
+        // whether a get is sent as a HEAD, each hop too: a connector's HEAD
+        private boolean head;
         // its URL as it is shown and stored (shown), made once
         private String shownUrl;
+        // of a connector's request: the variables that hold what a setting or a call gave, which are shown masked
+        private Set<String> hidden = Set.of();
+        // what masks its headers: the run's, and of a connector's request also the headers with such a value
+        private Masking masking = settings.masking();
 
         Prepared(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                  RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
@@ -1037,7 +1099,8 @@ public final class RequestSender {
             if (shownUrl == null) {
                 Masking names = secrets.in(function.id());
                 shownUrl = RequestSender.this.url(Values.masked(function.url(), variables,
-                        name -> names.isSecret(name) || variables.get(name) instanceof SecretText, "url"));
+                        name -> names.isSecret(name) || hidden.contains(name)
+                                || variables.get(name) instanceof SecretText, "url"));
             }
             if (at == null) {
                 return null;
@@ -1182,7 +1245,7 @@ public final class RequestSender {
             Request.Builder builder = Request.newRequestBuilder();
             switch (hop.method()) {
                 case GET -> {
-                    if (crawling != null && crawling.head()) {
+                    if (head || crawling != null && crawling.head()) {
                         builder.HEAD();
                     } else {
                         builder.GET();
@@ -1644,7 +1707,8 @@ public final class RequestSender {
             List<Line> own = new ArrayList<>();
             List<String> leftOut = new ArrayList<>();
             for (Line line : from.own()) {
-                if ((sameOrigin || goesElsewhere(line)) && credentials.secrets().mayGo(line.secrets(), url)) {
+                if ((sameOrigin || goesElsewhere(prepared, line))
+                        && credentials.secrets().mayGo(line.secrets(), url)) {
                     own.add(line);
                 } else {
                     leftOut.add("the header " + line.name());
@@ -1727,7 +1791,8 @@ public final class RequestSender {
             RunLimits.Pass pass;
             try {
                 // costed by the method it is sent with: a crawl's question before it renders is a HEAD
-                boolean head = hop.method() == Method.GET && prepared.crawling != null && prepared.crawling.head();
+                boolean head = hop.method() == Method.GET && (prepared.head
+                        || prepared.crawling != null && prepared.crawling.head());
                 pass = limits.enter(hop.url(), head ? "HEAD" : hop.method().name());
                 lastPass = pass;
             } catch (InterruptedException e) {

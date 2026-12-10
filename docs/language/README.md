@@ -150,8 +150,10 @@ values of every line are checked all the same. Then the connector checks the blo
 finds at its line, with one of the connector's own codes; a check that throws or gives no list is refused at the
 function (`connector.check-failed`), with the class of the failure alone. A dry run refuses a connector.
 
-Not finished: dc does not run a connector yet, and refuses each with `connector.not-built`, after every other check
-of its text.
+A connector is the one function of its specification, beside its logins (`connector.not-alone`), and its
+specification has a source (`connector.no-source`): the connector's requests go to the source's origin, or to one its
+login lists with `for`. dc runs it as a walk of the source, which writes each entry once, also after a run that
+stopped, and whose later passes write what the source changed.
 
 ### New features
 

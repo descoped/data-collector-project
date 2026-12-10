@@ -3,6 +3,7 @@ package io.descoped.dc.testkit.contract;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.connector.ConnectorProvider;
+import io.descoped.dc.api.connector.Walk;
 import io.descoped.dc.api.grammar.Code;
 import io.descoped.dc.api.grammar.FeatureGrammar;
 import io.descoped.dc.api.grammar.Field;
@@ -64,15 +65,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * Its words are accepted beside dc's, and its document has the form of the schema and is the golden one; its texts
  * use every word, option, alternative and taken word, read with no diagnostic, print back to themselves in the
- * formatter's layout, and are checked with no error but {@code connector.not-built} while dc does not run a
- * connector; each code of its words is given by a text, at a line of the connector; a name the language has is
+ * formatter's layout, and are checked with no error; each code of its words is given by a text, at a line of the
+ * connector, but the codes its walk gives when its source starts a part over ({@link #walkCodes()}); a name the language has is
  * refused as its name; dc's rules on secrets and settings hold in every slot, and a value is in no message and no line
  * it logs; a later minor only adds to an earlier one; and it changes no text that does not name it. A connector that
  * cannot meet a point says so through a hook; no test is skipped.
  */
 public abstract class ConnectorGrammarContract {
 
-    private static final String NOT_BUILT = "connector.not-built";
     private static final String SECRET = "connector.secret";
     private static final String HIDDEN_VALUE = "connector.hidden-value";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -150,6 +150,16 @@ public abstract class ConnectorGrammarContract {
      */
     protected List<Path> earlierDocuments() {
         return List.of();
+    }
+
+    /**
+     * The codes of the connector's words that its walk gives, when its source starts a part over
+     * ({@code WalkContext.restarted}), and its check never does: no text is asked of them.
+     *
+     * @return the codes; none by default
+     */
+    protected Set<String> walkCodes() {
+        return Set.of();
     }
 
     /**
@@ -292,7 +302,7 @@ public abstract class ConnectorGrammarContract {
     void eachTextIsChecked() {
         for (String text : texts()) {
             List<Diagnostic> diagnostics = SpecificationCheck.of(model(text)).diagnostics();
-            assertEquals(List.of(NOT_BUILT), diagnostics.stream().filter(Diagnostic::isError)
+            assertEquals(List.of(), diagnostics.stream().filter(Diagnostic::isError)
                     .map(Diagnostic::code).toList(), () -> text + ": " + diagnostics);
         }
     }
@@ -300,7 +310,11 @@ public abstract class ConnectorGrammarContract {
     @Test
     void everyCodeIsGiven() {
         Set<String> declared = new TreeSet<>(provider().grammar().codes().stream().map(Code::code).toList());
-        assertEquals(declared, new TreeSet<>(refused().keySet()), "a text for each code of the connector's words");
+        assertTrue(declared.containsAll(walkCodes()), "the walk's codes are codes of the connector's words");
+        Set<String> checked = new TreeSet<>(declared);
+        checked.removeAll(walkCodes());
+        assertEquals(checked, new TreeSet<>(refused().keySet()), "a text for each code of the connector's words that"
+                + " its check gives");
         refused().forEach((code, text) -> {
             Specification model = model(text);
             String id = connector(model).id();
@@ -564,6 +578,11 @@ public abstract class ConnectorGrammarContract {
         @Override
         public FeatureGrammar grammar() {
             return words.apply(provider.grammar());
+        }
+
+        @Override
+        public Walk walk(Connector connector) {
+            return provider.walk(connector);
         }
     }
 }
