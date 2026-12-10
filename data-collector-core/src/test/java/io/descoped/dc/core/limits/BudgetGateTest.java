@@ -147,6 +147,50 @@ class BudgetGateTest {
         }
     }
 
+    // a budget of 1 a minute spent before a restart, within its window: a new registry on the same store knows it was
+    // spent, so the next attempt would wait past budget-wait; the units and the store's form are the host's
+    @Test
+    void whatWasSpentOutlivesARestartWithinTheWindow() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        HostLimiters before = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(before, List.of(perMinute(1)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            ok(limits.enter(URL));
+        }
+        assertEquals(List.of(1L), store.load(HOST).orElseThrow().spent().getFirst().units());
+
+        time.advance(Duration.ofSeconds(10));
+        HostLimiters after = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(after, List.of(perMinute(1)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+        }
+
+        time.advance(Duration.ofMinutes(2));
+        HostLimiters later = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(later, List.of(perMinute(1)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            ok(limits.enter(URL));
+        }
+    }
+
+    // a hold is written at once, and holds after a restart until its time
+    @Test
+    void aHoldOutlivesARestart() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        HostLimiters before = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(before, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofHours(1)),
+                    "status 429 with Retry-After"));
+            pass.close();
+            assertEquals(time.wall.get().plus(Duration.ofHours(1)), store.load(HOST).orElseThrow().holdUntil());
+        }
+        HostLimiters after = new HostLimiters(time.clocks, store);
+        try (RunLimits limits = run(after, List.of(perMinute(6000)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+        }
+    }
+
     // the paths of cost lines: * within a segment, ** the rest, the query never matched
     @Test
     void aCostLineMatchesItsPath() {

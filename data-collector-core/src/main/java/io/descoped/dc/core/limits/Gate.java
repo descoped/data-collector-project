@@ -64,8 +64,10 @@ final class Gate {
     private final Clocks clocks;
     private final Controller controller;
     private final ReentrantLock lock = new ReentrantLock();
-    // the host's budgets, under the lock
+    // the host's budgets, under the lock; a count of what changed them, and the count when they were last handed
     private final Spending spending = new Spending();
+    private long spendingChanges;
+    private long keptSpending;
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
@@ -320,6 +322,9 @@ final class Gate {
                 lastStartNanos = now;
                 started = true;
                 Spending.Spend spend = spending.spend(wall(now), charge);
+                if (spending.budgeted()) {
+                    spendingChanges++;
+                }
                 signalFirst();
                 return new Admission(now, inFlight, decision.generation(), spend);
             }
@@ -380,6 +385,9 @@ final class Gate {
             inFlight--;
             long now = clocks.now();
             long wall = wall(now);
+            if (spending.budgeted()) {
+                spendingChanges++;
+            }
             if (answer == null) {
                 spending.givenUp(admission.spend());
             } else {
@@ -393,6 +401,7 @@ final class Gate {
             if (answer != null && spending.budgeted() && answer.outcome() == Outcome.BUSY_TOLD
                     && answer.retryAfter().isPresent() && answer.retryAfter().get().compareTo(longestPause(run)) > 0) {
                 spending.hold(wall + answer.retryAfter().get().toMillis());
+                tell.add(new Change.Held(answer.retryAfter().get()));
                 answer = Answer.of(Outcome.OTHER, answer.why() + ", the source's quota");
             }
             if (answer != null) {
@@ -565,7 +574,7 @@ final class Gate {
         }
         Learned learned = controller.learned();
         boolean newBlock = controller.blocked(clocks.now()) && learned.blocks() > writtenBlocks;
-        return new Report(used, inFlight, wants, atOnce, spacing, new Keep(learned, blockWhy), learned.blocks(),
+        return new Report(used, inFlight, wants, atOnce, spacing, keep(learned, clocks.now()), learned.blocks(),
                 newBlock);
     }
 
@@ -773,12 +782,14 @@ final class Gate {
         try {
             long now = clocks.now();
             Learned learned = controller.learned();
-            if (!atOnce && (!learned.differsFrom(kept) || (kept != null && now - keptNanos < every))) {
+            boolean changed = learned.differsFrom(kept) || keptSpending != spendingChanges;
+            if (!atOnce && (!changed || (kept != null && now - keptNanos < every))) {
                 return null;
             }
             kept = learned;
             keptNanos = now;
-            return new Keep(learned, blockWhy);
+            keptSpending = spendingChanges;
+            return keep(learned, now);
         } finally {
             lock.unlock();
         }
@@ -794,12 +805,51 @@ final class Gate {
     }
 
     /**
-     * What a gate hands to be written: what its controller learned, and why its block came.
+     * What a gate hands to be written: what its controller learned, why its block came, and what was spent of the
+     * host's budgets.
      *
-     * @param learned what was learned
-     * @param why     why the block in force came, or empty
+     * @param learned   what was learned
+     * @param why       why the block in force came, or empty
+     * @param spent     the units that count in each budget's window, and the source's word
+     * @param holdUntil until when a hold stops every start, in milliseconds since the epoch, or
+     *                  {@link Long#MIN_VALUE} for none
      */
-    record Keep(Learned learned, String why) {
+    record Keep(Learned learned, String why, List<Spending.Kept> spent, long holdUntil) {
+
+        /**
+         * What a gate with nothing of a budget hands.
+         *
+         * @param learned what was learned
+         * @param why     why the block in force came, or empty
+         */
+        Keep(Learned learned, String why) {
+            this(learned, why, List.of(), Long.MIN_VALUE);
+        }
+    }
+
+    // what is handed to be written, under the lock
+    private Keep keep(Learned learned, long now) {
+        long wall = wall(now);
+        long hold = spending.holdUntil();
+        return new Keep(learned, blockWhy, spending.kept(wall), hold > wall ? hold : Long.MIN_VALUE);
+    }
+
+    /**
+     * Takes back what a store kept of the host's budgets: the units spent, the source's word and a hold. Called once,
+     * as the gate is made, before any run is registered.
+     *
+     * @param spent     the windows kept
+     * @param holdUntil until when a hold stops every start, in milliseconds since the epoch, or
+     *                  {@link Long#MIN_VALUE}
+     */
+    void restore(List<Spending.Kept> spent, long holdUntil) {
+        lock.lock();
+        try {
+            spending.restore(spent, holdUntil, wall(clocks.now()));
+            keptSpending = spendingChanges;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -998,6 +1048,15 @@ final class Gate {
          * @param window what it saw and decided
          */
         record Window(LimitWindow window) implements Change {
+        }
+
+        /**
+         * The host's budgets are held: the source said, with a {@code Retry-After} past the longest pause, that its
+         * quota is spent. What the gate keeps is written at once.
+         *
+         * @param lasts how long from now
+         */
+        record Held(Duration lasts) implements Change {
         }
 
         /**

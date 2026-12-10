@@ -4,6 +4,7 @@ import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.Lease;
+import io.descoped.dc.api.limits.Spent;
 import io.descoped.dc.api.limits.StoredHost;
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +111,14 @@ public abstract class HostStateStoreContract {
         return new StoredHost(limit, null, null, null, null, 0, null, written);
     }
 
+    private static StoredHost spent(Instant written) {
+        return new StoredHost(2, null, null, null, null, 0, null, written, List.of(
+                new Spent(Duration.ofHours(1), false, written.minus(Duration.ofMinutes(30)), Duration.ofMinutes(1),
+                        List.of(12L, 0L, 40L), 310L, written, written.plus(Duration.ofMinutes(30))),
+                new Spent(Duration.ofDays(1), true, written.minus(Duration.ofHours(3)), Duration.ofDays(1),
+                        List.of(900L), null, null, null)), written.plus(Duration.ofHours(1)));
+    }
+
     private static StoredHost full(Instant written) {
         return new StoredHost(4, 4, 2, Duration.ofMillis(12),
                 new StoredHost.Block(written.plus(Duration.ofMinutes(15)), "BLOCKED", "a cf-mitigated header", 2),
@@ -136,6 +145,22 @@ public abstract class HostStateStoreContract {
             assertEquals(Optional.empty(), store.load("a.test"));
             assertEquals(List.of("b.test"), store.hosts());
             assertEquals(1, store.count());
+        }
+    }
+
+    // the units spent of two budgets, one with the source's word, and a hold: kept as they were saved, and a hold
+    // in force keeps a stale host
+    @Test
+    void thatWhatWasSpentOfABudgetAndAHoldAreKept() {
+        try (HostStateStore store = store(10)) {
+            StoredHost spent = spent(T0);
+            store.save("quota.test", spent);
+            assertEquals(Optional.of(spent), store.load("quota.test"), "every bucket, the word and the hold");
+            store.save("old.test", state(1, T0));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofMinutes(5))));
+            assertEquals(List.of("quota.test"), store.hosts(), "a hold in force is kept");
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
+            assertEquals(List.of(), store.hosts(), "and forgotten once it ended");
         }
     }
 

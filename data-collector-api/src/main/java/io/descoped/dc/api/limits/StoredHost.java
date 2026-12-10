@@ -2,6 +2,7 @@ package io.descoped.dc.api.limits;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -19,18 +20,39 @@ import java.util.Objects;
  *                  also after a restart and after the block in force ended
  * @param lastBlock when the host last blocked dc, or {@code null} when it never did (that dc remembers)
  * @param written   when it was written
+ * @param spent     the units spent of each budget of the host that still count, and the source's word on them
+ * @param holdUntil until when the host's budgets are held (a {@code Retry-After} past the longest pause from a host
+ *                  with a budget), or {@code null}
  */
 public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration baseline, Block block, int blocks,
-                         Instant lastBlock, Instant written) {
+                         Instant lastBlock, Instant written, List<Spent> spent, Instant holdUntil) {
+
+    /**
+     * The state of a host with nothing spent of a budget and no hold.
+     *
+     * @param limit     the most attempts at once
+     * @param ssthresh  where slow start ended, or {@code null}
+     * @param ceiling   the most attempts at once a block left, or {@code null}
+     * @param baseline  the host's own latency, or {@code null}
+     * @param block     the block in force, or {@code null}
+     * @param blocks    the blocks of the host so far
+     * @param lastBlock when the host last blocked dc, or {@code null}
+     * @param written   when it was written
+     */
+    public StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration baseline, Block block, int blocks,
+                      Instant lastBlock, Instant written) {
+        this(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, written, List.of(), null);
+    }
 
     /**
      * Checks the state.
      *
-     * @throws NullPointerException     when the time written is {@code null}
+     * @throws NullPointerException     when the time written or the units spent are {@code null}
      * @throws IllegalArgumentException when a number is under 1 (the blocks under 0) or the baseline is negative
      */
     public StoredHost {
         Objects.requireNonNull(written, "written");
+        spent = List.copyOf(spent);
         if (limit < 1) {
             throw new IllegalArgumentException("A kept limit is at least 1, not " + limit);
         }
@@ -64,7 +86,7 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
      * @return the state
      */
     public StoredHost withoutBlock() {
-        return new StoredHost(limit, ssthresh, ceiling, baseline, null, blocks, lastBlock, written);
+        return new StoredHost(limit, ssthresh, ceiling, baseline, null, blocks, lastBlock, written, spent, holdUntil);
     }
 
     /**
@@ -73,7 +95,7 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
      * @return the state
      */
     public StoredHost withoutCeiling() {
-        return new StoredHost(limit, ssthresh, null, baseline, block, blocks, lastBlock, written);
+        return new StoredHost(limit, ssthresh, null, baseline, block, blocks, lastBlock, written, spent, holdUntil);
     }
 
     /**
@@ -83,7 +105,7 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
      * @return the state
      */
     public StoredHost writtenAt(Instant time) {
-        return new StoredHost(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, time);
+        return new StoredHost(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, time, spent, holdUntil);
     }
 
     /**

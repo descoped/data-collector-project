@@ -990,7 +990,7 @@ instance names one (`data.collector.limits.egress`), never a URL.
 
 A store keeps each state as the bytes of `HostStateForm`, a small JSON object whose `version` says how to read the
 rest. `HostStateForm.write` and `read` turn a `StoredHost` into a form and back, `writeLeases` and `readLeases` do the
-same for the leases, and `written`, `blockUntil` and `stale` read what a store needs for its bound and its sweep
+same for the leases, and `written`, `keptUntil` and `stale` read what a store needs for its bound and its sweep
 without the rest. A form of a version this dc does not read is ignored and logged by the host's name, never a failure,
 and never stale, since a later dc may read it.
 

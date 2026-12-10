@@ -23,8 +23,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * <pre>
  * {"version":1,"limit":4,"ssthresh":4,"ceiling":2,"baselineNanos":12000000,
  *  "block":{"untilMillis":1765000000000,"why":"BLOCKED","reason":"a cf-mitigated header","count":1},
- *  "blocks":1,"lastBlockMillis":1764999100000,"writtenMillis":1764999100000}
+ *  "blocks":1,"lastBlockMillis":1764999100000,"writtenMillis":1764999100000,
+ *  "spent":[{"windowMillis":3600000,"fixed":false,"firstMillis":1764995560000,"bucketMillis":60000,
+ *            "units":[12,0,40],"sourceLeft":310,"sourceAtMillis":1764999090000,"sourceEndsMillis":1765000000000}],
+ *  "holdUntilMillis":1765000000000}
  * </pre>
+ * {@code spent} and {@code holdUntilMillis} are there only for a host with a budget; an older dc of this version that
+ * does not know them ignores them.
  * A field that is not known is ignored, so a later dc may add one without a new version; a change an older dc would
  * read wrongly takes a new version, and a form of a version this dc does not read, or one it cannot parse, is ignored
  * and logged by the host's name alone, never a failure. Times are milliseconds since the epoch, the baseline and a
@@ -71,6 +76,16 @@ public final class HostStateForm {
     private static final String AT_ONCE = "atOnce";
     private static final String SPACING = "spacingNanos";
     private static final String EXPIRES = "expiresMillis";
+    private static final String SPENT = "spent";
+    private static final String WINDOW = "windowMillis";
+    private static final String FIXED = "fixed";
+    private static final String FIRST = "firstMillis";
+    private static final String BUCKET = "bucketMillis";
+    private static final String UNITS = "units";
+    private static final String SOURCE_LEFT = "sourceLeft";
+    private static final String SOURCE_AT = "sourceAtMillis";
+    private static final String SOURCE_ENDS = "sourceEndsMillis";
+    private static final String HOLD_UNTIL = "holdUntilMillis";
 
     private HostStateForm() {
     }
@@ -109,6 +124,26 @@ public final class HostStateForm {
             node.put(LAST_BLOCK, state.lastBlock().toEpochMilli());
         }
         node.put(WRITTEN, state.written().toEpochMilli());
+        if (!state.spent().isEmpty()) {
+            var array = node.putArray(SPENT);
+            for (Spent spent : state.spent()) {
+                ObjectNode one = array.addObject();
+                one.put(WINDOW, spent.window().toMillis());
+                one.put(FIXED, spent.fixed());
+                one.put(FIRST, spent.first().toEpochMilli());
+                one.put(BUCKET, spent.bucket().toMillis());
+                var units = one.putArray(UNITS);
+                spent.units().forEach(units::add);
+                if (spent.sourceLeft() != null) {
+                    one.put(SOURCE_LEFT, spent.sourceLeft().longValue());
+                    one.put(SOURCE_AT, spent.sourceAt().toEpochMilli());
+                    one.put(SOURCE_ENDS, spent.sourceEnds().toEpochMilli());
+                }
+            }
+        }
+        if (state.holdUntil() != null) {
+            node.put(HOLD_UNTIL, state.holdUntil().toEpochMilli());
+        }
         try {
             return JSON.writeValueAsBytes(node);
         } catch (IOException e) {
@@ -149,13 +184,39 @@ public final class HostStateForm {
             return Optional.of(new StoredHost(required(node, LIMIT).asInt(), integer(node, SSTHRESH),
                     integer(node, CEILING), node.hasNonNull(BASELINE) ? Duration.ofNanos(node.get(BASELINE).asLong())
                     : null, block, node.path(BLOCKS).asInt(0), node.hasNonNull(LAST_BLOCK) ? Instant.ofEpochMilli(node.get(LAST_BLOCK).asLong())
-                    : null, Instant.ofEpochMilli(required(node, WRITTEN).asLong())));
+                    : null, Instant.ofEpochMilli(required(node, WRITTEN).asLong()), spent(node),
+                    node.hasNonNull(HOLD_UNTIL) ? Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong()) : null));
         } catch (IllegalArgumentException | DateTimeException _) {
             if (once(host)) {
                 LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
             }
             return Optional.empty();
         }
+    }
+
+    // the units spent of each budget a form keeps; none when it keeps none
+    private static List<Spent> spent(JsonNode node) {
+        JsonNode array = node.get(SPENT);
+        if (array == null || !array.isArray()) {
+            return List.of();
+        }
+        List<Spent> spent = new ArrayList<>();
+        for (JsonNode one : array) {
+            List<Long> units = new ArrayList<>();
+            JsonNode counted = required(one, UNITS);
+            if (!counted.isArray()) {
+                throw new IllegalArgumentException("no " + UNITS);
+            }
+            counted.forEach(count -> units.add(count.asLong()));
+            boolean said = one.hasNonNull(SOURCE_LEFT);
+            spent.add(new Spent(Duration.ofMillis(required(one, WINDOW).asLong()), one.path(FIXED).asBoolean(false),
+                    Instant.ofEpochMilli(required(one, FIRST).asLong()),
+                    Duration.ofMillis(required(one, BUCKET).asLong()), units,
+                    said ? one.get(SOURCE_LEFT).asLong() : null,
+                    said ? Instant.ofEpochMilli(required(one, SOURCE_AT).asLong()) : null,
+                    said ? Instant.ofEpochMilli(required(one, SOURCE_ENDS).asLong()) : null));
+        }
+        return spent;
     }
 
     // whether a host's state not read is to be logged: the first time in the process
@@ -179,23 +240,32 @@ public final class HostStateForm {
     }
 
     /**
-     * When the block of a form ends, as a store needs it to keep a host whose block is in force; nothing is logged.
+     * Until when a form is kept whatever its age: the later of when its block ends and when the hold of its budgets
+     * ends; nothing is logged.
      *
      * @param form the form
-     * @return the time, or empty when the form holds no block, is not one of this dc's version, or cannot be parsed
+     * @return the time, or empty when the form holds neither, is not one of this dc's version, or cannot be parsed
      */
-    public static Optional<Instant> blockUntil(byte[] form) {
+    public static Optional<Instant> keptUntil(byte[] form) {
         JsonNode node = parse(form);
-        if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION
-                || !node.path(BLOCK).path(UNTIL).canConvertToLong()) {
+        if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION) {
             return Optional.empty();
         }
-        return Optional.of(Instant.ofEpochMilli(node.get(BLOCK).get(UNTIL).asLong()));
+        Instant until = null;
+        if (node.path(BLOCK).path(UNTIL).canConvertToLong()) {
+            until = Instant.ofEpochMilli(node.get(BLOCK).get(UNTIL).asLong());
+        }
+        if (node.path(HOLD_UNTIL).canConvertToLong()) {
+            Instant hold = Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong());
+            until = until == null || hold.isAfter(until) ? hold : until;
+        }
+        return Optional.ofNullable(until);
     }
 
     /**
      * Whether a form is stale, as {@link HostStateStore#deleteStale} forgets it: written before a time, and with no
-     * block in force now. A form this dc does not read is never stale: a later dc may read it.
+     * block and no hold of its budgets in force now. A form this dc does not read is never stale: a later dc may read
+     * it.
      *
      * @param form          the form
      * @param writtenBefore the time
@@ -207,7 +277,7 @@ public final class HostStateForm {
         if (written.isEmpty() || !written.get().isBefore(writtenBefore)) {
             return false;
         }
-        return blockUntil(form).map(until -> !until.isAfter(now)).orElse(true);
+        return keptUntil(form).map(until -> !until.isAfter(now)).orElse(true);
     }
 
     /**

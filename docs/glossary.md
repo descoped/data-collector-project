@@ -462,11 +462,11 @@ long, bounded by `data.collector.http.retry-after.max`.
 
 ### Store of host state
 
-Where dc keeps what the host limiter learned of each host, and a block in force, between runs and restarts. It is
-`memory` in a worker built alone, `local` in the server (LMDB, in `_host-limits` under the directory of the
-integrity check's indexes), or a provider that `data.collector.limits.store` names, such as `postgres`, which several
-instances of dc share. A store that fails never fails a run: the limiter goes on in memory. See
-[Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreInitializer`.
+Where dc keeps what the host limiter learned of each host, a block in force, and what was spent of its budgets,
+between runs and restarts. It is `memory` in a worker built alone, `local` in the server (LMDB, in
+`_host-limits` under the directory of the integrity check's indexes), or a provider that `data.collector.limits.store`
+names, such as `postgres`, which several instances of dc share. A store that fails never fails a run: the limiter
+goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreInitializer`.
 
 ### Lease
 

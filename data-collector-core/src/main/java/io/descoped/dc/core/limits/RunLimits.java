@@ -291,6 +291,8 @@ public final class RunLimits implements AutoCloseable {
                     events.hostBlocked(host, why, last);
                 }
                 case Gate.Change.Window(var window) -> events.limitWindowEnded(host, window);
+                case Gate.Change.Held(var lasts) -> LOG.info("The budgets of {} are held for {} s: its quota is"
+                        + " spent", host, lasts.toSeconds());
                 case Gate.Change.BudgetEnded(var what) -> LOG.info("The host {}: {} is spent; it ends the run's work"
                         + " on the host", host, what);
             }
@@ -411,7 +413,8 @@ public final class RunLimits implements AutoCloseable {
             } finally {
                 // what the gate learned is written before anything is told, and a block before the request that met
                 // it fails: the request fails after its pass is closed
-                registry.answered(gate, tell.stream().anyMatch(Gate.Change.Blocked.class::isInstance));
+                registry.answered(gate, tell.stream().anyMatch(change -> change instanceof Gate.Change.Blocked
+                        || change instanceof Gate.Change.Held));
                 tell(gate.host(), tell);
             }
         }

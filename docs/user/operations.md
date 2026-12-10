@@ -33,7 +33,7 @@ the parts the configuration chooses:
 | Part | What it is | Where it is |
 |---|---|---|
 | The [content store](../glossary.md#content-store) | Where the topics are written. | In the image: `rawdata`, which writes through a provider of its own to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3. |
-| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, and a [block](../glossary.md#block) in force. | `local`, a database in the server's data directory, by default; `postgres`, a plug-in, for several instances. |
+| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, a [block](../glossary.md#block) in force, and what was spent of each budget of a host. | `local`, a database in the server's data directory, by default; `postgres`, a plug-in, for several instances. |
 | The integrity check indexes | One index of each topic that was checked. | The server's data directory. |
 | A secret store | Where the server's bearer token, the content encryption keys, certificate bundles and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager. |
 | The browsers | Lightpanda, which renders pages for the fetcher `browser`; Chromium behind an egress proxy, for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
