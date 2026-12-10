@@ -54,8 +54,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   address guard and the redirects, and only to the source's origin or one the login lists (`connector.origin`), with
   no header of the walk's that would carry a credential (`connector.header`). dc writes the stream and the walk's
   records in `<topic>-pages` (`pass`, `walk` at each commit, `checkpoint` and `end`): a run that stopped goes on from
-  the last commit and writes each position once, a part the source started over (`WalkContext.restarted`) writes
-  none again that the pass wrote, and the next pass starts from the state the last one left. A walk that breaks a rule
+  the last commit, and a position is written once in a pass, at the first place the walk asks for it, also when the
+  source gives it twice with a stop between or a part the source started over (`WalkContext.restarted`) lists it
+  again; the next pass starts from the state the last one left. A walk that breaks a rule
   fails the run with its code (`connector.position`, `.batch`, `.part`, `.state`, `.open-slot`, `.thread`). New keys:
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
   `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of

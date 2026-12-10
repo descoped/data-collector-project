@@ -14,8 +14,10 @@ import java.util.Optional;
  * asked for before it, with the parts of the state it changed; the places asked for since the last commit are the
  * <em>batch</em> the record closes. A run that stops goes on from the last commit: the walk is given the state of
  * that commit, asks for the batch after it again, and dc writes no position of it that the stopped run wrote. A
- * position is unique in its batch, and the walk makes it unique across the parts of a pass: a part's id goes into a
- * position wherever the source gives one event in more than one part. A position that a later pass gives again is
+ * position is written once in a pass, at the first place asked for it: a place at a position asked for before in the
+ * pass, in this run or one before it, stores nothing, so a source that gives an item twice, in one page or in two, is
+ * written once, also across a stop. The walk makes a position unique across the parts of a pass: a part's id goes into
+ * a position wherever the source gives one event in more than one part. A position that a later pass gives again is
  * written again: that is dc's rule.
  * <p>
  * <b>The state</b> is the walk's own, by part ({@link WalkState}): a part is a unit of the walk with a small JSON
@@ -64,8 +66,9 @@ public interface WalkContext {
      * Asks for the next place in the stream: the place of the entry at a position, after every place asked for
      * before it. On the thread that runs the walk only.
      * <p>
-     * A position is at most the store's most bytes, and once in a batch; a batch holds at most 10000 places
-     * ({@code connector.position}, {@code connector.batch}).
+     * A position is at most the store's most bytes ({@code connector.position}); a batch holds at most 10000 places
+     * ({@code connector.batch}). A position asked for before in the pass gives a place that stores nothing and is no
+     * entry of the task's limit.
      *
      * @param position the position of the entry
      * @return the place, which the walk fills and finishes ({@link StreamSlot#done()})

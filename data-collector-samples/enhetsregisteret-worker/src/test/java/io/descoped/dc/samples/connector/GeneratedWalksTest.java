@@ -42,7 +42,8 @@ class GeneratedWalksTest {
         assertEquals(List.of(), broken);
         if (WalkGenerator.numbers().size() == WalkGenerator.WALKS) {
             assertTrue(coverage.refused > 50 && coverage.limited > 20 && coverage.restartedAfterStop > 10
-                    && coverage.restartedBetweenPasses > 5 && coverage.laterPasses > 150, coverage.toString());
+                    && coverage.restartedBetweenPasses > 5 && coverage.laterPasses > 150
+                    && coverage.repeatedWithAStop > 30, coverage.toString());
         }
     }
 }

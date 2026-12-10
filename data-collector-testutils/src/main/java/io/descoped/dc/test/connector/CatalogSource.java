@@ -43,6 +43,8 @@ public final class CatalogSource {
 
     private final TreeMap<String, Shelf> shelves = new TreeMap<>();
     private final Set<String> ever = new HashSet<>();
+    // the books given again on the page after their own, as shelf/id
+    private final Set<String> again = new HashSet<>();
     private long changes;
     private int pageSize = 2;
 
@@ -193,8 +195,8 @@ public final class CatalogSource {
      * @return the books
      */
     public synchronized List<String> books(String shelf) {
-        return require(shelf).books.values().stream().filter(book -> !book.deleted())
-                .map(book -> book.id() + ":" + book.version() + ":" + book.size()).toList();
+        return given(require(shelf), require(shelf).books.values().stream().filter(book -> !book.deleted()).toList())
+                .stream().map(book -> book.id() + ":" + book.version() + ":" + book.size()).toList();
     }
 
     /**
@@ -206,9 +208,41 @@ public final class CatalogSource {
      * @return the books
      */
     public synchronized List<String> changedAfter(String shelf, long after) {
-        return changed(require(shelf), after, changes).stream()
+        return given(require(shelf), changed(require(shelf), after, changes)).stream()
                 .map(book -> book.deleted() ? book.id() + ":deleted" : book.id() + ":" + book.version() + ":"
                         + book.size()).toList();
+    }
+
+    /**
+     * Gives a book of a shelf again on the page after its own, in every listing and every list of changes that holds
+     * it, as a source's list of changes may give an item more than once. A book on the last page is given again at
+     * the end.
+     *
+     * @param shelf the shelf's id
+     * @param id    the book's id
+     * @return this catalog
+     */
+    public synchronized CatalogSource again(String shelf, String id) {
+        again.add(shelf + "/" + id);
+        return this;
+    }
+
+    // a list of books as the catalog gives it: each book given again a page after its own
+    private List<Book> given(Shelf shelf, List<Book> books) {
+        List<Book> given = new ArrayList<>();
+        for (int at = 0; at < books.size(); at++) {
+            given.add(books.get(at));
+            int back = at - pageSize;
+            if (back >= 0 && again.contains(shelf.id + "/" + books.get(back).id())) {
+                given.add(books.get(back));
+            }
+        }
+        for (int back = Math.max(0, books.size() - pageSize); back < books.size(); back++) {
+            if (again.contains(shelf.id + "/" + books.get(back).id())) {
+                given.add(books.get(back));
+            }
+        }
+        return given;
     }
 
     /**
@@ -262,7 +296,7 @@ public final class CatalogSource {
             if (upto < shelf.expired) {
                 return Answer.json(410, "{\"error\": \"reset\"}");
             }
-            List<Book> live = shelf.books.values().stream().filter(each -> !each.deleted()).toList();
+            List<Book> live = given(shelf, shelf.books.values().stream().filter(each -> !each.deleted()).toList());
             String link = "/shelves/" + shelf.id + "/books?upto=" + upto + "&page=";
             return page(live, (int) number(request.query("page"), 0), link,
                     "/shelves/" + shelf.id + "/changes?since=" + upto);
@@ -279,7 +313,7 @@ public final class CatalogSource {
                 return Answer.json(410, "{\"error\": \"reset\"}");
             }
             String link = "/shelves/" + shelf.id + "/changes?since=" + since + "&upto=" + upto + "&page=";
-            return page(changed(shelf, since, upto), (int) number(request.query("page"), 0), link,
+            return page(given(shelf, changed(shelf, since, upto)), (int) number(request.query("page"), 0), link,
                     "/shelves/" + shelf.id + "/changes?since=" + upto);
         }
         return Answer.json(404, "{\"error\": \"path\"}");

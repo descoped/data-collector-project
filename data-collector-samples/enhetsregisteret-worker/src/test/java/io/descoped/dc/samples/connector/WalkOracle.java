@@ -34,11 +34,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * <li>A pass writes each shelf the text names, sorted by id: its record when the shelf is new or renamed, then its
  * books, all of them in the first pass, those changed since in a later pass, page by page; then a record for each
  * shelf the catalog no longer lists.</li>
- * <li>A shelf whose link the catalog refuses, started over, is listed again from its start: every book it has, but
- * those written in the pass.</li>
+ * <li>A position the walk asks for again in a pass, a book the catalog gives on a later page too or one a shelf
+ * started over lists again, is written once: at its first place, in the run or a run before it in the pass.</li>
+ * <li>A shelf whose link the catalog refuses, started over, is listed again from its start.</li>
  * <li>A run stopped by a refused publish writes the pass up to that position; one stopped by the task's limit at most
  * the places before the limit, in order. The run after goes on from the last commit before the stop and writes no
- * position again that the topic holds of the pass: so the pass, across its runs, writes each position once and the
+ * position again that the pass wrote: so the pass, across its runs, writes each position once and the
  * same stream as one run, but where a shelf was started over between them.</li>
  * <li>Each message holds what its book's line asks: the book, its content or a record that it was skipped, its
  * pages.</li>
@@ -60,11 +61,13 @@ final class WalkOracle {
         int restartedAfterStop;
         int restartedBetweenPasses;
         int laterPasses;
+        int repeatedWithAStop;
 
         @Override
         public String toString() {
             return "refused " + refused + ", limited " + limited + ", restarted after a stop " + restartedAfterStop
-                    + ", restarted between passes " + restartedBetweenPasses + ", later passes " + laterPasses;
+                    + ", restarted between passes " + restartedBetweenPasses + ", later passes " + laterPasses
+                    + ", a position given again in a pass stopped " + repeatedWithAStop;
         }
     }
 
@@ -111,12 +114,14 @@ final class WalkOracle {
         private final int cut;
         private final TreeMap<String, Part> parts;
         private final Set<String> skip;
+        private final Set<String> askedInRun = new HashSet<>();
         private final List<String> passStream;
         private final List<String> batch = new ArrayList<>();
         final List<String> asked = new ArrayList<>();
         final List<Place> written = new ArrayList<>();
         int lastCommitAsked;
         int restarts;
+        int repeats;
         boolean failed;
 
         Run(WalkCase walkCase, CatalogSource catalog, long pass, TreeMap<String, Part> parts, Set<String> skip,
@@ -182,12 +187,6 @@ final class WalkOracle {
                     }
                     restarted = true;
                     restarts++;
-                    for (String position : passStream) {
-                        if (ofShelf(position, shelf)) {
-                            skip.add(position);
-                        }
-                    }
-                    batch.stream().filter(position -> ofShelf(position, shelf)).forEach(skip::add);
                     link = Link.START;
                     continue;
                 }
@@ -218,10 +217,6 @@ final class WalkOracle {
             }
         }
 
-        private static boolean ofShelf(String position, String shelf) {
-            return position.startsWith("book:" + shelf + "/") || position.startsWith("shelf:" + shelf + ":");
-        }
-
         private Set<String> keys(Book book) {
             Set<String> keys = new TreeSet<>(Set.of("book"));
             if (book.deleted()) {
@@ -237,13 +232,20 @@ final class WalkOracle {
             return keys;
         }
 
+        // a place: none for a position the run asked for before in the pass, which dc writes once; one that an
+        // earlier run of the pass wrote is asked for and not written
         private void expect(String position, Set<String> keys) {
+            if (askedInRun.contains(position)) {
+                repeats++;
+                return;
+            }
             if (asked.size() == cut) {
                 throw new Cut();
             }
             asked.add(position);
+            askedInRun.add(position);
             batch.add(position);
-            if (!skip.remove(position)) {
+            if (!skip.contains(position)) {
                 written.add(new Place(position, keys));
                 passStream.add(position);
             }
@@ -388,11 +390,12 @@ final class WalkOracle {
                         return broken;
                     }
                     stop.expire().forEach(catalog::expire);
-                    Set<String> openBatch = new HashSet<>(written.subList(stopped.lastCommitAsked, written.size()));
-                    Run resumed = new Run(walkCase, catalog, pass, stopped.parts, openBatch, written, -1).run();
+                    Run resumed = new Run(walkCase, catalog, pass, stopped.parts, new HashSet<>(written), written,
+                            -1).run();
                     coverage.refused += stop.kind() == StopKind.REFUSED ? 1 : 0;
                     coverage.limited += stop.kind() == StopKind.LIMIT ? 1 : 0;
                     coverage.restartedAfterStop += resumed.restarts > stopped.restarts ? 1 : 0;
+                    coverage.repeatedWithAStop += whole.repeats > 0 ? 1 : 0;
                     if (resumed.failed) {
                         broken.add("pass " + pass + ": the reference fails, a shelf started over twice in one run");
                         return broken;

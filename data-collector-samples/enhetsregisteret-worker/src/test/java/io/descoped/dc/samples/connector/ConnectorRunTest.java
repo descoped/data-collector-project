@@ -302,11 +302,29 @@ class ConnectorRunTest {
     }
 
     @Test
+    void aPositionAskedForAgainInThePassIsWrittenOnceAtItsFirstPlace() throws InterruptedException {
+        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            probe(engineCase, context -> {
+                record(context.expect("a"), "first");
+                record(context.expect("a"), "again in the batch");
+                context.commit(PartChanges.none());
+                record(context.expect("b"), "b");
+                record(context.expect("a"), "again in the next batch");
+                context.commit(PartChanges.none());
+            }).assertCompleted();
+            List<Message> messages = engineCase.messages("probe");
+            assertEquals(List.of("a", "b"), messages.stream().map(Message::position).toList());
+            assertEquals("\"first\"", messages.getFirst().text("note"));
+        }
+    }
+
+    private static void record(StreamSlot slot, String note) {
+        slot.record("note", ("\"" + note + "\"").getBytes(StandardCharsets.UTF_8));
+        slot.done();
+    }
+
+    @Test
     void aPlaceAndACommitKeepTheirRules() throws InterruptedException {
-        assertRefused(context -> {
-            context.expect("a").done();
-            context.expect("a").done();
-        }, "connector.position");
         assertRefused(context -> context.expect(" ").done(), "connector.position");
         assertRefused(context -> context.commit(PartChanges.none().put("user@example.com", "{}")), "connector.part");
         assertRefused(context -> context.commit(PartChanges.none().put("a part", "{}")), "connector.part");

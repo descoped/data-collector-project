@@ -45,6 +45,8 @@ class CatalogConnectorContractTest extends ConnectorContract {
         catalog = new CatalogSource().pageSize(2).shelf("fiction", "Fiction").shelf("history", "History");
         catalog.book("fiction", "dune", 300).book("fiction", "emma", 400).book("fiction", "ulysses", 500);
         catalog.book("history", "spqr", 600).book("history", "gallic-wars", 700);
+        // a book the catalog gives again on the page after its own, which the pass writes once
+        catalog.again("fiction", "dune");
     }
 
     @Override

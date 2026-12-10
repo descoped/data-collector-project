@@ -78,7 +78,7 @@ public final class ConnectorCodes {
     public static final String HEADER = "connector.header";
 
     /**
-     * A run: a position that is blank, longer than the store's most, or asked for twice in one batch.
+     * A run: a position that is blank or longer than the store's most.
      */
     public static final String POSITION = "connector.position";
 

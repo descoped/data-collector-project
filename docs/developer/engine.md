@@ -730,13 +730,14 @@ its first record is written).
 **A run starts** from what the page topic holds (`TopicState`): with no record it starts pass 1; with one of another
 key, it fails. It reads the records from the latest checkpoint to the last (`StreamWriter.readPages`), the parts of the
 checkpoint and then of each `walk` record after it, so a run reads no more than one checkpoint and the records after
-it. A pass that ended starts the next pass with those parts; one that did not goes on, and the positions the topic
-holds after its last record, the batch that was not committed, are skipped once each when the walk asks for them
-again.
+it. A pass that ended starts the next pass with those parts; one that did not goes on, and reads back what the pass
+wrote: the hashes of its `walk` records, from `passAfter` to the last record, under the writer's lock, and the
+positions the topic holds after its last record, the batch that was not committed.
 
-**A restart** (`restarted`) reads the `walk` records of the pass that changed the part, from `passAfter` to the last
-record, under the writer's lock, and skips once each position their hashes name, of the batches not yet written and of
-the batch the walk is in.
+**Each position once in a pass.** The run keeps the hash of every position the walk asked for in the pass. A place at
+a position asked for before, in the run or read back, stores nothing and is no entry of the task's limit, so a source
+that gives an item twice, in one page or in two, writes it once, also when the run stopped between the two. A restart
+(`restarted`) needs nothing more: the part listed again asks for positions the pass has.
 
 **The rules.** Each call of the walk is held to the rules of `ConnectorRefusedException`, and a call that breaks one
 throws it with its `connector.*` code, which fails the run. The places, the commits and the restarts are of the walk's

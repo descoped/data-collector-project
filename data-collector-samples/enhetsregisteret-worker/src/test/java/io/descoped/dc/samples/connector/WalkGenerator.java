@@ -12,7 +12,8 @@ import java.util.stream.IntStream;
  * Made-up walks of the test connector {@code catalog 1} over the catalog of {@link CatalogSource}: a catalog, a text
  * that reads all of it or some shelves and books, with or without pages and files, the places of the run and the
  * checkpoints' settings, and one to three passes, each after changes to the catalog (books added, changed and
- * deleted, shelves added, renamed, removed and started over) and each perhaps stopped once, by a publish its store
+ * deleted, shelves added, renamed, removed and started over, books given again on a later page) and each perhaps
+ * stopped once, by a publish its store
  * refuses or by the task's limit of entries, after which the catalog may start shelves over before the run that goes
  * on. Each case is made from a {@link SplittableRandom} of its own, of the seed and the case's number.
  * {@link WalkOracle} works out what each pass must write and holds the runs to it.
@@ -79,7 +80,7 @@ final class WalkGenerator {
     record Change(Kind kind, String shelf, String book, int size) {
 
         enum Kind {
-            BOOK, DELETE, SHELF, REMOVE, EXPIRE
+            BOOK, DELETE, SHELF, REMOVE, EXPIRE, AGAIN
         }
 
         void apply(CatalogSource catalog) {
@@ -89,6 +90,7 @@ final class WalkGenerator {
                 case SHELF -> catalog.shelf(shelf, "Title " + size);
                 case REMOVE -> catalog.removeShelf(shelf);
                 case EXPIRE -> catalog.expire(shelf);
+                case AGAIN -> catalog.again(shelf, book);
             }
         }
 
@@ -100,6 +102,7 @@ final class WalkGenerator {
                 case SHELF -> "shelf " + shelf + " 'Title " + size + "'";
                 case REMOVE -> "remove " + shelf;
                 case EXPIRE -> "expire " + shelf;
+                case AGAIN -> "again " + shelf + "/" + book;
             };
         }
     }
@@ -216,7 +219,11 @@ final class WalkGenerator {
             initial.add(apply(scratch, new Change(Change.Kind.SHELF, shelf, null, serial++)));
             int books = random.nextInt(6);
             for (int b = 0; b < books; b++) {
-                initial.add(apply(scratch, new Change(Change.Kind.BOOK, shelf, book(random), size(random))));
+                String book = book(random);
+                initial.add(apply(scratch, new Change(Change.Kind.BOOK, shelf, book, size(random))));
+                if (random.nextInt(4) == 0) {
+                    initial.add(apply(scratch, new Change(Change.Kind.AGAIN, shelf, book, 0)));
+                }
             }
         }
         List<Pass> passes = new ArrayList<>();
@@ -283,7 +290,7 @@ final class WalkGenerator {
     // a change the catalog can take now, or null
     private static Change change(CatalogSource scratch, SplittableRandom random, int serial) {
         List<String> shelves = scratch.shelves();
-        int kind = random.nextInt(20);
+        int kind = random.nextInt(23);
         if (shelves.isEmpty() || kind < 2) {
             String shelf = unusedShelf(scratch, random);
             return shelf == null ? null : new Change(Change.Kind.SHELF, shelf, null, serial);
@@ -303,7 +310,10 @@ final class WalkGenerator {
         if (kind < 19) {
             return new Change(Change.Kind.EXPIRE, shelf, null, 0);
         }
-        return new Change(Change.Kind.REMOVE, shelf, null, 0);
+        if (kind < 20 || live.isEmpty()) {
+            return new Change(Change.Kind.REMOVE, shelf, null, 0);
+        }
+        return new Change(Change.Kind.AGAIN, shelf, live.get(random.nextInt(live.size())), 0);
     }
 
     // a shelf the catalog never had: a shelf removed is not added again, so its title is never one it had

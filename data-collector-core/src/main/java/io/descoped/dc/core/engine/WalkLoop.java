@@ -81,11 +81,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * ({@link PageTopic}). A run reads the records from the latest checkpoint to the last record, and no others, to have
  * every part; a run whose pass ended starts the next pass with those parts.
  * <p>
- * <b>Each position once.</b> A run that goes on with a pass an earlier run did not end reads back the positions the
- * topic holds after the last record, the batch that was not committed, and writes none of them again when the walk
- * asks for them; a part the source started over ({@link WalkContext#restarted}) writes none again that it wrote in the
- * pass, read back from the hashes of the walk records of the pass that changed it, nor one of the batches not yet
- * written. Each position so read back is skipped once.
+ * <b>Each position once in a pass.</b> A position the walk asks for again in the pass is a place that stores
+ * nothing: dc writes the first place of a position in a pass and no other, whether the source gives the position twice,
+ * in one batch or in two, or lists a part again from its start ({@link WalkContext#restarted}). A run that goes on with
+ * a pass an earlier run did not end reads back every position the pass wrote: the hashes of the pass's walk records,
+ * and the positions the topic holds after the last record, the batch that was not committed.
  * <p>
  * The walk runs on the run's thread; what it forks runs on virtual threads of a group of its own, each holding one of
  * the run's places ({@code data.collector.worker.threads}). A stop cancels all of it, and nothing is written after.
@@ -142,13 +142,11 @@ final class WalkLoop implements StartRun {
     // the parts, sorted, read on any thread, changed on the walk's
     private final ConcurrentSkipListMap<String, String> parts = new ConcurrentSkipListMap<>();
     private long stateBytes;
-    // the batch: the positions asked for since the last commit, and those asked for since the last commit or restart
+    // the batch: the positions asked for since the last commit
     private final List<String> batch = new ArrayList<>();
-    private final Set<String> inBatch = new HashSet<>();
-    // the commits whose records may not be written yet
-    private final List<Committed> unwritten = new ArrayList<>();
-    // the hashes of the positions that are not written again, each once
-    private final Set<String> skip = new HashSet<>();
+    // the hashes of the positions this run asked for in the pass, and of those earlier runs wrote in it
+    private final Set<String> asked = new HashSet<>();
+    private final Set<String> writtenBefore = new HashSet<>();
     // the parts the source started over since the last commit, which its walk record names
     private ArrayNode restarts = JsonNodeFactory.instance.arrayNode();
     private int recordsSinceCheckpoint;
@@ -156,8 +154,6 @@ final class WalkLoop implements StartRun {
     private final AtomicLong expected = new AtomicLong();
     private final AtomicLong finished = new AtomicLong();
 
-    private record Committed(RecordSlot slot, List<String> positions, Set<String> parts) {
-    }
 
     // the task's entry limit was reached: the walk ends there, and the pass does not
     private static final class LimitReached extends RuntimeException {
@@ -298,9 +294,30 @@ final class WalkLoop implements StartRun {
         pass = before;
         resumed = true;
         passAfter = summary.path(PASS_AFTER).isTextual() ? summary.get(PASS_AFTER).asText() : null;
-        // the batch not committed: what the topic holds after the last record
+        // what the pass wrote: the positions of its walk records, and the batch not committed, which the topic holds
+        // after the last record
+        writtenBefore.addAll(releasedInPass());
         ObjectNode lastMark = state.lastMark();
-        skip.addAll(state.writtenSince(lastMark == null ? null : lastMark.get("streamAt")));
+        writtenBefore.addAll(state.writtenSince(lastMark == null ? null : lastMark.get("streamAt")));
+    }
+
+    // the hashes of the positions of the walk records of the pass, after the record before it
+    private Set<String> releasedInPass() throws InterruptedException {
+        Set<String> hashes = new HashSet<>();
+        UUID after = passAfter == null ? null : UUID.fromString(passAfter);
+        writer.held(() -> {
+            UUID to = writer.lastRecordId();
+            if (to != null && !to.equals(after)) {
+                writer.readPages(after, to, message -> {
+                    RecordPosition at = RecordPosition.parse(message.position());
+                    if (at != null && key.equals(at.key()) && RecordPosition.WALK.equals(at.kind())) {
+                        content(message, CONTENT).path(RELEASED).forEach(hash -> hashes.add(hash.asText()));
+                    }
+                });
+            }
+            return null;
+        });
+        return hashes;
     }
 
     private void startPass(String from) {
@@ -492,9 +509,10 @@ final class WalkLoop implements StartRun {
             onWalker("asks for a place in the stream");
             control.check();
             ConnectorRefusedException.requirePosition(connector.id(), position, maxPositionBytes);
-            if (inBatch.contains(position)) {
-                throw ConnectorRefusedException.of(ConnectorCodes.POSITION, "The connector " + connector.id()
-                        + " asks for a place at a position it asked for before in the batch");
+            String hash = TopicState.hash(position);
+            if (asked.contains(hash)) {
+                // asked for before in the pass: its first place is the one written, and this one is no entry
+                return new Repeated(position);
             }
             if (batch.size() >= ConnectorRefusedException.MOST_IN_BATCH) {
                 throw ConnectorRefusedException.of(ConnectorCodes.BATCH, "The connector " + connector.id()
@@ -505,9 +523,9 @@ final class WalkLoop implements StartRun {
                 throw new LimitReached();
             }
             limit.itemStarted();
-            inBatch.add(position);
+            asked.add(hash);
             batch.add(position);
-            if (skip.remove(TopicState.hash(position))) {
+            if (writtenBefore.remove(hash)) {
                 state.commit(List.of(position));
             }
             Slot slot = writer.expect(List.of(position), null).getFirst();
@@ -552,7 +570,7 @@ final class WalkLoop implements StartRun {
             normal.forEach(WalkLoop.this::put);
             changes.removes().forEach(WalkLoop.this::remove);
             ArrayNode released = JsonNodeFactory.instance.arrayNode();
-            batch.stream().distinct().forEach(position -> released.add(TopicState.hash(position)));
+            batch.forEach(position -> released.add(TopicState.hash(position)));
             ObjectNode content = JsonNodeFactory.instance.objectNode();
             content.set(PARTS, changed);
             content.set(RELEASED, released);
@@ -564,12 +582,7 @@ final class WalkLoop implements StartRun {
             }
             RecordSlot slot = writer.record(new PageRecord(RecordPosition.WALK, key, fields,
                     summary(RecordPosition.WALK, false), CONTENT, bytes(content), null));
-            Set<String> touched = new LinkedHashSet<>(normal.keySet());
-            touched.addAll(changes.removes());
-            unwritten.removeIf(committed -> committed.slot().isWritten());
-            unwritten.add(new Committed(slot, List.copyOf(batch), touched));
             batch.clear();
-            inBatch.clear();
             recordsSinceCheckpoint++;
             bytesSinceCheckpoint += size;
             if (recordsSinceCheckpoint >= settings.checkpointRecords()
@@ -587,41 +600,7 @@ final class WalkLoop implements StartRun {
                 throw ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, "The connector " + connector.id()
                         + " restarts a part with a code its words do not declare: the provider is broken");
             }
-            // the positions not yet in a record that is written, then those the part's records of the pass hold
-            Set<String> hashes = new HashSet<>();
-            batch.forEach(position -> hashes.add(TopicState.hash(position)));
-            for (Iterator<Committed> each = unwritten.iterator(); each.hasNext(); ) {
-                Committed committed = each.next();
-                if (committed.slot().isWritten()) {
-                    each.remove();
-                } else {
-                    committed.positions().forEach(position -> hashes.add(TopicState.hash(position)));
-                }
-            }
-            UUID after = passAfter == null ? null : UUID.fromString(passAfter);
-            try {
-                writer.held(() -> {
-                    UUID to = writer.lastRecordId();
-                    if (to != null && !to.equals(after)) {
-                        writer.readPages(after, to, message -> {
-                            RecordPosition at = RecordPosition.parse(message.position());
-                            if (at != null && key.equals(at.key()) && RecordPosition.WALK.equals(at.kind())) {
-                                JsonNode content = content(message, CONTENT);
-                                if (content.path(PARTS).has(part)) {
-                                    content.path(RELEASED).forEach(hash -> hashes.add(hash.asText()));
-                                }
-                            }
-                        });
-                    }
-                    return null;
-                });
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
-            }
-            skip.addAll(hashes);
-            // a position of the batch may come again in it, once the part is listed again
-            inBatch.clear();
+            // the positions the part wrote in the pass are asked for again as repeats, which store nothing
             ObjectNode restart = restarts.addObject();
             restart.put("part", part);
             restart.put("code", code);
@@ -732,6 +711,52 @@ final class WalkLoop implements StartRun {
                         + " give its walk");
             }
             return own;
+        }
+    }
+
+    // a place at a position asked for before in the pass: it checks what the walk stores and stores nothing
+    private final class Repeated implements StreamSlot {
+        private final String position;
+        private final AtomicBoolean done = new AtomicBoolean();
+
+        Repeated(String position) {
+            this.position = position;
+        }
+
+        @Override
+        public String position() {
+            return position;
+        }
+
+        @Override
+        public void entry(String contentKey, byte[] json, Answer from) {
+            check(contentKey, from);
+        }
+
+        @Override
+        public void document(String contentKey, Answer answer) {
+            check(contentKey, answer);
+        }
+
+        @Override
+        public void record(String contentKey, byte[] json) {
+            check(contentKey, null);
+        }
+
+        @Override
+        public void done() {
+            done.set(true);
+        }
+
+        private void check(String contentKey, Answer answer) {
+            if (done.get()) {
+                throw new IllegalStateException("The place of the stream is done: nothing more is stored there");
+            }
+            ConnectorRefusedException.requireContentKey(connector.id(), contentKey);
+            if (answer != null && (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this)) {
+                throw new IllegalArgumentException("The connector " + connector.id() + " stores an answer dc did not"
+                        + " give its walk");
+            }
         }
     }
 
