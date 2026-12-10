@@ -116,7 +116,9 @@ class ConfluenceDownloadTest {
             String bytes = file.getValue();
             assertTrue(block.contains("content file sha256:" + sha256(bytes.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                     + " " + bytes.length() + " bytes"), block);
-            assertTrue(block.contains("\"final-url\":\"https://files.simulated.test/media/"), block);
+            // a redirect to another origin is stored by its origin alone: the file host's path and token are not
+            assertTrue(block.contains("\"final-url\":\"https://files.simulated.test/****\""), block);
+            assertFalse(block.contains("token=") || block.contains("/media/"), block);
             assertTrue(block.contains("\"redirects\":1"), block);
             assertTrue(block.contains("/download?version="), block);
         }

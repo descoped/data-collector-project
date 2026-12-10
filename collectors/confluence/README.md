@@ -186,5 +186,7 @@ again.
 | `ConfluenceDownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
 | `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the harvest run again into a new topic gives the golden stream |
 
-The golden files are rewritten with `-Dgolden.update=true`; read their diff. The manifest of a downloaded file holds the
-final URL as the file host gave it, with its token in the query: dc will write it without the query in a later version.
+The golden files are rewritten with `-Dgolden.update=true`; read their diff.
+
+The manifest of a downloaded file holds the final URL by its origin alone, `https://<file host>/****`, so the file host's
+path and the token in its query are not stored.
