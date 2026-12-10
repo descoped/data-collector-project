@@ -452,8 +452,8 @@ class SharePointWalksTest {
     }
 
     // the messages of a topic a pass wrote: a later pass may write a position an earlier one did, after a restart
-    private static List<Message> from(List<Message> messages, int pass) {
-        return messages.subList(Math.min(pass, messages.size()), messages.size());
+    private static List<Message> from(List<Message> messages, int earlier) {
+        return messages.subList(Math.min(earlier, messages.size()), messages.size());
     }
 
     // what a run stored of each message: its position and its contents, less the manifest, which holds the times of

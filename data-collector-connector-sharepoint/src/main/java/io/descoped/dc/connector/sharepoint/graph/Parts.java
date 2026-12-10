@@ -111,4 +111,17 @@ public final class Parts {
     public static String gone(String part, long pass) {
         return part + ":gone:" + pass;
     }
+
+    /**
+     * The position of a record dc's walk writes when a site, a drive or a list the state had still is in Graph and the
+     * text no longer reads it, or a site's pages the text no longer reads.
+     *
+     * @param part the part's key
+     * @param pass the pass
+     * @return the position: {@code site:{id}:unread:{pass}}, {@code drive:{id}:unread:{pass}},
+     *         {@code list:{siteId}/{listId}:unread:{pass}} or {@code pages:{siteId}:unread:{pass}}
+     */
+    public static String unread(String part, long pass) {
+        return part + ":unread:" + pass;
+    }
 }

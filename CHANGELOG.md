@@ -76,7 +76,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   their items by each list's delta link (`lists all|none|names`), its pages with their canvas layout
   (`site-pages all|none`), each page a part of the state of its own so a site may have any number, and with
   `versions all` each file's versions and the bytes of each previous version, once, by the same rule as its content
-  (above the most a record, above one message in parts). `specs/sharepoint.dc` is the example, with Graph's budgets
+  (above the most a record, above one message in parts), each version's pre-authenticated download URL left out
+  of the stored list, and with `files none` the list only. What a text no longer reads that Graph still gives gets
+  a record `unread`, and only what Graph no longer gives (a site asked for by its id) `gone`. A page Graph lists and
+  answers `404` for is asked for again in the next pass. `specs/sharepoint.dc` is the example, with Graph's budgets
   and costs; `docs/user/sharepoint.md` the guide. Made-up walks of a simulated tenant, each pass held to what the
   tenant says it must write and each stopped pass resumed to the same stream, test it.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc

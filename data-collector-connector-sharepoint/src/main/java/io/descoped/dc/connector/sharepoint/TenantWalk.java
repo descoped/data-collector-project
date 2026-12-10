@@ -1,6 +1,7 @@
 package io.descoped.dc.connector.sharepoint;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.descoped.dc.api.connector.Answer;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.Walk;
 import io.descoped.dc.api.connector.WalkContext;
@@ -8,6 +9,7 @@ import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.connector.sharepoint.drives.DriveWalk;
+import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.graph.Graph;
 import io.descoped.dc.connector.sharepoint.graph.Parts;
 import io.descoped.dc.connector.sharepoint.lists.ListWalk;
@@ -29,8 +31,12 @@ import java.util.TreeSet;
  * <li>For each site, in that order: its batch ({@link SiteBatch}: its record, its drives' and its lists' when they
  * changed), then each of its drives, sorted by id, one at a time ({@link DriveWalk}: the drive's delta, page by page),
  * then each of its lists the same way ({@link ListWalk}), then its pages ({@link SitePages}).</li>
- * <li>A site the state had and Graph no longer gives is gone: a record at {@code site:{siteId}:gone:{pass}}, one for
- * each of its drives and lists, and its parts, its pages' among them, are removed.</li>
+ * <li>A site the state had and the pass did not find is asked for by its id: when Graph answers {@code 404} or
+ * {@code 410} it is gone, a record at {@code site:{siteId}:gone:{pass}} and one for each of its drives and lists;
+ * when Graph still gives it ({@code 200}, or {@code 403} to an app that may no longer read it) the text no longer
+ * reads it, and the records are {@code unread}. Either way its parts, its pages' among them, are removed.</li>
+ * <li>A site's pages the text no longer reads ({@code site-pages none}) get a record
+ * {@code pages:{siteId}:unread:{pass}}, and their parts are removed.</li>
  * </ol>
  */
 final class TenantWalk implements Walk {
@@ -69,6 +75,8 @@ final class TenantWalk implements Walk {
             }
             if (wanted.pages()) {
                 SitePages.walk(graph, site.id(), pass);
+            } else {
+                SitePages.unread(context, site.id(), pass);
             }
         }
         for (String part : new TreeSet<>(context.state().parts())) {
@@ -76,28 +84,32 @@ final class TenantWalk implements Walk {
             if (id == null || ids.contains(id)) {
                 continue;
             }
+            boolean exists = exists(graph, id);
             // first the parts of its pages, any number, in commits of a bounded size: a run stopped among them
             // finds the site's part still there, and goes on
-            List<String> pages = SitePages.parts(context, id);
-            for (int from = 0; from < pages.size(); from += PAGES_BATCH) {
-                PartChanges removed = PartChanges.none();
-                for (String page : pages.subList(from, Math.min(pages.size(), from + PAGES_BATCH))) {
-                    removed = removed.remove(page);
-                }
-                context.commit(removed);
-            }
+            SitePages.remove(context, SitePages.parts(context, id), PartChanges.none());
             JsonNode state = context.state().part(part).map(Graph::json).orElse(Graph.object());
-            PartChanges changes = PartChanges.none().remove(SiteBatch.gone(context, part, pass, "site", id));
+            PartChanges changes = PartChanges.none().remove(SiteBatch.left(context, part, pass, "site", id, exists));
             for (Iterator<String> drives = state.path("drives").fieldNames(); drives.hasNext(); ) {
                 String drive = drives.next();
-                changes = changes.remove(SiteBatch.gone(context, Parts.drive(drive), pass, "drive", drive));
+                changes = changes.remove(SiteBatch.left(context, Parts.drive(drive), pass, "drive", drive, exists));
             }
             for (Iterator<String> lists = state.path("lists").fieldNames(); lists.hasNext(); ) {
                 String list = lists.next();
-                changes = changes.remove(SiteBatch.gone(context, Parts.list(id, list), pass, "list", list));
+                changes = changes.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
             }
             context.commit(changes);
         }
+    }
+
+    // whether Graph still gives a site the pass did not find
+    private static boolean exists(Graph graph, String siteId) throws InterruptedException {
+        Answer answer = graph.get("/sites/" + siteId);
+        return switch (answer.status()) {
+            case 200, 403 -> true;
+            case 404, 410 -> false;
+            default -> throw Graph.failed(Codes.REFUSED, "a site the pass did not find", answer);
+        };
     }
 
     private Wanted wanted(WalkContext context) {

@@ -29,9 +29,10 @@ import java.util.List;
  * <li>A file's content is downloaded through {@code /content}, whose redirect to the file's host dc follows, without
  * the login: under {@code content}, as it came.</li>
  * <li>With {@code versions all}, a file's versions as Graph lists them (newest first, the current one first) under
- * {@code versions}, and the bytes of each previous version under {@code version/{id}}, downloaded through
- * {@code /versions/{id}/content} the same way: every previous version in a pass that lists the drive from its start,
- * and those modified since the pass before began in a pass that reads the drive's changes. Graph does not give the
+ * {@code versions}, less each version's {@code @microsoft.graph.downloadUrl}, a credential, and with
+ * {@code files none} that list only; and the bytes of each previous version under {@code version/{id}}, downloaded
+ * through {@code /versions/{id}/content} the same way: every previous version in a pass that lists the drive from its
+ * start, and those modified since the pass before began in a pass that reads the drive's changes. Graph does not give the
  * current version through {@code /versions}: it is the content.</li>
  * <li>Every document, the content or a previous version, is held to one rule: one above the text's most gets a record
  * ({@code content-skipped}, {@code version-skipped/{id}}); one larger than one message of the store is stored in
@@ -119,11 +120,19 @@ public final class DriveWalk {
         // repeated: asked for before in this run. A position a run before wrote in the pass is a place as it was
         // then, not repeated: a resumed run downloads the file again and asks for its parts again, which dc does not
         // write twice
-        if (slot.repeated() || deleted || !item.has("file") || most == 0) {
+        String at = "/drives/" + driveId + "/items/" + id;
+        if (slot.repeated() || deleted || !item.has("file")) {
             slot.done();
             return;
         }
-        String at = "/drives/" + driveId + "/items/" + id;
+        if (most == 0) {
+            // files none: no document, but versions all still stores the list of versions, which needs no download
+            if (versions) {
+                versions(slot, at, position, new ArrayList<>());
+            }
+            slot.done();
+            return;
+        }
         List<Document> documents = new ArrayList<>();
         documents.add(Document.content(position, at + "/content", item.path("size").asLong()));
         if (versions && !versions(slot, at, position, documents)) {
@@ -159,6 +168,12 @@ public final class DriveWalk {
             throw Graph.failed(Codes.REFUSED, "the versions of a file", listing);
         }
         JsonNode all = Graph.json(listing);
+        // a version's download URL is pre-authenticated, a credential while it lasts: never stored
+        for (JsonNode version : all.path("value")) {
+            if (version instanceof ObjectNode object) {
+                object.remove(Graph.DOWNLOAD_URL);
+            }
+        }
         slot.entry("versions", Graph.bytes(all), listing);
         Instant after = delta.changedAfter();
         JsonNode value = all.path("value");

@@ -24,7 +24,7 @@ is a plug-in (`data-collector-connector-sharepoint`), which the image does not s
 | Each drive of the site, sorted by id | its delta: `GET /drives/{id}/root/delta` the first time, the `@odata.nextLink`s, then the `@odata.deltaLink` of the last page in the next run; with `versions all`, `GET /drives/{d}/items/{i}/versions` and `.../versions/{v}/content` for each file | each item of each page, and each file's content and versions |
 | Each list of the site, sorted by id | its delta: `GET /sites/{s}/lists/{l}/items/delta?$expand=fields`, the same way | each item of each page, with its fields |
 | The site's pages | `GET /sites/{s}/pages/microsoft.graph.sitePage`, every page; then each page new or changed, `GET /sites/{s}/pages/{p}/microsoft.graph.sitePage?$expand=canvasLayout` | each page new or changed, with its layout |
-| Sites, drives, lists and pages gone | none | a record `gone` for each a run read and Graph no longer gives |
+| Sites, drives, lists and pages no longer read | `GET /sites/{id}` for a site the pass did not find | a record `gone` for each a run read and Graph no longer gives; a record `unread` for each Graph still gives and the text no longer reads |
 
 A list is what Graph lists as neither a document library (`documentLibrary`, read as a drive) nor the library of the
 site's pages (`webPageLibrary`, read as pages). One drive or list is read at a time; the files of a page, and the
@@ -40,12 +40,13 @@ order of the stream depends on the text and on Graph's answers, never on threads
 | A deleted file or folder | `item:{driveId}/{itemId}:deleted:{pass}` | `item`, with Graph's `deleted` facet |
 | A file larger than one message | the file's position, then `{position}/part/1`, `/part/2`, ... | `content` in parts of at most what one message of the store holds, with `content-parts` and `content-part` records |
 | A file above `files up to` | the file's position | `item` and a record `content-skipped` (`size`, `most`) |
-| A file's versions, with `versions all` | the file's position | `versions`, Graph's list of them, newest first, the current one first; `version/{id}`, the bytes of each previous version new to the pass; a record `version-skipped/{id}` (`size`, `most`) for one above `files up to` |
+| A file's versions, with `versions all` | the file's position | `versions`, Graph's list of them, newest first, the current one first, less each version's `@microsoft.graph.downloadUrl` (a credential); `version/{id}`, the bytes of each previous version new to the pass; a record `version-skipped/{id}` (`size`, `most`) for one above `files up to` |
 | A previous version larger than one message | the file's position, then `{position}/version/{id}/part/1`, `/part/2`, ... | `version/{id}` in parts, with `version-parts/{id}` and `version-part` records |
 | A list's item | `listitem:{siteId}/{listId}/{itemId}:{eTag}` | `listitem`, as delta gave it, with its `fields` |
 | A deleted list item | `listitem:{siteId}/{listId}/{itemId}:deleted:{pass}` | `listitem`, with Graph's `deleted` facet |
-| A page | `page:{siteId}/{pageId}:{eTag}` | `page`, with its `canvasLayout`: its sections, columns and web parts, a text part's `innerHtml` |
+| A page | `page:{siteId}/{pageId}:{eTag}` | `page`, with its `canvasLayout`: its sections, columns and web parts, a text part's `innerHtml`; a record `page-gone` when Graph lists the page and answers `404` for it, and the next pass asks for it again |
 | A site, drive, list or page gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}`, `list:{siteId}/{listId}:gone:{pass}`, `page:{siteId}/{pageId}:gone:{pass}` | a record `gone` |
+| A site, drive or list, or a site's pages, the text no longer reads | `site:{siteId}:unread:{pass}`, `drive:{driveId}:unread:{pass}`, `list:{siteId}/{listId}:unread:{pass}`, `pages:{siteId}:unread:{pass}` | a record `unread` |
 
 `{hash}` is 16 hex digits of SHA-256 of the resource's JSON, so a site, drive or list is written again only when it
 changed. `{eTag}` is the item's or page's `eTag` without its quotes: a file whose content or name changed is a new
@@ -55,7 +56,15 @@ A previous version is new to a pass when the pass lists its drive from the start
 pass before began. Graph does not give the current version through `/versions`: it is the file's `content`. Every
 document, a file's content or a previous version, is held to the same rule: above `files up to` it gets a record,
 larger than one message it is stored in parts. With `versions all` a file's list of versions is read before its
-documents, one file at a time, since the sizes in it decide whether they are stored in parts.
+documents, one file at a time, since the sizes in it decide whether they are stored in parts: a drive of many files
+takes one more request, made one after another, for each file it lists. With `files none` only the list of versions
+is stored.
+
+`gone` says Graph no longer gives what a run read: a site Graph answers `404` or `410` for when asked by its id, a
+drive or list no longer in its site's listing, a page no longer in the site's pages. When the text reads less than
+before (fewer sites, `drives` or `lists` by name, `site-pages none`), what Graph still gives gets a record `unread`
+instead, and leaves the walk's state: a consumer is never told that something is gone that is not. An app that may
+no longer read a site Graph still has (`403`) gets `unread` too.
 
 Each page is a part of the walk's state of its own (its eTag), so a site may have any number of pages. A site's part
 holds a hash of each of its drives and lists, 60 to 90 bytes each, within the 64 KiB dc allows a part: a site of
@@ -124,7 +133,7 @@ and dc takes the issuer only as the text writes it.
 | `lists all` | Every list of each site, with its items (the default). `lists none` reads none; `lists Announcements, "Team Tasks"` reads those by display name or name. |
 | `site-pages all` | Each site's pages, with their layout and text (the default). `site-pages none` reads none. |
 | `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. |
-| `versions latest` | Stores a file's content as it is now (the default). `versions all` also stores the list of its versions and the bytes of each previous version, each once, by the same rule as a file's content. |
+| `versions latest` | Stores a file's content as it is now (the default). `versions all` also stores the list of its versions and the bytes of each previous version, each once, by the same rule as a file's content; with `files none` the list only. |
 
 ## Graph's limits
 

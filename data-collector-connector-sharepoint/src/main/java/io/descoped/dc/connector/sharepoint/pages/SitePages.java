@@ -9,11 +9,15 @@ import io.descoped.dc.api.connector.WalkTasks;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.graph.Graph;
 import io.descoped.dc.connector.sharepoint.graph.Parts;
+import io.descoped.dc.connector.sharepoint.sites.SiteBatch;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A site's pages in a pass: the listing of its site pages ({@code /pages/microsoft.graph.sitePage}, sorted by name),
@@ -23,7 +27,8 @@ import java.util.Set;
  * ({@code page:{siteId}/{pageId}}, its eTag), so a site of any number of pages keeps its state, and the listing is
  * never held whole. A page whose part the state has and the listing no longer gives is gone: a record at
  * {@code page:{siteId}/{pageId}:gone:{pass}}, its part removed. The part {@code pages:{siteId}} holds the pass that
- * read the pages last, so a pass reads them once.
+ * read the pages last, so a pass reads them once. A page Graph lists and answers {@code 404} gets a record
+ * {@code page-gone} and keeps the state it had, so the next pass asks for it again.
  */
 public final class SitePages {
 
@@ -51,7 +56,8 @@ public final class SitePages {
         String at = "/sites/" + siteId + "/pages";
         Set<String> seen = new HashSet<>();
         graph.pages(at + "/microsoft.graph.sitePage", "the pages of a site", listed -> {
-            PartChanges changes = PartChanges.none();
+            Map<String, String> tags = new LinkedHashMap<>();
+            Set<String> missing = ConcurrentHashMap.newKeySet();
             try (WalkTasks tasks = context.tasks()) {
                 for (Graph.Listed each : listed) {
                     String id = each.resource().path("id").asText();
@@ -63,7 +69,7 @@ public final class SitePages {
                     if (context.state().part(pagePart).map(now::equals).orElse(false)) {
                         continue;
                     }
-                    changes = changes.put(pagePart, now);
+                    tags.put(pagePart, now);
                     StreamSlot slot = context.expect("page:" + siteId + "/" + id + ":" + tag);
                     if (slot.repeated()) {
                         slot.done();
@@ -72,6 +78,7 @@ public final class SitePages {
                     tasks.fork(() -> {
                         Answer page = graph.get(at + "/" + id + "/microsoft.graph.sitePage?$expand=canvasLayout");
                         if (page.status() == 404) {
+                            missing.add(pagePart);
                             slot.record("page-gone", "{}".getBytes(StandardCharsets.UTF_8));
                         } else if (page.status() == 200) {
                             slot.document("page", page);
@@ -82,6 +89,12 @@ public final class SitePages {
                     });
                 }
                 tasks.join();
+            }
+            PartChanges changes = PartChanges.none();
+            for (Map.Entry<String, String> tag : tags.entrySet()) {
+                if (!missing.contains(tag.getKey())) {
+                    changes = changes.put(tag.getKey(), tag.getValue());
+                }
             }
             context.commit(changes);
         });
@@ -105,6 +118,44 @@ public final class SitePages {
         String prefix = Parts.pagesOf(siteId);
         return context.state().parts().stream().filter(key -> key.startsWith(prefix))
                 .map(key -> key.substring(prefix.length())).filter(id -> !seen.contains(id)).sorted().toList();
+    }
+
+    /**
+     * Removes the parts of a site's pages when the text no longer reads them ({@code site-pages none}): a record
+     * {@code pages:{siteId}:unread:{pass}}, then the parts, in commits of a bounded size. Nothing when the state has
+     * none.
+     *
+     * @param context the walk's context
+     * @param siteId  the site
+     * @param pass    the pass
+     */
+    public static void unread(WalkContext context, String siteId, long pass) {
+        List<String> parts = parts(context, siteId);
+        if (!parts.isEmpty()) {
+            SiteBatch.left(context, Parts.pages(siteId), pass, "pages", siteId, true);
+            remove(context, parts, PartChanges.none());
+        }
+    }
+
+    /**
+     * Removes parts in commits of at most 256 parts each, the first with the changes given.
+     *
+     * @param context the walk's context
+     * @param parts   the parts
+     * @param first   the changes of the first commit
+     */
+    public static void remove(WalkContext context, List<String> parts, PartChanges first) {
+        PartChanges changes = first;
+        for (int n = 0; n < parts.size(); n++) {
+            changes = changes.remove(parts.get(n));
+            if ((n + 1) % GONE_BATCH == 0) {
+                context.commit(changes);
+                changes = PartChanges.none();
+            }
+        }
+        if (!changes.isEmpty()) {
+            context.commit(changes);
+        }
     }
 
     /**

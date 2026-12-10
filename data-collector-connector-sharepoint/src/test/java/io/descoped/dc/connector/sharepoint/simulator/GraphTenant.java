@@ -34,7 +34,8 @@ import java.util.regex.Pattern;
  * <ul>
  * <li>{@code GET /v1.0/sites/getAllSites}, paged by {@code $skiptoken}, personal sites among them, or {@code 403}
  * when the app may read only granted sites ({@link #sitesSelected()});</li>
- * <li>{@code GET /v1.0/sites/{hostname}:/{path}} and {@code /v1.0/sites/{hostname}}, a site by its path;
+ * <li>{@code GET /v1.0/sites/{hostname}:/{path}} and {@code /v1.0/sites/{hostname}}, a site by its path, and
+ * {@code /v1.0/sites/{id}}, a site by its id;
  * {@code GET /v1.0/sites/{id}/sites}, its subsites; {@code GET /v1.0/sites/{id}/drives}, its drives;
  * {@code GET /v1.0/sites/{id}/lists}, its lists: each drive as a {@code documentLibrary}, the site's pages as a
  * {@code webPageLibrary}, and its lists as {@code genericList}s;</li>
@@ -96,6 +97,8 @@ public final class GraphTenant {
     private boolean forgetDeltaLinks;
     private boolean refuseTimes;
     private boolean downloadUrls;
+    // the ids of the pages the listing gives and a page's own request answers 404 for
+    private final Set<String> hiddenPages = new HashSet<>();
     // the items a delta gives again, on the page after their own, as Graph's delta may: by the delta's base and id
     private final Set<String> again = new HashSet<>();
     // the Location of the answer this thread gave last: a redirect's, or a 410's
@@ -296,6 +299,8 @@ public final class GraphTenant {
             json.putObject("lastModifiedBy").putObject("user").put("displayName", "Adele Vance");
             json.put("lastModifiedDateTime", DateTimeFormatter.ISO_INSTANT.format(drive.changes.at(change)));
             json.put("size", bytes.length);
+            // Graph is reported to give each version a pre-authenticated download URL too, a credential
+            json.put("@microsoft.graph.downloadUrl", download(drive, this, number));
             return json;
         }
     }
@@ -691,6 +696,25 @@ public final class GraphTenant {
     }
 
     /**
+     * Makes a page's own request answer {@code 404} while the listing still gives it, as the listing and the page's
+     * endpoint may briefly disagree; or answer again.
+     *
+     * @param site    the site
+     * @param key     the page
+     * @param missing whether it answers {@code 404}
+     * @return this tenant
+     */
+    public synchronized GraphTenant pageMissing(String site, String key, boolean missing) {
+        String id = sites.get(site).pages.get(key).id;
+        if (missing) {
+            hiddenPages.add(id);
+        } else {
+            hiddenPages.remove(id);
+        }
+        return this;
+    }
+
+    /**
      * Gives a file or a folder again in each delta that lists it, on the page after its own (or at the end): Graph's
      * delta may give an item more than once.
      *
@@ -1048,12 +1072,19 @@ public final class GraphTenant {
         if ((matcher = PAGE.matcher(path)).matches()) {
             Site site = byId(matcher.group(1));
             String pageId = matcher.group(2);
+            if (hiddenPages.contains(pageId)) {
+                return error(404, "itemNotFound");
+            }
             Page page = site == null ? null : site.pages.values().stream().filter(each -> each.id.equals(pageId))
                     .findFirst().orElse(null);
             return page == null ? error(404, "itemNotFound")
                     : json(200, page.json("canvasLayout".equals(request.query("$expand"))));
         }
         if ((matcher = SITE_PATH.matcher(path)).matches()) {
+            Site byId = matcher.group(2) == null ? byId(matcher.group(1)) : null;
+            if (byId != null) {
+                return json(200, byId.json());
+            }
             String hostname = matcher.group(1);
             String sitePath = matcher.group(2) == null ? "" : matcher.group(2);
             return sites.values().stream().filter(s -> s.hostname.equals(hostname) && s.path.equals(sitePath))
