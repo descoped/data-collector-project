@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.auth;
 
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Login;
@@ -32,6 +32,12 @@ import io.descoped.dc.dsl.auth.ProofKind;
 import io.descoped.dc.dsl.auth.Redirect;
 import io.descoped.dc.dsl.auth.Resource;
 import io.descoped.dc.dsl.auth.Scope;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.api.ApiWriter;
+import io.descoped.dc.dsl.model.api.QueryWriter;
+import io.descoped.dc.dsl.model.api.RequestLineWriter;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Leading;
@@ -52,17 +58,17 @@ import java.util.Set;
  * lines in the order of the fields of {@code OAuthLogin}: issuer, client id, client proof, grant (with the name of its
  * refresh token), scope, its resources, its claims, its binding, its profile and its origins.
  */
-final class LoginWriter {
+public final class LoginWriter {
 
     private static final String NAME = "name";
 
     private final Printing printing;
 
-    LoginWriter(Printing printing) {
+    public LoginWriter(Printing printing) {
         this.printing = printing;
     }
 
-    Header login(Login login) {
+    public Header login(Login login) {
         printing.uses(AuthFeature.NAME, () -> StepAddress.login(login.id()), "id");
         return switch (login) {
             case RequestLogin requests -> requests(requests);
@@ -194,7 +200,7 @@ final class LoginWriter {
             steps.add(new Expires(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     QueryWriter.query(printing, request.expires(), at.part("expires"))));
         }
-        return new AuthRequest(Printing.NO_SPAN, Printing.NO_TRIVIA, FunctionWriter.method(request.method()), url,
+        return new AuthRequest(Printing.NO_SPAN, Printing.NO_TRIVIA, ApiWriter.method(request.method()), url,
                 lines.lines(request.login(), request.signer(), null, request.headers(), request.body(), request.retry(),
                         request.accept()), steps,
                 Leading.NONE);

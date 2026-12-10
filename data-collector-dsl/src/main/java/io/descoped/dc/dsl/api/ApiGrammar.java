@@ -1,6 +1,5 @@
 package io.descoped.dc.dsl.api;
 
-
 import io.descoped.dc.dsl.core.Grammar;
 import io.descoped.dc.dsl.core.Parser;
 import io.descoped.dc.dsl.core.Parser.Failure;

@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Accept;
@@ -19,6 +19,9 @@ import io.descoped.dc.dsl.api.Code;
 import io.descoped.dc.dsl.api.HeaderLine;
 import io.descoped.dc.dsl.auth.AuthFeature;
 import io.descoped.dc.dsl.auth.RequestAuth;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.RequestLine;
@@ -35,7 +38,7 @@ import java.util.Map;
  * range of one code is the code alone; a retry waits for a duration in the largest unit that gives it exactly. The
  * lines are in the order auth, signed by, fetch with, headers, body or parts, retry, accept.
  */
-final class RequestLineWriter {
+public final class RequestLineWriter {
 
     private static final long MILLIS_PER_SECOND = 1000;
     private static final long NANOS_PER_MILLI = 1_000_000;
@@ -52,7 +55,7 @@ final class RequestLineWriter {
     private final List<RequestLine> lines = new ArrayList<>();
 
     // at: the address of the request; owner: the request, for a message ("the function 'page'")
-    RequestLineWriter(Printing printing, StepAddress at, String owner) {
+    public RequestLineWriter(Printing printing, StepAddress at, String owner) {
         this.printing = printing;
         this.at = at;
         this.owner = owner;
@@ -65,7 +68,7 @@ final class RequestLineWriter {
      * @param signer the request's own signer, or {@code null}
      * @param fetch  the request's fetcher, or {@code null} for http
      */
-    List<RequestLine> lines(String login, Signer signer, Fetch fetch, Map<String, List<Value>> headers,
+    public List<RequestLine> lines(String login, Signer signer, Fetch fetch, Map<String, List<Value>> headers,
                             RequestBody body, Retry retry, List<Accept> accept) {
         if (login != null) {
             printing.uses(AuthFeature.NAME, () -> at, "login");
@@ -96,7 +99,7 @@ final class RequestLineWriter {
      *
      * @param address the address of the record whose field the headers are, {@code null} for the specification
      */
-    static void headers(Printing printing, Map<String, List<Value>> headers, StepAddress address, String field,
+    public static void headers(Printing printing, Map<String, List<Value>> headers, StepAddress address, String field,
                         List<? super HeaderLine> lines) {
         headers.forEach((name, values) -> {
             Name written = printing.stringOrName(name, address, field, "the header");
@@ -159,7 +162,7 @@ final class RequestLineWriter {
      * @param what     what it is, for a message: "the wait of the retry of the function 'a'"
      * @return the duration as written
      */
-    static DurationLiteral duration(Printing printing, Duration every, StepAddress field, String name, String what) {
+    public static DurationLiteral duration(Printing printing, Duration every, StepAddress field, String name, String what) {
         long seconds = every.getSeconds();
         long nanos = every.getNano();
         if (nanos == 0) {

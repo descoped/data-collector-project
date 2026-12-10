@@ -131,6 +131,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
   `model.crawl`, `model.journey` and `model.auth` the records of each feature.
+- The code of the language is split by feature too. `data-collector-dsl` (the parser, the formatter and the syntax
+  records) and `data-collector-dsl-model` (the reader and the printer) have a package for each of `api`, `crawl`,
+  `journey` and `auth`, and the engine has a `journey` package. What the features of a module share is in a `core`
+  package that is not exported. No behaviour changes.
 
 - Java 27 (2.x ran on Java 17). Whoever starts the jars with their own `java` must give it `--enable-preview`, and
   `--enable-native-access=io.descoped.safe` where secrets are used.

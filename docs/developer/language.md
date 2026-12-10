@@ -61,11 +61,14 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `SpecCodes` | The `spec.*` codes of conformance. |
 | `FeatureDocument`, `FeatureTables`, `TextMateGrammar`, `Json` | A feature as its JSON document, and as the tables of its Markdown document; the features as the TextMate grammar that colours a text. |
 | `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text)` gives the model and its `SourceMap`, or the diagnostics. |
-| `Reading` and the readers (`HeaderReader`, `FunctionReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `ValueReader`, `LoginReader`, `OAuthReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `CrawlReader`, `JourneyReader`) (package-private) | One reading for each production. `Reading` is the state of one reading: the diagnostics, the places, the functions. |
+| `HeaderReader`, `FunctionReader` (`io.descoped.dc.dsl.model`, package-private) | The dispatch of the header lines and of the functions to the reader of each feature. |
+| `Reading` and `ValueReader` (`io.descoped.dc.dsl.model.core`) | The state of one reading: the diagnostics, the places, the functions; and the reading of values, which every feature shares. The package is not exported and names no feature. |
+| `RequestReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `ApiReader` (`io.descoped.dc.dsl.model.api`) | One reading for each production of `api`; `ApiReader` has the small conversions that other features use too. |
+| `CrawlReader` (`model.crawl`), `JourneyReader` (`model.journey`), `LoginReader` and `OAuthReader` (`model.auth`) | The readings of the other features. A feature package takes from `core`, the root's value types and the features it builds on (`DslModelBoundTest`). |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
 | `SourceMap`, `SourcePlace` | The place in the text of each part of the model. |
 | `SpecificationPrinter`, `PrintResult` | Model to text. |
-| `Printing` and the writers (`HeaderWriter`, `FunctionWriter`, `StepWriter`, `RequestLineWriter`, `QueryWriter`, `ValueWriter`, `LoginWriter`, `CrawlWriter`, `JourneyWriter`) (package-private) | One writing for each reading of the reader. |
+| `HeaderWriter`, `FunctionWriter` (root), `Printing` and `ValueWriter` (`model.core`), `RequestWriter`, `StepWriter`, `RequestLineWriter`, `QueryWriter`, `ApiWriter` (`model.api`), `CrawlWriter`, `JourneyWriter`, `LoginWriter` (each in the package of its feature) | One writing for each reading of the reader. |
 | `PrintCodes` | The `print.*` codes: what the model holds that the text cannot say. |
 | `LanguageFeatures`, `LanguageWords` (`io.descoped.dc.core.language`, data-collector-core) | The features a server has: the built-in ones and one for each installed provider. The names no provider may take. |
 | `ModelFeatures` (`io.descoped.dc.core.compile`, package-private) | The first check of the compile: the `uses` line of a model against the features the server has. |

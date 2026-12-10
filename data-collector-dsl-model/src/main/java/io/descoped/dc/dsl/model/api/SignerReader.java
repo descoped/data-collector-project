@@ -1,10 +1,13 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.dsl.api.SignedBy;
 import io.descoped.dc.dsl.api.SignerArgument;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.HashMap;
@@ -17,7 +20,7 @@ import java.util.Map;
  * arguments of one name are a mistake ({@link ModelCodes#DUPLICATE_ARGUMENT}); the first is kept. The line is at its
  * place in the source map, and each argument at {@code arguments[name]} under it.
  */
-final class SignerReader {
+public final class SignerReader {
 
     private SignerReader() {
     }
@@ -31,7 +34,7 @@ final class SignerReader {
      * @param arguments the key of an argument by its name
      * @return the signer
      */
-    static Signer read(Reading reading, SignedBy signed, Object place,
+    public static Signer read(Reading reading, SignedBy signed, Object place,
                        java.util.function.Function<String, Object> arguments) {
         reading.put(place, signed.span());
         Map<String, FunctionArgument> values = new LinkedHashMap<>();

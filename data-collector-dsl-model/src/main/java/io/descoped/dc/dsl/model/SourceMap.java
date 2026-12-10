@@ -72,14 +72,21 @@ import java.util.Set;
  */
 public final class SourceMap {
 
-    // the field of a function, of an items step and of an each step that holds its steps
-    static final String STEPS = "steps";
+    /** The field of a function, of an items step and of an each step that holds its steps. */
+    public static final String STEPS = "steps";
 
     private final String file;
     private final Map<Object, SourcePlace> places;
     private final Set<String> functions;
 
-    SourceMap(String file, Map<Object, SourcePlace> places, Set<String> functions) {
+    /**
+     * A source map made by a reading; a caller gets one from {@code ReadResult}.
+     *
+     * @param file      the name of the file
+     * @param places    the places by their keys
+     * @param functions the ids of the functions of the text
+     */
+    public SourceMap(String file, Map<Object, SourcePlace> places, Set<String> functions) {
         this.file = file;
         this.places = Collections.unmodifiableMap(new LinkedHashMap<>(places));
         this.functions = Collections.unmodifiableSet(new LinkedHashSet<>(functions));

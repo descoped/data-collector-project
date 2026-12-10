@@ -7,6 +7,8 @@ import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Uses;

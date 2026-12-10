@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.AcceptWhen;
@@ -20,6 +20,9 @@ import io.descoped.dc.dsl.api.Part;
 import io.descoped.dc.dsl.api.Retry;
 import io.descoped.dc.dsl.api.SignedBy;
 import io.descoped.dc.dsl.auth.RequestAuth;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.RequestLine;
@@ -40,7 +43,7 @@ import java.util.Map;
  * <code>part</code> lines make one multipart body; one <code>accept</code> line is one accept, and a single code is a
  * range of one.
  */
-final class RequestLineReader {
+public final class RequestLineReader {
 
     private static final int MIN_STATUS = 100;
     private static final int MAX_STATUS = 599;
@@ -70,12 +73,12 @@ final class RequestLineReader {
     private Fetch fetch;
 
     // at: the address of the request
-    RequestLineReader(Reading reading, StepAddress at) {
+    public RequestLineReader(Reading reading, StepAddress at) {
         this.reading = reading;
         this.at = at;
     }
 
-    void read(List<RequestLine> lines) {
+    public void read(List<RequestLine> lines) {
         for (RequestLine line : lines) {
             switch (line) {
                 case HeaderLine header -> header(header);
@@ -103,34 +106,34 @@ final class RequestLineReader {
         }
     }
 
-    String login() {
+    public String login() {
         return login;
     }
 
-    Signer signer() {
+    public Signer signer() {
         return signer;
     }
 
-    Fetch fetch() {
+    public Fetch fetch() {
         return fetch;
     }
 
-    Map<String, List<Value>> headers() {
+    public Map<String, List<Value>> headers() {
         return headers;
     }
 
-    RequestBody body() {
+    public RequestBody body() {
         if (body != null || parts.isEmpty()) {
             return body;
         }
         return new Multipart(parts);
     }
 
-    io.descoped.dc.api.model.api.Retry retry() {
+    public io.descoped.dc.api.model.api.Retry retry() {
         return retry;
     }
 
-    List<io.descoped.dc.api.model.api.Accept> accept() {
+    public List<io.descoped.dc.api.model.api.Accept> accept() {
         return accept;
     }
 
@@ -255,7 +258,7 @@ final class RequestLineReader {
      * @param what    what waits, for a message: "a retry"
      * @return the duration
      */
-    static Duration duration(Reading reading, DurationLiteral every, String what) {
+    public static Duration duration(Reading reading, DurationLiteral every, String what) {
         long amount = every.amount();
         long secondsPer = switch (every.unit()) {
             case "m" -> SECONDS_PER_MINUTE;

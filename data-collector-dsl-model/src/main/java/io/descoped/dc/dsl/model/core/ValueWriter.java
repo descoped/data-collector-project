@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
@@ -17,6 +17,7 @@ import io.descoped.dc.dsl.api.FetchWith;
 import io.descoped.dc.dsl.api.Offset;
 import io.descoped.dc.dsl.api.SignedBy;
 import io.descoped.dc.dsl.api.SignerArgument;
+import io.descoped.dc.dsl.model.PrintCodes;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
@@ -42,7 +43,7 @@ import java.util.Optional;
  * placeholder. A string holds a line break as an escape, a raw literal cannot hold one. A message names the field,
  * never its text.
  */
-final class ValueWriter {
+public final class ValueWriter {
 
     private static final String LINE_BREAK = " holds a line break, which no raw literal of the language can hold";
 
@@ -54,7 +55,7 @@ final class ValueWriter {
      *
      * @param what what the value is, for the message ("the URL of the function 'page'")
      */
-    static io.descoped.dc.dsl.syntax.Value value(Printing printing, Value value, StepAddress address, String field,
+    public static io.descoped.dc.dsl.syntax.Value value(Printing printing, Value value, StepAddress address, String field,
                                                  String what) {
         return switch (value) {
             case Template template -> template(printing, template, address, field, what);
@@ -66,7 +67,7 @@ final class ValueWriter {
     }
 
     // a whole number as an integer of the text, a boolean as true or false
-    static io.descoped.dc.dsl.syntax.Value literal(Literal literal) {
+    public static io.descoped.dc.dsl.syntax.Value literal(Literal literal) {
         return switch (literal.value()) {
             case Long number -> Printing.integer(number);
             case Boolean bool -> new BooleanLiteral(Printing.NO_SPAN, bool);
@@ -74,7 +75,7 @@ final class ValueWriter {
         };
     }
 
-    static StringLiteral template(Printing printing, Template template, StepAddress address, String field,
+    public static StringLiteral template(Printing printing, Template template, StepAddress address, String field,
                                   String what) {
         Optional<StringLiteral> string = Tokens.template(template.text());
         if (string.isPresent()) {
@@ -128,7 +129,7 @@ final class ValueWriter {
      * @param field   the field of the signer: {@code signer}, or {@code source} for the source's
      * @param what    what holds the signer, for a message ("the source")
      */
-    static SignedBy signer(Printing printing, Signer signer, StepAddress address, String field, String what) {
+    public static SignedBy signer(Printing printing, Signer signer, StepAddress address, String field, String what) {
         String of = "the signer of " + what;
         Name provider = printing.name(signer.provider(), address, field, "the provider of " + of);
         printing.uses(signer.provider(), () -> address, field);
@@ -149,7 +150,7 @@ final class ValueWriter {
      * @param address the address of the request
      * @param what    the request, for a message ("the function 'page'")
      */
-    static FetchWith fetch(Printing printing, Fetch fetch, StepAddress address, String what) {
+    public static FetchWith fetch(Printing printing, Fetch fetch, StepAddress address, String what) {
         String field = "fetch";
         String of = "the fetcher of " + what;
         Name fetcher = printing.name(fetch.fetcher(), address, field, of);
@@ -193,7 +194,7 @@ final class ValueWriter {
      *
      * @param at the address of the next
      */
-    static Offset offset(Printing printing, long add, StepAddress at) {
+    public static Offset offset(Printing printing, long add, StepAddress at) {
         if (add == 0) {
             return null;
         }
@@ -210,7 +211,7 @@ final class ValueWriter {
      *
      * @param what what the text is, for the message ("the topic")
      */
-    static StringLiteral plain(Printing printing, String text, StepAddress address, String field, String what) {
+    public static StringLiteral plain(Printing printing, String text, StepAddress address, String field, String what) {
         return plain(printing, Tokens.string(text), address, field, what);
     }
 
@@ -218,7 +219,7 @@ final class ValueWriter {
      * The string {@link Tokens#string(String)} gave for plain text, or, when it gave none, a stand-in and a
      * diagnostic that the text cannot be written as a string. A string holds every text, so no text gives one today.
      */
-    static StringLiteral plain(Printing printing, Optional<StringLiteral> string, StepAddress address, String field,
+    public static StringLiteral plain(Printing printing, Optional<StringLiteral> string, StepAddress address, String field,
                                String what) {
         if (string.isPresent()) {
             return string.get();
@@ -228,7 +229,7 @@ final class ValueWriter {
     }
 
     /** Whether the text holds a line break, which no raw literal holds; reports it. */
-    static boolean lineBreak(Printing printing, String text, StepAddress address, String field, String what) {
+    public static boolean lineBreak(Printing printing, String text, StepAddress address, String field, String what) {
         if (text.indexOf('\n') < 0) {
             return false;
         }

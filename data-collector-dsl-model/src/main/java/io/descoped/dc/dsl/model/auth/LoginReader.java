@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.auth;
 
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Value;
@@ -13,6 +13,12 @@ import io.descoped.dc.dsl.auth.AuthFrom;
 import io.descoped.dc.dsl.auth.AuthRequest;
 import io.descoped.dc.dsl.auth.Expires;
 import io.descoped.dc.dsl.auth.LoginOrigin;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.api.ApiReader;
+import io.descoped.dc.dsl.model.api.QueryReader;
+import io.descoped.dc.dsl.model.api.RequestLineReader;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.AuthStep;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -33,15 +39,15 @@ import java.util.Map;
  * (<code>auth name from journey</code>) has its journey at {@code .part("journey")} and its origins as a login by
  * requests has them.
  */
-final class LoginReader {
+public final class LoginReader {
 
     private final Reading reading;
 
-    LoginReader(Reading reading) {
+    public LoginReader(Reading reading) {
         this.reading = reading;
     }
 
-    RequestLogin read(Auth auth) {
+    public RequestLogin read(Auth auth) {
         String id = auth.name().text();
         StepAddress at = StepAddress.login(id);
         reading.put(at, auth.span());
@@ -66,7 +72,7 @@ final class LoginReader {
         return new RequestLogin(id, requests, headers, origins);
     }
 
-    JourneyLogin read(AuthFrom from) {
+    public JourneyLogin read(AuthFrom from) {
         String id = from.name().text();
         StepAddress at = StepAddress.login(id);
         reading.put(at, from.span());
@@ -96,7 +102,7 @@ final class LoginReader {
                     reading.put(field.part("name"), line.name().span());
                     reading.unique(nextNames, line.name(), ModelCodes.DUPLICATE_NEXT, "the next value");
                     next.add(new Next(line.name().text(), QueryReader.query(reading, line.query(),
-                            field.part("query")), FunctionReader.add(reading, line, field)));
+                            field.part("query")), ApiReader.add(reading, line, field)));
                 }
                 case Expires line -> {
                     if (reading.once(seen, "expires", line.span())) {
@@ -105,7 +111,7 @@ final class LoginReader {
                 }
             }
         }
-        return new LoginRequest(FunctionReader.method(request.method()), url, lines.login(), lines.headers(),
+        return new LoginRequest(ApiReader.method(request.method()), url, lines.login(), lines.headers(),
                 lines.signer(), lines.body(), lines.retry(), lines.accept(), next, expires);
     }
 }

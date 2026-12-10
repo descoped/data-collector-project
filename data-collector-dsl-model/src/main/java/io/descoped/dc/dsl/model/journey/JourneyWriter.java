@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.journey;
 
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
@@ -10,6 +10,11 @@ import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.journey.WaitKind;
+import io.descoped.dc.dsl.model.api.QueryWriter;
+import io.descoped.dc.dsl.model.api.RequestLineWriter;
+import io.descoped.dc.dsl.model.api.StepWriter;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.JourneyLine;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
@@ -22,14 +27,14 @@ import java.util.List;
  * A journey, the mirror of {@link JourneyReader}: its URL, its <code>fetch with</code> line, its steps in the browser
  * in order, then its steps on the page. A journey uses the feature {@code journey}, and its fetcher's.
  */
-final class JourneyWriter {
+public final class JourneyWriter {
 
     private static final String TARGET = "target";
 
     private JourneyWriter() {
     }
 
-    static io.descoped.dc.dsl.journey.Journey journey(Printing printing, Journey journey) {
+    public static io.descoped.dc.dsl.journey.Journey journey(Printing printing, Journey journey) {
         StepAddress at = StepAddress.of(journey.id());
         String named = Printing.named(JourneyFeature.JOURNEY, journey.id());
         printing.uses(JourneyFeature.NAME, () -> at, null);

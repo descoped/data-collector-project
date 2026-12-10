@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.crawl;
 
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.crawl.Crawl;
@@ -16,6 +16,9 @@ import io.descoped.dc.dsl.crawl.Pages;
 import io.descoped.dc.dsl.crawl.Revisit;
 import io.descoped.dc.dsl.crawl.RobotsAllow;
 import io.descoped.dc.dsl.crawl.Sitemaps;
+import io.descoped.dc.dsl.model.api.QueryWriter;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
@@ -32,12 +35,12 @@ import java.util.List;
  * and each <code>robots allow</code>. A crawl uses the
  * feature {@code crawl}, {@code auth} when it names a login, and its fetcher's when it names one.
  */
-final class CrawlWriter {
+public final class CrawlWriter {
 
     private CrawlWriter() {
     }
 
-    static io.descoped.dc.dsl.crawl.Crawl crawl(Printing printing, Crawl crawl) {
+    public static io.descoped.dc.dsl.crawl.Crawl crawl(Printing printing, Crawl crawl) {
         StepAddress at = StepAddress.of(crawl.id());
         String named = Printing.named(CrawlFeature.CRAWL, crawl.id());
         printing.uses(CrawlFeature.NAME, () -> at, null);

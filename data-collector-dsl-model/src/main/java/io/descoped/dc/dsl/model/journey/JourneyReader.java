@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.journey;
 
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Secret;
@@ -13,6 +13,13 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FetchWith;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.api.FetchReader;
+import io.descoped.dc.dsl.model.api.QueryReader;
+import io.descoped.dc.dsl.model.api.RequestLineReader;
+import io.descoped.dc.dsl.model.api.StepReader;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.JourneyLine;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -32,7 +39,7 @@ import java.util.Map;
  * the journey, as a request's are. A longest wait of zero, below or too long is reported
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
-final class JourneyReader {
+public final class JourneyReader {
 
     private static final String TARGET = "target";
 
@@ -42,7 +49,7 @@ final class JourneyReader {
     /**
      * The journey, whose own place and name the function reader has put at its address.
      */
-    static Journey journey(Reading reading, io.descoped.dc.dsl.journey.Journey journey, StepAddress at) {
+    public static Journey journey(Reading reading, io.descoped.dc.dsl.journey.Journey journey, StepAddress at) {
         // a journey a login of the authorization code grant goes through has no URL
         Value url = null;
         if (journey.url() != null) {

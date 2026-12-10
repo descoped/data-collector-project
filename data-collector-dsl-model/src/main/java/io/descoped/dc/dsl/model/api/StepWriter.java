@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
@@ -17,6 +17,9 @@ import io.descoped.dc.dsl.api.ItemVariable;
 import io.descoped.dc.dsl.api.Process;
 import io.descoped.dc.dsl.api.State;
 import io.descoped.dc.dsl.api.StateEntry;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Tokens;
@@ -32,7 +35,7 @@ import java.util.Map;
  * word, or with a string when its name is not a name of the language. Items and each blocks nest at most as deep as
  * the parser reads.
  */
-final class StepWriter {
+public final class StepWriter {
 
     private static final String STEPS = "steps";
     private static final String SPLIT = "split";
@@ -40,7 +43,7 @@ final class StepWriter {
 
     private final Printing printing;
 
-    StepWriter(Printing printing) {
+    public StepWriter(Printing printing) {
         this.printing = printing;
     }
 
@@ -50,7 +53,7 @@ final class StepWriter {
      * @param parent the address of the function or the step that holds them
      * @param depth  the items and each blocks the steps are in
      */
-    List<io.descoped.dc.dsl.api.Step> steps(List<Step> steps, StepAddress parent, int depth) {
+    public List<io.descoped.dc.dsl.api.Step> steps(List<Step> steps, StepAddress parent, int depth) {
         List<io.descoped.dc.dsl.api.Step> written = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
             written.add(step(steps.get(i), parent.step(STEPS, i), depth));

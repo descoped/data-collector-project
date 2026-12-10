@@ -1,6 +1,9 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.SourceMap;
+import io.descoped.dc.dsl.model.SourcePlace;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
@@ -20,7 +23,7 @@ import java.util.Set;
  * A reader that finds what the model cannot hold reports it and goes on with a value the model takes, so that it
  * finds the later mistakes too; a model built after a diagnostic is never given out.
  */
-final class Reading {
+public final class Reading {
 
     // the name the model holds in place of a blank one; a model read with a diagnostic is never given out
     private static final String STAND_IN = "-";
@@ -30,47 +33,47 @@ final class Reading {
     private final Map<Object, SourcePlace> places = new LinkedHashMap<>();
     private final Set<String> functions = new LinkedHashSet<>();
 
-    Reading(String file) {
+    public Reading(String file) {
         this.file = file;
     }
 
     /** A syntax diagnostic as dc's diagnostic, with the same code, message and place. */
-    static Diagnostic diagnostic(SyntaxDiagnostic syntax) {
+    public static Diagnostic diagnostic(SyntaxDiagnostic syntax) {
         Span span = syntax.span();
         return new Diagnostic(Diagnostic.Severity.ERROR, syntax.code(), null, null,
                 new Diagnostic.Range(span.start(), span.end()), syntax.message(),
                 new Diagnostic.Origin(syntax.file(), span.line(), span.column()));
     }
 
-    void report(String code, Span span, String message) {
+    public void report(String code, Span span, String message) {
         diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, code, null, null,
                 new Diagnostic.Range(span.start(), span.end()), message,
                 new Diagnostic.Origin(file, span.line(), span.column())));
     }
 
     /** The diagnostics, in the order of the text. */
-    List<Diagnostic> diagnostics() {
+    public List<Diagnostic> diagnostics() {
         List<Diagnostic> sorted = new ArrayList<>(diagnostics);
         sorted.sort(Comparator.comparingInt(diagnostic -> diagnostic.range().start()));
         return sorted;
     }
 
     /** The place of a node; the first place given for a key stays. */
-    void put(Object key, Span span) {
+    public void put(Object key, Span span) {
         places.putIfAbsent(key, new SourcePlace(file, span.line(), span.column(), span.start(), span.end()));
     }
 
     /** The place from the start of one node to the end of another. */
-    void put(Object key, Span from, Span to) {
+    public void put(Object key, Span from, Span to) {
         places.putIfAbsent(key, new SourcePlace(file, from.line(), from.column(), from.start(), to.end()));
     }
 
     /** A function of the text, whose steps the source map finds by their index path. */
-    void function(String functionId) {
+    public void function(String functionId) {
         functions.add(functionId);
     }
 
-    SourceMap sourceMap() {
+    public SourceMap sourceMap() {
         return new SourceMap(file, places, functions);
     }
 
@@ -80,7 +83,7 @@ final class Reading {
      * @param seen the names of the scope so far, with their places
      * @param what what the name names, for the message ("the variable")
      */
-    boolean unique(Map<String, Span> seen, Name name, String code, String what) {
+    public boolean unique(Map<String, Span> seen, Name name, String code, String what) {
         Span first = seen.putIfAbsent(name.text(), name.span());
         if (first == null) {
             return true;
@@ -98,7 +101,7 @@ final class Reading {
      * @param span the line's place
      * @return whether it is the first
      */
-    boolean once(Map<String, Span> seen, String word, Span span) {
+    public boolean once(Map<String, Span> seen, String word, Span span) {
         // the parser refuses a second line of a word that stands once, so this keeps the first
         return seen.putIfAbsent(word, span) == null;
     }
@@ -109,7 +112,7 @@ final class Reading {
      *
      * @param what what the name names, for the message ("the name of the header")
      */
-    String stringOrName(Name name, String what) {
+    public String stringOrName(Name name, String what) {
         if (!name.text().isBlank()) {
             return name.text();
         }
@@ -121,16 +124,16 @@ final class Reading {
      * A name, a word or a number as a message shows it: at most 40 characters, with a character that does not show,
      * such as a control character, written as its code ({@code U+0009}).
      */
-    static String shown(String text) {
+    public static String shown(String text) {
         return Printing.shown(text);
     }
 
     /** A block named by its kind and its name: "the request 'page'". */
-    static String block(String kind, Name name) {
+    public static String block(String kind, Name name) {
         return "the " + kind + " '" + shown(name.text()) + "'";
     }
 
-    static String at(Span span) {
+    public static String at(Span span) {
         return span.line() + ":" + span.column();
     }
 }

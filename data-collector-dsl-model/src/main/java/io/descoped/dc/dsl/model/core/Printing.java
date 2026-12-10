@@ -1,10 +1,12 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.SourceMap;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
@@ -33,15 +35,15 @@ import java.util.function.Supplier;
  * record that holds the field, as {@link SourceMap} names it ({@code null} for a field of the specification), and the field, the
  * record's component; it has no range and no origin, since there is no text.
  */
-final class Printing {
+public final class Printing {
 
     /** The span of every node built: the formatter reads none. */
-    static final Span NO_SPAN = new Span(0, 0, 1, 1);
+    public static final Span NO_SPAN = new Span(0, 0, 1, 1);
     /** A statement without comments or blank lines. */
-    static final Trivia NO_TRIVIA = new Trivia(Leading.NONE, List.of(), null);
-    static final Name STAND_IN_NAME = new Name(NO_SPAN, "-");
-    static final StringLiteral STAND_IN_STRING = new StringLiteral(NO_SPAN, "\"\"", List.of());
-    static final RawLiteral STAND_IN_RAW = new RawLiteral(NO_SPAN, "''", "");
+    public static final Trivia NO_TRIVIA = new Trivia(Leading.NONE, List.of(), null);
+    public static final Name STAND_IN_NAME = new Name(NO_SPAN, "-");
+    public static final StringLiteral STAND_IN_STRING = new StringLiteral(NO_SPAN, "\"\"", List.of());
+    public static final RawLiteral STAND_IN_RAW = new RawLiteral(NO_SPAN, "''", "");
 
     // the most characters of a name that a message shows
     private static final int MAX_SHOWN = 40;
@@ -57,7 +59,7 @@ final class Printing {
      * A feature the text uses at a place: a query language, or a provider of a call. The place is found only for the
      * first use, since finding the place of a term deep in a pipeline takes as long as the pipeline.
      */
-    void uses(String feature, Supplier<StepAddress> address, String field) {
+    public void uses(String feature, Supplier<StepAddress> address, String field) {
         if (!used.containsKey(feature)) {
             used.put(feature, address.get());
             usedField.put(feature, field);
@@ -68,7 +70,7 @@ final class Printing {
      * The uses line of a model: each feature, with its version; what the text uses and the model does not name, and
      * the core named, are reported.
      */
-    Uses usesLine(Map<String, FeatureVersion> uses) {
+    public Uses usesLine(Map<String, FeatureVersion> uses) {
         uses(ApiFeature.NAME, () -> null, "functions");
         used.forEach((feature, address) -> {
             if (!uses.containsKey(feature)) {
@@ -89,12 +91,12 @@ final class Printing {
         return new Uses(NO_SPAN, NO_TRIVIA, features);
     }
 
-    void report(String code, StepAddress address, String field, String message) {
+    public void report(String code, StepAddress address, String field, String message) {
         diagnostics.add(Diagnostic.error(code, address, field, message));
     }
 
     /** The diagnostics, in the order of the model. */
-    List<Diagnostic> diagnostics() {
+    public List<Diagnostic> diagnostics() {
         return List.copyOf(diagnostics);
     }
 
@@ -103,7 +105,7 @@ final class Printing {
      *
      * @param what what it names, for the message ("the variable")
      */
-    Name name(String text, StepAddress address, String field, String what) {
+    public Name name(String text, StepAddress address, String field, String what) {
         if (Tokens.isName(text)) {
             return new Name(NO_SPAN, text);
         }
@@ -118,7 +120,7 @@ final class Printing {
      *
      * @param what what it names, for the message ("the header")
      */
-    Name stringOrName(String text, StepAddress address, String field, String what) {
+    public Name stringOrName(String text, StepAddress address, String field, String what) {
         Optional<Name> name = Tokens.name(text);
         if (name.isPresent()) {
             return name.get();
@@ -129,7 +131,7 @@ final class Printing {
     }
 
     /** The names of a list field, each as a name of the text. */
-    List<Name> names(List<String> names, StepAddress address, String field, String what) {
+    public List<Name> names(List<String> names, StepAddress address, String field, String what) {
         List<Name> written = new ArrayList<>(names.size());
         for (String name : names) {
             written.add(name(name, address, field, what));
@@ -137,12 +139,12 @@ final class Printing {
         return written;
     }
 
-    static IntegerLiteral integer(long value) {
+    public static IntegerLiteral integer(long value) {
         return new IntegerLiteral(NO_SPAN, Long.toString(value), value);
     }
 
     /** A thing named by its kind and its name: "the function 'page'". */
-    static String named(String kind, String name) {
+    public static String named(String kind, String name) {
         return "the " + kind + " '" + shown(name) + "'";
     }
 
@@ -150,7 +152,7 @@ final class Printing {
      * A name as a message shows it: at most 40 characters, with a character that does not show, such as a line
      * break, written as its code ({@code U+000A}).
      */
-    static String shown(String text) {
+    public static String shown(String text) {
         StringBuilder shown = new StringBuilder();
         int count = 0;
         for (int i = 0; i < text.length(); i += Character.charCount(text.codePointAt(i))) {

@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
@@ -16,6 +16,8 @@ import io.descoped.dc.dsl.api.NameTerm;
 import io.descoped.dc.dsl.api.Query;
 import io.descoped.dc.dsl.api.Term;
 import io.descoped.dc.dsl.api.XmlItemsTerm;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Name;
@@ -32,7 +34,7 @@ import java.util.Map;
  * variable of the same name. A name alone is a {@link Reference}, the value of that name, and a whole number,
  * <code>true</code> or <code>false</code> alone a {@link Literal}, which gives itself.
  */
-final class QueryReader {
+public final class QueryReader {
 
     private static final String INPUT = "input";
 
@@ -44,7 +46,7 @@ final class QueryReader {
      *
      * @param at the address of the field that holds the query
      */
-    static io.descoped.dc.api.model.Query query(Reading reading, Query query, StepAddress at) {
+    public static io.descoped.dc.api.model.Query query(Reading reading, Query query, StepAddress at) {
         List<Term> terms = query.terms();
         for (int i = 1; i < terms.size(); i++) {
             afterPipe(reading, terms.get(i));

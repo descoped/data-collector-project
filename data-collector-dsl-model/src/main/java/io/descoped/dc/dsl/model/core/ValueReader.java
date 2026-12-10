@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.FunctionCall;
@@ -8,6 +8,7 @@ import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Setting;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.dsl.model.ModelCodes;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
@@ -32,7 +33,7 @@ import java.util.List;
  * for a name, a {@link Literal}, a {@link Setting}, or a {@link Template} of plain text for a raw literal. A string
  * where the model holds plain text is its text, without a placeholder.
  */
-final class ValueReader {
+public final class ValueReader {
 
     private static final String PLACEHOLDER_START = "${";
     // what a field the model needs a name in takes after a diagnostic, so that the reading goes on
@@ -41,7 +42,7 @@ final class ValueReader {
     private ValueReader() {
     }
 
-    static Value value(Reading reading, io.descoped.dc.dsl.syntax.Value value) {
+    public static Value value(Reading reading, io.descoped.dc.dsl.syntax.Value value) {
         return switch (value) {
             case StringLiteral string -> template(reading, string);
             case IntegerLiteral number -> new Literal(number.value());
@@ -52,7 +53,7 @@ final class ValueReader {
         };
     }
 
-    static Template template(Reading reading, StringLiteral string) {
+    public static Template template(Reading reading, StringLiteral string) {
         StringBuilder text = new StringBuilder();
         for (StringPart part : string.parts()) {
             switch (part) {
@@ -101,7 +102,7 @@ final class ValueReader {
      * An argument of a call or of a signer: a name a {@link Reference}, a whole number or a boolean a
      * {@link Literal}, a setting a {@link Setting}, and a text in quotes a {@link Template} of plain text.
      */
-    static FunctionArgument argument(Reading reading, CallArgument argument) {
+    public static FunctionArgument argument(Reading reading, CallArgument argument) {
         return switch (argument) {
             case Name name -> new Reference(name.text());
             case IntegerLiteral number -> new Literal(number.value());
@@ -126,7 +127,7 @@ final class ValueReader {
      *
      * @param what what the string is, for the message ("the topic")
      */
-    static String plain(Reading reading, StringLiteral string, String what) {
+    public static String plain(Reading reading, StringLiteral string, String what) {
         StringBuilder text = new StringBuilder();
         boolean reported = false;
         for (StringPart part : string.parts()) {
@@ -149,7 +150,7 @@ final class ValueReader {
      *
      * @param what what the string is, for the message ("the topic")
      */
-    static String name(Reading reading, StringLiteral string, String what) {
+    public static String name(Reading reading, StringLiteral string, String what) {
         String text = plain(reading, string, what);
         if (text.isBlank()) {
             if (string.parts().stream().noneMatch(Placeholder.class::isInstance)) {

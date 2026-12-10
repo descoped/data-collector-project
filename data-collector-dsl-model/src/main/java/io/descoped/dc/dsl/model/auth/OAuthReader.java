@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.auth;
 
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -25,6 +25,8 @@ import io.descoped.dc.dsl.auth.Profile;
 import io.descoped.dc.dsl.auth.Redirect;
 import io.descoped.dc.dsl.auth.Resource;
 import io.descoped.dc.dsl.auth.Scope;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -48,7 +50,7 @@ import java.util.Map;
  * {@code .part("journey")}, a resource at {@code .part("resources").index(i)}, a claim at
  * {@code .part("claims").key(name)} and an origin at {@code .part("origins").index(i)}.
  */
-final class OAuthReader {
+public final class OAuthReader {
 
     // what a line the text left out takes, so that the reading goes on
     private static final String STAND_IN = "-";
@@ -77,14 +79,14 @@ final class OAuthReader {
     private TokenBinding binding;
     private OAuthProfile profile;
 
-    OAuthReader(Reading reading, OAuth oauth) {
+    public OAuthReader(Reading reading, OAuth oauth) {
         this.reading = reading;
         this.oauth = oauth;
         this.id = oauth.name().text();
         this.at = StepAddress.login(id);
     }
 
-    OAuthLogin read() {
+    public OAuthLogin read() {
         reading.put(at, oauth.span());
         for (OAuthLine line : oauth.lines()) {
             switch (line) {

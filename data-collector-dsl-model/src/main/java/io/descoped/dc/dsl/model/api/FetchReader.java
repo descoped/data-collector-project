@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Reference;
@@ -6,6 +6,9 @@ import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FetchOption;
 import io.descoped.dc.dsl.api.FetchWith;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.HashMap;
@@ -18,7 +21,7 @@ import java.util.Map;
  * a mistake ({@link ModelCodes#DUPLICATE_ARGUMENT}); the first is kept. The line is at {@code .part("fetch")} of its
  * request in the source map, and each option at {@code .part("fetch").part("options").key(name)}.
  */
-final class FetchReader {
+public final class FetchReader {
 
     private FetchReader() {
     }
@@ -31,7 +34,7 @@ final class FetchReader {
      * @param place   the key of the line in the source map
      * @return the fetch
      */
-    static Fetch read(Reading reading, FetchWith fetch, StepAddress place) {
+    public static Fetch read(Reading reading, FetchWith fetch, StepAddress place) {
         reading.put(place, fetch.span());
         Map<String, FunctionArgument> values = new LinkedHashMap<>();
         Map<String, Span> seen = new HashMap<>();

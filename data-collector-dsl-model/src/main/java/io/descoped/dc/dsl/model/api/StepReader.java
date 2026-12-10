@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
@@ -14,6 +14,10 @@ import io.descoped.dc.dsl.api.Process;
 import io.descoped.dc.dsl.api.StateEntry;
 import io.descoped.dc.dsl.api.Step;
 import io.descoped.dc.dsl.api.Store;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.SourceMap;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -27,14 +31,14 @@ import java.util.Map;
  * Steps. A step is at its address in the source map from its first word; the steps under an items or an each block
  * are at the block's address and their index there.
  */
-final class StepReader {
+public final class StepReader {
 
     private static final String KEY = "key";
     private static final String SPLIT = "split";
 
     private final Reading reading;
 
-    StepReader(Reading reading) {
+    public StepReader(Reading reading) {
         this.reading = reading;
     }
 
@@ -43,7 +47,7 @@ final class StepReader {
      *
      * @param parent the address of the function or the step that holds them
      */
-    List<io.descoped.dc.api.model.api.Step> steps(List<Step> steps, StepAddress parent) {
+    public List<io.descoped.dc.api.model.api.Step> steps(List<Step> steps, StepAddress parent) {
         List<io.descoped.dc.api.model.api.Step> read = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
             read.add(step(steps.get(i), parent.step(SourceMap.STEPS, i)));

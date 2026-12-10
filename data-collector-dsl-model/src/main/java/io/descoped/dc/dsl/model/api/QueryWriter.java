@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Query;
@@ -17,6 +17,9 @@ import io.descoped.dc.dsl.api.LiteralTerm;
 import io.descoped.dc.dsl.api.NameTerm;
 import io.descoped.dc.dsl.api.Term;
 import io.descoped.dc.dsl.api.XmlItemsTerm;
+import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.core.Printing;
+import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.RawLiteral;
 import io.descoped.dc.dsl.syntax.Tokens;
@@ -33,7 +36,7 @@ import java.util.Set;
  * its own name is <code>with { a }</code>, a {@link Reference} is its name and a {@link Literal} its whole number, or
  * <code>true</code> or <code>false</code>. The inputs are walked in a loop, however many there are.
  */
-final class QueryWriter {
+public final class QueryWriter {
 
     private static final String INPUT = "input";
     private static final String LANGUAGE = "language";
@@ -51,7 +54,7 @@ final class QueryWriter {
      *
      * @param at the address of the query, the field that holds it
      */
-    static io.descoped.dc.dsl.api.Query query(Printing printing, Query query, StepAddress at) {
+    public static io.descoped.dc.dsl.api.Query query(Printing printing, Query query, StepAddress at) {
         List<Query> chain = new ArrayList<>();
         for (Query level = query; level != null; level = input(level)) {
             chain.add(level);
@@ -114,7 +117,7 @@ final class QueryWriter {
      *
      * @param at the address of the query
      */
-    static RawLiteral raw(Printing printing, Optional<RawLiteral> raw, String text, StepAddress at) {
+    public static RawLiteral raw(Printing printing, Optional<RawLiteral> raw, String text, StepAddress at) {
         if (raw.isPresent()) {
             return raw.get();
         }

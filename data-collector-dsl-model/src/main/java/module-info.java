@@ -4,12 +4,15 @@
  * tree into the records of {@code io.descoped.dc.api.model}, reports what the model cannot hold as diagnostics with
  * their places in the text, and gives a {@link io.descoped.dc.dsl.model.SourceMap} from the model's functions, steps
  * and fields to the text. {@link io.descoped.dc.dsl.model.SpecificationPrinter} builds the syntax tree of a model and
- * formats it, and reports what the text cannot say as diagnostics.
+ * formats it, and reports what the text cannot say as diagnostics. The readers and writers of each feature are in a
+ * package of the feature ({@code api}, {@code crawl}, {@code journey}, {@code auth}); they and {@code core}, which they
+ * share, are not exported.
  */
 module io.descoped.dc.dsl.model {
     // The model, the diagnostics and the step addresses of this module's API are types of data-collector-api.
     requires transitive io.descoped.dc.api;
     requires io.descoped.dc.dsl;
 
+    // the readers and writers of the features, and what they share, are in packages that are not exported
     exports io.descoped.dc.dsl.model;
 }

@@ -312,7 +312,7 @@
                 <sonar.issue.ignore.multicriteria.e35.resourceKey>**/io/descoped/dc/server/Server.java</sonar.issue.ignore.multicriteria.e35.resourceKey>
                 <!-- The address of a feature's first use is made only for the first use, and the field is kept with it -->
                 <sonar.issue.ignore.multicriteria.e36.ruleKey>java:S3824</sonar.issue.ignore.multicriteria.e36.ruleKey>
-                <sonar.issue.ignore.multicriteria.e36.resourceKey>**/io/descoped/dc/dsl/model/Printing.java</sonar.issue.ignore.multicriteria.e36.resourceKey>
+                <sonar.issue.ignore.multicriteria.e36.resourceKey>**/io/descoped/dc/dsl/model/core/Printing.java</sonar.issue.ignore.multicriteria.e36.resourceKey>
                 <!-- The helpers sit at the language's level with the others (json, range); moving two of them into the nested Query would split them -->
                 <sonar.issue.ignore.multicriteria.e37.ruleKey>java:S3398</sonar.issue.ignore.multicriteria.e37.ruleKey>
                 <sonar.issue.ignore.multicriteria.e37.resourceKey>**/io/descoped/dc/core/query/JqLanguage.java</sonar.issue.ignore.multicriteria.e37.resourceKey>
@@ -362,13 +362,13 @@
                 <sonar.issue.ignore.multicriteria.e57.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e57.ruleKey>
                 <sonar.issue.ignore.multicriteria.e57.resourceKey>**/io/descoped/dc/core/limits/Leases.java</sonar.issue.ignore.multicriteria.e57.resourceKey>
                 <sonar.issue.ignore.multicriteria.e58.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e58.ruleKey>
-                <sonar.issue.ignore.multicriteria.e58.resourceKey>**/io/descoped/dc/dsl/model/CrawlReader.java</sonar.issue.ignore.multicriteria.e58.resourceKey>
+                <sonar.issue.ignore.multicriteria.e58.resourceKey>**/io/descoped/dc/dsl/model/crawl/CrawlReader.java</sonar.issue.ignore.multicriteria.e58.resourceKey>
                 <sonar.issue.ignore.multicriteria.e59.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e59.ruleKey>
                 <sonar.issue.ignore.multicriteria.e59.resourceKey>**/io/descoped/dc/dsl/model/HeaderReader.java</sonar.issue.ignore.multicriteria.e59.resourceKey>
                 <sonar.issue.ignore.multicriteria.e60.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e60.ruleKey>
-                <sonar.issue.ignore.multicriteria.e60.resourceKey>**/io/descoped/dc/dsl/model/LimitsReader.java</sonar.issue.ignore.multicriteria.e60.resourceKey>
+                <sonar.issue.ignore.multicriteria.e60.resourceKey>**/io/descoped/dc/dsl/model/api/LimitsReader.java</sonar.issue.ignore.multicriteria.e60.resourceKey>
                 <sonar.issue.ignore.multicriteria.e61.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e61.ruleKey>
-                <sonar.issue.ignore.multicriteria.e61.resourceKey>**/io/descoped/dc/dsl/model/OAuthReader.java</sonar.issue.ignore.multicriteria.e61.resourceKey>
+                <sonar.issue.ignore.multicriteria.e61.resourceKey>**/io/descoped/dc/dsl/model/auth/OAuthReader.java</sonar.issue.ignore.multicriteria.e61.resourceKey>
                 <sonar.issue.ignore.multicriteria.e62.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e62.ruleKey>
                 <sonar.issue.ignore.multicriteria.e62.resourceKey>**/io/descoped/dc/dsl/core/Lexer.java</sonar.issue.ignore.multicriteria.e62.resourceKey>
                 <sonar.issue.ignore.multicriteria.e63.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e63.ruleKey>

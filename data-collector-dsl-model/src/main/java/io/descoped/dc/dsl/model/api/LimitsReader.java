@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Rate;
@@ -9,6 +9,8 @@ import io.descoped.dc.dsl.api.BusyStatus;
 import io.descoped.dc.dsl.api.LimitKind;
 import io.descoped.dc.dsl.api.LimitLine;
 import io.descoped.dc.dsl.api.StartWith;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -27,7 +29,7 @@ import java.util.Map;
  * out; a number out of its range is reported ({@link ModelCodes#OUT_OF_RANGE}) and read as a stand-in. Whether the
  * lines fit together (a start under its cap, a status not both busy and blocked) is for the checks of the model.
  */
-final class LimitsReader {
+public final class LimitsReader {
 
     private static final int LEAST_STATUS = 100;
     private static final int MOST_STATUS = 599;
@@ -44,7 +46,7 @@ final class LimitsReader {
      * @param lines   the lines
      * @return the limits
      */
-    static Limits read(Reading reading, List<LimitLine> lines) {
+    public static Limits read(Reading reading, List<LimitLine> lines) {
         Map<String, Span> seen = new HashMap<>();
         Map<Integer, Span> busy = new LinkedHashMap<>();
         Map<Integer, Span> blocked = new LinkedHashMap<>();

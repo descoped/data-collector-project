@@ -1,4 +1,4 @@
-package io.descoped.dc.dsl.model;
+package io.descoped.dc.dsl.model.crawl;
 
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
@@ -17,6 +17,11 @@ import io.descoped.dc.dsl.crawl.Pages;
 import io.descoped.dc.dsl.crawl.Revisit;
 import io.descoped.dc.dsl.crawl.RobotsAllow;
 import io.descoped.dc.dsl.crawl.Sitemaps;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.api.FetchReader;
+import io.descoped.dc.dsl.model.api.QueryReader;
+import io.descoped.dc.dsl.model.core.Reading;
+import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Name;
@@ -43,7 +48,7 @@ import java.util.Map;
  * below 1
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
-final class CrawlReader {
+public final class CrawlReader {
 
     private static final String WITHIN = "within";
     private static final String SITEMAPS = "sitemaps";
@@ -55,7 +60,7 @@ final class CrawlReader {
     /**
      * The crawl, whose own place and name the function reader has put at its address.
      */
-    static Crawl crawl(Reading reading, io.descoped.dc.dsl.crawl.Crawl crawl, StepAddress at) {
+    public static Crawl crawl(Reading reading, io.descoped.dc.dsl.crawl.Crawl crawl, StepAddress at) {
         reading.put(at.part("url"), crawl.url().span());
         Value url = ValueReader.value(reading, crawl.url());
         String login = null;
