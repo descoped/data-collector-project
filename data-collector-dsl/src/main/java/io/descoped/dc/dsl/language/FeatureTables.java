@@ -26,7 +26,7 @@ public final class FeatureTables {
     /**
      * The line that starts a table in a document.
      *
-     * @param section the name of the table, one of {@link #SECTIONS}
+     * @param section  the name of the table, one of {@link #SECTIONS}
      * @return the line, without its line feed
      */
     public static String start(String section) {
@@ -36,7 +36,7 @@ public final class FeatureTables {
     /**
      * The line that ends a table in a document.
      *
-     * @param section the name of the table, one of {@link #SECTIONS}
+     * @param section  the name of the table, one of {@link #SECTIONS}
      * @return the line, without its line feed
      */
     public static String end(String section) {
@@ -46,20 +46,21 @@ public final class FeatureTables {
     /**
      * A table of a feature.
      *
-     * @param section the name of the table, one of {@link #SECTIONS}
-     * @param feature the feature
+     * @param section  the name of the table, one of {@link #SECTIONS}
+     * @param feature  the feature
+     * @param language the language the feature is read in: it says where the blocks its words stand in are
      * @return the table in Markdown, each line ending with a line feed
      * @throws IllegalArgumentException if the name is not one of {@link #SECTIONS}, the feature has nothing for it, or
      *                                  a text the table writes as code (a name, a word and what follows it, a
      *                                  default) holds a backtick, which would end the code
      */
-    public static String section(String section, Feature feature) {
+    public static String section(String section, Feature feature, Language language) {
         return switch (section) {
             case "about" -> about(feature);
             case "blocks" -> blocks(feature);
             case "slots" -> slots(feature);
-            case "words" -> words(feature);
-            case "takes" -> takes(feature);
+            case "words" -> words(feature, language);
+            case "takes" -> takes(feature, language);
             case "reserved" -> reserved(feature);
             case "queries" -> queries(feature);
             case "codes" -> codes(feature);
@@ -108,7 +109,7 @@ public final class FeatureTables {
         return out.toString();
     }
 
-    private static String words(Feature feature) {
+    private static String words(Feature feature, Language language) {
         StringBuilder out = new StringBuilder("""
                 | Word | Stands in | Written | Rules | Meaning |
                 |---|---|---|---|---|
@@ -117,12 +118,13 @@ public final class FeatureTables {
             List<Part> parts = new ArrayList<>();
             parts.add(Part.keyword(word.word()));
             parts.addAll(word.follows());
-            row(out, code(word.word()), in(word), code(written(parts)), rules(word), cell(word.meaning()));
+            row(out, code(word.word()), in(word, language), code(written(parts)), rules(word),
+                    cell(word.meaning()));
         }
         return out.toString();
     }
 
-    private static String takes(Feature feature) {
+    private static String takes(Feature feature, Language language) {
         notEmpty(feature.takes(), "words of other features", feature);
         StringBuilder out = new StringBuilder("""
                 | Word | Of | Stands in | Written | Rules | Meaning |
@@ -133,7 +135,7 @@ public final class FeatureTables {
             List<Part> parts = new ArrayList<>();
             parts.add(Part.keyword(word.word()));
             parts.addAll(word.follows());
-            row(out, code(word.word()), code(taken.owner()), in(word), code(written(parts)), rules(word),
+            row(out, code(word.word()), code(taken.owner()), in(word, language), code(written(parts)), rules(word),
                     cell(word.meaning()));
         }
         return out.toString();
@@ -171,8 +173,8 @@ public final class FeatureTables {
     }
 
     // where a word stands: its block and the section of its lines, or a query or a value
-    private static String in(Word word) {
-        Block block = Language.BUILT_IN.block(word.in());
+    private static String in(Word word, Language language) {
+        Block block = language.block(word.in());
         if (block == null) {
             return "a " + word.in();
         }

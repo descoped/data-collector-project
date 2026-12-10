@@ -1,6 +1,6 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
@@ -124,7 +124,7 @@ class FeatureDocumentTest {
                 | Gives | Text \\| more, \\*a\\* &lt;b>. |
                 | Bindings | yes: `with { name }`, read as `$name` |
                 | Splits | no: it gives one value |
-                """, FeatureTables.section("queries", LANGUAGE));
+                """, FeatureTables.section("queries", LANGUAGE, BuiltIn.LANGUAGE));
         assertEquals("""
                 | | |
                 |---|---|
@@ -133,12 +133,12 @@ class FeatureDocumentTest {
                 | Kind | query-language |
                 | Uses line | `uses lines 1.2` |
                 | JSON document | [`lines-1.2.json`](lines-1.2.json) |
-                """, FeatureTables.section("about", LANGUAGE));
-        assertTrue(FeatureTables.section("words", LANGUAGE).contains("| `lines` | a query | `\"lines\" raw [ \"with\""
+                """, FeatureTables.section("about", LANGUAGE, BuiltIn.LANGUAGE));
+        assertTrue(FeatureTables.section("words", LANGUAGE, BuiltIn.LANGUAGE).contains("| `lines` | a query | `\"lines\" raw [ \"with\""
                 + " \"{\" binding { \",\" binding } \"}\" ]` |  | A query \"of\" lines\\\\paths,\ta tab"));
-        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("queries", CoreFeature.FEATURE));
-        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("blocks", LANGUAGE));
-        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("pictures", LANGUAGE));
+        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("queries", CoreFeature.FEATURE, BuiltIn.LANGUAGE));
+        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("blocks", LANGUAGE, BuiltIn.LANGUAGE));
+        assertThrows(IllegalArgumentException.class, () -> FeatureTables.section("pictures", LANGUAGE, BuiltIn.LANGUAGE));
     }
 
     // a backtick in a text a table writes as code would end the code and break the table: it is refused
@@ -147,11 +147,11 @@ class FeatureDocumentTest {
         Feature backtick = Feature.queryLanguage("li`nes", Version.of(1), "lines query", "A query.",
                 new Feature.Queries("Text.", false, false, true), List.of());
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> FeatureTables.section("words", backtick));
+                () -> FeatureTables.section("words", backtick, BuiltIn.LANGUAGE));
         assertTrue(refused.getMessage().contains("cannot hold a backtick"), refused.getMessage());
         // in a cell of text a backtick is escaped
         assertTrue(FeatureTables.section("words", Feature.queryLanguage("lines", Version.of(1), "lines query",
-                "A `query`.", new Feature.Queries("Text.", false, false, true), List.of()))
+                "A `query`.", new Feature.Queries("Text.", false, false, true), List.of()), BuiltIn.LANGUAGE)
                 .contains("A \\`query\\`."));
     }
 }

@@ -1,6 +1,7 @@
 package io.descoped.dc.core.language;
 
-import io.descoped.dc.dsl.language.ApiFeature;
+import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -101,7 +102,7 @@ class LanguageDocumentsTest {
                 fail(file.getFileName() + " has no table " + section + " between the lines " + start.strip() + " and "
                         + end);
             }
-            text = text.substring(0, from + start.length()) + FeatureTables.section(section, feature)
+            text = text.substring(0, from + start.length()) + FeatureTables.section(section, feature, BuiltIn.LANGUAGE)
                     + text.substring(to);
         }
         for (String section : FeatureTables.SECTIONS) {

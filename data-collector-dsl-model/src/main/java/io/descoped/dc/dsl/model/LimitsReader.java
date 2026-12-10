@@ -2,15 +2,15 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Rate;
-import io.descoped.dc.dsl.syntax.AtMost;
-import io.descoped.dc.dsl.syntax.BlockedBody;
-import io.descoped.dc.dsl.syntax.BlockedStatus;
-import io.descoped.dc.dsl.syntax.BusyStatus;
+import io.descoped.dc.dsl.api.AtMost;
+import io.descoped.dc.dsl.api.BlockedBody;
+import io.descoped.dc.dsl.api.BlockedStatus;
+import io.descoped.dc.dsl.api.BusyStatus;
+import io.descoped.dc.dsl.api.LimitKind;
+import io.descoped.dc.dsl.api.LimitLine;
+import io.descoped.dc.dsl.api.StartWith;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.LimitKind;
-import io.descoped.dc.dsl.syntax.LimitLine;
 import io.descoped.dc.dsl.syntax.Span;
-import io.descoped.dc.dsl.syntax.StartWith;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;

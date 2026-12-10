@@ -14,8 +14,6 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
-import io.descoped.dc.core.compile.FetchCodes;
-import io.descoped.dc.core.compile.TextTable;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;

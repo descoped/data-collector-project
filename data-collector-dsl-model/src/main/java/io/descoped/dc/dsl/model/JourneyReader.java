@@ -12,7 +12,7 @@ import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.syntax.FetchWith;
+import io.descoped.dc.dsl.api.FetchWith;
 import io.descoped.dc.dsl.syntax.JourneyLine;
 import io.descoped.dc.dsl.syntax.Span;
 
@@ -42,7 +42,7 @@ final class JourneyReader {
     /**
      * The journey, whose own place and name the function reader has put at its address.
      */
-    static Journey journey(Reading reading, io.descoped.dc.dsl.syntax.Journey journey, StepAddress at) {
+    static Journey journey(Reading reading, io.descoped.dc.dsl.journey.Journey journey, StepAddress at) {
         // a journey a login of the authorization code grant goes through has no URL
         Value url = null;
         if (journey.url() != null) {
@@ -70,28 +70,28 @@ final class JourneyReader {
 
     private static JourneyStep step(Reading reading, JourneyLine line, StepAddress at) {
         return switch (line) {
-            case io.descoped.dc.dsl.syntax.GoTo go -> {
+            case io.descoped.dc.dsl.journey.GoTo go -> {
                 reading.put(at.part("url"), go.url().span());
                 yield new GoTo(ValueReader.value(reading, go.url()));
             }
-            case io.descoped.dc.dsl.syntax.TypeSecret type -> {
+            case io.descoped.dc.dsl.journey.TypeSecret type -> {
                 Query target = QueryReader.query(reading, type.target(), at.part(TARGET));
                 reading.put(at.part("secret"), type.secret().span());
                 yield new TypeSecret(target, (Secret) ValueReader.value(reading, type.secret()));
             }
-            case io.descoped.dc.dsl.syntax.Click click -> new Click(QueryReader.query(reading, click.target(),
+            case io.descoped.dc.dsl.journey.Click click -> new Click(QueryReader.query(reading, click.target(),
                     at.part(TARGET)));
-            case io.descoped.dc.dsl.syntax.SelectOption select -> {
+            case io.descoped.dc.dsl.journey.SelectOption select -> {
                 Query target = QueryReader.query(reading, select.target(), at.part(TARGET));
                 reading.put(at.part("option"), select.option().span());
                 yield new SelectOption(target, ValueReader.value(reading, select.option()));
             }
-            case io.descoped.dc.dsl.syntax.WaitFor wait -> waitFor(reading, wait, at);
+            case io.descoped.dc.dsl.journey.WaitFor wait -> waitFor(reading, wait, at);
             case FetchWith _ -> throw new IllegalStateException("a fetch with is not a step in the browser");
         };
     }
 
-    private static WaitFor waitFor(Reading reading, io.descoped.dc.dsl.syntax.WaitFor wait, StepAddress at) {
+    private static WaitFor waitFor(Reading reading, io.descoped.dc.dsl.journey.WaitFor wait, StepAddress at) {
         StepAddress until = at.part("until");
         WaitFor.Until condition = switch (wait.kind()) {
             case URL -> {

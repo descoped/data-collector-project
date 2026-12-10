@@ -5,9 +5,9 @@ import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.syntax.FeedLine;
+import io.descoped.dc.dsl.api.FeedLine;
+import io.descoped.dc.dsl.api.Request;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -41,10 +41,10 @@ final class FunctionReader {
     io.descoped.dc.api.model.Function function(io.descoped.dc.dsl.syntax.Function function) {
         return switch (function) {
             case Request request -> request(request);
-            case io.descoped.dc.dsl.syntax.Feed feed -> feed(feed);
-            case io.descoped.dc.dsl.syntax.Crawl crawl -> CrawlReader.crawl(reading, crawl,
+            case io.descoped.dc.dsl.api.Feed feed -> feed(feed);
+            case io.descoped.dc.dsl.crawl.Crawl crawl -> CrawlReader.crawl(reading, crawl,
                     start(crawl.name().text(), crawl.span(), crawl.name().span()));
-            case io.descoped.dc.dsl.syntax.Journey journey -> JourneyReader.journey(reading, journey,
+            case io.descoped.dc.dsl.journey.Journey journey -> JourneyReader.journey(reading, journey,
                     start(journey.name().text(), journey.span(), journey.name().span()));
         };
     }
@@ -62,7 +62,7 @@ final class FunctionReader {
                         steps.steps(request.steps(), at));
     }
 
-    private io.descoped.dc.api.model.api.Feed feed(io.descoped.dc.dsl.syntax.Feed feed) {
+    private io.descoped.dc.api.model.api.Feed feed(io.descoped.dc.dsl.api.Feed feed) {
         String id = feed.name().text();
         StepAddress at = start(id, feed.span(), feed.name().span());
         List<String> parameters = parameters(feed.parameters(), at);
@@ -76,17 +76,17 @@ final class FunctionReader {
         Stop stop = null;
         for (FeedLine line : feed.paging()) {
             switch (line) {
-                case io.descoped.dc.dsl.syntax.Start written -> {
+                case io.descoped.dc.dsl.api.Start written -> {
                     if (reading.once(seen, START, written.span())) {
                         start = start(written, at.part(START));
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Next written -> {
+                case io.descoped.dc.dsl.api.Next written -> {
                     if (reading.once(seen, NEXT, written.span())) {
                         next = next(written, at.part(NEXT));
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Stop written -> {
+                case io.descoped.dc.dsl.api.Stop written -> {
                     if (reading.once(seen, STOP, written.span())) {
                         stop = stop(written, at.part(STOP));
                     }
@@ -111,7 +111,7 @@ final class FunctionReader {
         return parameters;
     }
 
-    private Start start(io.descoped.dc.dsl.syntax.Start start, StepAddress at) {
+    private Start start(io.descoped.dc.dsl.api.Start start, StepAddress at) {
         reading.put(at, start.span());
         reading.put(at.part("name"), start.name().span());
         String name = start.name().text();
@@ -124,7 +124,7 @@ final class FunctionReader {
         return Start.get(name, url, QueryReader.query(reading, start.query(), at.part(QUERY)));
     }
 
-    private Next next(io.descoped.dc.dsl.syntax.Next next, StepAddress at) {
+    private Next next(io.descoped.dc.dsl.api.Next next, StepAddress at) {
         reading.put(at, next.span());
         reading.put(at.part("name"), next.name().span());
         return new Next(next.name().text(), QueryReader.query(reading, next.query(), at.part(QUERY)),
@@ -135,7 +135,7 @@ final class FunctionReader {
      * The whole number a next adds to its query's value: {@code + n} is {@code n}, {@code - n} is {@code -n}, none is
      * {@code 0}. Its place is the next's {@code add}.
      */
-    static long add(Reading reading, io.descoped.dc.dsl.syntax.Next next, StepAddress at) {
+    static long add(Reading reading, io.descoped.dc.dsl.api.Next next, StepAddress at) {
         if (next.offset() == null) {
             return 0;
         }
@@ -144,7 +144,7 @@ final class FunctionReader {
         return next.offset().minus() ? -amount : amount;
     }
 
-    private Stop stop(io.descoped.dc.dsl.syntax.Stop stop, StepAddress at) {
+    private Stop stop(io.descoped.dc.dsl.api.Stop stop, StepAddress at) {
         reading.put(at, stop.span());
         io.descoped.dc.api.model.Query left = QueryReader.query(reading, stop.left(), at.part("left"));
         io.descoped.dc.api.model.Query right = QueryReader.query(reading, stop.right(), at.part("right"));
@@ -160,7 +160,7 @@ final class FunctionReader {
         return at;
     }
 
-    static io.descoped.dc.api.model.api.Method method(io.descoped.dc.dsl.syntax.Method method) {
+    static io.descoped.dc.api.model.api.Method method(io.descoped.dc.dsl.api.Method method) {
         return switch (method) {
             case GET -> io.descoped.dc.api.model.api.Method.GET;
             case POST -> io.descoped.dc.api.model.api.Method.POST;
@@ -169,7 +169,7 @@ final class FunctionReader {
         };
     }
 
-    static Comparison comparison(io.descoped.dc.dsl.syntax.Comparison comparison) {
+    static Comparison comparison(io.descoped.dc.dsl.api.Comparison comparison) {
         return switch (comparison) {
             case EQUAL -> Comparison.EQUAL;
             case NOT_EQUAL -> Comparison.NOT_EQUAL;

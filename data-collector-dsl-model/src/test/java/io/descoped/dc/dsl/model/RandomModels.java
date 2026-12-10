@@ -67,7 +67,7 @@ import io.descoped.dc.api.model.journey.JourneyStep;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
-import io.descoped.dc.dsl.Tokens;
+import io.descoped.dc.dsl.BuiltIn;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -692,7 +692,7 @@ final class RandomModels {
 
     // a name a query reads alone: not a word that starts a statement
     private String nameTerm() {
-        List<String> names = NAMES.stream().filter(Tokens::isNameTerm).toList();
+        List<String> names = NAMES.stream().filter(BuiltIn::isNameTerm).toList();
         return names.get(random.nextInt(names.size()));
     }
 

@@ -9,12 +9,12 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.syntax.FeedLine;
+import io.descoped.dc.dsl.api.FeedLine;
+import io.descoped.dc.dsl.api.Method;
+import io.descoped.dc.dsl.api.Next;
+import io.descoped.dc.dsl.api.Stop;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Method;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Next;
-import io.descoped.dc.dsl.syntax.Stop;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,13 +70,13 @@ final class FunctionWriter {
         };
     }
 
-    private io.descoped.dc.dsl.syntax.Request request(Request request) {
+    private io.descoped.dc.dsl.api.Request request(Request request) {
         StepAddress at = StepAddress.of(request.id());
         Name name = printing.name(request.id(), at, "id", "the function");
         List<Name> parameters = printing.names(request.parameters(), at, PARAMETERS, THE_PARAMETER);
         io.descoped.dc.dsl.syntax.Value url = ValueWriter.value(printing, request.url(), at, "url",
                 "the URL of " + Printing.named("function", request.id()));
-        return new io.descoped.dc.dsl.syntax.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request.method()),
+        return new io.descoped.dc.dsl.api.Request(Printing.NO_SPAN, Printing.NO_TRIVIA, method(request.method()),
                 name, parameters, url, new RequestLineWriter(printing, at, Printing.named("function", request.id()))
                         .lines(request.login(), request.signer(), request.fetch(), request.headers(), request.body(),
                                 request.retry(),
@@ -84,7 +84,7 @@ final class FunctionWriter {
                 new StepWriter(printing).steps(request.steps(), at, 0), Leading.NONE);
     }
 
-    private io.descoped.dc.dsl.syntax.Feed feed(Feed feed) {
+    private io.descoped.dc.dsl.api.Feed feed(Feed feed) {
         StepAddress at = StepAddress.of(feed.id());
         String named = Printing.named("feed", feed.id());
         Name name = printing.name(feed.id(), at, "id", "the function");
@@ -104,20 +104,20 @@ final class FunctionWriter {
                     comparison(feed.stop().comparison()),
                     QueryWriter.query(printing, feed.stop().right(), stop.part("right"))));
         }
-        return new io.descoped.dc.dsl.syntax.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
+        return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)
                         .lines(feed.login(), feed.signer(), feed.fetch(), feed.headers(), null, feed.retry(),
                                 feed.accept()),
                 paging, new StepWriter(printing).steps(feed.steps(), at, 0), Leading.NONE);
     }
 
-    private io.descoped.dc.dsl.syntax.Start start(Start start, StepAddress at, String named) {
+    private io.descoped.dc.dsl.api.Start start(Start start, StepAddress at, String named) {
         Name name = printing.name(start.name(), at, "name", "the paging value");
         if (start.value() != null) {
-            return new io.descoped.dc.dsl.syntax.Start(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
+            return new io.descoped.dc.dsl.api.Start(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
                     ValueWriter.value(printing, start.value(), at, "value", "the start of " + named), null, null);
         }
-        return new io.descoped.dc.dsl.syntax.Start(Printing.NO_SPAN, Printing.NO_TRIVIA, name, null,
+        return new io.descoped.dc.dsl.api.Start(Printing.NO_SPAN, Printing.NO_TRIVIA, name, null,
                 ValueWriter.value(printing, start.url(), at, "url", "the URL of the start of " + named),
                 QueryWriter.query(printing, start.query(), at.part(QUERY)));
     }
@@ -131,14 +131,14 @@ final class FunctionWriter {
         };
     }
 
-    static io.descoped.dc.dsl.syntax.Comparison comparison(Comparison comparison) {
+    static io.descoped.dc.dsl.api.Comparison comparison(Comparison comparison) {
         return switch (comparison) {
-            case EQUAL -> io.descoped.dc.dsl.syntax.Comparison.EQUAL;
-            case NOT_EQUAL -> io.descoped.dc.dsl.syntax.Comparison.NOT_EQUAL;
-            case LESS -> io.descoped.dc.dsl.syntax.Comparison.LESS;
-            case LESS_OR_EQUAL -> io.descoped.dc.dsl.syntax.Comparison.LESS_OR_EQUAL;
-            case GREATER -> io.descoped.dc.dsl.syntax.Comparison.GREATER;
-            case GREATER_OR_EQUAL -> io.descoped.dc.dsl.syntax.Comparison.GREATER_OR_EQUAL;
+            case EQUAL -> io.descoped.dc.dsl.api.Comparison.EQUAL;
+            case NOT_EQUAL -> io.descoped.dc.dsl.api.Comparison.NOT_EQUAL;
+            case LESS -> io.descoped.dc.dsl.api.Comparison.LESS;
+            case LESS_OR_EQUAL -> io.descoped.dc.dsl.api.Comparison.LESS_OR_EQUAL;
+            case GREATER -> io.descoped.dc.dsl.api.Comparison.GREATER;
+            case GREATER_OR_EQUAL -> io.descoped.dc.dsl.api.Comparison.GREATER_OR_EQUAL;
         };
     }
 }

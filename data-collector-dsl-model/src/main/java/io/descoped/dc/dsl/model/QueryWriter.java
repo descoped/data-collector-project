@@ -8,17 +8,18 @@ import io.descoped.dc.api.model.api.ResponseBody;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.Tokens;
-import io.descoped.dc.dsl.syntax.Binding;
-import io.descoped.dc.dsl.syntax.BodyTerm;
-import io.descoped.dc.dsl.syntax.JsonItemsTerm;
-import io.descoped.dc.dsl.syntax.LanguageTerm;
-import io.descoped.dc.dsl.syntax.LiteralTerm;
+import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.dsl.api.Binding;
+import io.descoped.dc.dsl.api.BodyTerm;
+import io.descoped.dc.dsl.api.JsonItemsTerm;
+import io.descoped.dc.dsl.api.LanguageTerm;
+import io.descoped.dc.dsl.api.LiteralTerm;
+import io.descoped.dc.dsl.api.NameTerm;
+import io.descoped.dc.dsl.api.Term;
+import io.descoped.dc.dsl.api.XmlItemsTerm;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.NameTerm;
 import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.Term;
-import io.descoped.dc.dsl.syntax.XmlItemsTerm;
+import io.descoped.dc.dsl.syntax.Tokens;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +51,7 @@ final class QueryWriter {
      *
      * @param at the address of the query, the field that holds it
      */
-    static io.descoped.dc.dsl.syntax.Query query(Printing printing, Query query, StepAddress at) {
+    static io.descoped.dc.dsl.api.Query query(Printing printing, Query query, StepAddress at) {
         List<Query> chain = new ArrayList<>();
         for (Query level = query; level != null; level = input(level)) {
             chain.add(level);
@@ -59,7 +60,7 @@ final class QueryWriter {
         for (int depth = chain.size() - 1; depth >= 0; depth--) {
             terms.add(term(printing, chain.get(depth), new Place(at, depth)));
         }
-        return new io.descoped.dc.dsl.syntax.Query(Printing.NO_SPAN, terms);
+        return new io.descoped.dc.dsl.api.Query(Printing.NO_SPAN, terms);
     }
 
     private static Query input(Query query) {
@@ -82,7 +83,7 @@ final class QueryWriter {
 
     // a name the text reads alone as a name: not body, json-items or xml-items, and not a word that starts a statement
     private static Name reference(Printing printing, Reference reference, Place place) {
-        if (Tokens.isName(reference.name()) && !Tokens.isNameTerm(reference.name())) {
+        if (Tokens.isName(reference.name()) && !BuiltIn.isNameTerm(reference.name())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), "name", "the name '" + reference.name()
                     + "' is a term of a query, a boolean or a word that starts a statement in the text, never a name a"
                     + " query reads alone");

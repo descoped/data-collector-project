@@ -67,7 +67,7 @@ public final class TextMateGrammar {
             List<Word> words = new ArrayList<>(feature.words());
             feature.takes().forEach(taken -> words.add(taken.word()));
             for (Word word : words) {
-                if (word.in().equals(ApiFeature.QUERY)) {
+                if (word.in().equals(Language.QUERY)) {
                     if (!queryLanguages.contains(word.word())) {
                         inner.add(word.word());
                     }

@@ -10,16 +10,16 @@ import io.descoped.dc.api.model.crawl.SitemapSource;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.api.FetchWith;
+import io.descoped.dc.dsl.auth.RequestAuth;
+import io.descoped.dc.dsl.crawl.Keep;
+import io.descoped.dc.dsl.crawl.Pages;
+import io.descoped.dc.dsl.crawl.Revisit;
+import io.descoped.dc.dsl.crawl.RobotsAllow;
+import io.descoped.dc.dsl.crawl.Sitemaps;
 import io.descoped.dc.dsl.syntax.CrawlLine;
-import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Pages;
-import io.descoped.dc.dsl.syntax.RequestAuth;
-import io.descoped.dc.dsl.syntax.Revisit;
-import io.descoped.dc.dsl.syntax.RobotsAllow;
-import io.descoped.dc.dsl.syntax.Sitemaps;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ final class CrawlReader {
     /**
      * The crawl, whose own place and name the function reader has put at its address.
      */
-    static Crawl crawl(Reading reading, io.descoped.dc.dsl.syntax.Crawl crawl, StepAddress at) {
+    static Crawl crawl(Reading reading, io.descoped.dc.dsl.crawl.Crawl crawl, StepAddress at) {
         reading.put(at.part("url"), crawl.url().span());
         Value url = ValueReader.value(reading, crawl.url());
         String login = null;
@@ -82,14 +82,14 @@ final class CrawlReader {
                         fetch = FetchReader.read(reading, written, at.part("fetch"));
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Within written -> within.add(within(reading, written,
+                case io.descoped.dc.dsl.crawl.Within written -> within.add(within(reading, written,
                         at.part(WITHIN).index(within.size())));
                 case Sitemaps written -> {
                     if (reading.once(seen, SITEMAPS, written.span())) {
                         sitemaps(reading, written, at.part(SITEMAPS), sitemaps);
                     }
                 }
-                case io.descoped.dc.dsl.syntax.FollowLinks written -> {
+                case io.descoped.dc.dsl.crawl.FollowLinks written -> {
                     if (reading.once(seen, "follow", written.span())) {
                         follows = true;
                         follow = follow(reading, written, at.part("follow"));
@@ -122,7 +122,7 @@ final class CrawlReader {
                 ? new FollowLinks(1, null) : follow, keep, pages, revisit, robotsAllow);
     }
 
-    private static Within within(Reading reading, io.descoped.dc.dsl.syntax.Within within, StepAddress at) {
+    private static Within within(Reading reading, io.descoped.dc.dsl.crawl.Within within, StepAddress at) {
         reading.put(at, within.span());
         reading.put(at.part("prefix"), within.prefix().span());
         Value prefix = ValueReader.value(reading, within.prefix());
@@ -138,10 +138,10 @@ final class CrawlReader {
     private static void sitemaps(Reading reading, Sitemaps written, StepAddress at, List<SitemapSource> sitemaps) {
         reading.put(at, written.span());
         Map<String, Span> seen = new HashMap<>();
-        for (io.descoped.dc.dsl.syntax.SitemapSource source : written.sources()) {
+        for (io.descoped.dc.dsl.crawl.SitemapSource source : written.sources()) {
             SitemapSource read = switch (source) {
-                case io.descoped.dc.dsl.syntax.RobotsSitemaps _ -> new RobotsSitemaps();
-                case io.descoped.dc.dsl.syntax.SitemapUrl sitemap -> new SitemapUrl(ValueReader.value(reading,
+                case io.descoped.dc.dsl.crawl.RobotsSitemaps _ -> new RobotsSitemaps();
+                case io.descoped.dc.dsl.crawl.SitemapUrl sitemap -> new SitemapUrl(ValueReader.value(reading,
                         sitemap.url()));
             };
             String key = switch (read) {
@@ -162,7 +162,7 @@ final class CrawlReader {
     }
 
     // the links a crawl follows: a depth below 1 is reported, and the line is read as none
-    private static FollowLinks follow(Reading reading, io.descoped.dc.dsl.syntax.FollowLinks written, StepAddress at) {
+    private static FollowLinks follow(Reading reading, io.descoped.dc.dsl.crawl.FollowLinks written, StepAddress at) {
         reading.put(at, written.span());
         IntegerLiteral depth = written.depth();
         reading.put(at.part("depth"), depth.span());

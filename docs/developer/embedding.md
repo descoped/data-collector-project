@@ -40,7 +40,7 @@ The embedding API is what an application compiles against. It is made of these p
 | `io.descoped.dc.core` | `io.descoped.dc.core.executor` | `Worker` and `Worker.WorkerBuilder`; `WorkerObserver`, `WorkerObservable` and `WorkerStatus`; `SpecificationCheck`; `DryRun` with its records, and `HostStatus`; `DestinationCheck`; the failures `WorkerException`, `TerminationException`, `ParameterException`, `UnresolvedNameException` and `DryRunRefusedException` |
 | `io.descoped.dc.core` | `io.descoped.dc.core.certificate` | the client certificate bundle a worker can be given: `BusinessSSLResource`, and `SecretManagerSSLResource`, which reads one from a secrets provider |
 | `io.descoped.dc.dsl.model` | `io.descoped.dc.dsl.model` | `SpecificationReader` with `ReadResult`, `SpecificationPrinter` with `PrintResult`, `SourceMap` and `SourcePlace`, and the codes `ModelCodes` and `PrintCodes` |
-| `io.descoped.dc.dsl` | `io.descoped.dc.dsl`, `.language`, `.syntax` | the parser, the formatter, the syntax tree and the tables of the language |
+| `io.descoped.dc.dsl` | `io.descoped.dc.dsl`, `.language`, `.syntax`, `.api`, `.crawl`, `.journey`, `.auth` | the parser, the formatter, the syntax tree and the tables of the language, with the syntax records of each feature in the package of the feature |
 | `io.descoped.dc.api` | its exported packages | the plug-in API: the model (`io.descoped.dc.api.model`), the diagnostics (`io.descoped.dc.api.plan`), the content store (`io.descoped.dc.api.content`) and the services a plug-in provides ([the SDK](sdk.md)) |
 
 Core exports `executor` and `certificate` to every module and nothing else. Six more packages are exported to dc's

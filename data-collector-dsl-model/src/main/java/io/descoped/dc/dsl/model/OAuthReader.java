@@ -10,21 +10,21 @@ import io.descoped.dc.api.model.auth.OAuthProfile;
 import io.descoped.dc.api.model.auth.TokenBinding;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.language.AuthFeature;
-import io.descoped.dc.dsl.syntax.Bind;
-import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientId;
-import io.descoped.dc.dsl.syntax.ClientProof;
-import io.descoped.dc.dsl.syntax.Grant;
-import io.descoped.dc.dsl.syntax.Issuer;
-import io.descoped.dc.dsl.syntax.Level;
-import io.descoped.dc.dsl.syntax.LoginOrigin;
-import io.descoped.dc.dsl.syntax.OAuth;
-import io.descoped.dc.dsl.syntax.OAuthLine;
-import io.descoped.dc.dsl.syntax.Profile;
-import io.descoped.dc.dsl.syntax.Redirect;
-import io.descoped.dc.dsl.syntax.Resource;
-import io.descoped.dc.dsl.syntax.Scope;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.auth.Bind;
+import io.descoped.dc.dsl.auth.Claim;
+import io.descoped.dc.dsl.auth.ClientId;
+import io.descoped.dc.dsl.auth.ClientProof;
+import io.descoped.dc.dsl.auth.Grant;
+import io.descoped.dc.dsl.auth.Issuer;
+import io.descoped.dc.dsl.auth.Level;
+import io.descoped.dc.dsl.auth.LoginOrigin;
+import io.descoped.dc.dsl.auth.OAuth;
+import io.descoped.dc.dsl.auth.OAuthLine;
+import io.descoped.dc.dsl.auth.Profile;
+import io.descoped.dc.dsl.auth.Redirect;
+import io.descoped.dc.dsl.auth.Resource;
+import io.descoped.dc.dsl.auth.Scope;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -126,7 +126,7 @@ final class OAuthReader {
                         levelSpan = written.span();
                     }
                 }
-                case io.descoped.dc.dsl.syntax.Audience written -> {
+                case io.descoped.dc.dsl.auth.Audience written -> {
                     if (first("audience", written.span())) {
                         audience = Audience.TOKEN_ENDPOINT;
                     }

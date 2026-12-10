@@ -293,7 +293,7 @@
                 <sonar.issue.ignore.multicriteria.e28.ruleKey>java:S6916</sonar.issue.ignore.multicriteria.e28.ruleKey>
                 <sonar.issue.ignore.multicriteria.e28.resourceKey>**/io/descoped/dc/dsl/model/*Reader.java</sonar.issue.ignore.multicriteria.e28.resourceKey>
                 <sonar.issue.ignore.multicriteria.e29.ruleKey>java:S6916</sonar.issue.ignore.multicriteria.e29.ruleKey>
-                <sonar.issue.ignore.multicriteria.e29.resourceKey>**/io/descoped/dc/dsl/Parser.java</sonar.issue.ignore.multicriteria.e29.resourceKey>
+                <sonar.issue.ignore.multicriteria.e29.resourceKey>**/io/descoped/dc/dsl/core/Parser.java</sonar.issue.ignore.multicriteria.e29.resourceKey>
                 <!-- null is the answer for no such content, no address a URL can be made of, and a request already answered with 400; callers read it so -->
                 <sonar.issue.ignore.multicriteria.e30.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e30.ruleKey>
                 <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/provider/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
@@ -370,7 +370,7 @@
                 <sonar.issue.ignore.multicriteria.e61.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e61.ruleKey>
                 <sonar.issue.ignore.multicriteria.e61.resourceKey>**/io/descoped/dc/dsl/model/OAuthReader.java</sonar.issue.ignore.multicriteria.e61.resourceKey>
                 <sonar.issue.ignore.multicriteria.e62.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e62.ruleKey>
-                <sonar.issue.ignore.multicriteria.e62.resourceKey>**/io/descoped/dc/dsl/Lexer.java</sonar.issue.ignore.multicriteria.e62.resourceKey>
+                <sonar.issue.ignore.multicriteria.e62.resourceKey>**/io/descoped/dc/dsl/core/Lexer.java</sonar.issue.ignore.multicriteria.e62.resourceKey>
                 <sonar.issue.ignore.multicriteria.e63.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e63.ruleKey>
                 <sonar.issue.ignore.multicriteria.e63.resourceKey>**/io/descoped/dc/dsl/language/Language.java</sonar.issue.ignore.multicriteria.e63.resourceKey>
                 <sonar.issue.ignore.multicriteria.e64.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e64.ruleKey>
@@ -449,15 +449,15 @@
                 <sonar.issue.ignore.multicriteria.e99.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e99.ruleKey>
                 <sonar.issue.ignore.multicriteria.e99.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e99.resourceKey>
                 <sonar.issue.ignore.multicriteria.e100.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e100.ruleKey>
-                <sonar.issue.ignore.multicriteria.e100.resourceKey>**/io/descoped/dc/dsl/ApiGrammar.java</sonar.issue.ignore.multicriteria.e100.resourceKey>
+                <sonar.issue.ignore.multicriteria.e100.resourceKey>**/io/descoped/dc/dsl/api/ApiGrammar.java</sonar.issue.ignore.multicriteria.e100.resourceKey>
                 <sonar.issue.ignore.multicriteria.e101.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e101.ruleKey>
-                <sonar.issue.ignore.multicriteria.e101.resourceKey>**/io/descoped/dc/dsl/AuthGrammar.java</sonar.issue.ignore.multicriteria.e101.resourceKey>
+                <sonar.issue.ignore.multicriteria.e101.resourceKey>**/io/descoped/dc/dsl/auth/AuthGrammar.java</sonar.issue.ignore.multicriteria.e101.resourceKey>
                 <sonar.issue.ignore.multicriteria.e102.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e102.ruleKey>
-                <sonar.issue.ignore.multicriteria.e102.resourceKey>**/io/descoped/dc/dsl/JourneyGrammar.java</sonar.issue.ignore.multicriteria.e102.resourceKey>
+                <sonar.issue.ignore.multicriteria.e102.resourceKey>**/io/descoped/dc/dsl/journey/JourneyGrammar.java</sonar.issue.ignore.multicriteria.e102.resourceKey>
                 <sonar.issue.ignore.multicriteria.e103.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e103.ruleKey>
-                <sonar.issue.ignore.multicriteria.e103.resourceKey>**/io/descoped/dc/dsl/Parser.java</sonar.issue.ignore.multicriteria.e103.resourceKey>
+                <sonar.issue.ignore.multicriteria.e103.resourceKey>**/io/descoped/dc/dsl/core/Parser.java</sonar.issue.ignore.multicriteria.e103.resourceKey>
                 <sonar.issue.ignore.multicriteria.e104.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e104.ruleKey>
-                <sonar.issue.ignore.multicriteria.e104.resourceKey>**/io/descoped/dc/dsl/Printer.java</sonar.issue.ignore.multicriteria.e104.resourceKey>
+                <sonar.issue.ignore.multicriteria.e104.resourceKey>**/io/descoped/dc/dsl/core/Printer.java</sonar.issue.ignore.multicriteria.e104.resourceKey>
                 <!-- The test checks one scenario part by part, so that a failure names the part -->
                 <sonar.issue.ignore.multicriteria.e105.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e105.ruleKey>
                 <sonar.issue.ignore.multicriteria.e105.resourceKey>**/io/descoped/dc/api/model/ModelRecordsTest.java</sonar.issue.ignore.multicriteria.e105.resourceKey>
@@ -627,7 +627,7 @@
                 <sonar.issue.ignore.multicriteria.e169.resourceKey>**/io/descoped/dc/core/RedirectsTest.java</sonar.issue.ignore.multicriteria.e169.resourceKey>
                 <!-- The lexer's loop over a raw literal ends at the line's end and at its closing quote, each where it is found -->
                 <sonar.issue.ignore.multicriteria.e173.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e173.ruleKey>
-                <sonar.issue.ignore.multicriteria.e173.resourceKey>**/io/descoped/dc/dsl/Lexer.java</sonar.issue.ignore.multicriteria.e173.resourceKey>
+                <sonar.issue.ignore.multicriteria.e173.resourceKey>**/io/descoped/dc/dsl/core/Lexer.java</sonar.issue.ignore.multicriteria.e173.resourceKey>
                 <!-- The random wait of a back-off spreads retries in time (full jitter); it guards nothing, so it needs no secure generator -->
                 <sonar.issue.ignore.multicriteria.e174.ruleKey>java:S2245</sonar.issue.ignore.multicriteria.e174.ruleKey>
                 <sonar.issue.ignore.multicriteria.e174.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e174.resourceKey>

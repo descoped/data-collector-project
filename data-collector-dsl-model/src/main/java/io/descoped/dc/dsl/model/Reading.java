@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.dsl.SyntaxDiagnostic;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 
 import java.util.ArrayList;
 import java.util.Comparator;

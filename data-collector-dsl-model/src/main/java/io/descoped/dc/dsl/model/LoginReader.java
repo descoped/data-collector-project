@@ -7,13 +7,13 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.syntax.Auth;
-import io.descoped.dc.dsl.syntax.AuthFrom;
-import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.auth.Auth;
+import io.descoped.dc.dsl.auth.AuthFrom;
+import io.descoped.dc.dsl.auth.AuthRequest;
+import io.descoped.dc.dsl.auth.Expires;
+import io.descoped.dc.dsl.auth.LoginOrigin;
 import io.descoped.dc.dsl.syntax.AuthStep;
-import io.descoped.dc.dsl.syntax.Expires;
-import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.ArrayList;
@@ -90,7 +90,7 @@ final class LoginReader {
         Query expires = null;
         for (AuthStep step : request.steps()) {
             switch (step) {
-                case io.descoped.dc.dsl.syntax.Next line -> {
+                case io.descoped.dc.dsl.api.Next line -> {
                     StepAddress field = at.part("next").index(next.size());
                     reading.put(field, line.span());
                     reading.put(field.part("name"), line.name().span());

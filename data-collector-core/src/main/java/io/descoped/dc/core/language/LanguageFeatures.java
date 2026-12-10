@@ -3,21 +3,21 @@ package io.descoped.dc.core.language;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
-import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
-import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.fetch.FetcherProviders;
-import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.api.signing.ProvidedSigner;
-import io.descoped.dc.dsl.language.FeatureSigner;
+import io.descoped.dc.api.signing.SignerProvider;
+import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.query.QueryLanguages;
+import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.FunctionProviders;
+import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.dsl.language.FeatureFunction;
 import io.descoped.dc.dsl.language.FeatureOption;
-import io.descoped.dc.dsl.language.Language;
+import io.descoped.dc.dsl.language.FeatureSigner;
 import io.descoped.dc.dsl.language.Version;
 
 import java.util.ArrayList;
@@ -95,7 +95,7 @@ public final class LanguageFeatures {
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
                                FetcherProviders fetchers) {
         Map<String, Feature> byName = new LinkedHashMap<>();
-        for (Feature feature : Language.BUILT_IN.features()) {
+        for (Feature feature : BuiltIn.LANGUAGE.features()) {
             byName.put(feature.name(), feature);
         }
         for (String name : languages.names()) {
@@ -130,7 +130,7 @@ public final class LanguageFeatures {
 
     /**
      * The features, in a fixed order: the core, {@code api} and {@code auth} first, in the order of
-     * {@code Language.BUILT_IN}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
+     * {@code BuiltIn.LANGUAGE}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
      * them, then the providers of functions sorted by name, as {@link FunctionProviders#providers()} gives them, then
      * the providers of signers sorted by name, then the fetchers sorted by name. The order does not hang on the order
      * the providers are found in.

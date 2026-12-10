@@ -8,17 +8,17 @@ import io.descoped.dc.api.model.crawl.SitemapSource;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.language.AuthFeature;
-import io.descoped.dc.dsl.language.CrawlFeature;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.auth.RequestAuth;
+import io.descoped.dc.dsl.crawl.CrawlFeature;
+import io.descoped.dc.dsl.crawl.Keep;
+import io.descoped.dc.dsl.crawl.Pages;
+import io.descoped.dc.dsl.crawl.Revisit;
+import io.descoped.dc.dsl.crawl.RobotsAllow;
+import io.descoped.dc.dsl.crawl.Sitemaps;
 import io.descoped.dc.dsl.syntax.CrawlLine;
-import io.descoped.dc.dsl.syntax.Keep;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Pages;
-import io.descoped.dc.dsl.syntax.RequestAuth;
-import io.descoped.dc.dsl.syntax.Revisit;
-import io.descoped.dc.dsl.syntax.RobotsAllow;
-import io.descoped.dc.dsl.syntax.Sitemaps;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +37,7 @@ final class CrawlWriter {
     private CrawlWriter() {
     }
 
-    static io.descoped.dc.dsl.syntax.Crawl crawl(Printing printing, Crawl crawl) {
+    static io.descoped.dc.dsl.crawl.Crawl crawl(Printing printing, Crawl crawl) {
         StepAddress at = StepAddress.of(crawl.id());
         String named = Printing.named(CrawlFeature.CRAWL, crawl.id());
         printing.uses(CrawlFeature.NAME, () -> at, null);
@@ -77,11 +77,11 @@ final class CrawlWriter {
                     crawl.robotsAllow().get(i), at.part("robotsAllow").index(i), null, "a robots allow of "
                             + named)));
         }
-        return new io.descoped.dc.dsl.syntax.Crawl(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url, lines,
+        return new io.descoped.dc.dsl.crawl.Crawl(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url, lines,
                 Leading.NONE);
     }
 
-    private static io.descoped.dc.dsl.syntax.Within within(Printing printing, Within within, StepAddress at,
+    private static io.descoped.dc.dsl.crawl.Within within(Printing printing, Within within, StepAddress at,
                                                            String named) {
         io.descoped.dc.dsl.syntax.Value prefix = ValueWriter.value(printing, within.prefix(), at, "prefix",
                 "a prefix of " + named);
@@ -90,24 +90,24 @@ final class CrawlWriter {
             except.add(ValueWriter.value(printing, within.except().get(j), at.part("except").index(j), null,
                     "an except of " + named));
         }
-        return new io.descoped.dc.dsl.syntax.Within(Printing.NO_SPAN, Printing.NO_TRIVIA, prefix, except);
+        return new io.descoped.dc.dsl.crawl.Within(Printing.NO_SPAN, Printing.NO_TRIVIA, prefix, except);
     }
 
-    private static io.descoped.dc.dsl.syntax.FollowLinks follow(Printing printing, FollowLinks follow,
+    private static io.descoped.dc.dsl.crawl.FollowLinks follow(Printing printing, FollowLinks follow,
                                                                 StepAddress at) {
-        io.descoped.dc.dsl.syntax.Query region = follow.region() == null ? null
+        io.descoped.dc.dsl.api.Query region = follow.region() == null ? null
                 : QueryWriter.query(printing, follow.region(), at.part("region"));
-        return new io.descoped.dc.dsl.syntax.FollowLinks(Printing.NO_SPAN, Printing.NO_TRIVIA, region,
+        return new io.descoped.dc.dsl.crawl.FollowLinks(Printing.NO_SPAN, Printing.NO_TRIVIA, region,
                 Printing.integer(follow.depth()));
     }
 
     private static Sitemaps sitemaps(Printing printing, List<SitemapSource> sources, StepAddress at, String named) {
-        List<io.descoped.dc.dsl.syntax.SitemapSource> written = new ArrayList<>(sources.size());
+        List<io.descoped.dc.dsl.crawl.SitemapSource> written = new ArrayList<>(sources.size());
         for (int i = 0; i < sources.size(); i++) {
             StepAddress sourceAt = at.index(i);
             written.add(switch (sources.get(i)) {
-                case RobotsSitemaps _ -> new io.descoped.dc.dsl.syntax.RobotsSitemaps(Printing.NO_SPAN);
-                case SitemapUrl(Value url) -> new io.descoped.dc.dsl.syntax.SitemapUrl(Printing.NO_SPAN,
+                case RobotsSitemaps _ -> new io.descoped.dc.dsl.crawl.RobotsSitemaps(Printing.NO_SPAN);
+                case SitemapUrl(Value url) -> new io.descoped.dc.dsl.crawl.SitemapUrl(Printing.NO_SPAN,
                         ValueWriter.value(printing, url, sourceAt, null, "a sitemap of " + named));
             });
         }

@@ -1,5 +1,8 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.core.Lexer;
+import io.descoped.dc.dsl.core.Reporter;
+import io.descoped.dc.dsl.core.Token;
 import io.descoped.dc.dsl.syntax.Comment;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;

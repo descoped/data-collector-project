@@ -1,17 +1,22 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.Token.Kind;
-import io.descoped.dc.dsl.syntax.Call;
+import io.descoped.dc.dsl.api.Call;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.api.Items;
+import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Store;
+import io.descoped.dc.dsl.core.Lexer;
+import io.descoped.dc.dsl.core.Reporter;
+import io.descoped.dc.dsl.core.Token;
+import io.descoped.dc.dsl.core.Token.Kind;
+import io.descoped.dc.dsl.language.SyntaxCodes;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
-import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
-import io.descoped.dc.dsl.syntax.Items;
 import io.descoped.dc.dsl.syntax.Placeholder;
 import io.descoped.dc.dsl.syntax.RawLiteral;
-import io.descoped.dc.dsl.syntax.Request;
-import io.descoped.dc.dsl.syntax.Store;
 import io.descoped.dc.dsl.syntax.StringLiteral;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import io.descoped.dc.dsl.syntax.TextPart;
 import org.junit.jupiter.api.Test;
 

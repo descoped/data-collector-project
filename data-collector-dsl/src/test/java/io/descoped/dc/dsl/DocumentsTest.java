@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Feed;
-import io.descoped.dc.dsl.syntax.Request;
+import io.descoped.dc.dsl.api.Feed;
+import io.descoped.dc.dsl.api.Request;
 import io.descoped.dc.dsl.syntax.Specification;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;

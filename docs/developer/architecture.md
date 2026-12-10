@@ -61,7 +61,7 @@ than `embedding` have tests only.
 | `data-collector-project` (root) | none | The parent and aggregator. Holds every dependency version as a property. |
 | `data-collector-bom` | none | Manages the versions of the SDK's modules, and nothing else. |
 | `data-collector-api` | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements and the plain values they take and give, the model of a specification (`model`), and the checks of a model (`plan`: `ModelChecks`, `Diagnostic`, `PlanException`). `internal.Providers` is exported to core and the server only. |
-| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language, standing alone: the lexer and parser (`SpecificationParser`), the syntax tree (`syntax`), the formatter (`SpecificationFormatter`), and the tables of the language's features (`language`). It depends on the JDK alone. |
+| `data-collector-dsl` | `io.descoped.dc.dsl` | The text language, standing alone: the lexer and parser (`SpecificationParser`), the syntax tree (`syntax`), the formatter (`SpecificationFormatter`), and the tables of the language's features (`language`), with a package for each feature (`api`, `crawl`, `journey`, `auth`) that holds its table, grammar, printing and syntax records. It depends on the JDK alone. |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `SourceMap` back to the text) and a model printed as text (`SpecificationPrinter`). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine and what an application embeds: `executor` (`Worker`, `SpecificationCheck`, `DryRun`, `DestinationCheck`) and `certificate`. Behind them, not exported: the compile, the engine, the crawl, the logins and credentials, the values, the query languages `jq`, `xpath` and `regex`, the HTTP client, the host limiter. |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
@@ -311,7 +311,7 @@ code but the query languages and the functions of the providers a deployment ins
 
 The language is a core (`core 1`) and features (`api 1`, `crawl 1`, `journey 1`, `auth 1`, and one for each query
 language and each provider of functions, signers or a fetcher). Every word is declared as data in the tables of
-`io.descoped.dc.dsl.language` (`CoreFeature`, `ApiFeature`, `CrawlFeature`, `JourneyFeature`, `AuthFeature`). The
+`CoreFeature` (`io.descoped.dc.dsl.language`) and of `ApiFeature`, `CrawlFeature`, `JourneyFeature` and `AuthFeature` (each in the package of its feature). The
 parser, the conformance check and the documents of the language all read the same tables: each feature's JSON
 document in `docs/language/<name>-<version>.json` and the tables of its Markdown document are written from them, and
 `LanguageDocumentsTest` holds them to it. A feature may build on another and take its words into its blocks (`auth`

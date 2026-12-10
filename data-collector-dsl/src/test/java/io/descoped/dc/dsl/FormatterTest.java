@@ -1,12 +1,13 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.syntax.Each;
+import io.descoped.dc.dsl.api.Each;
+import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Step;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Request;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Specification;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
-import io.descoped.dc.dsl.syntax.Step;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;

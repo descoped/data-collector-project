@@ -10,32 +10,32 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.language.AuthFeature;
-import io.descoped.dc.dsl.syntax.Auth;
-import io.descoped.dc.dsl.syntax.AuthFrom;
-import io.descoped.dc.dsl.syntax.AuthRequest;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.auth.Auth;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.auth.AuthFrom;
+import io.descoped.dc.dsl.auth.AuthRequest;
+import io.descoped.dc.dsl.auth.Bind;
+import io.descoped.dc.dsl.auth.Claim;
+import io.descoped.dc.dsl.auth.ClientId;
+import io.descoped.dc.dsl.auth.ClientProof;
+import io.descoped.dc.dsl.auth.Expires;
+import io.descoped.dc.dsl.auth.Grant;
+import io.descoped.dc.dsl.auth.GrantKind;
+import io.descoped.dc.dsl.auth.Issuer;
+import io.descoped.dc.dsl.auth.Level;
+import io.descoped.dc.dsl.auth.LoginOrigin;
+import io.descoped.dc.dsl.auth.OAuth;
+import io.descoped.dc.dsl.auth.OAuthLine;
+import io.descoped.dc.dsl.auth.Profile;
+import io.descoped.dc.dsl.auth.ProofKind;
+import io.descoped.dc.dsl.auth.Redirect;
+import io.descoped.dc.dsl.auth.Resource;
+import io.descoped.dc.dsl.auth.Scope;
 import io.descoped.dc.dsl.syntax.AuthStep;
-import io.descoped.dc.dsl.syntax.Bind;
-import io.descoped.dc.dsl.syntax.Claim;
-import io.descoped.dc.dsl.syntax.ClientId;
-import io.descoped.dc.dsl.syntax.ClientProof;
-import io.descoped.dc.dsl.syntax.Expires;
-import io.descoped.dc.dsl.syntax.Grant;
-import io.descoped.dc.dsl.syntax.GrantKind;
 import io.descoped.dc.dsl.syntax.Header;
-import io.descoped.dc.dsl.syntax.HeaderLine;
-import io.descoped.dc.dsl.syntax.Issuer;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Level;
-import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.OAuth;
-import io.descoped.dc.dsl.syntax.OAuthLine;
-import io.descoped.dc.dsl.syntax.Profile;
-import io.descoped.dc.dsl.syntax.ProofKind;
-import io.descoped.dc.dsl.syntax.Redirect;
-import io.descoped.dc.dsl.syntax.Resource;
-import io.descoped.dc.dsl.syntax.Scope;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -104,7 +104,7 @@ final class LoginWriter {
                 "refreshToken", "the refresh token of " + block), login.journey() == null ? null
                 : printing.name(login.journey(), at, "journey", "the journey of " + block)));
         if (login.audience() == Audience.TOKEN_ENDPOINT) {
-            lines.add(new io.descoped.dc.dsl.syntax.Audience(Printing.NO_SPAN, Printing.NO_TRIVIA));
+            lines.add(new io.descoped.dc.dsl.auth.Audience(Printing.NO_SPAN, Printing.NO_TRIVIA));
         }
         if (login.redirect() != null) {
             lines.add(new Redirect(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
@@ -186,7 +186,7 @@ final class LoginWriter {
                 printing.report(PrintCodes.DUPLICATE_NEXT, field, NAME, Printing.named("next value", next.name())
                         + " is given twice in " + block + "; the text reads the next values of a login by name");
             }
-            steps.add(new io.descoped.dc.dsl.syntax.Next(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
+            steps.add(new io.descoped.dc.dsl.api.Next(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
                     QueryWriter.query(printing, next.query(), field.part("query")),
                     ValueWriter.offset(printing, next.add(), field)));
         }

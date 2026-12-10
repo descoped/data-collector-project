@@ -4,8 +4,8 @@ import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.syntax.FetchOption;
-import io.descoped.dc.dsl.syntax.FetchWith;
+import io.descoped.dc.dsl.api.FetchOption;
+import io.descoped.dc.dsl.api.FetchWith;
 import io.descoped.dc.dsl.syntax.Span;
 
 import java.util.HashMap;

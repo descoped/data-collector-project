@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The features whose words the parser reads, the core, {@code api}, {@code crawl}, {@code journey} and {@code auth},
- * looked up by where a word stands.
+ * The features whose words the parser reads, looked up by where a word stands. The language of the built-in
+ * features is {@code BuiltIn.LANGUAGE} in the root of this module.
  * Each word has one owner: no feature defines a word of the core or of another feature, which the constructor checks.
  * A feature that builds on another ({@link Feature#buildsOn()}) may add lines to that feature's blocks, and its own
  * blocks may take named words of it ({@link Feature#takes()}); such a word keeps its owner, and a text that uses it
@@ -19,10 +19,19 @@ import java.util.Set;
 public final class Language {
 
     /**
-     * The features the parser reads: the core, {@code api}, {@code crawl}, {@code journey} and {@code auth}.
+     * Where the words of a query stand: the languages of its terms and the names of its slots. Not a block of lines.
      */
-    public static final Language BUILT_IN = new Language(List.of(CoreFeature.FEATURE, ApiFeature.FEATURE,
-            CrawlFeature.FEATURE, JourneyFeature.FEATURE, AuthFeature.FEATURE));
+    public static final String QUERY = "query";
+
+    /**
+     * Where the name of a provider of signers stands, after {@code signed by}.
+     */
+    public static final String SIGNER = "signer";
+
+    /**
+     * Where the name of a provider of fetchers stands, after {@code fetch with}.
+     */
+    public static final String FETCHER = "fetcher";
 
     private final List<Feature> features;
     private final Map<String, Block> blocks = new LinkedHashMap<>();
@@ -31,6 +40,7 @@ public final class Language {
     private final Map<Word, Feature> owners = new LinkedHashMap<>();
     private final Map<String, Feature> ownerOfWord = new LinkedHashMap<>();
     private final Set<String> reserved = new LinkedHashSet<>();
+    private final Set<String> starts;
 
     /**
      * The features, with their words indexed.
@@ -77,7 +87,7 @@ public final class Language {
                             + " is kept for later");
                 }
                 if (!blocks.containsKey(word.in()) && !word.in().equals(CoreFeature.VALUE)
-                        && !word.in().equals(ApiFeature.QUERY)) {
+                        && !word.in().equals(QUERY)) {
                     throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
                             + ", which no feature defines");
                 }
@@ -107,6 +117,16 @@ public final class Language {
                 index(word, owner);
             }
         }
+        Set<String> starting = new LinkedHashSet<>();
+        for (Feature feature : this.features) {
+            for (Word word : feature.words()) {
+                if (blocks.get(word.in()) != null && !word.in().equals(CoreFeature.FILE)) {
+                    starting.add(word.word());
+                }
+            }
+        }
+        starting.addAll(reserved);
+        starts = Set.copyOf(starting);
     }
 
     // a word where it stands, and its owner
@@ -197,6 +217,27 @@ public final class Language {
      */
     public Feature ownerOf(String word) {
         return ownerOfWord.get(word);
+    }
+
+    /**
+     * Every word that starts a line of a block, but the file's own, and the words kept for a later version.
+     *
+     * @return the words
+     */
+    public Set<String> starts() {
+        return starts;
+    }
+
+    /**
+     * Whether a word, as a query reads it alone, is a name: not a word of a query term, not a word that starts a
+     * statement, and not {@code true} or {@code false}. A query that is missing does not take the word of the next
+     * statement.
+     *
+     * @param word the word
+     * @return {@code true} when a query reads the word as a name
+     */
+    public boolean isNameTerm(String word) {
+        return word(QUERY, word) == null && !starts.contains(word) && !"true".equals(word) && !"false".equals(word);
     }
 
     /**

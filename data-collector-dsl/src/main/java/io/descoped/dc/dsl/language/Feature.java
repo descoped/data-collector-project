@@ -238,10 +238,10 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      */
     public static Feature signers(String name, Version version, String meaning, List<FeatureSigner> signers,
                                   List<DiagnosticCode> codes) {
-        List<Part> follows = List.of(Part.sign("."), Part.slot(ApiFeature.SIGNER, "the name of a signer of " + name),
+        List<Part> follows = List.of(Part.sign("."), Part.slot(Language.SIGNER, "the name of a signer of " + name),
                 Part.sign("("), Part.option(Part.repeat(Part.slot("signer-argument", "an argument by its name"))),
                 Part.sign(")"));
-        Word word = new Word(name, ApiFeature.SIGNER, "signers", 0, follows, false, true, List.of(), null, meaning,
+        Word word = new Word(name, Language.SIGNER, "signers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
         return new Feature(name, version, Kind.SIGNERS, "The signers of " + name, meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), signers, List.of(), codes);
@@ -262,7 +262,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                                   List<DiagnosticCode> codes) {
         List<Part> follows = List.of(Part.sign("("), Part.option(Part.repeat(Part.slot("fetch-option",
                 "an option by its name"))), Part.sign(")"));
-        Word word = new Word(name, ApiFeature.FETCHER, "fetchers", 0, follows, false, true, List.of(), null, meaning,
+        Word word = new Word(name, Language.FETCHER, "fetchers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList());
         return new Feature(name, version, Kind.FETCHER, "The fetcher " + name, meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), List.of(), options, codes);

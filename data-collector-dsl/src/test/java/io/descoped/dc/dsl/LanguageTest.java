@@ -1,18 +1,20 @@
 package io.descoped.dc.dsl;
 
-import io.descoped.dc.dsl.language.ApiFeature;
-import io.descoped.dc.dsl.language.AuthFeature;
+import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.crawl.CrawlFeature;
+import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
-import io.descoped.dc.dsl.language.CrawlFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
-import io.descoped.dc.dsl.language.JourneyFeature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.SpecCodes;
+import io.descoped.dc.dsl.language.SyntaxCodes;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
+import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -46,7 +48,7 @@ class LanguageTest {
 
     @Test
     void theCoreApiAndTheQueryLanguagesOfDcTakeNoWordTwice() {
-        List<Feature> features = new ArrayList<>(Language.BUILT_IN.features());
+        List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
         features.add(language("jq"));
         features.add(language("xpath"));
         features.add(language("regex"));
@@ -68,7 +70,7 @@ class LanguageTest {
 
     @Test
     void aFeatureThatTakesAWordOfTheCoreOrOfAnotherFeatureIsRefused() {
-        List<Feature> builtIn = Language.BUILT_IN.features();
+        List<Feature> builtIn = BuiltIn.LANGUAGE.features();
         for (String taken : List.of("topic", "uses", "parameter", "items", "get", "body", "next")) {
             List<Feature> features = new ArrayList<>(builtIn);
             features.add(language(taken));
@@ -80,7 +82,7 @@ class LanguageTest {
         twice.add(language("jq"));
         twice.add(functions("jq"));
         assertThrows(IllegalArgumentException.class, () -> new Language(twice));
-        for (String later : Language.BUILT_IN.reserved()) {
+        for (String later : BuiltIn.LANGUAGE.reserved()) {
             List<Feature> features = new ArrayList<>(builtIn);
             features.add(language(later));
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
@@ -91,23 +93,23 @@ class LanguageTest {
 
     @Test
     void everyWordStandsInABlockAndSaysWhatItMeans() {
-        for (Feature feature : Language.BUILT_IN.features()) {
+        for (Feature feature : BuiltIn.LANGUAGE.features()) {
             assertNotNull(feature.meaning(), feature.name());
             for (Word word : feature.words()) {
                 assertFalse(word.meaning() == null || word.meaning().isBlank(), word.word() + " says what it means");
-                Block block = Language.BUILT_IN.block(word.in());
+                Block block = BuiltIn.LANGUAGE.block(word.in());
                 if (block != null) {
                     assertTrue(word.order() < Math.max(1, block.sections().size()), word.word() + " in "
                             + block.name() + " stands in a section of its block");
                     for (String excluded : word.excludes()) {
-                        assertNotNull(Language.BUILT_IN.word(word.in(), excluded), word.word() + " excludes "
+                        assertNotNull(BuiltIn.LANGUAGE.word(word.in(), excluded), word.word() + " excludes "
                                 + excluded + ", a word of " + word.in());
                     }
                 }
             }
             for (Block block : feature.blocks()) {
                 if (block.atLeastOne() != null) {
-                    assertFalse(Language.BUILT_IN.group(block.name(), block.atLeastOne()).isEmpty(), block.name()
+                    assertFalse(BuiltIn.LANGUAGE.group(block.name(), block.atLeastOne()).isEmpty(), block.name()
                             + " must have a " + block.atLeastOne() + ", a group of its words");
                 }
             }
@@ -116,7 +118,7 @@ class LanguageTest {
 
     @Test
     void everyCodeOfAFeatureHasAMeaningAndTheConformanceCodesAreTheCores() {
-        for (Feature feature : Language.BUILT_IN.features()) {
+        for (Feature feature : BuiltIn.LANGUAGE.features()) {
             for (DiagnosticCode code : feature.codes()) {
                 assertFalse(code.meaning().isBlank(), code.code());
             }
@@ -130,7 +132,7 @@ class LanguageTest {
     // request words, which stay api's; a feature may do neither with a feature it does not build on
     @Test
     void aBlockOfAuthTakesTheRequestWordsOfApiWhichStayApis() {
-        Language language = Language.BUILT_IN;
+        Language language = BuiltIn.LANGUAGE;
         assertEquals(List.of(ApiFeature.NAME, CrawlFeature.NAME), AuthFeature.FEATURE.buildsOn());
         assertEquals(AuthFeature.NAME, language.ownerOf("auth").name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(ApiFeature.REQUEST, "auth")).name());
@@ -215,7 +217,7 @@ class LanguageTest {
     // crawl's block; a crawl, and its auth line, need their features on the uses line
     @Test
     void aCrawlIsAWordOfCrawlWhoseBlockTakesTheAuthLineOfAuth() {
-        Language language = Language.BUILT_IN;
+        Language language = BuiltIn.LANGUAGE;
         assertEquals(List.of(CoreFeature.NAME, ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME,
                         AuthFeature.NAME),
                 language.features().stream().map(Feature::name).toList());
@@ -254,7 +256,7 @@ class LanguageTest {
     // a journey, and a login from one, need their features on the uses line
     @Test
     void aJourneyIsAWordOfJourneyWhoseBlockTakesTheFetchAndTheStepsOfApi() {
-        Language language = Language.BUILT_IN;
+        Language language = BuiltIn.LANGUAGE;
         assertEquals(List.of(ApiFeature.NAME), JourneyFeature.FEATURE.buildsOn());
         assertEquals(List.of(ApiFeature.FETCH, "call", ApiFeature.ITEMS, ApiFeature.EACH, "store", "process"),
                 JourneyFeature.FEATURE.takes().stream().map(taken -> taken.word().word()).toList());

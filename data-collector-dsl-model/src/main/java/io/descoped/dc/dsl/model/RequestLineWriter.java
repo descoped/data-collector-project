@@ -13,14 +13,14 @@ import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.language.AuthFeature;
-import io.descoped.dc.dsl.syntax.Body;
-import io.descoped.dc.dsl.syntax.BodyEncoding;
-import io.descoped.dc.dsl.syntax.Code;
+import io.descoped.dc.dsl.api.Body;
+import io.descoped.dc.dsl.api.BodyEncoding;
+import io.descoped.dc.dsl.api.Code;
+import io.descoped.dc.dsl.api.HeaderLine;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.auth.RequestAuth;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
-import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.RequestAuth;
 import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.StringLiteral;
 
@@ -130,19 +130,19 @@ final class RequestLineWriter {
                 ValueWriter.value(printing, value, field, VALUE, "the body of " + owner));
     }
 
-    private io.descoped.dc.dsl.syntax.Part part(Part part, StepAddress field) {
+    private io.descoped.dc.dsl.api.Part part(Part part, StepAddress field) {
         String what = Printing.named("part", part.name());
         io.descoped.dc.dsl.syntax.Value file = part.file() == null ? null
                 : ValueWriter.value(printing, part.file(), field, "file", "the file name of " + what);
         StringLiteral charset = part.charset() == null ? null
                 : ValueWriter.plain(printing, part.charset(), field, "charset", "the charset of " + what);
-        return new io.descoped.dc.dsl.syntax.Part(Printing.NO_SPAN, Printing.NO_TRIVIA,
+        return new io.descoped.dc.dsl.api.Part(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 printing.stringOrName(part.name(), field, "name", "the part"), file,
                 ValueWriter.value(printing, part.value(), field, VALUE, "the value of " + what), charset);
     }
 
     private void retry(Retry retry) {
-        lines.add(new io.descoped.dc.dsl.syntax.Retry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+        lines.add(new io.descoped.dc.dsl.api.Retry(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 Printing.integer(retry.status()), duration(printing, retry.every(), at.part("retry"), EVERY,
                 "the wait of the retry of " + owner)));
     }
@@ -196,7 +196,7 @@ final class RequestLineWriter {
                     range.from() == range.to() ? null : Printing.integer(range.to())));
         }
         AcceptWhen when = accept.when();
-        io.descoped.dc.dsl.syntax.Query query = null;
+        io.descoped.dc.dsl.api.Query query = null;
         List<StringLiteral> values = new ArrayList<>();
         if (when != null) {
             StepAddress whenField = field.part("when");
@@ -205,6 +205,6 @@ final class RequestLineWriter {
                 values.add(ValueWriter.plain(printing, value, whenField, "values", "a value of an accept line"));
             }
         }
-        lines.add(new io.descoped.dc.dsl.syntax.Accept(Printing.NO_SPAN, Printing.NO_TRIVIA, codes, query, values));
+        lines.add(new io.descoped.dc.dsl.api.Accept(Printing.NO_SPAN, Printing.NO_TRIVIA, codes, query, values));
     }
 }

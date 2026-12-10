@@ -12,14 +12,14 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.SpecificationParser;
-import io.descoped.dc.dsl.Tokens;
-import io.descoped.dc.dsl.syntax.Argument;
-import io.descoped.dc.dsl.syntax.ItemVariable;
+import io.descoped.dc.dsl.api.Argument;
+import io.descoped.dc.dsl.api.ItemVariable;
+import io.descoped.dc.dsl.api.Process;
+import io.descoped.dc.dsl.api.State;
+import io.descoped.dc.dsl.api.StateEntry;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
-import io.descoped.dc.dsl.syntax.Process;
-import io.descoped.dc.dsl.syntax.State;
-import io.descoped.dc.dsl.syntax.StateEntry;
+import io.descoped.dc.dsl.syntax.Tokens;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,15 +50,15 @@ final class StepWriter {
      * @param parent the address of the function or the step that holds them
      * @param depth  the items and each blocks the steps are in
      */
-    List<io.descoped.dc.dsl.syntax.Step> steps(List<Step> steps, StepAddress parent, int depth) {
-        List<io.descoped.dc.dsl.syntax.Step> written = new ArrayList<>(steps.size());
+    List<io.descoped.dc.dsl.api.Step> steps(List<Step> steps, StepAddress parent, int depth) {
+        List<io.descoped.dc.dsl.api.Step> written = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
             written.add(step(steps.get(i), parent.step(STEPS, i), depth));
         }
         return written;
     }
 
-    private io.descoped.dc.dsl.syntax.Step step(Step step, StepAddress at, int depth) {
+    private io.descoped.dc.dsl.api.Step step(Step step, StepAddress at, int depth) {
         return switch (step) {
             case Call call -> call(call, at);
             case Items items -> items(items, at, depth);
@@ -70,7 +70,7 @@ final class StepWriter {
         };
     }
 
-    io.descoped.dc.dsl.syntax.Call call(Call call, StepAddress at) {
+    io.descoped.dc.dsl.api.Call call(Call call, StepAddress at) {
         Name target = printing.name(call.target(), at, "target", "the function called");
         List<Argument> arguments = new ArrayList<>(call.arguments().size());
         // an argument that gives the value of the same name is that name alone
@@ -78,30 +78,30 @@ final class StepWriter {
                 printing.name(name, at, "arguments", "the argument"),
                 query instanceof Reference(var read) && read.equals(name) ? null
                         : QueryWriter.query(printing, query, at.part("arguments").key(name)))));
-        return new io.descoped.dc.dsl.syntax.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments);
+        return new io.descoped.dc.dsl.api.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments);
     }
 
-    private io.descoped.dc.dsl.syntax.Items items(Items items, StepAddress at, int depth) {
-        io.descoped.dc.dsl.syntax.Query split = QueryWriter.query(printing, items.split(), at.part(SPLIT));
-        io.descoped.dc.dsl.syntax.Query key = QueryWriter.query(printing, items.key(), at.part("key"));
+    private io.descoped.dc.dsl.api.Items items(Items items, StepAddress at, int depth) {
+        io.descoped.dc.dsl.api.Query split = QueryWriter.query(printing, items.split(), at.part(SPLIT));
+        io.descoped.dc.dsl.api.Query key = QueryWriter.query(printing, items.key(), at.part("key"));
         List<ItemVariable> variables = new ArrayList<>(items.variables().size());
         for (Map.Entry<String, Query> variable : items.variables().entrySet()) {
             variables.add(new ItemVariable(Printing.NO_SPAN, Printing.NO_TRIVIA,
                     printing.name(variable.getKey(), at, "variables", "the item variable"),
                     QueryWriter.query(printing, variable.getValue(), at.part("variables").key(variable.getKey()))));
         }
-        return new io.descoped.dc.dsl.syntax.Items(Printing.NO_SPAN, Printing.NO_TRIVIA, split, key, variables,
+        return new io.descoped.dc.dsl.api.Items(Printing.NO_SPAN, Printing.NO_TRIVIA, split, key, variables,
                 nested(items.steps(), at, depth), Leading.NONE);
     }
 
-    private io.descoped.dc.dsl.syntax.Each each(Each each, StepAddress at, int depth) {
-        return new io.descoped.dc.dsl.syntax.Each(Printing.NO_SPAN, Printing.NO_TRIVIA,
+    private io.descoped.dc.dsl.api.Each each(Each each, StepAddress at, int depth) {
+        return new io.descoped.dc.dsl.api.Each(Printing.NO_SPAN, Printing.NO_TRIVIA,
                 QueryWriter.query(printing, each.split(), at.part(SPLIT)), nested(each.steps(), at, depth),
                 Leading.NONE);
     }
 
     // the steps of an items or each block one level deeper; none past the deepest level the parser reads
-    private List<io.descoped.dc.dsl.syntax.Step> nested(List<Step> steps, StepAddress at, int depth) {
+    private List<io.descoped.dc.dsl.api.Step> nested(List<Step> steps, StepAddress at, int depth) {
         if (depth == SpecificationParser.MAX_NESTING) {
             printing.report(PrintCodes.TOO_DEEP, at, null, "items and each blocks nest deeper than "
                     + SpecificationParser.MAX_NESTING + " here; the text holds at most "
@@ -111,7 +111,7 @@ final class StepWriter {
         return steps(steps, at, depth + 1);
     }
 
-    private io.descoped.dc.dsl.syntax.Store store(Store store, StepAddress at) {
+    private io.descoped.dc.dsl.api.Store store(Store store, StepAddress at) {
         Name name = null;
         io.descoped.dc.dsl.syntax.Value value = null;
         // a key that is a name is written as one, but true and false, which the text reads as booleans
@@ -132,7 +132,7 @@ final class StepWriter {
             }
             state = new State(Printing.NO_SPAN, entries, Leading.NONE);
         }
-        return new io.descoped.dc.dsl.syntax.Store(Printing.NO_SPAN, Printing.NO_TRIVIA, name, value, state);
+        return new io.descoped.dc.dsl.api.Store(Printing.NO_SPAN, Printing.NO_TRIVIA, name, value, state);
     }
 
 }

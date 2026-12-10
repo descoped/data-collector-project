@@ -1,6 +1,6 @@
 package io.descoped.dc.core.language;
 
-import io.descoped.dc.dsl.language.Language;
+import io.descoped.dc.dsl.BuiltIn;
 
 /**
  * The words a provider of a query language or of functions may not take as its name: no feature takes a word of the
@@ -19,7 +19,7 @@ public final class LanguageWords {
      * @return {@code true} when the core or a feature dc builds in has it
      */
     public static boolean taken(String name) {
-        return Language.BUILT_IN.allWords().contains(name) || Language.BUILT_IN.reserved().contains(name)
-                || Language.BUILT_IN.features().stream().anyMatch(feature -> feature.name().equals(name));
+        return BuiltIn.LANGUAGE.allWords().contains(name) || BuiltIn.LANGUAGE.reserved().contains(name)
+                || BuiltIn.LANGUAGE.features().stream().anyMatch(feature -> feature.name().equals(name));
     }
 }

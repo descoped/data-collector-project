@@ -1,5 +1,9 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.core.Lexer;
+import io.descoped.dc.dsl.core.Parser;
+import io.descoped.dc.dsl.core.Reporter;
+
 import java.util.Objects;
 
 /**
@@ -17,12 +21,12 @@ public final class SpecificationParser {
     /**
      * The most items and each blocks that can be nested in one another.
      */
-    public static final int MAX_NESTING = 64;
+    public static final int MAX_NESTING = Parser.MAX_NESTING;
 
     /**
      * The most mistakes reported for one text, before the one that says the rest are not reported.
      */
-    public static final int MAX_DIAGNOSTICS = 100;
+    public static final int MAX_DIAGNOSTICS = Reporter.MAX_DIAGNOSTICS;
 
     private SpecificationParser() {
     }
@@ -39,7 +43,8 @@ public final class SpecificationParser {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(text, "text");
         Reporter reporter = new Reporter(file);
-        Parser parser = new Parser(new Lexer(text, reporter), reporter, text.length());
+        Parser parser = new Parser(new Lexer(text, reporter), reporter, text.length(), BuiltIn.LANGUAGE,
+                BuiltIn::grammars);
         return new ParseResult(parser.file(), reporter.diagnostics());
     }
 }
