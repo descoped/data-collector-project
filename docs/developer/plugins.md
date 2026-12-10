@@ -178,6 +178,7 @@ weakens one.
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
 | `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `document()`, `earlierDocuments()`, `loggers()` |
+| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `settings()`, `incremental()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
@@ -946,11 +947,13 @@ alone, over a made-up catalog (`CatalogSource`): shelves as parts, pages of book
 since a listing as the state that a later pass goes on from, a shelf the catalog starts over (`catalog.reset`), and
 each book's content and pages fetched at once.
 
-### The contract
+### The contracts
 
-`ConnectorGrammarContract` is in `data-collector-testkit`, package `io.descoped.dc.testkit.contract`, since it reads,
-prints and checks texts with dc. The connector's tests have it on their path, registered as a deployment registers
-it. The hooks: `provider()`; `texts()`, specifications that together use
+`ConnectorGrammarContract` and `ConnectorContract` are in `data-collector-testkit`, package
+`io.descoped.dc.testkit.contract`, since they read, check and run texts with dc. The connector's tests have them on
+their path, registered as a deployment registers it.
+
+`ConnectorGrammarContract` holds its words. The hooks: `provider()`; `texts()`, specifications that together use
 every word, option, alternative and taken word; `refused()`, a text for each code its check gives; `walkCodes()`, the
 codes its walk gives and its check never does; `document()`, its golden document
 (`src/test/resources/language/<name>-<version>.json`, which `-Dgolden.update=true` writes); `earlierDocuments()`, the
@@ -974,6 +977,21 @@ the document a deployment's server gives). A change to its words changes both, a
 | `noValueInAMessageOrALog` | a random text in every value slot is in no diagnostic, no problem and no line it logs |
 | `aMinorOnlyAdds` | every word of an earlier minor is kept with its parts, and a new word comes in a later minor |
 | `itChangesNoOtherText` | texts of dc's built-in features read the same with the connector and without |
+
+`ConnectorContract` holds its run, on dc's engine through the test kit, against a source the test answers at
+`https://source.test`. The hooks: `provider()`; `text()`, a specification with one function of the connector that
+writes two entries at least; `layOut()`, which lays the source out anew, as before its first pass; `answer(request)`,
+the source's answer; `change()`, a change of the source after a pass; `settings()`, the configuration keys the text
+reads, with their values; `incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`,
+the connector's package and dc's engine by default.
+
+| Test | Holds |
+|---|---|
+| `aRunStoppedAnywhereAndTheRunAfterWriteEachPositionOnce` | a run stopped by a refused publish, at up to 12 positions over the stream, and the run after it write the stream of one run, each position once (`StreamGuarantees`) |
+| `aRunStoppedWhenAskedEndsAndTheRunAfterCompletesTheStream` | a run stopped after its first entry ends, and the run after it completes the stream |
+| `theStreamIsTheSameOnOnePlaceAndOnFour` | the stream on one place of the run is the stream on four |
+| `aLaterPassWritesWhatChanged` | after `change()`, the next pass writes each position once and, when incremental, something and no position of the first pass; a pass with nothing changed writes nothing |
+| `noValueOfASettingIsInAPositionThePageTopicOrALog` | no value of `settings()` is in a position, a record of the page topic or a line logged |
 
 ## A content store
 
