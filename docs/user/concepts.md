@@ -454,6 +454,9 @@ starts. Each listing resumes by its own key, from the state the last record hold
 | its `end` with carried values | A new pass from the carried values: a carried paging value is its first page, a carried parameter is seen in its place ([carried values](../language/api.md#carried-values)). | A new pass from the start. |
 | its `end`, or a `page` without a `next` | A feed asks for its last page again to see whether the source has grown, and writes only the entries that page did not release; a list lists again and writes only the entries its `end` did not release. | A new pass from the start, which writes its positions again. |
 
+An entry a run does not write again makes no request either: its detail or its file is not asked again. Only an
+entry whose steps reach a feed still runs, so the feed's records go on.
+
 A page or a list of more than 10,000 entries keeps no hashes: read again, it skips its entries up to the last one it ended at, in the source's order, and writes those after it. So such a source that adds an entry anywhere but after the last one loses it, and one whose last entry is gone writes every entry again.
 
 The open page belongs to the listing the last record names, and stays its own until it writes a record of its own,

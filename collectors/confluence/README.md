@@ -90,8 +90,6 @@ space, which proves the login and the cloud id before any listing is started.
 - **A task's `since`** (`&since=2026-12-09T00:00:00.000Z`) wins over the carried time for that run, to read a window
   again by hand. What the topic has already is skipped. Give only a time earlier than the listing's last run: a later
   one skips what changed between the two for good, since the pass then carries its own start.
-- **An entry skipped** as written still makes its calls (the detail, the download), whose answers are dropped: the
-  details and the files of the ten minutes of overlap are asked again each run, a few points.
 
 ## What the operator sets up
 
@@ -144,8 +142,9 @@ and `start with 2 at once`; no request cap can follow the points, and spreading 
 
 The points are the bound, not the requests or the bytes. Dropping the `page-detail` and `blogpost-detail` calls leaves
 the `export_view` bodies out and takes about a fifth off the points. A later run costs what changed since the run
-before, plus the spaces, which are listed again each run, and the ten minutes of overlap: on the large site, run each
-hour with 1% of its pages changed a day, about 2,400 points, under 4% of the hour. These figures follow Atlassian's
+before, plus the spaces, which are listed again each run, and the listing pages of the ten minutes of overlap,
+whose entries ask nothing again: on the large site, run each hour with 1% of its pages changed a day, about 2,400
+points, under 4% of the hour. These figures follow Atlassian's
 rule as the design reads it; item V7 below is what a tenant would show.
 
 ## To verify on a real tenant
@@ -204,7 +203,7 @@ again.
 |---|---|
 | `ConfluenceSimulatorTest` | the simulator against the published files: the checks, the cursor, the statuses, the `302`, the points and the `429`, the changes, the issuer |
 | `SpecificationTextsTest` | each text is in the formatter's layout and prints back to its model |
-| `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions, nothing twice (`confluence-changed`); a harvest stopped in its attachments and resumed, held to the kit's `StreamGuarantees`, whose stream is the full harvest's (`confluence-resumed`) |
+| `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions and their calls, nothing twice (`confluence-changed`); a harvest stopped in its attachments and resumed, held to the kit's `StreamGuarantees`, whose stream is the full harvest's (`confluence-resumed`) |
 | `ConfluenceDownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
 | `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the next run resumes the harvest in the same topic, which then holds the golden stream |
 

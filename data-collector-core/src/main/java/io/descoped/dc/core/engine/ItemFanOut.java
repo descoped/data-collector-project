@@ -33,7 +33,9 @@ import java.util.function.Consumer;
  * request function or a journey are a list: its {@code pass} record goes in the stream before its entries, when it
  * starts a pass, and its {@code end} record after them, which is written once every entry of it is. Then the
  * function's {@code next} values are read, and the items start, each with its key as {@code key} and its own
- * variables, read from the item. The entry limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
+ * variables, read from the item. An item an earlier run wrote does not start: it makes no request, and its slot is
+ * released without a write, unless its steps reach a listing of their own, which runs to keep its records. The entry
+ * limit can end the stream before an item. An item stream ({@code json-items}, {@code xml-items}) is read from its
  * file twice, once to count and once to start the items, so its items are never all in memory; the items it started
  * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
  * failed, or the entry limit has ended the stream, no item starts any more and the rest of the response is not read.
@@ -98,12 +100,13 @@ final class ItemFanOut {
      * @param group     the group the items start in, owned by the calling thread
      * @param page      the page of a feed, or {@code null}
      * @param listing   the listing of the step: its feed's, or a list's; {@code null} in a dry run
+     * @param nested    whether an item's steps reach a listing of their own, so an item skipped as written still runs
      * @param nexts     reads the function's {@code next} values, once the items are counted
      * @param itemSteps what each item does
      * @return {@code false} when the response has no items, which ends the stream
      */
     boolean run(Items items, String function, Frame frame, TaskGroup group, Page page, Listing listing,
-                Runnable nexts, ItemSteps itemSteps) {
+                boolean nested, Runnable nexts, ItemSteps itemSteps) {
         DocumentParserFeature parser = items.split() instanceof StreamItems stream ? QueryRunner.stream(stream) : null;
         boolean streamed = parser != null;
         List<Doc> parts = new ArrayList<>();
@@ -137,8 +140,8 @@ final class ItemFanOut {
         }
         nexts.run();
         limit.itemsStep();
-        Starter starter = new Starter(items, function, frame, group, page, slots, itemSteps,
-                streamed ? STREAM_BATCH : batch);
+        Starter starter = new Starter(items, function, frame, group, page, slots, nested ? Set.of() : skipped,
+                itemSteps, streamed ? STREAM_BATCH : batch);
         try {
             if (streamed) {
                 each(items.split(), frame, parser, starter);
@@ -203,6 +206,8 @@ final class ItemFanOut {
         private final TaskGroup group;
         private final Page page;
         private final List<Slot> slots;
+        // the items skipped as written that do not run
+        private final Set<String> skipped;
         private final ItemSteps itemSteps;
         private final int every;
         // the items started that are done, failed or not, since the last wait
@@ -213,13 +218,14 @@ final class ItemFanOut {
         private int started;
 
         Starter(Items items, String function, Frame frame, TaskGroup group, Page page,
-                List<Slot> slots, ItemSteps itemSteps, int every) {
+                List<Slot> slots, Set<String> skipped, ItemSteps itemSteps, int every) {
             this.items = items;
             this.function = function;
             this.frame = frame;
             this.group = group;
             this.page = page;
             this.slots = slots;
+            this.skipped = skipped;
             this.itemSteps = itemSteps;
             this.every = every;
         }
@@ -236,6 +242,14 @@ final class ItemFanOut {
                 throw new NoMoreItems();
             }
             Slot slot = slots.get(next++);
+            // an entry an earlier run wrote makes no request: it counts as started, and is released in its place
+            // without being written again; the position is taken here, once, as the entry's store would take it
+            if (skipped.contains(slot.position()) && committed.take(slot.position())) {
+                limit.itemStarted();
+                slot.skipped();
+                group.fork(() -> release(slot));
+                return;
+            }
             // the item is written before it starts, as its store will store it
             item.bytes();
             Map<String, Object> variables = variables(item);
@@ -268,6 +282,19 @@ final class ItemFanOut {
             } finally {
                 places.give();
                 ended.release();
+            }
+        }
+
+        // a skipped item's slot released in its place; a release that fails stops the starts, as an item's failure
+        // does. It took no place and is not waited for
+        private void release(Slot slot) {
+            try {
+                writer.done(slot);
+            } catch (RuntimeException | Error e) {
+                if (failed.compareAndSet(false, true)) {
+                    ended.release(ALL);
+                }
+                throw e;
             }
         }
 

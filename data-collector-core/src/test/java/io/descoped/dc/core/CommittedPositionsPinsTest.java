@@ -21,12 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Pins of what a run does with positions that are already on its topic, on the engine as it is: what an earlier run
  * committed is never written again (#71), also when the text has no resume. When a worker starts, it reads the topic's
  * last position (the entry mark) and its page topic's last record. A list that ended skips the entries its end
- * released, wherever the source puts them now: the worker discards them instead of publishing them. So a second run
- * of a text without resume, over the same answer, leaves the topic as it was, and an entry the source adds anywhere is
- * written. On the open page, every entry up to and including the entry mark, in the page's order, counts as
- * committed, so an entry the source puts before the mark there is never written. The store is the case's, wrapped to write down the publishes
- * and the discards of positions the run makes, so the test shows it is the worker that leaves them out, not the store.
- * Each test is the text of a specification (EngineCase) against a source it scripts.
+ * released, wherever the source puts them now: their items do not run, and the store is told of them neither to publish
+ * nor to discard. So a second run of a text without resume, over the same answer, leaves the topic as it was, and an
+ * entry the source adds anywhere is written. On the open page, every entry up to and including the entry mark, in the
+ * page's order, counts as committed, so an entry the source puts before the mark there is never written. The store is
+ * the case's, wrapped to write down the publishes and the discards of positions the run makes, so the test shows it is
+ * the worker that leaves them out, not the store. Each test is the text of a specification (EngineCase) against a
+ * source it scripts.
  */
 @ExtendWith(TestServerExtension.class)
 class CommittedPositionsPinsTest {
@@ -80,13 +81,14 @@ class CommittedPositionsPinsTest {
         return calls;
     }
 
-    // the second run of the same list discards 1 and 2 instead of publishing them: the topic holds them once
+    // the second run of the same list leaves 1 and 2 out: the store is told nothing of them, and the topic holds them
+    // once
     @Test
     @Timeout(60)
     void thatASecondRunOfTheSameListDiscardsWhatTheTopicHolds() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             assertEquals(List.of("publish committed 1", "publish committed 2"), sorted(run(engineCase, "1", "2")));
-            assertEquals(List.of("discard committed 1", "discard committed 2"), sorted(run(engineCase, "1", "2")));
+            assertEquals(List.of(), sorted(run(engineCase, "1", "2")));
 
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
             assertEquals(List.of("GET /items", "GET /items"), engineCase.source().lines());
@@ -114,7 +116,7 @@ class CommittedPositionsPinsTest {
             run(engineCase, "1", "2");
             List<String> calls = run(engineCase, "0", "1", "2");
 
-            assertEquals(List.of("discard committed 1", "discard committed 2", "publish committed 0"), sorted(calls));
+            assertEquals(List.of("publish committed 0"), sorted(calls));
             assertEquals(List.of("1", "2", "0"), engineCase.positions(TOPIC));
         }
     }
@@ -127,7 +129,7 @@ class CommittedPositionsPinsTest {
             run(engineCase, "1", "2");
             List<String> calls = run(engineCase, "1", "3");
 
-            assertEquals(List.of("discard committed 1", "publish committed 3"), sorted(calls));
+            assertEquals(List.of("publish committed 3"), sorted(calls));
             assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
         }
     }

@@ -90,8 +90,9 @@ class HostLimiterTest {
         return engineCase.source().requests().stream().filter(request -> request.path().startsWith(prefix)).toList();
     }
 
-    // the limits a run's events told, in the order told
+    // the limits a run's events told, in the order told, each with the limit it replaced
     static final class Limits implements EngineObserver {
+        final List<Integer> from = Collections.synchronizedList(new ArrayList<>());
         final List<Integer> to = Collections.synchronizedList(new ArrayList<>());
         final List<String> paused = Collections.synchronizedList(new ArrayList<>());
         final List<String> blocked = Collections.synchronizedList(new ArrayList<>());
@@ -113,7 +114,10 @@ class HostLimiterTest {
         @Override
         public void limitChanged(HostEvent host, int from, int to, String why) {
             if (host.host().equals("source.test")) {
-                this.to.add(to);
+                synchronized (this) {
+                    this.from.add(from);
+                    this.to.add(to);
+                }
             }
         }
 
@@ -130,7 +134,10 @@ class HostLimiterTest {
 
     // A host that takes 3 at once, answering in 20 ms when idle, and 503 to a fourth: dc starts at its 6 threads, cuts
     // on the first 503s, and settles where the host answers: after the first third of the run, few requests come
-    // above the capacity, and the last limit told is in a band below it
+    // above the capacity, and every cut after the first lands in a band below it. Once cut, the limit passes the
+    // capacity only by the one a clean window adds, a probe, which the host's 503s cut; a probe the run ends in stands,
+    // as the last entries are too few to press the host. Where the run ends among the windows is a matter of time, so
+    // the band is read from the cuts and the probes, not from the last limit told
     @Test
     @Timeout(120)
     void thatTheLimitSettlesInABandBelowTheCapacity() throws Exception {
@@ -153,9 +160,20 @@ class HostLimiterTest {
             long above = settled.stream().filter(request -> request.inFlight() > 3).count();
             assertTrue(above * 10 <= settled.size(), "at most a tenth above the capacity once settled: " + above
                     + " of " + settled.size());
-            assertFalse(limits.to.isEmpty(), "the limit was cut");
-            int last = limits.to.getLast();
-            assertTrue(last >= 1 && last <= 3, "the last limit is in a band below the capacity: " + limits.to);
+            List<Integer> from;
+            List<Integer> to;
+            synchronized (limits) {
+                from = List.copyOf(limits.from);
+                to = List.copyOf(limits.to);
+            }
+            List<Integer> cuts = IntStream.range(0, to.size()).filter(i -> to.get(i) < from.get(i)).boxed().toList();
+            assertFalse(cuts.isEmpty(), "the limit was cut: " + to);
+            for (int cut : cuts.subList(1, cuts.size())) {
+                assertTrue(to.get(cut) >= 1 && to.get(cut) <= 3, "every later cut is to a band below the capacity: "
+                        + from + " to " + to);
+            }
+            assertTrue(to.subList(cuts.getFirst(), to.size()).stream().allMatch(limit -> limit <= 3 + 1),
+                    "once cut, the limit passes the capacity only by a probe: " + from + " to " + to);
         }
     }
 
