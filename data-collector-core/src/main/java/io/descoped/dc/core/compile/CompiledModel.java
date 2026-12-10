@@ -109,8 +109,6 @@ public record CompiledModel(CompiledQueries queries, List<Diagnostic> diagnostic
         if (!hasErrors(diagnostics)) {
             diagnostics.addAll(ModelVariables.check(model, Map.copyOf(parameters)));
         }
-        // the last, so that every other check of a connector's text is given first
-        diagnostics.addAll(ConnectorChecks.notBuilt(model));
         return new CompiledModel(table.queries(), diagnostics);
     }
 

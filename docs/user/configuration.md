@@ -426,6 +426,16 @@ they work in a crawl.
 | `data.collector.limits.crawl-default.at-once` | `2` | The most attempts at once at a host of a crawl's scope that the text declares no limits for. | `4` |
 | `data.collector.limits.crawl-default.spacing` | `PT0.5S` | The least time between two starts at such a host. | `PT1S` |
 
+### Connectors
+
+These keys are read by each run of a [connector](../language/README.md#connectors), when it starts.
+
+| Key | Default | Meaning | Example |
+|---|---|---|---|
+| `data.collector.walk.checkpoint-records` | `256` | The records of a walk's commits after which its state is written whole to the page topic, so a later run reads no further back. One is also written when the commits since the last wrote as much as the whole state, and at the end of each pass. At least 1. | `1000` |
+| `data.collector.walk.checkpoint-bytes` | `1048576` | The most bytes of one record of such a checkpoint: a larger state takes more records. At least 1. | `4194304` |
+| `data.collector.connector.<name>.*` | none | The keys of the connector `<name>`'s own, which it reads with `.<name>.` and before taken off; it reads no other key. Its documentation names them. | `data.collector.connector.catalog.page-size=50` |
+
 ### The browser fetcher and Chromium
 
 The fetcher `browser` reads these keys when a run first uses it. At least one of the two lists of endpoints is set.

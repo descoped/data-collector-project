@@ -199,6 +199,7 @@
   ],
   "reserved": [],
   "codes": [
-    {"code": "catalog.out-of-range", "meaning": "A number of megabytes above 1000."}
+    {"code": "catalog.out-of-range", "meaning": "A number of megabytes above 1000."},
+    {"code": "catalog.reset", "meaning": "The catalog refused a link of a shelf: the shelf is listed again from its start."}
   ]
 }

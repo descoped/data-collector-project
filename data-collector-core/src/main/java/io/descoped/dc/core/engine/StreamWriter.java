@@ -1,6 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.StoredMessage;
 import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.ArrayDeque;
@@ -8,7 +9,9 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -98,14 +101,76 @@ final class StreamWriter {
      * done, and it is written once every slot before it is.
      *
      * @param record the record
+     * @return the record's slot, which tells when it is written
      * @throws IllegalStateException if a publish was refused before
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void record(PageRecord record) {
+    RecordSlot record(PageRecord record) {
         RecordSlot slot = record();
         slot.record(record);
         done(slot);
+        return slot;
+    }
+
+    /**
+     * Does what must see the stream hold still: no slot is released and no record written while it runs. A walk reads
+     * its page topic back so, as no record is written meanwhile.
+     *
+     * @param what what to do
+     * @param <T>  what it gives
+     * @return what it gave
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    <T> T held(Held<T> what) throws InterruptedException {
+        synchronized (lock) {
+            control.check();
+            return what.get();
+        }
+    }
+
+    /**
+     * What runs while the stream holds still ({@link #held}).
+     *
+     * @param <T> what it gives
+     */
+    @FunctionalInterface
+    interface Held<T> {
+        /**
+         * Does it.
+         *
+         * @return what it gives
+         * @throws InterruptedException when the thread is interrupted while it reads
+         */
+        T get() throws InterruptedException;
+    }
+
+    /**
+     * The id of the page topic's last record as the store holds it now. Called while the stream holds still
+     * ({@link #held}), so no record is being written.
+     *
+     * @return the id, or {@code null} when the page topic has none
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    UUID lastRecordId() throws InterruptedException {
+        UUID[] id = new UUID[1];
+        contentStore.last(topic + "-pages", message -> id[0] = message.id());
+        return id[0];
+    }
+
+    /**
+     * Reads the records of the page topic between two of them, by their ids: those after the record {@code from} (all
+     * from the first when it is {@code null}) to the record {@code to}. Nothing is written. Called while the stream
+     * holds still ({@link #held}), or before anything is written.
+     *
+     * @param from the id of the record before the first one read, or {@code null}
+     * @param to   the id of the last record read
+     * @param each given each record
+     * @throws InterruptedException  when the thread is interrupted while it waits for a record
+     * @throws IllegalStateException when the page topic cannot be read to the record
+     */
+    void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
+        contentStore.read(topic + "-pages", from, to, each);
     }
 
     /**

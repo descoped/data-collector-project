@@ -1,6 +1,7 @@
 package io.descoped.dc.core.connector;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
+import io.descoped.dc.api.connector.Walk;
 import io.descoped.dc.api.grammar.FeatureGrammar;
 import io.descoped.dc.api.grammar.Field;
 import io.descoped.dc.api.grammar.Line;
@@ -34,8 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * dc's checks of a connector's block, on texts of the test connector {@code catalog 1}: no value reads a secret, a
  * setting or a call only in its hidden slot, directly or through a parameter; the connector's own problems at the
- * place of their line, with a code its words declare, and a broken provider's reported as such; and every connector
- * refused until dc runs one.
+ * place of their line, with a code its words declare, and a broken provider's reported as such; and a connector alone
+ * in its specification, with a source.
  */
 class ConnectorChecksTest {
 
@@ -185,11 +186,25 @@ class ConnectorChecksTest {
     }
 
     @Test
-    void everyConnectorIsRefusedUntilDcRunsOne() {
-        List<Diagnostic> diagnostics = ConnectorChecks.notBuilt(model("all", "100", "\"t\"", CONNECTORS));
-        assertEquals(List.of(ConnectorCodes.NOT_BUILT), codes(diagnostics));
-        assertEquals(BOOKS, diagnostics.getFirst().address());
-        assertTrue(diagnostics.getFirst().isError());
+    void aConnectorIsTheOneFunctionOfItsSpecificationAndHasASource() {
+        String text = TEXT.formatted("all", "100", "\"t\"");
+        assertEquals(List.of(), ConnectorChecks.check(read(text), CONNECTORS));
+
+        List<Diagnostic> beside = ConnectorChecks.check(read(text.replace("  catalog books {",
+                "  get other \"https://catalog.test/other\" {\n  }\n\n  catalog books {")), CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.NOT_ALONE), codes(beside));
+        assertEquals(BOOKS, beside.getFirst().address());
+        assertTrue(beside.getFirst().isError());
+
+        List<Diagnostic> sourceless = ConnectorChecks.check(read(text.replace("  source \"https://catalog.test\"\n",
+                "")), CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.NO_SOURCE), codes(sourceless));
+    }
+
+    private static Specification read(String text) {
+        ReadResult read = SpecificationReader.read("catalog.dc", text, TestFeatures.of(CONNECTORS).language());
+        assertEquals(List.of(), read.diagnostics());
+        return read.specification();
     }
 
     @Test
@@ -230,6 +245,11 @@ class ConnectorChecksTest {
             @Override
             public List<Problem> check(Connector connector) {
                 return check.apply(connector);
+            }
+
+            @Override
+            public Walk walk(Connector connector) {
+                return catalog.walk(connector);
             }
         };
         ConnectorProviders connectors = ConnectorProviders.of(List.of(provider));

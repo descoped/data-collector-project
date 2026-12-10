@@ -1,6 +1,7 @@
 package io.descoped.dc.test.connector;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
+import io.descoped.dc.api.connector.Walk;
 import io.descoped.dc.api.grammar.Block;
 import io.descoped.dc.api.grammar.Code;
 import io.descoped.dc.api.grammar.FeatureGrammar;
@@ -29,8 +30,10 @@ import static io.descoped.dc.api.grammar.Part.slot;
 /**
  * A test connector, {@code catalog 1}, on the plug-in API alone, as a plug-in writes one: the words of a made-up
  * catalog of books, a word of every kind of slot, an option, choices, repeats, a block of its own, a hidden slot, the
- * login line it takes from {@code auth}, and a check of its own with one code. It reads nothing: dc does not run a
- * connector yet. A deployment registers it, as the samples do in their test resources.
+ * login line it takes from {@code auth}, and a check of its own with one code. It walks the made-up catalog of
+ * {@link CatalogSource} ({@link CatalogWalk}): shelves as parts, books page by page, content and pages fetched at once,
+ * a shelf started over on a {@code 410} ({@link #RESET}). A deployment registers it, as dc's tests do in their test
+ * resources.
  *
  * <pre>
  * catalog books {
@@ -56,6 +59,12 @@ public final class CatalogConnector implements ConnectorProvider {
      * The code of its own check: a number of megabytes above {@link #MOST_MB}.
      */
     public static final String OUT_OF_RANGE = "catalog.out-of-range";
+
+    /**
+     * The code a walk restarts a shelf with: the catalog refused a link of the shelf, and the shelf is listed again
+     * from its start.
+     */
+    public static final String RESET = "catalog.reset";
 
     /**
      * The most megabytes the line {@code files} takes.
@@ -116,7 +125,9 @@ public final class CatalogConnector implements ConnectorProvider {
                 Word.of("tag", NAME, "content", 2, "A tag the catalog's requests send, which may come from the"
                         + " operator's configuration.", sign("("), hidden("tag", SlotKind.VALUE, "tag"), sign(")")));
         return new FeatureGrammar(blocks, words, List.of(new Taken(TakenWord.AUTH, NAME, 0)),
-                List.of(new Code(OUT_OF_RANGE, "A number of megabytes above " + MOST_MB + ".")));
+                List.of(new Code(OUT_OF_RANGE, "A number of megabytes above " + MOST_MB + "."),
+                        new Code(RESET, "The catalog refused a link of a shelf: the shelf is listed again from its"
+                                + " start.")));
     }
 
     @Override
@@ -130,5 +141,10 @@ public final class CatalogConnector implements ConnectorProvider {
             }
         }
         return problems;
+    }
+
+    @Override
+    public Walk walk(Connector connector) {
+        return new CatalogWalk(connector);
     }
 }

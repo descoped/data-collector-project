@@ -31,8 +31,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `crawl`, `journey` or `auth` that dc does not read is refused at the `uses` line before anything else is checked.
 - A connector is a kind of feature whose words the parser reads by their tables: its name is the word of a function,
   `name id { ... }`, and its other words stand in its own blocks alone, where they may be words of other features.
-  One grammar reads and prints every connector. A text that does not name a connector reads as without it. No plug-in
-  brings one yet.
+  One grammar reads and prints every connector. A text that does not name a connector reads as without it.
 - The plug-in API has a connector's language half: `ConnectorProvider` (`io.descoped.dc.api.connector`), its words as
   data (`io.descoped.dc.api.grammar`) and the model's `Connector` (`io.descoped.dc.api.model.connector`), whose lines
   are a tree of values a connector reads by the names of its slots. The reader and the printer read and print a
@@ -45,13 +44,25 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   of a broken provider (`connector.unknown-code`, `connector.unknown-line`, and `connector.check-failed` for a check
   that throws, shown by the class of the failure alone). It checks every line of a model built in code against the
   connector's words (`connector.unknown-word`, `connector.unknown-slot`, `connector.no-block`), and the values of every
-  line. dc does not run a connector yet: the
-  check refuses each (`connector.not-built`), and a dry run refuses one. The test connector `catalog 1` is in
+  line. A connector is the one function of its specification, beside its logins (`connector.not-alone`), and its
+  specification has a source (`connector.no-source`). A dry run refuses one. The test connector `catalog 1` is in
   data-collector-testutils.
+- dc runs a connector. Its provider gives a `Walk` (`ConnectorProvider.walk`), which walks the source through a
+  `WalkContext`: it fills the values of its block, sends `Ask`s and reads their `Answer`s, asks for the places of its
+  entries in the stream (`StreamSlot`) and commits its state by part (`PartChanges`, `WalkState`), with work at once on
+  dc's threads (`WalkTasks`). dc sends every request, with the block's login, the host's limits and budget, the
+  address guard and the redirects, and only to the source's origin or one the login lists (`connector.origin`), with
+  no header of the walk's that would carry a credential (`connector.header`). dc writes the stream and the walk's
+  records in `<topic>-pages` (`pass`, `walk` at each commit, `checkpoint` and `end`): a run that stopped goes on from
+  the last commit and writes each position once, a part the source started over (`WalkContext.restarted`) writes
+  none again that the pass wrote, and the next pass starts from the state the last one left. A walk that breaks a rule
+  fails the run with its code (`connector.position`, `.batch`, `.part`, `.state`, `.open-slot`, `.thread`). New keys:
+  `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
+  `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`).
 - `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
-  accepted beside dc's, its document, texts that use every word and print back to themselves, its codes, conflicts
-  refused, secrets and settings kept dc's, no value in a message or a log, a minor that only adds, and no other text
-  changed. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
+  accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
+  walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
+  that only adds, and no other text changed. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
   ones, so their words are checked before they are installed.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,

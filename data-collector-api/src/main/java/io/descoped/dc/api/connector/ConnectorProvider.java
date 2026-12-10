@@ -19,9 +19,9 @@ import java.util.List;
  * of another feature, stops the provider from being installed, with an error that names both. A text that does not
  * name it reads as if it were not there.
  * <p>
- * This is the half of a connector that the language needs: its words and its own check. How it runs comes with the
- * first connector that runs; until then dc refuses to run a specification with a connector
- * ({@code connector.not-built}).
+ * It runs as a walk ({@link #walk}): the connector decides what to ask its source next and what to keep, and dc
+ * sends every request, writes the stream and keeps the state of the walk ({@link WalkContext}). A specification with a
+ * connector has it as its one function, beside its logins, and has a source.
  * <p>
  * A provider is a service: it is registered with {@code provides} in its {@code module-info.java} and in
  * {@code META-INF/services}, and it has a public constructor without parameters. Its methods are cheap, do no I/O and
@@ -79,4 +79,13 @@ public interface ConnectorProvider {
     default List<Problem> check(Connector connector) {
         return List.of();
     }
+
+    /**
+     * The walk of one run of a connector's function: cheap, with no I/O, as every method of a provider; the walk does
+     * its work when dc runs it ({@link Walk#run}).
+     *
+     * @param connector the function of the connector, as the text wrote it, checked
+     * @return the walk
+     */
+    Walk walk(Connector connector);
 }

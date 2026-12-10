@@ -47,8 +47,9 @@ rest is not exported.
 |---|---|
 | `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), `CrawlChecks`, `HiddenValues` (what a crawl's and a journey's checks share) and the code classes (`LimitCodes`, `VariableCodes`, `CrawlCodes`, `FunctionCodes`, `SignerCodes`, `FetchCodes`). |
 | `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. |
-| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
+| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `WalkLoop`, `WalkSettings`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
 | `journey` | The journey: `JourneyRun`, which `ModelEngine` makes and `Functions` calls through `engine.StartRun`, `JourneyChecks` and `JourneyCodes`. It takes from `engine` and `compile`; the engine names it only in `ModelEngine`. |
+| `connector` | The connectors: `ConnectorProviders`, `ConnectorTables`, `ConnectorChecks`, `ConnectorValues`, `ConnectorCodes`, and `ConnectorRefusedException`, the rules a walk's calls are held to. |
 | `crawl` | What a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
 | `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Spending`, `UnitWindow`, `BudgetHeaders`, `Leases`, `Allotments`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
 | `http` | The client: `Client`, `Request`, `Response`, the delegates of `java.net.http`, `HostMappingClient`, `ObservedClient`, `AddressGuard`, `HeaderDefaults`, `HttpStatus`. |
@@ -697,6 +698,60 @@ A dry run refuses a journey. How an operator runs one is in [logins](../user/log
 Tests: `compile/JourneyChecksTest`; `JourneyRunTest` in data-collector-samples (`engine`), against the scripted
 Chromium of the test harness; `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 
+## A connector's walk
+
+A connector's function is the one function of its specification, and its run is `WalkLoop`, made in
+`ModelEngine.parts` with the provider and the codes of its words; `Functions` runs it as the start, as it runs a
+crawl. The walk (`ConnectorProvider.walk`) runs on the run's thread, and `WalkLoop` is its `WalkContext`
+([a connector's run](plugins.md#a-connectors-run)).
+
+**A request** of the walk is a model `Request` made for the ask: its URL and each header's value are names the request
+fills (`${url}`, `${h0}`, ...), so no value the walk gives is ever read as a template, a setting or a call. It is sent
+by `RequestSender.sendForConnector` as any request of `api` is: with the login of the block, the source's headers and
+signer, the host's gate and budget, the address guard, the redirects one hop at a time and the most of a body. The
+answers it accepts are the `2xx`, `304`, and the `4xx` but `429` (and `401` when the block has a login), so a busy or
+failing source is dc's to wait for, and every other answer is the walk's.
+
+**The records** of a walk are under one key, the hash of `walk` and the function's id, in layout 1:
+
+| Kind | When | Its content |
+|---|---|---|
+| `pass` | before the first entry of a new pass | its mark: the pass, the connector, and `start` or `end` (after a pass that ended) |
+| `walk` | at each commit, after the batch's entries | `walk`: the parts the commit changed (a removed part `null`) and the hashes of the batch's positions; its mark names the parts the source started over in the batch (`restarts`) |
+| `checkpoint` | every `data.collector.walk.checkpoint-records` walk records (256), when the commits since the last wrote as many bytes as the whole state (and 1 MiB at least), and at the end of each pass | `checkpoint`: every part, over as many records as `data.collector.walk.checkpoint-bytes` (1 MiB) needs |
+| `end` | after the last entry of a pass | its mark |
+
+Every record falls between two batches, so the entries after the last record are the batch that was not committed;
+that is why a restart is in the next `walk` record and not a record of its own. The summary of the key, in every
+record's state, holds the pass, whether it ended, the page topic's last record before the pass (`passAfter`) and,
+from the first checkpoint, where the latest one starts (`PageTopic` anchors it to the page topic's last message when
+its first record is written).
+
+**A run starts** from what the page topic holds (`TopicState`): with no record it starts pass 1; with one of another
+key, it fails. It reads the records from the latest checkpoint to the last (`StreamWriter.readPages`), the parts of the
+checkpoint and then of each `walk` record after it, so a run reads no more than one checkpoint and the records after
+it. A pass that ended starts the next pass with those parts; one that did not goes on, and the positions the topic
+holds after its last record, the batch that was not committed, are skipped once each when the walk asks for them
+again.
+
+**A restart** (`restarted`) reads the `walk` records of the pass that changed the part, from `passAfter` to the last
+record, under the writer's lock, and skips once each position their hashes name, of the batches not yet written and of
+the batch the walk is in.
+
+**The rules.** Each call of the walk is held to the rules of `ConnectorRefusedException`, and a call that breaks one
+throws it with its `connector.*` code, which fails the run. The places, the commits and the restarts are of the walk's
+thread; its work at once (`WalkTasks`) runs in a `TaskGroup` of its own, each piece taking a place of the run
+(`Places`) on its own thread, once it starts, so work the group never starts holds none. The task's `limit` counts the
+places the walk asks for; at the limit the walk ends without the end of its pass, which the next run goes on with.
+
+The walk's settings are `data.collector.walk.checkpoint-records` and `data.collector.walk.checkpoint-bytes`
+(`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`.
+
+Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connector`), where the test connectors are
+registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
+position on one place and four, a shelf started over, checkpoints of every size, the rules, with `catalog 1` and the
+probe of `ProbeConnector`).
+
 ## The dry run
 
 `DryRun` tries one request function, one page of a feed, or one entry of a crawl against a saved response, with
@@ -716,7 +771,7 @@ The `Rehearsal` is the engine's one seam for it, `null` in a run:
 
 A dry run refuses (`DryRunRefusedException`) an argument missing for a parameter of the function or one it does not
 take, a feed whose start is a request without its paging value,
-a function with a `process` step, a saved status its `retry while` would send again, and a journey. The endpoint is in
+a function with a `process` step, a saved status its `retry while` would send again, a journey and a connector. The endpoint is in
 [the REST API](../user/rest-api.md).
 
 Tests: `DryRunTest`, `DryRunGoldenTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,

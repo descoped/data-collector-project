@@ -49,6 +49,7 @@ The code has some words of its own:
 | [listing](../glossary.md#listing) | An `items` step as a run reaches it, with a key of its call path (`Listing`); it writes a `pass` record before its first entry, a `page` record after each page a feed keeps, and an `end` record after its last entry. |
 | record | A message of `<topic>-pages`, in layout 1 (`RecordPosition`, `PageTopic`): its position numbers it and names its kind and key; its mark holds its fields and the state of every key. |
 | [frontier](../glossary.md#frontier) | The URLs a crawl has seen and will fetch, in order (`Frontier`). |
+| walk | A connector's run (`Walk`, run by `WalkLoop`): a `pass` record before its first entry, a `walk` record at each commit of a batch, a `checkpoint` of its state and an `end` record after its last entry. |
 | [gate](../glossary.md#gate), place | The host limiter's door for one host (`Gate`); every attempt of a request takes a place at the gate of its host and gives it back. |
 | provider | A class that implements a service of the plug-in API, found through `Providers`. |
 
@@ -324,10 +325,10 @@ takes `api`'s request words); the word stays its owner's. [The language in code]
 The stream has guarantees that no plug-in, thread or timing can break: one message per position, in the source's
 order, each position once, also after a resume, and nothing after a refused publish. `StreamWriter` is the one
 writer: nothing else of the engine calls a method of the content store that writes. A record of `<topic>-pages`, a
-listing's `pass`, a feed's `page`, a listing's `end` or a crawl's commit record, is a slot of the writer like an
+listing's `pass`, a feed's `page`, a listing's `end`, a crawl's commit record or a walk's record, is a slot of the writer like an
 entry (`RecordSlot`), written in the stream's order. A feed keeps a page in `<topic>-pages` only when it is complete,
 and no entry of a page is published before the record of the page before it, so the topic is never more than one page
-past its last record, the open page. A later run resumes each listing by its own records (`TopicState`, `Listing`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
+past its last record, the open page. A later run resumes each listing by its own records (`TopicState`, `Listing`). A crawl does the same with batches of 16 and commit records, and a connector's walk with the batches it commits. [The engine](engine.md) has
 resume and the crawl's frontier; [the concepts](../user/concepts.md) have the guarantees as a user meets them.
 
 ### Structured concurrency on virtual threads

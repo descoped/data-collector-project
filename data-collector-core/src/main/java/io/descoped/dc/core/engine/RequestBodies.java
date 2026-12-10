@@ -188,6 +188,17 @@ final class RequestBodies {
     }
 
     /**
+     * A body a connector's walk gave, as it gave it: the body keeps the array.
+     *
+     * @param bytes       the body
+     * @param contentType its {@code Content-Type}
+     * @return the body
+     */
+    static Body raw(byte[] bytes, String contentType) {
+        return new Body(new InPlace(bytes), contentType, bytes);
+    }
+
+    /**
      * The body of a form dc made itself: a token request of an {@code oauth} login.
      *
      * @param bytes the form, encoded; the body keeps the array, which is wiped when its request is over

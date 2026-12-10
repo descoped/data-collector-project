@@ -39,8 +39,9 @@ import java.util.function.Predicate;
  * which it finds by identity among the lines it gave, with the code the problem gives, which must be one the
  * connector's words declare ({@link ConnectorCodes#UNKNOWN_LINE}, {@link ConnectorCodes#UNKNOWN_CODE} for a broken
  * provider, and {@link ConnectorCodes#CHECK_FAILED} when its check throws or gives no list, with the class of the
- * failure alone). A message of dc's names a value by its slot and line, never by what it holds. dc does not run a
- * connector yet: {@link #notBuilt(Specification)} refuses each.
+ * failure alone). A message of dc's names a value by its slot and line, never by what it holds. A connector is the one
+ * function of its specification, beside its logins ({@link ConnectorCodes#NOT_ALONE}), and its specification has a
+ * source ({@link ConnectorCodes#NO_SOURCE}).
  */
 public final class ConnectorChecks {
 
@@ -56,13 +57,14 @@ public final class ConnectorChecks {
      *
      * @param model      the model, whose uses names each connector it has
      * @param connectors the connectors dc has
-     * @return the errors, connector by connector: its values in the order written, then its own check's; empty when
-     * the model has no connector
+     * @return the errors, connector by connector: whether it is alone and has a source, its values in the order
+     * written, then its own check's; empty when the model has no connector
      */
     public static List<Diagnostic> check(Specification model, ConnectorProviders connectors) {
         ConnectorChecks checks = new ConnectorChecks(model);
         for (Function function : model.functions().values()) {
             if (function instanceof Connector connector) {
+                checks.alone(connector);
                 Optional<ConnectorProvider> provider = connectors.find(connector.feature());
                 Optional<FeatureGrammar> grammar = connectors.grammar(connector.feature());
                 if (provider.isPresent() && grammar.isPresent()) {
@@ -73,22 +75,19 @@ public final class ConnectorChecks {
         return List.copyOf(checks.diagnostics);
     }
 
-    /**
-     * Refuses each connector of a model: dc does not run one yet.
-     *
-     * @param model the model
-     * @return an error for each connector; empty when the model has none
-     */
-    public static List<Diagnostic> notBuilt(Specification model) {
-        List<Diagnostic> diagnostics = new ArrayList<>();
-        for (Function function : model.functions().values()) {
-            if (function instanceof Connector connector) {
-                diagnostics.add(Diagnostic.error(ConnectorCodes.NOT_BUILT, StepAddress.of(connector.id()), null,
-                        "The function " + connector.id() + " is of the connector " + connector.feature() + ", which"
-                                + " dc reads and checks, and does not run yet"));
-            }
+    // a connector is the one function of its specification, beside its logins, and its specification has a source
+    private void alone(Connector connector) {
+        StepAddress at = StepAddress.of(connector.id());
+        if (model.functions().size() > 1) {
+            error(ConnectorCodes.NOT_ALONE, at, null, "The function " + connector.id() + " is of the connector "
+                    + connector.feature() + ", which is the one function of its specification: its logins stand"
+                    + " beside it, and no other function");
         }
-        return diagnostics;
+        if (model.source() == null) {
+            error(ConnectorCodes.NO_SOURCE, at, null, "The function " + connector.id() + " is of the connector "
+                    + connector.feature() + ", whose requests go to the source's origin: the specification has no"
+                    + " source");
+        }
     }
 
     private void connector(Connector connector, ConnectorProvider provider, FeatureGrammar grammar) {

@@ -46,6 +46,16 @@ public record RecordPosition(long n, String kind, String key) {
      */
     public static final String COMMIT = "commit";
 
+    /**
+     * A walk's commit: the batch before it, and the parts of the walk's state it changed.
+     */
+    public static final String WALK = "walk";
+
+    /**
+     * A walk's checkpoint: every part of its state, in one record or more.
+     */
+    public static final String CHECKPOINT = "checkpoint";
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String LAYOUT_FIELD = "layout";
     private static final String N = "n";

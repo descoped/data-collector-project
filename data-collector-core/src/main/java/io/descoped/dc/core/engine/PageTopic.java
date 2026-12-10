@@ -21,7 +21,11 @@ import java.util.UUID;
  * record holds the whole state and a run reads no other ({@link TopicState}). A key's summary holds, from its
  * {@code pass} record on, where its pass started ({@value #SINCE}, the {@code streamAt} of that record), so a later
  * pass that replaces it knows what it wrote; the summary a record gives its key replaces the one before, the open
- * entry of the key with it. Paging values and the like are in the
+ * entry of the key with it. The summary of a walk's key holds, from the last record of its latest checkpoint on, where
+ * that checkpoint starts ({@value #CHECKPOINT}: {@code after}, the id of the page topic's last message before its
+ * first record, which the page topic asks the store for when it writes that record, and {@code n}, the number of that
+ * record), so a run reads the records of the walk from there and no earlier; a checkpoint of several records is named
+ * only once its last is written. Paging values and the like are in the
  * mark, never in the position: no limit of a position touches them, and a store that encrypts its content encrypts
  * them.
  * <p>
@@ -48,6 +52,11 @@ final class PageTopic {
      */
     static final String PASS_AT = "passAt";
 
+    /**
+     * The field of a walk's summary that holds where its latest checkpoint starts in the page topic.
+     */
+    static final String CHECKPOINT = "checkpoint";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ContentStore contentStore;
@@ -57,6 +66,8 @@ final class PageTopic {
     private final long first;
     private ObjectNode state;
     private long last;
+    // where the checkpoint being written starts: the page topic's last message before its first record, and its number
+    private ObjectNode opened;
 
     /**
      * The page topic of a run.
@@ -85,6 +96,7 @@ final class PageTopic {
      */
     RecordPosition write(PageRecord record, long published) {
         RecordPosition position = new RecordPosition(last + 1, record.kind(), record.key());
+        ObjectNode opening = record.checkpoint().opens() ? anchor(position.n()) : opened;
         ObjectNode streamAt = JsonNodeFactory.instance.objectNode();
         streamAt.put("after", after == null ? null : after.toString());
         streamAt.put("count", published);
@@ -105,6 +117,11 @@ final class PageTopic {
                 }
             }
         }
+        if (record.checkpoint().closes() && opening != null) {
+            summary.set(CHECKPOINT, opening.deepCopy());
+        } else if (state.get(record.key()) instanceof ObjectNode before && before.has(CHECKPOINT)) {
+            summary.set(CHECKPOINT, before.get(CHECKPOINT).deepCopy());
+        }
         ObjectNode next = state.deepCopy();
         next.set(record.key(), summary);
         ObjectNode mark = JsonNodeFactory.instance.objectNode();
@@ -118,7 +135,23 @@ final class PageTopic {
                 record.document(), record.info());
         last = position.n();
         state = next;
+        opened = record.checkpoint().closes() ? null : opening;
         return position;
+    }
+
+    // where a checkpoint whose first record is numbered n starts: after the page topic's last message now
+    private ObjectNode anchor(long n) {
+        UUID[] lastId = new UUID[1];
+        try {
+            contentStore.last(topic + "-pages", message -> lastId[0] = message.id());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while the page topic's last record was read", e);
+        }
+        ObjectNode anchor = JsonNodeFactory.instance.objectNode();
+        anchor.put("after", lastId[0] == null ? null : lastId[0].toString());
+        anchor.put("n", n);
+        return anchor;
     }
 
     private static byte[] bytes(ObjectNode mark) {
