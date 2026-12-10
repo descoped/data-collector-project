@@ -43,7 +43,7 @@ The code has some words of its own:
 | `Worker` | One run of one model against one topic, built with `Worker.newBuilder()`. A task of the server is a worker. |
 | compile | `CompiledModel.compile`: the checks of a model and the queries it runs, done once when a worker is built. |
 | `Diagnostic` | One finding of the reader or the compile, with a code (`check.store-outside-items`), a severity and an address in the model (`StepAddress`). |
-| slot | The place of one item in the stream (`Slot`). The one writer releases the slots in the source's order. |
+| slot | The place of one item in the stream (`Slot`), or of a record of the page topic (`RecordSlot`). The one writer releases the slots in the source's order. |
 | [page mark](../glossary.md#page-mark) | The key a complete page of a feed is kept under in `<topic>-pages` (`PageMark`), from which a later run resumes. |
 | commit record | What a crawl writes to `<topic>-pages` when a batch of 16 entries is complete (`CrawlMark`). |
 | [frontier](../glossary.md#frontier) | The URLs a crawl has seen and will fetch, in order (`Frontier`). |
@@ -324,10 +324,11 @@ order, each position once, also after a resume, and nothing after a refused publ
 resume holds for a text with one `items` step whose feed keeps its values; the cases where a later run writes
 positions again, or misses an entry, are in [the odd behaviours](#the-odd-behaviours-the-engine-keeps) and
 [concepts](../user/concepts.md#what-the-stream-guarantees). `StreamWriter` is the one
-writer: nothing else of the engine calls a method of the content store that writes. A feed keeps a page in
-`<topic>-pages` only when it is complete, and no entry of a page is published before the page mark of the page before
-it, so the topic is never more than one page past its last mark. A later run of the same feed starts from the mark
-(`CommittedPositions`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
+writer: nothing else of the engine calls a method of the content store that writes. A record of `<topic>-pages`, a
+page mark or a commit record, is a slot of the writer like an entry (`RecordSlot`), written in the stream's order. A
+feed keeps a page in `<topic>-pages` only when it is complete, and no entry of a page is published before the page
+mark of the page before it, so the topic is never more than one page past its last mark. A later run of the same feed
+starts from the mark (`CommittedPositions`). A crawl does the same with batches of 16 and commit records. [The engine](engine.md) has
 resume and the crawl's frontier; [the concepts](../user/concepts.md) have the guarantees as a user meets them.
 
 ### Structured concurrency on virtual threads

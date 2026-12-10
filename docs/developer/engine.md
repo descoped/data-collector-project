@@ -47,7 +47,7 @@ rest is not exported.
 |---|---|
 | `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), `CrawlChecks`, `JourneyChecks` and the code classes (`LimitCodes`, `VariableCodes`, `CrawlCodes`, `JourneyCodes`, `FunctionCodes`, `SignerCodes`, `FetchCodes`). |
 | `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. |
-| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `PageMark`, `CommittedPositions`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `JourneyRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
+| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `PageMark`, `CommittedPositions`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `JourneyRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
 | `crawl` | What a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
 | `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Leases`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
 | `http` | The client: `Client`, `Request`, `Response`, the delegates of `java.net.http`, `HostMappingClient`, `ObservedClient`, `AddressGuard`, `HeaderDefaults`, `HttpStatus`. |
@@ -215,11 +215,15 @@ A complete page is kept when it has items, the entry limit did not cut it, and a
 (`FeedLoop.isKept`). A kept page's document goes to `<topic>-pages` under its `PageMark`. A failed page fails the feed,
 in a `CompletionException`, when it is the oldest page not complete.
 
-**The gate.** A page asked for before the page before it is complete gets a gate in the stream before its entries
-(`StreamWriter.gate()`): a slot that stores nothing. The feed opens the gate when the page before is complete, after its
-mark is written or once it is known not to be kept. So no entry of a page is published before the mark of the page
-before it, and the stream is never more than one page past the last mark. Only the page boundary waits: the entries
-of a page are published as they are done, and the pages after it are still read ahead.
+**Records are slots of the writer.** A record dc writes to `<topic>-pages`, a page's mark or a crawl's commit
+record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and before every entry after
+it. When the feed asks for a page before the page before it is complete, it puts that page's record slot in the stream
+first (`StreamWriter.record()`), and the entries of the new page come after it. When the page before is complete, the
+feed writes its mark into the slot (`StreamWriter.write`), or leaves it empty when the page is not kept, tells that the
+page is complete, and marks the slot done: then the entries behind it are published. A page whose next page was not
+asked for yet writes its mark at once (`StreamWriter.record(...)`). So no entry of a page is published before the mark
+of the page before it, and the stream is never more than one page past the last mark. Only the page boundary waits:
+the entries of a page are published as they are done, and the pages after it are still read ahead.
 
 ```mermaid
 sequenceDiagram
@@ -230,12 +234,12 @@ sequenceDiagram
     F->>P1: start (paging value from the mark or the start)
     P1->>W: slots of its items, in order
     P1-->>F: items counted, next read
-    F->>W: gate()
-    F->>P2: start, its slots behind the gate
+    F->>W: record(): the slot of page 1's record
+    F->>P2: start, its slots behind the record's slot
     P1->>W: items done, released and published
     P1-->>F: complete
-    F->>W: page(mark of page 1, document)
-    F->>W: open(gate)
+    F->>W: write(slot, mark of page 1, document)
+    F->>W: done(slot)
     P2->>W: items done, released and published
 ```
 
@@ -256,9 +260,9 @@ not write again:
 - In the first page the run reads that holds the last committed entry, the entries up to and including it, in the
   page's order.
 
-Positions are compared by equality and page order only, never sorted. The pages are not searched further: the gate
-leaves the last committed entry in the page at the mark or in the page after it. A skipped entry still runs its steps
-and holds its slot; the writer discards its content.
+Positions are compared by equality and page order only, never sorted. The pages are not searched further: the
+record slots leave the last committed entry in the page at the mark or in the page after it. A skipped entry still
+runs its steps and holds its slot; the writer discards its content.
 
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
@@ -273,14 +277,17 @@ a mark too long), `CommittedPositionsPinsTest`, `engine/CommittedPositionsTest`,
 1. Each item has a `Slot`, made in the order its page gives the items, and pages in the order they come.
 2. What an item stores is buffered at its position at once. The item is done when its steps are.
 3. A slot is released when it and every slot before it are done, so the stream is in the source's order whatever
-   order the items end in. The slots released together are published in one `publish`. A slot that stored nothing is
-   no message and holds nothing back. A committed position is discarded in place of published.
+   order the items end in. The slots released together are published in one `publish`, those between two records in
+   one each. A slot that stored nothing is no message and holds nothing back. A committed position is discarded in
+   place of published.
 4. Once a publish is refused, nothing more is released, and every later item that is done fails. The topic ends before
    the refused positions, never with a gap.
-5. A page document goes to the page topic at once, when its feed keeps it (`page`).
+5. A record of the page topic, a feed's page mark with its page or a crawl's commit record, is a `RecordSlot` in the
+   same queue: written to `<topic>-pages` after every slot before it, and holding back every slot after it until it
+   is done. One that holds no record (a page that is not kept) is passed over.
 
 When the run ends, whatever its status, the worker calls `ContentStore.discard(topic)`, so a later run never publishes
-content of an earlier one. A crawl's commit records are written through the same writer.
+content of an earlier one.
 
 Tests: `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish`, `LeftBehindPinsTest`, `RunPinsTest`.
 
@@ -545,11 +552,13 @@ nothing of has the limits of `data.collector.limits.crawl-default.*`.
    (`SitemapSeed`, `SitemapReader`), each appended when it is in scope, allowed, not seen and F is not full. Each
    16 384 appends are a commit record, the last one `seeded`.
 4. **Batches.** `Frontier.cut` cuts F into batches of 16 by a rule of F's size alone, so a run and a resumed run cut the
-   same batches whatever the timing. The slots of a batch are behind a gate the commit of the batch before opens. An
+   same batches whatever the timing. The slots of a batch are behind the slot of the commit record of the batch
+   before it. An
    entry starts when its batch is cut, a place is free, and it is less than twice the places past the first entry not
    released. Its record (content key `crawl`) is buffered, then its document when the crawl keeps its kind. A batch
    whose every entry is released commits: its `CommitRecord` goes to `<topic>-pages` (content key `commit`) under a
-   `CrawlMark` (`crawl`, `fingerprint`, `commit`), and the next gate opens. The last record says `ended`.
+   `CrawlMark` (`crawl`, `fingerprint`, `commit`), and the entries of the next batch follow. The last record says
+   `ended`.
 5. **Links.** The links of an HTML page (`HtmlLinks`) pass the filters that need no frontier as soon as the page is
    read (`LinkFilter`: canonical form, scope, `nofollow`, robots). The rest get their fate in F's order when the entry
    is released (`CrawlLoop.decided`): seen, too deep or cut. A link that passes is seen at once and appended at its
