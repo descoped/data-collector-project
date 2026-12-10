@@ -48,19 +48,22 @@ public sealed interface Part {
     }
 
     /**
-     * Something the author writes: its kind, which a feature defines ({@link SlotKind}), and its role in the
-     * statement, for people.
+     * Something the author writes: its kind, which a feature defines ({@link SlotKind}), its role in the statement,
+     * for people, and the name a connector reads what was written there by.
      *
      * @param kind the kind, such as {@code name}, {@code string}, {@code value} or {@code query}
      * @param role what it is in the statement, such as {@code the topic}
+     * @param name the name of the slot, unique among the slots of its word, in a word of a connector; {@code null}
+     *             in the tables of the built-in features, whose grammars read the slots by their place
      */
-    record Slot(String kind, String role) implements Part {
+    record Slot(String kind, String role, String name) implements Part {
 
         /**
          * Creates the part.
          *
          * @param kind the kind
          * @param role the role
+         * @param name the name, or {@code null}
          */
         public Slot {
             Objects.requireNonNull(kind, "kind");
@@ -113,11 +116,15 @@ public sealed interface Part {
         /**
          * Creates the part; the list is copied.
          *
-         * @param parts     the parts
+         * @param parts     the parts, one at least
          * @param separator the separator
+         * @throws IllegalArgumentException if there is no part
          */
         public Repeat {
             parts = List.copyOf(parts);
+            if (parts.isEmpty()) {
+                throw new IllegalArgumentException("a repeat repeats one part at least");
+            }
             Objects.requireNonNull(separator, "separator");
         }
     }
@@ -167,7 +174,19 @@ public sealed interface Part {
      * @return the part
      */
     static Part slot(String kind, String role) {
-        return new Slot(kind, role);
+        return new Slot(kind, role, null);
+    }
+
+    /**
+     * A slot with a name, as a connector's words have.
+     *
+     * @param name the name the connector reads it by
+     * @param kind the kind
+     * @param role the role
+     * @return the part
+     */
+    static Part named(String name, String kind, String role) {
+        return new Slot(kind, role, Objects.requireNonNull(name, "name"));
     }
 
     /**

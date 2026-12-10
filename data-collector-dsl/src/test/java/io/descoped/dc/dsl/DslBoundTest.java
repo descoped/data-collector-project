@@ -41,11 +41,9 @@ class DslBoundTest {
     static final String ROOT = "io.descoped.dc.dsl";
     static final Path SOURCES = Path.of("src/main/java/io/descoped/dc/dsl");
 
-    // each feature of the built-in language, but the core, and the features it builds on, as its table says
-    static final Map<String, Set<String>> BUILDS_ON = BuiltIn.LANGUAGE.features().stream()
-            .filter(feature -> !feature.name().equals(CoreFeature.NAME))
-            .collect(Collectors.toMap(Feature::name, feature -> new TreeSet<>(feature.buildsOn()), (a, b) -> a,
-                    TreeMap::new));
+    // each feature of the built-in language, but the core, and the features it builds on, as its table says, and the
+    // package of the one grammar of every connector, which builds on no feature's code
+    static final Map<String, Set<String>> BUILDS_ON = packages();
 
     static final Set<String> SHARED = Set.of("core", "language", "syntax");
 
@@ -177,6 +175,15 @@ class DslBoundTest {
             rootNamed(file).forEach(root -> breaks.add(file.getFileName() + " names the root's " + root));
         }
         assertEquals(List.of(), breaks);
+    }
+
+    private static Map<String, Set<String>> packages() {
+        Map<String, Set<String>> packages = BuiltIn.LANGUAGE.features().stream()
+                .filter(feature -> !feature.name().equals(CoreFeature.NAME))
+                .collect(Collectors.toMap(Feature::name, feature -> new TreeSet<>(feature.buildsOn()), (a, b) -> a,
+                        TreeMap::new));
+        packages.put("connector", Set.of());
+        return packages;
     }
 
     // the files of a package of the module, its package-info apart, which only describes

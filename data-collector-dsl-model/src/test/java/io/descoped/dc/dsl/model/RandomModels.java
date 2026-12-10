@@ -157,8 +157,12 @@ final class RandomModels {
         }
         Map<String, FeatureVersion> uses = new LinkedHashMap<>();
         uses.put("api", FeatureVersion.of(1));
-        used.forEach(feature -> uses.put(feature, random.nextBoolean() ? FeatureVersion.of(1)
-                : new FeatureVersion(1, random.nextInt(3))));
+        used.forEach(feature -> {
+            FeatureVersion version = random.nextBoolean() ? FeatureVersion.of(1)
+                    : new FeatureVersion(1, random.nextInt(3));
+            // a built-in domain in its version: the parser refuses another
+            uses.put(feature, BuiltIn.LANGUAGE.feature(feature) != null ? FeatureVersion.of(1) : version);
+        });
         return new Specification(name(), plain(true), uses, topic, parameters, source, logins, functions,
                 ids.get(random.nextInt(ids.size())));
     }

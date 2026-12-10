@@ -26,6 +26,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   features are `api` (collecting from an API), `auth` (logins), `crawl`, `journey` (steps in a browser), the query
   languages `jq`, `xpath`, `regex` and `css`, and what plug-ins add. A feature or word the line does not name is
   refused.
+- Each word says the minor version of its feature it came in (`since` in the feature's JSON document). A text that
+  names an earlier minor and writes a later word is refused at the word (`spec.later-word`), and a version of `api`,
+  `crawl`, `journey` or `auth` that dc does not read is refused at the `uses` line before anything else is checked.
+- A connector is a kind of feature whose words the parser reads by their tables: its name is the word of a function,
+  `name id { ... }`, and its other words stand in its own blocks alone, where they may be words of other features.
+  One grammar reads and prints every connector. A text that does not name a connector reads as without it. No plug-in
+  brings one yet, and the model has none.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its
@@ -119,7 +126,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   fetchers, functions, request signers (`signed by`), processors, content stores, stores of host state and engine
   observers. `GET /language` lists the features a server has, with a JSON description of each for tools.
 - A Java application can run dc without the server: `SpecificationReader`, `SpecificationCheck`, `Worker` and
-  `DryRun`, with an optional check that refuses destinations of its own choosing.
+  `DryRun`, with an optional check that refuses destinations of its own choosing. It reads a text in the language dc
+  has, `SpecificationCheck.language()`, as the server does; the parser, the formatter, the reader and the printer take
+  the language, and without one read the built-in features.
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).

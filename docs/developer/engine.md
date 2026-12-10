@@ -57,7 +57,7 @@ rest is not exported.
 | `credential` | Credentials: `CredentialStore`, `SecretPlaces`, `SigningKeys`, `HeldToken`, `TypedSecret`. |
 | `query` | The query languages `jq`, `xpath` and `regex`, `QueryLanguages`, `CompiledQueries`, `QueryBindings`, `QueryCodes`. |
 | `signing`, `fetch` | `SignerProviders`, `RequestSigning`; `FetcherProviders`. |
-| `language` | `LanguageFeatures` and `LanguageWords`: the features dc has, and the names no provider may take. |
+| `language` | `LanguageFeatures`: the features dc has, and the one language of them all that a text is read in. |
 | `util` | `OwnThread`, `ConfigurationMap`, `CommonUtils`. |
 
 ## The compile

@@ -178,17 +178,27 @@ The argument is the base URL that stands in for the origin the text names (see
 
 ## Reading a text into the model
 
-`SpecificationReader.read(file, text)` parses the text and turns its syntax tree into the model,
+`SpecificationReader.read(file, text, language)` parses the text and turns its syntax tree into the model,
 `io.descoped.dc.api.model.Specification`. The file is a name only: it is shown in each diagnostic and place, and
-nothing is read from it.
+nothing is read from it. The language is the one dc has, `SpecificationCheck.language()`: the built-in features and
+those of the providers on the module path. `read(file, text)` reads in the built-in language alone, for a tool that
+has no providers.
 
 ```java
 ReadResult read = SpecificationReader.read("events.dc",
-        new String(resource("/events.dc"), StandardCharsets.UTF_8));
+        new String(resource("/events.dc"), StandardCharsets.UTF_8), SpecificationCheck.language());
 if (read.hasErrors()) {
     throw new PlanException(read.diagnostics());
 }
 ```
+
+What an application may rely on in the `Language` (`io.descoped.dc.dsl.language`) it is given is what it reads:
+`features()` and `feature(name)`, each feature's name, version, kind, title and meaning, and its document for tools,
+`FeatureDocument.json(feature)` with `FeatureDocument.fileName(feature)`, as `GET /language` gives them. It passes the
+language on to the reader, the printer and the formatter as it got it. The rest of `Language` is what the parser and
+the printer ask of it (the words of a block, the owner of a word, the words a line starts with), and its constructor
+builds one from tables; neither is part of the embedding API, and both may change before the SDK's first release. A
+`Language` never changes once made: dc makes it once for the installed providers.
 
 A `ReadResult` has a model and its `SourceMap`, or [diagnostics](../glossary.md#diagnostic), never both.
 

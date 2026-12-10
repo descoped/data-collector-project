@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.auth;
 
+import io.descoped.dc.dsl.syntax.ConnectorLine;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.RequestLine;
@@ -14,5 +15,5 @@ import io.descoped.dc.dsl.syntax.Trivia;
  * @param trivia the comments and blank lines around it
  * @param name   the name of the login
  */
-public record RequestAuth(Span span, Trivia trivia, Name name) implements RequestLine, CrawlLine {
+public record RequestAuth(Span span, Trivia trivia, Name name) implements RequestLine, CrawlLine, ConnectorLine {
 }

@@ -22,9 +22,12 @@ import java.util.Objects;
  * @param byDefault  what holds when the block does not have it, or {@code null}
  * @param meaning    what it means, in one sentence
  * @param codes      the codes of the diagnostics about it, besides those of every statement
+ * @param since      the minor version of its feature the word came in, 0 for the first: a text whose {@code uses}
+ *                   line names an earlier minor of the feature does not use it ({@code spec.later-word})
  */
 public record Word(String word, String in, String group, int order, List<Part> follows, boolean required,
-                   boolean repeats, List<String> excludes, String byDefault, String meaning, List<String> codes) {
+                   boolean repeats, List<String> excludes, String byDefault, String meaning, List<String> codes,
+                   int since) {
 
     /**
      * Creates a word; the lists are copied.
@@ -40,6 +43,8 @@ public record Word(String word, String in, String group, int order, List<Part> f
      * @param byDefault its default, or {@code null}
      * @param meaning   its meaning
      * @param codes     its codes
+     * @param since     the minor it came in, 0 or more
+     * @throws IllegalArgumentException if the minor is below 0
      */
     public Word {
         Objects.requireNonNull(word, "word");
@@ -49,5 +54,8 @@ public record Word(String word, String in, String group, int order, List<Part> f
         excludes = List.copyOf(excludes);
         Objects.requireNonNull(meaning, "meaning");
         codes = List.copyOf(codes);
+        if (since < 0) {
+            throw new IllegalArgumentException("a word comes in a minor of 0 or more: " + word + " since " + since);
+        }
     }
 }

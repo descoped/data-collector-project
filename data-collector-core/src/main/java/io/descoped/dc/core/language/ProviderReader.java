@@ -2,6 +2,7 @@ package io.descoped.dc.core.language;
 
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.dsl.BuiltIn;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -11,7 +12,7 @@ import java.util.function.Supplier;
 /**
  * Reads the providers of one kind (fetchers, signers, functions) as features of the language, once each, and refuses
  * what every kind refuses: a provider that fails to give its name, version, meaning or what it gives, a name the text
- * cannot write as a name, a name the language takes ({@link LanguageWords}) or the kind keeps for dc's own, no version
+ * cannot write as a name, a name the language takes ({@code BuiltIn.LANGUAGE.taken}) or the kind keeps for dc's own, no version
  * or no meaning, and a name two providers give. A reader is made for one set of providers and remembers the names it
  * has read; what a kind checks of what its providers give is the kind's own.
  */
@@ -68,7 +69,7 @@ public final class ProviderReader {
             throw new IllegalStateException("A " + kind + " provider's name is not a name: "
                     + provider.getClass().getName() + " gives " + (given == null ? "none" : "'" + given + "'"));
         }
-        if (given.equals(own) || LanguageWords.taken(given)) {
+        if (given.equals(own) || BuiltIn.LANGUAGE.taken(given)) {
             throw new IllegalStateException("A " + kind + " provider's name is "
                     + (own == null ? "" : own + ", dc's own " + kind + ", ") + "a word of the language or the name of"
                     + " one of its features, which no feature may take: '" + given + "' ("

@@ -6,7 +6,6 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignerProvider;
-import io.descoped.dc.core.language.LanguageWords;
 import io.descoped.dc.core.language.ProviderReader;
 
 import java.util.ArrayList;
@@ -27,7 +26,7 @@ import java.util.TreeMap;
  * among them only, so a specification never names a class and nothing is called by reflection. Each provider is a
  * feature of the language, with its version. Two providers of one name, a name of a provider, a signer or an argument
  * that the text cannot write as a name, a provider's name that is a word of the language or the name of one of its
- * features ({@link LanguageWords}), and a signer that adds no header, a header twice, or one whose name HTTP does not
+ * features ({@code BuiltIn.LANGUAGE.taken}), and a signer that adds no header, a header twice, or one whose name HTTP does not
  * allow, are refused: {@link #installed()} throws, with an error that names it, every time it is asked, so no
  * specification is checked or run with the providers in that state.
  */

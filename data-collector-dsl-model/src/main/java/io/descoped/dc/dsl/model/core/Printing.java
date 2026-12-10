@@ -5,6 +5,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.PrintCodes;
 import io.descoped.dc.dsl.model.SourceMap;
 import io.descoped.dc.dsl.syntax.FeatureUse;
@@ -50,10 +51,31 @@ public final class Printing {
     private static final String NAME_RULE = " is not a name of the language: a name is an ASCII letter or '_', then"
             + " ASCII letters, digits, '_' and '-'";
 
+    private final Language language;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
     // the features the text uses, each with the place of its first use
     private final Map<String, StepAddress> used = new LinkedHashMap<>();
     private final Map<String, String> usedField = new LinkedHashMap<>();
+
+    /**
+     * A printing of a model as a language reads it.
+     *
+     * @param language the language
+     */
+    public Printing(Language language) {
+        this.language = language;
+    }
+
+    /**
+     * Whether the language reads a text alone in a query as a name: a name of the language that is not a word of a
+     * query term, a word that starts a statement, {@code true} or {@code false}.
+     *
+     * @param text the text
+     * @return {@code true} when a query reads it as a name
+     */
+    public boolean isNameTerm(String text) {
+        return Tokens.isName(text) && language.isNameTerm(text);
+    }
 
     /**
      * A feature the text uses at a place: a query language, or a provider of a call. The place is found only for the

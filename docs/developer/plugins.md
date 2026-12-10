@@ -134,7 +134,7 @@ where dc has `lines 1.2`, since a minor only adds; a text for a version dc does 
 (`spec.*` codes, [the specification language](../language/README.md)).
 
 A name may not be a word of the core or of `api`, a word kept for later, or the name of a feature dc builds in
-(`io.descoped.dc.core.language.LanguageWords`). A fetcher may not be named `http`, which is dc's own. A query language
+(`Language.taken` of data-collector-dsl). A fetcher may not be named `http`, which is dc's own. A query language
 may not be named `body`, `json-items` or `xml-items`, which are terms of a query. A provider that breaks one of these
 rules, or gives no version or no meaning, makes every check and every run fail with an error that names it, as long
 as it is installed.

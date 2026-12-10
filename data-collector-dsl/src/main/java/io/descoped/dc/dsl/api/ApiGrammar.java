@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.core.Reporter;
 import io.descoped.dc.dsl.core.Token;
 import io.descoped.dc.dsl.core.Token.Kind;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.SyntaxCodes;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.CallArgument;
@@ -855,8 +856,9 @@ public final class ApiGrammar {
     private Term term(String after) {
         Token first = p.peek();
         Word word = first.is(Kind.WORD) ? p.language().word(ApiFeature.QUERY, first.text()) : null;
-        if (word != null) {
-            p.conform(p.language().owner(word).name(), first.span(), "'" + first.text() + "' is a word");
+        // the name of a query language is a word of its own feature, which the term of a language reads below
+        if (word != null && p.language().owner(word).kind() != Feature.Kind.QUERY_LANGUAGE) {
+            p.conformWord(word, first.span());
             p.advance();
             return switch (first.text()) {
                 case "body" -> new BodyTerm(p.span(first));

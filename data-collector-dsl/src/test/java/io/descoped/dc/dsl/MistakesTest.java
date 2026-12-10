@@ -28,9 +28,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MistakesTest {
 
-    /** The codes of conformance the parser gives, about the text alone. */
+    /**
+     * The codes of conformance the parser gives in the built-in language, about the text and the versions of its
+     * domains; a word of a later minor needs a feature of a later minor, which {@code VersionsTest} makes.
+     */
     private static final List<String> SPEC_CODES = List.of(SpecCodes.MISSING_USES, SpecCodes.DUPLICATE_FEATURE,
-            SpecCodes.CORE_NAMED, SpecCodes.NOT_IN_USES);
+            SpecCodes.CORE_NAMED, SpecCodes.NOT_IN_USES, SpecCodes.UNKNOWN_VERSION);
 
     static List<Path> mistakes() {
         return Texts.files(Texts.MISTAKES, ".dc");

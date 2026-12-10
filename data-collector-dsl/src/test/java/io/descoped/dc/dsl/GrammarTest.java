@@ -222,8 +222,9 @@ class GrammarTest {
         assertEquals(1, major.major());
         assertEquals(0, major.minor());
 
-        VersionLiteral minor = specification("specification S \"s\" { uses api 1.12 topic \"t\" get f \"u\" {} }")
-                .uses().features().getFirst().version();
+        // the version of a feature the parser reads by its kind, which the check compares
+        VersionLiteral minor = specification("specification S \"s\" { uses api 1, jq 1.12 topic \"t\" get f \"u\""
+                + " {} }").uses().features().get(1).version();
         assertEquals("1.12", minor.written());
         assertEquals(1, minor.major());
         assertEquals(12, minor.minor());

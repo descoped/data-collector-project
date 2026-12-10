@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.core.Printer;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.SpecificationFile;
 
 import java.util.List;
@@ -20,7 +21,7 @@ public final class SpecificationFormatter {
     }
 
     /**
-     * Reads a text and prints it in the layout. A text with a mistake is not formatted: the result has its mistakes
+     * Reads a text in the language of the built-in features and prints it in the layout. A text with a mistake is not formatted: the result has its mistakes
      * and no text.
      *
      * @param file the name of the file the text comes from, which each diagnostic names
@@ -29,7 +30,22 @@ public final class SpecificationFormatter {
      * @throws NullPointerException if the file or the text is {@code null}
      */
     public static FormatResult format(String file, String text) {
-        ParseResult result = SpecificationParser.parse(file, text);
+        return format(file, text, BuiltIn.LANGUAGE);
+    }
+
+    /**
+     * Reads a text in a language ({@link SpecificationParser#parse(String, String, Language)}) and prints it in the
+     * layout. A text with a mistake is not formatted: the result has its mistakes and no text.
+     *
+     * @param file     the name of the file the text comes from, which each diagnostic names
+     * @param text     the text
+     * @param language the language
+     * @return the formatted text, or the mistakes
+     * @throws NullPointerException     if the file, the text or the language is {@code null}
+     * @throws IllegalArgumentException if the parser cannot read the language
+     */
+    public static FormatResult format(String file, String text, Language language) {
+        ParseResult result = SpecificationParser.parse(file, text, language);
         if (result.hasErrors()) {
             return new FormatResult(null, result.diagnostics());
         }

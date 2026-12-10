@@ -2,6 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.dsl.language.Language;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -37,9 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /*
  * The embedding API of core (docs/developer/embedding.md): what an application that embeds dc reads of this module.
  * Core exports two packages to every module, which hold the types listed here and no other; every other export is for
- * dc's server alone; it requires the plug-in API alone transitively; and no signature of the embedding API has a type
- * of another library, or one of core's own that an application cannot read, so a minor version of dc can change
- * everything else.
+ * dc's server alone; it requires the plug-in API and the tables of the language alone transitively; and no signature of
+ * the embedding API has a type of another library, or one of core's own that an application cannot read, so a minor
+ * version of dc can change everything else.
  */
 class EmbeddingApiTest {
 
@@ -115,12 +116,13 @@ class EmbeddingApiTest {
                         .collect(Collectors.toSet()));
     }
 
+    // the plug-in API, and the tables of the language, whose Language SpecificationCheck.language() gives
     @Test
-    void thatCoreRequiresThePlugInApiAloneTransitively() {
-        assertEquals(List.of("io.descoped.dc.api"), CORE.getDescriptor().requires().stream()
+    void thatCoreRequiresThePlugInApiAndTheLanguageAloneTransitively() {
+        assertEquals(Set.of("io.descoped.dc.api", "io.descoped.dc.dsl"), CORE.getDescriptor().requires().stream()
                 .filter(requires -> requires.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE))
                 .map(ModuleDescriptor.Requires::name)
-                .toList());
+                .collect(Collectors.toSet()));
     }
 
     @Test
@@ -275,9 +277,10 @@ class EmbeddingApiTest {
         parts.forEach(part -> collect(part, names, done));
     }
 
-    // a type of the JDK's java packages, of the plug-in API, or of the embedding API itself
+    // a type of the JDK's java packages, of the plug-in API, of the embedding API itself, or the language a text is
+    // read in (SpecificationCheck.language())
     static boolean allowed(String name) {
-        if (name.startsWith("java.")) {
+        if (name.startsWith("java.") || name.equals(Language.class.getName())) {
             return true;
         }
         String outer = name.contains("$") ? name.substring(0, name.indexOf('$')) : name;

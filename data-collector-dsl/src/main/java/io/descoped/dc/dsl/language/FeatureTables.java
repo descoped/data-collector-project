@@ -118,7 +118,7 @@ public final class FeatureTables {
             List<Part> parts = new ArrayList<>();
             parts.add(Part.keyword(word.word()));
             parts.addAll(word.follows());
-            row(out, code(word.word()), in(word, language), code(written(parts)), rules(word),
+            row(out, code(word.word()), in(word, language), code(written(parts)), rules(word, feature),
                     cell(word.meaning()));
         }
         return out.toString();
@@ -135,8 +135,9 @@ public final class FeatureTables {
             List<Part> parts = new ArrayList<>();
             parts.add(Part.keyword(word.word()));
             parts.addAll(word.follows());
-            row(out, code(word.word()), code(taken.owner()), in(word, language), code(written(parts)), rules(word),
-                    cell(word.meaning()));
+            Feature owner = language.feature(taken.owner());
+            row(out, code(word.word()), code(taken.owner()), in(word, language), code(written(parts)),
+                    rules(word, owner == null ? feature : owner), cell(word.meaning()));
         }
         return out.toString();
     }
@@ -181,7 +182,8 @@ public final class FeatureTables {
         return code(block.name()) + ", " + cell(block.sections().get(word.order()));
     }
 
-    private static String rules(Word word) {
+    // the rules of a word of a feature: required, once, what it excludes, its default, and the minor it came in
+    private static String rules(Word word, Feature feature) {
         StringJoiner rules = new StringJoiner("; ");
         if (word.required()) {
             rules.add("required");
@@ -196,6 +198,10 @@ public final class FeatureTables {
         }
         if (word.byDefault() != null) {
             rules.add("without it: " + code(word.byDefault()));
+        }
+        if (word.since() > 0) {
+            rules.add("since " + code(feature.name() + " " + new Version(feature.version().major(), word.since())
+                    .written()));
         }
         return rules.toString();
     }
@@ -220,7 +226,7 @@ public final class FeatureTables {
         return switch (part) {
             case Part.Keyword(var word) -> "\"" + word + "\"";
             case Part.Sign(var sign) -> "\"" + sign + "\"";
-            case Part.Slot(var kind, _) -> kind;
+            case Part.Slot(var kind, _, _) -> kind;
             case Part.Option(var parts) -> "[ " + written(parts) + " ]";
             case Part.Choice(var alternatives) -> {
                 StringJoiner choices = new StringJoiner(" | ", "( ", " )");

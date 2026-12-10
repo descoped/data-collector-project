@@ -5,10 +5,13 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Uses;
@@ -43,7 +46,7 @@ public final class SpecificationReader {
     }
 
     /**
-     * Reads a text.
+     * Reads a text in the language of the built-in features ({@link BuiltIn#LANGUAGE}).
      *
      * @param file the name of the file the text comes from, which each diagnostic and place names
      * @param text the text
@@ -51,9 +54,32 @@ public final class SpecificationReader {
      * @throws NullPointerException if the file or the text is {@code null}
      */
     public static ReadResult read(String file, String text) {
+        return read(file, text, BuiltIn.LANGUAGE);
+    }
+
+    /**
+     * Reads a text in a language: the built-in features and those an application has besides them. The Data
+     * Collector reads with the language of every feature it has ({@code SpecificationCheck.language()} of
+     * data-collector-core).
+     *
+     * @param file     the name of the file the text comes from, which each diagnostic and place names
+     * @param text     the text
+     * @param language the language ({@link SpecificationParser#parse(String, String, Language)})
+     * @return the model with its source map, or the diagnostics
+     * @throws NullPointerException     if the file, the text or the language is {@code null}
+     * @throws IllegalArgumentException if the parser cannot read the language, or it has a connector, which the
+     *                                  model cannot hold yet
+     */
+    public static ReadResult read(String file, String text, Language language) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(text, "text");
-        ParseResult parsed = SpecificationParser.parse(file, text);
+        for (Feature feature : language.features()) {
+            if (feature.kind() == Feature.Kind.CONNECTOR) {
+                throw new IllegalArgumentException("the model has no connector, and the language has "
+                        + feature.use());
+            }
+        }
+        ParseResult parsed = SpecificationParser.parse(file, text, language);
         if (parsed.hasErrors()) {
             return new ReadResult(null, parsed.diagnostics().stream().map(Reading::diagnostic).toList(), null);
         }
@@ -107,6 +133,7 @@ public final class SpecificationReader {
             case io.descoped.dc.dsl.api.Feed feed -> feed.name();
             case io.descoped.dc.dsl.crawl.Crawl crawl -> crawl.name();
             case io.descoped.dc.dsl.journey.Journey journey -> journey.name();
+            case io.descoped.dc.dsl.connector.ConnectorFunction connector -> connector.name();
         };
     }
 }

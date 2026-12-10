@@ -152,7 +152,7 @@ public final class SpecificationBody {
             // no address, no field and no place: there is nothing to point at
             return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The text is empty")));
         }
-        ReadResult read = SpecificationReader.read(file, text);
+        ReadResult read = SpecificationReader.read(file, text, SpecificationCheck.language());
         if (read.hasErrors()) {
             return new CheckedSpecification(null, read.diagnostics());
         }
