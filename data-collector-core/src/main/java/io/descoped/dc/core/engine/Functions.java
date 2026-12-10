@@ -4,6 +4,8 @@ import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
@@ -19,6 +21,7 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -59,6 +63,22 @@ final class Functions {
 
     private static final Logger LOG = LoggerFactory.getLogger(Functions.class);
 
+    /**
+     * The code of a run whose feed finds no value of a carry on the page its pass ends at: nothing of the pass's end is
+     * kept, so the next run reads that page again.
+     */
+    static final String CARRY_MISSING = "carry.missing";
+
+    /**
+     * The code of a run whose feed carries a value longer than {@link #MOST_CARRIED} bytes.
+     */
+    static final String CARRY_TOO_LONG = "carry.too-long";
+
+    /**
+     * The most bytes of a carried value, as text in UTF-8, which keeps the state of a page topic small.
+     */
+    static final int MOST_CARRIED = 64 * 1024;
+
     private final Map<String, Function> functions;
     // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
     private final Map<String, Request> pages = new LinkedHashMap<>();
@@ -81,13 +101,16 @@ final class Functions {
     private final boolean debug;
     // the dry run the steps run in, or null in a run
     private final Rehearsal rehearsal;
+    // the parameters a task gave a value, which wins over one a feed carries
+    private final Set<String> given;
     // the run of the specification's crawl or journey, its start, or null when it has neither
     private final StartRun start;
 
     Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
-              Rehearsal rehearsal, StartRun start) {
+              Rehearsal rehearsal, StartRun start, Set<String> given) {
+        this.given = given;
         this.functions = functions;
         this.sender = sender;
         this.queries = queries;
@@ -240,7 +263,7 @@ final class Functions {
         control.feedStarted();
         events.feedStarted(feed.id(), readAhead);
         try {
-            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()))
+            new FeedLoop(feed, caller, this, writer, committed, events, readAhead, secrets.in(feed.id()), given)
                     .run(variables);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -312,6 +335,10 @@ final class Functions {
                             && Stops.holds(feed, queries, frame.document(), frame.responseDocument(),
                             frame.variables());
                 }
+                boolean endsPass = !page.isCut() && (page.isEndOfStream() || next.value == null || stop);
+                if (endsPass && feed != null && page.listing() != null && !feed.carry().isEmpty()) {
+                    page.carried(carried(feed, frame));
+                }
                 page.stepsDone(next.value, stop);
             }
         } catch (RuntimeException e) {
@@ -320,6 +347,28 @@ final class Functions {
             }
             throw e;
         }
+    }
+
+    // the values a feed's pass carries to the next, read on the page where it ends; each is stored, so it must be found
+    // and fit, and a message names the feed and the value, never what it holds
+    private Map<String, Object> carried(Feed feed, Frame frame) {
+        Map<String, Object> carried = new LinkedHashMap<>();
+        for (Carry carry : feed.carry()) {
+            if (carry.value() instanceof CarryQuery(var query)) {
+                Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
+                        frame.variables());
+                if (value == null) {
+                    throw new ExecutionException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
+                            + " its carry " + carry.name() + " on the page its pass ends at");
+                }
+                if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > MOST_CARRIED) {
+                    throw new ExecutionException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"
+                            + feed.id() + "' is longer than " + MOST_CARRIED + " bytes");
+                }
+                carried.put(carry.name(), value);
+            }
+        }
+        return carried;
     }
 
     // the next value of the page of a feed, read once, from its response

@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
@@ -371,6 +372,11 @@ final class ModelTexts {
         if (feed.stop() != null) {
             query(feed.stop().left(), at.part("stop").part("left"), false);
             query(feed.stop().right(), at.part("stop").part("right"), false);
+        }
+        for (int i = 0; i < feed.carry().size(); i++) {
+            if (feed.carry().get(i).value() instanceof CarryQuery(var query)) {
+                query(query, at.part("carry").index(i).part("query"), false);
+            }
         }
     }
 

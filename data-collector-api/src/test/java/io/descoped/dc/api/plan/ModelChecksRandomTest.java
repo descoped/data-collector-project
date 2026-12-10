@@ -127,7 +127,7 @@ class ModelChecksRandomTest {
                     : Start.get(NEXT, new Template("s"), query(0));
             Stop stop = random.nextBoolean() ? null : new Stop(query(0), Comparison.LESS, query(0));
             return new Feed(id, List.of(), new Template("u"), null, null, null, headers(), null, List.of(), start, steps(0),
-                    new Next(random.nextInt(4) == 0 ? "other" : NEXT, query(0)), stop);
+                    new Next(random.nextInt(4) == 0 ? "other" : NEXT, query(0)), stop, List.of());
         }
 
         private Request request(String id) {

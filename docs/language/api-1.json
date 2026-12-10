@@ -40,8 +40,8 @@
     {
       "name": "feed",
       "noun": "the feed",
-      "meaning": "The lines of the feed's request, its start, the steps of each page, its next and its stop.",
-      "sections": ["the request lines", "the start", "the steps", "the next line", "the stop line"],
+      "meaning": "The lines of the feed's request, its start, the steps of each page, its next, its stop and what a pass carries to the next.",
+      "sections": ["the request lines", "the start", "the steps", "the next line", "the stop line", "the carry lines"],
       "atLeastOne": null,
       "entry": []
     },
@@ -1218,6 +1218,23 @@
       "codes": []
     },
     {
+      "word": "carry",
+      "in": "feed",
+      "group": "paging line",
+      "order": 5,
+      "follows": [
+        {"slot": "name", "role": "the paging value, or a parameter of the specification"},
+        {"sign": "="},
+        {"slot": "query", "role": "its value, read on the page where the pass ends"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items) and kept when every entry of the pass is written; the next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run.",
+      "codes": ["check.carry-name", "check.carry-secret"]
+    },
+    {
       "word": "var",
       "in": "items",
       "group": "variable",
@@ -1526,6 +1543,8 @@
     {"code": "check.more-than-one-items", "meaning": "A request has more than one items step directly in it."},
     {"code": "check.nested-items", "meaning": "An items step inside another items or an each, in its function or through calls."},
     {"code": "check.next-name", "meaning": "The next of a feed names another value than its start."},
+    {"code": "check.carry-name", "meaning": "A carry of a feed that names neither its paging value nor a parameter of the specification, or one name carried twice."},
+    {"code": "check.carry-secret", "meaning": "A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored."},
     {"code": "check.store-outside-items", "meaning": "A store that a call path reaches outside any items."},
     {"code": "check.misplaced-stream-items", "meaning": "json-items or xml-items anywhere but as the split of items directly in a request or a feed."},
     {"code": "check.header-name", "meaning": "A header whose name is not a token of HTTP."},

@@ -431,6 +431,8 @@ The mark holds the rest:
 | `values` | A hash of the values of the feed's own parameters, so the same feed for another folder or account is another feed. A secret value is left out. |
 | `page` | The paging value of the page. |
 | `next` | The paging value of the page after it, or `null` when the feed ended at this page. |
+| `from`, `carried` | Of a `pass`: where it is from (`start`, `end`, `carried`, `replaces`), and the values carried into it. |
+| `carry` | Of an `end`: the values the pass carries to the next, read by the feed's `carry` lines on the page it ended at. That page, when it had no items, is kept beside the record. |
 | `last`, `released` | The last position of a page or of a list's `end`, and in the state a hash of each of its positions (128 bits each): what a later run that reads the page or the list again does not write again, wherever the source now puts them. |
 | `state` | The latest of every key: so the last record of the page topic holds all a run needs. |
 
@@ -448,6 +450,7 @@ starts. Each listing resumes by its own key, from the state the last record hold
 |---|---|---|
 | none | It starts from its start. | |
 | its `pass`, or a `page` with a `next` | It goes on: a feed from the `next`, a list from its start. Its first page is the open page, whose entries up to the topic's last message it does not write again. | A new pass from the start replaces the one that did not end, and skips every position written to the topic since that one started, read back from the topic: those of other listings in that window too. |
+| its `end` with carried values | A new pass from the carried values: a carried paging value is its first page, a carried parameter is seen in its place ([carried values](../language/api.md#carried-values)). | A new pass from the start. |
 | its `end`, or a `page` without a `next` | A feed asks for its last page again to see whether the source has grown, and writes only the entries that page did not release; a list lists again and writes only the entries its `end` did not release. | A new pass from the start, which writes its positions again. |
 
 A page or a list of more than 10,000 entries keeps no hashes: read again, it skips its entries up to the last one it ended at, in the source's order, and writes those after it. So such a source that adds an entry anywhere but after the last one loses it, and one whose last entry is gone writes every entry again.

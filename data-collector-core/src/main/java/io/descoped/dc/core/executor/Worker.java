@@ -855,7 +855,7 @@ public class Worker {
             boolean logs = debug != null ? debug : taskDebug(configured);
             ModelEngine.Setup setup = new ModelEngine.Setup(model, runTopic, services.get(ContentStore.class),
                     services.get(Client.class), configurationMap, read, compiled.queries(),
-                    services.get(CertificateFactory.class), credentials, values, headers.asMap(),
+                    services.get(CertificateFactory.class), credentials, values, parameters.keySet(), headers.asMap(),
                     limit == null ? null : Long.valueOf(limit), new AtomicLong(-1), ahead == null ? 0 : ahead, logs,
                     committed, processors(services), EngineEvents.NONE, limiters(), guard, previous, clock);
             return new Worker(model.id(), model.name(), workerObservers, services,

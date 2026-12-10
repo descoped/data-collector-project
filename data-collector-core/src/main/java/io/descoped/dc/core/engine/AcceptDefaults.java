@@ -3,6 +3,7 @@ package io.descoped.dc.core.engine;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Each;
@@ -77,7 +78,8 @@ final class AcceptDefaults {
     }
 
     /**
-     * Of a page of a feed: its steps, its {@code next}, its {@code stop} and its {@code accept} lines.
+     * Of a page of a feed: its steps, its {@code next}, its {@code stop}, its {@code carry} and its {@code accept}
+     * lines.
      *
      * @param feed the feed
      * @return the {@code Accept}
@@ -90,6 +92,11 @@ final class AcceptDefaults {
             query(feed.stop().left(), true, read);
             query(feed.stop().right(), true, read);
         }
+        feed.carry().forEach(carry -> {
+            if (carry.value() instanceof CarryQuery(var query)) {
+                query(query, true, read);
+            }
+        });
         accepts(feed.accept(), read);
         return one(read);
     }

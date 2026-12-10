@@ -1,5 +1,7 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.Carry;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
@@ -91,7 +93,7 @@ final class Models {
                 null, null, Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
                 List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
                         List.of(store("enhet")))),
-                new Next("page", jq(".page.number"), 1L), null);
+                new Next("page", jq(".page.number"), 1L), null, List.of());
 
         return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1))), new Template("enhetsregister"),
                 Map.of(), Source.unlimited(new Template("https://data.brreg.no/enhetsregisteret/api"),
@@ -212,13 +214,14 @@ final class Models {
                 new Stop(new LanguageQuery("regex", "[0-9]+",
                         new LanguageQuery(XPATH, "/feed/link/@href", null, Map.of()), Map.of()), Comparison.GREATER_OR_EQUAL,
                         new LanguageQuery(JQ, ".x[] | select(.a == $a and .b == $b)", null,
-                                ordered(entry("a", "a"), entry("b", TOKEN)))));
+                                ordered(entry("a", "a"), entry("b", TOKEN)))),
+                List.of(new Carry("from", new CarryQuery(jq(".delta")))));
 
         Feed streamLoop = new Feed("stream-loop", List.of("folder"), new Template("/markers/${folder}/${marker}"), null,
                 new Signer("hmac", "sha256", Map.of()), null, Map.of(), null, List.of(), Start.get("marker",
                         new Template("/markers/${folder}"), jq(".first")),
                 List.of(call("stream")),
-                new Next("marker", jq(".next")), null);
+                new Next("marker", jq(".next")), null, List.of());
 
         Request stream = new Request("stream", List.of(), Method.DELETE, new Template("/stream"), null, null,
                 new Fetch("files", ordered(entry("root", new Template("site")), entry("depth", new Literal(2L)),

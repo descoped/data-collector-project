@@ -261,6 +261,8 @@ final class ApiPrinting implements FeaturePrinting {
             case Next next -> printer.line(next.trivia(), next(next));
             case Stop stop -> printer.line(stop.trivia(), query(query(new Line().word("stop").word("when"),
                     stop.left()).word(stop.comparison().sign()), stop.right()));
+            case Carry carry -> printer.line(carry.trivia(), query(new Line().word("carry").name(carry.name())
+                    .word(EQUALS), carry.query()));
         }
     }
 

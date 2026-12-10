@@ -45,6 +45,7 @@ public final class ApiGrammar {
     private static final String FEED = "feed";
     private static final String NEXT = "next";
     private static final String STOP = "stop";
+    private static final String CARRY = "carry";
     private static final String STEP = "step";
     private static final String EQUALS_SIGN = "'='";
     private static final String A_VARIABLE_AFTER = "a variable after '";
@@ -113,6 +114,7 @@ public final class ApiGrammar {
                 case "start" -> start();
                 case NEXT -> next();
                 case STOP -> stop();
+                case CARRY -> carry();
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
@@ -122,10 +124,12 @@ public final class ApiGrammar {
 
     // ---- where a block ends besides its '}'
 
-    /** In a block inside a feed, a next or stop line first on its line belongs to the feed, and closes the block. */
+    /** In a block inside a feed, a next, stop or carry line first on its line belongs to the feed, and closes the
+     * block. */
     boolean closes(Token open, Token token) {
         return feedOpen != null && open != feedOpen && token.firstOnLine() && token.is(Kind.WORD)
-                && (NEXT.equals(token.text()) || STOP.equals(token.text())) && !p.peekSecond().is(Kind.EQUALS);
+                && (NEXT.equals(token.text()) || STOP.equals(token.text()) || CARRY.equals(token.text()))
+                && !p.peekSecond().is(Kind.EQUALS);
     }
 
     // ---- the headers of the specification
@@ -634,6 +638,16 @@ public final class ApiGrammar {
             p.advance();
             Query right = query("'" + comparison.sign() + "'");
             return new Stop(p.span(first), sink.trivia(), left, comparison, right);
+        });
+    }
+
+    // carry name = query
+    private Carry carry() {
+        return p.statement((sink, first) -> {
+            Name name = p.name("the name of the value after 'carry'");
+            p.expect(Kind.EQUALS, Parser.EQUALS_AFTER + "value");
+            Query query = query(EQUALS_SIGN);
+            return new Carry(p.span(first), sink.trivia(), name, query);
         });
     }
 

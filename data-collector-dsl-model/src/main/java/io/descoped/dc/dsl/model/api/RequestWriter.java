@@ -1,5 +1,7 @@
 package io.descoped.dc.dsl.model.api;
 
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Start;
@@ -82,6 +84,15 @@ public final class RequestWriter {
                     QueryWriter.query(printing, feed.stop().left(), stop.part("left")),
                     ApiWriter.comparison(feed.stop().comparison()),
                     QueryWriter.query(printing, feed.stop().right(), stop.part("right"))));
+        }
+        for (int i = 0; i < feed.carry().size(); i++) {
+            Carry carry = feed.carry().get(i);
+            StepAddress line = at.part("carry").index(i);
+            if (carry.value() instanceof CarryQuery(var query)) {
+                paging.add(new io.descoped.dc.dsl.api.Carry(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                        printing.name(carry.name(), line, "name", "the carried value"),
+                        QueryWriter.query(printing, query, line.part(QUERY))));
+            }
         }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)

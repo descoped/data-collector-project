@@ -71,4 +71,5 @@ Specification
               bindings {}
           add 1
       stop null
+      carry []
   start "enheter"

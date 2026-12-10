@@ -16,6 +16,8 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
@@ -278,7 +280,16 @@ final class RandomModels {
                 : new Stop(query(), Comparison.values()[random.nextInt(Comparison.values().length)], query());
         return new Feed(id, distinctNames(random.nextInt(3)), value(), optional(this::loginName), optional(this::signer),
                 optional(this::fetch), headers(), optional(this::retry), accept, start, steps(0),
-                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop);
+                new Next(random.nextInt(5) == 0 ? name() : paging, query(), add()), stop, carry(paging));
+    }
+
+    // what a feed carries: none, or its paging value and now and then another name, each by a query
+    private List<Carry> carry(String paging) {
+        List<Carry> carry = new ArrayList<>();
+        for (int i = random.nextInt(3); i > 0; i--) {
+            carry.add(new Carry(i == 1 ? paging : name(), new CarryQuery(query())));
+        }
+        return carry;
     }
 
     // a crawl: a within or two, with excepts now and then, robots or a sitemap's URL or both, and its optional lines;

@@ -357,6 +357,15 @@ public final class ApiFeature {
                 .follows(keyword("when"), slot(QUERY_SLOT, "a value of the page"), slot("comparison", "how the"
                         + " two compare"), slot(QUERY_SLOT, "another value of the page"))
                 .means("Ends the feed at a page when the comparison of two of its values holds.").build());
+        words.add(word("carry", FEED, "paging line", 5)
+                .follows(slot(NAME_SLOT, "the paging value, or a parameter of the specification"), sign("="),
+                        slot(QUERY_SLOT, "its value, read on the page where the pass ends"))
+                .means("A value a pass ends with, read on the page where it ends (its next gives nothing, its stop"
+                        + " holds, or it has no items) and kept when every entry of the pass is written; the next"
+                        + " pass of the same values starts from it: at the paging value it names, its start not"
+                        + " asked, or with the parameter it names in the parameter's place, also one the feed does"
+                        + " not read. A value a task gives the parameter wins for that run.")
+                .codes("check.carry-name", "check.carry-secret").build());
         // an items block and an each block
         words.add(word("var", ITEMS, "variable", 0)
                 .follows(slot(NAME_SLOT, "the name of the variable"), sign("="), slot(QUERY_SLOT, "its value,"
@@ -533,8 +542,9 @@ public final class ApiFeature {
                 new Block(REQUEST, "the request", "The lines of a request, then the steps that run on its"
                         + " response.", List.of("the request lines", "the steps"), null, List.of()),
                 new Block(FEED, "the feed", "The lines of the feed's request, its start, the steps of each page,"
-                        + " its next and its stop.", List.of("the request lines", "the start", "the steps",
-                        "the next line", "the stop line"), null, List.of()),
+                        + " its next, its stop and what a pass carries to the next.", List.of("the request lines",
+                        "the start", "the steps", "the next line", "the stop line", "the carry lines"), null,
+                        List.of()),
                 new Block(ITEMS, "the items block", "The variables of an item, then the steps that run for it.",
                         List.of("the variables", "the steps"), null, List.of()),
                 new Block(EACH, "the each block", "The steps that run for each element.", List.of("the steps"),
@@ -595,6 +605,10 @@ public final class ApiFeature {
                 new DiagnosticCode("check.nested-items", "An items step inside another items or an each, in its"
                         + " function or through calls."),
                 new DiagnosticCode("check.next-name", "The next of a feed names another value than its start."),
+                new DiagnosticCode("check.carry-name", "A carry of a feed that names neither its paging value nor a"
+                        + " parameter of the specification, or one name carried twice."),
+                new DiagnosticCode("check.carry-secret", "A carry of a parameter whose name is secret, or whose"
+                        + " default reads a secret, a setting or a call: a carried value is stored."),
                 new DiagnosticCode("check.store-outside-items", "A store that a call path reaches outside any"
                         + " items."),
                 new DiagnosticCode("check.misplaced-stream-items", "json-items or xml-items anywhere but as the"

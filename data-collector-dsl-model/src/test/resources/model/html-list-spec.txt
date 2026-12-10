@@ -106,4 +106,5 @@ Specification
               bindings {}
           add 0
       stop null
+      carry []
   start "books"

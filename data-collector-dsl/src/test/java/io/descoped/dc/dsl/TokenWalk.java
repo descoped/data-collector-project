@@ -17,6 +17,7 @@ import io.descoped.dc.dsl.api.Body;
 import io.descoped.dc.dsl.api.BodyTerm;
 import io.descoped.dc.dsl.api.BusyStatus;
 import io.descoped.dc.dsl.api.Call;
+import io.descoped.dc.dsl.api.Carry;
 import io.descoped.dc.dsl.api.Certificate;
 import io.descoped.dc.dsl.api.Code;
 import io.descoped.dc.dsl.api.Each;
@@ -729,6 +730,11 @@ final class TokenWalk {
                 Own own = new Own(stop.trivia()).token("stop").token("when");
                 query(own, stop.left());
                 query(own.token(stop.comparison().sign()), stop.right());
+                own.end();
+            }
+            case Carry carry -> {
+                Own own = new Own(carry.trivia()).token("carry").name(carry.name()).token("=");
+                query(own, carry.query());
                 own.end();
             }
         }

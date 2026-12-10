@@ -81,7 +81,7 @@ final class CheckModels {
     static Feed feed(String id, Step... steps) {
         return new Feed(id, List.of(), new Template("https://example.test/" + id + "?from=${from}"), null, null, null,
                 Map.of(), null, List.of(),
-                Start.of(FROM, new Literal(0L)), List.of(steps), new Next(FROM, jq(".next")), null);
+                Start.of(FROM, new Literal(0L)), List.of(steps), new Next(FROM, jq(".next")), null, List.of());
     }
 
     static Specification specification(String start, Function... functions) {

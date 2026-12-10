@@ -45,6 +45,7 @@ final class Page implements Slot.Owner {
     private volatile boolean cut;
     private volatile Object next;
     private volatile boolean stops;
+    private volatile Map<String, Object> carried = Map.of();
     private volatile boolean stepsDone;
     // read and written by the thread of the feed alone
     private boolean stepsTold;
@@ -170,6 +171,34 @@ final class Page implements Slot.Owner {
      */
     boolean ends() {
         return next == null || stops;
+    }
+
+    /**
+     * The values the feed's pass carries to the next, read on this page when the pass ends at it.
+     *
+     * @return the values by name, in the order written; empty when the pass does not end here or carries none
+     */
+    Map<String, Object> carried() {
+        return carried;
+    }
+
+    /**
+     * The values the feed's pass carries, read on this page, where the pass ends; told before its steps are done.
+     *
+     * @param values the values by name
+     */
+    void carried(Map<String, Object> values) {
+        this.carried = Map.copyOf(values);
+    }
+
+    /**
+     * Whether the pass of the feed ends at this page, once its steps are done: the feed ends at it, or it has no
+     * items; and the entry limit did not cut it.
+     *
+     * @return whether the pass ends here
+     */
+    boolean endsPass() {
+        return !cut && (endOfStream || ends());
     }
 
     boolean isStepsDone() {

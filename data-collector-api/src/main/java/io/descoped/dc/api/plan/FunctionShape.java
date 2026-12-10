@@ -4,6 +4,8 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
@@ -265,6 +267,28 @@ final class FunctionShape {
         if (feed.stop() != null) {
             query(feed.stop().left(), false, at.part("stop"), "left");
             query(feed.stop().right(), false, at.part("stop"), "right");
+        }
+        carry(feed, at);
+    }
+
+    // the carried values of a feed: each names its paging value or a parameter of the specification, once
+    private void carry(Feed feed, StepAddress at) {
+        Set<String> carried = new LinkedHashSet<>();
+        for (int i = 0; i < feed.carry().size(); i++) {
+            Carry carry = feed.carry().get(i);
+            StepAddress line = at.part("carry").index(i);
+            String name = carry.name();
+            if (!name.equals(feed.start().name()) && !specificationParameters.contains(name)) {
+                findings.error(ModelCheckCodes.CARRY_NAME, line, NAME, "The feed " + feed.id() + " carries " + name
+                        + ", which is neither its paging value " + feed.start().name() + " nor a parameter of the"
+                        + " specification: the next pass starts from its paging value or sees a parameter");
+            } else if (!carried.add(name)) {
+                findings.error(ModelCheckCodes.CARRY_NAME, line, NAME, "The feed " + feed.id() + " carries " + name
+                        + " twice: a pass ends with one value of it");
+            }
+            if (carry.value() instanceof CarryQuery(var query)) {
+                query(query, false, line, "query");
+            }
         }
     }
 

@@ -31,7 +31,10 @@ import java.util.concurrent.locks.ReentrantLock;
  * A page completes when its items are done: it is then kept, as a {@code page} record of its key, when it has items
  * and the entry limit did not cut it, with the page beside it unless every entry of it was written before. The paging
  * ends at a complete page that ended the stream or that the feed ends at: its next value is {@code null}, or its stop
- * holds; the feed then writes its {@code end} record, unless the entry limit cut the page. When no page is asked for
+ * holds, or a page without items; the feed then writes its {@code end} record, unless the entry limit cut the page,
+ * with the values its {@code carry} lines read on that page, and that page beside it when it had no items. A pass that
+ * starts from carried values has a carried paging value as its first page, or else the feed's start; either way the
+ * feed sees each carried parameter in its place, but one the task gives a value. When no page is asked for
  * once the last page completes (read-ahead 0, or a page without items), the next one is asked for then. A page that
  * failed fails the feed, in a {@link CompletionException}, when it is the oldest page not complete.
  * <p>
@@ -62,6 +65,7 @@ final class FeedLoop implements Page.Listener {
     private final EngineEvents events;
     private final int readAhead;
     private final Masking masking;
+    private final Set<String> given;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final ArrayDeque<Page> pages = new ArrayDeque<>();
@@ -69,15 +73,15 @@ final class FeedLoop implements Page.Listener {
     private final Map<Page, RecordSlot> records = new IdentityHashMap<>();
     private Listing listing;
     private Page last;
-    // whether the paging ended: a page ended the stream or the feed ends at it, and the limit did not cut it
-    private boolean ended;
+    // the page the paging ended at: it ended the stream or the feed ends at it, and the limit did not cut it
+    private Page ended;
     private boolean prefetch;
     private long expectedTotal;
     private long releasedTotal;
     private int pending = 1;
 
     FeedLoop(Feed feed, Frame caller, Functions functions, StreamWriter writer, TopicState committed,
-             EngineEvents events, int readAhead, Masking masking) {
+             EngineEvents events, int readAhead, Masking masking, Set<String> given) {
         this.feed = feed;
         this.caller = caller;
         this.functions = functions;
@@ -86,6 +90,7 @@ final class FeedLoop implements Page.Listener {
         this.events = events;
         this.readAhead = readAhead;
         this.masking = masking;
+        this.given = given;
     }
 
     /**
@@ -97,9 +102,17 @@ final class FeedLoop implements Page.Listener {
     void run(Map<String, Object> variables) throws InterruptedException {
         String values = Listing.values(feed.parameters(), feed.headers(), variables, masking);
         listing = Listing.of(Listing.FEED, caller.path(), feed.id(), values, committed);
-        Object first = listing.firstPage();
+        Map<String, Object> carried = carried();
+        Map<String, Object> feedVariables = new LinkedHashMap<>(variables);
+        carried.forEach((name, value) -> {
+            if (!name.equals(feed.start().name()) && !given.contains(name)) {
+                feedVariables.put(name, value);
+            }
+        });
+        Object first = listing.from() == Listing.From.CARRIED ? carried.get(feed.start().name())
+                : listing.firstPage();
         if (first == null) {
-            first = functions.start(feed, variables, caller);
+            first = functions.start(feed, feedVariables, caller);
         }
         if (first == null) {
             return;
@@ -108,15 +121,26 @@ final class FeedLoop implements Page.Listener {
             writer.record(listing.pass(first));
         }
         try (TaskGroup group = TaskGroup.independent()) {
-            start(group, variables, first);
+            start(group, feedVariables, first);
             while (!step(group)) {
                 // the next page, or the next change
             }
             group.join();
         }
-        if (ended) {
-            writer.record(listing.end());
+        if (ended != null) {
+            writer.record(listing.end(ended));
         }
+    }
+
+    // the values carried from the pass before that the feed still carries, by name
+    private Map<String, Object> carried() {
+        Map<String, Object> carried = new LinkedHashMap<>();
+        feed.carry().forEach(carry -> {
+            if (listing.carried().containsKey(carry.name())) {
+                carried.put(carry.name(), listing.carried().get(carry.name()));
+            }
+        });
+        return carried;
     }
 
     /**
@@ -159,7 +183,7 @@ final class FeedLoop implements Page.Listener {
         removeHead();
         complete(head);
         if (head.isEndOfStream() || head.ends()) {
-            ended = !head.isCut();
+            ended = head.isCut() ? null : head;
             return true;
         }
         if (isEmpty()) {

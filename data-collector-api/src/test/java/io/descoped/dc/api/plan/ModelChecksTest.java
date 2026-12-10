@@ -390,7 +390,7 @@ class ModelChecksTest {
         Feed feed = feed(LOOP, items(store()));
         Feed other = new Feed(LOOP, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(), feed.start(),
                 feed.steps(),
-                new Next(CheckModels.NEXT, jq(".next")), null);
+                new Next(CheckModels.NEXT, jq(".next")), null, List.of());
         Diagnostic finding = only(specification(other));
         assertError(ModelCheckCodes.NEXT_NAME, StepAddress.of(LOOP).part("next"), "name", finding);
         assertEquals("The next value of the feed loop is named next, and its paging value is from: a feed has one"
@@ -430,7 +430,7 @@ class ModelChecksTest {
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, StepAddress.of(PAGE).part("next"), "query",
                 only(specification(new Feed(PAGE, List.of(), feed.url(), null, null, null, Map.of(), null, List.of(),
                         feed.start(),
-                        feed.steps(), new Next(CheckModels.FROM, json), null))));
+                        feed.steps(), new Next(CheckModels.FROM, json), null, List.of()))));
         Call call = new Call(PAGE, Map.of("argument", xml));
         assertError(ModelCheckCodes.MISPLACED_STREAM_ITEMS, step(LIST, 0), "arguments",
                 only(specification(get(LIST, call), get(PAGE, List.of("argument")))));
@@ -481,7 +481,7 @@ class ModelChecksTest {
                         get(PAGE, List.of(A)))));
         Feed feed = feed(LOOP, items(store()));
         Feed takesItsPagingValue = new Feed(LOOP, List.of(CheckModels.FROM), feed.url(), null, null, null, Map.of(), null,
-                List.of(), feed.start(), feed.steps(), feed.next(), null);
+                List.of(), feed.start(), feed.steps(), feed.next(), null, List.of());
         assertError(ModelCheckCodes.NAME_TAKEN, StepAddress.of(LOOP).part("start"), "name",
                 only(specification(get(LIST, new Call(LOOP, Map.of(CheckModels.FROM, jq(".f")))),
                         takesItsPagingValue)));

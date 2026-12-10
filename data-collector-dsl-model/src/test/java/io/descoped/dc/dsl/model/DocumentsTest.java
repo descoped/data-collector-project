@@ -23,8 +23,8 @@ class DocumentsTest {
     private static final String TXT = ".txt";
 
     @Test
-    void thereAreSevenDocuments() {
-        assertEquals(7, Texts.documents().size());
+    void thereAreEightDocuments() {
+        assertEquals(8, Texts.documents().size());
     }
 
     @TestFactory

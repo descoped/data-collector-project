@@ -1,5 +1,8 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryValue;
+import io.descoped.dc.api.model.api.Carry;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
@@ -464,6 +467,22 @@ public final class SpecificationDump {
         list(field, STEPS, feed.steps(), this::step);
         node(field, "next", feed.next(), this::next);
         node(field, "stop", feed.stop(), this::stop);
+        list(field, "carry", feed.carry(), this::carry);
+    }
+
+    private void carry(Carry carry, int depth) {
+        line(depth, "Carry");
+        property(depth + 1, NAME, carry.name());
+        node(depth + 1, VALUE, carry.value(), this::carryValue);
+    }
+
+    private void carryValue(CarryValue value, int depth) {
+        switch (value) {
+            case CarryQuery(var query) -> {
+                line(depth, "CarryQuery");
+                node(depth + 1, QUERY, query, this::query);
+            }
+        }
     }
 
     private void start(Start start, int depth) {

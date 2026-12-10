@@ -77,7 +77,7 @@ class PrintSecretsTest {
         functions.put(F, request());
         functions.put("loop", new Feed("loop", List.of(), new Template("${c}"), null, null, null, Map.of(), null, List.of(),
                 Start.get("c", new Template(BROKEN_TEMPLATE), jq(BROKEN)), List.of(new Call(F, Map.of("a", jq(BROKEN)))), new Next("c", jq(BROKEN)),
-                new Stop(jq(BROKEN), Comparison.EQUAL, jq(BROKEN))));
+                new Stop(jq(BROKEN), Comparison.EQUAL, jq(BROKEN)), List.of()));
         functions.put("upload", new Request("upload", List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null,
                 null, null, Map.of(),
                 new Multipart(List.of(new Part("p", new Template(BROKEN_TEMPLATE), new Setting(BROKEN),

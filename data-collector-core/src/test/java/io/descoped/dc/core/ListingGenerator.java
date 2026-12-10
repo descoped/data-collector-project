@@ -12,14 +12,14 @@ import java.util.stream.IntStream;
 
 /**
  * Made-up cases of a specification with more than one listing, each a hand-over the stream must keep its guarantees
- * across: a list then a call to a feed, two lists, two feeds in sequence, and a feed whose job the start creates again
- * with a new id each run. Each case is made from a {@link SplittableRandom} of its own, of the seed and the case's
+ * across: a list then a call to a feed, two lists, two feeds in sequence, a feed whose job the start creates again
+ * with a new id each run, and a feed that carries a delta from one pass to the next. Each case is made from a {@link SplittableRandom} of its own, of the seed and the case's
  * number, apart from the random of {@link CaseGenerator}, so the made-up cases it makes stay as they are.
  * <p>
  * A case is run three times on one topic ({@link ListingOracle}): once with a fault, a publish its store refuses at
  * one position of the stream (or none), then again without it, and once more after the source has grown: each
  * listing gains an entry on its last page, after its last entry, before its first, or in place of its last
- * ({@link Growth}).
+ * ({@link Growth}); a carried delta gives that entry alone.
  */
 final class ListingGenerator {
 
@@ -55,7 +55,12 @@ final class ListingGenerator {
         /**
          * A start that creates a job, a new id each time, and a feed of the job's batches.
          */
-        NEW_ID
+        NEW_ID,
+        /**
+         * A feed whose last page gives a delta, which it carries: the next pass asks the delta alone, which gives what
+         * the source gained since and the next delta.
+         */
+        CARRIED
     }
 
     /**
@@ -133,6 +138,12 @@ final class ListingGenerator {
                             call l0(jobId = jq '.jobId')
                           }
                         """ + feed.formatted(0, "(jobId)", 0, "/${jobId}", items);
+                case CARRIED -> """
+                          get start "https://source.test/start" {
+                            call l0()
+                          }
+                        """ + feed.formatted(0, "", 0, "", items).replace("    next page = jq '.next'\n",
+                        "    next page = jq '.next'\n    carry page = jq '.delta'\n");
             };
             return """
                     specification LISTINGS "made-up listings %d" {
@@ -233,14 +244,21 @@ final class ListingGenerator {
             }
             int listing = path.charAt(2) - '0';
             String page = request.query("page");
-            int number = page == null ? 0 : Integer.parseInt(page);
             List<Integer> sizes = listingCase.pages().get(listing);
+            if (page != null && page.startsWith("d")) {
+                // the delta d0 gives the entry the source gained, once it has grown, and the delta d1; d1 gives nothing
+                String gained = listingCase.gained(listing);
+                return grown && "d0".equals(page)
+                        ? Answer.json("{\"items\": [{\"id\": \"" + gained + "\"}], \"delta\": \"d1\"}")
+                        : Answer.json("{\"items\": [], \"delta\": \"" + page + "\"}");
+            }
+            int number = page == null ? 0 : Integer.parseInt(page);
             if (number >= sizes.size()) {
                 return Answer.json("{\"items\": []}");
             }
             String items = listingCase.positions(listing, number, grown).stream()
                     .map(position -> "{\"id\": \"" + position + "\"}").collect(Collectors.joining(", "));
-            String next = number < sizes.size() - 1 ? ", \"next\": " + (number + 1) : "";
+            String next = number < sizes.size() - 1 ? ", \"next\": " + (number + 1) : ", \"delta\": \"d0\"";
             return Answer.json("{\"items\": [" + items + "]" + next + "}");
         }
     }
@@ -277,13 +295,13 @@ final class ListingGenerator {
     static ListingCase generate(long seed, int number) {
         SplittableRandom random = new SplittableRandom((seed * 0x9E3779B97F4A7C15L + number) ^ 0x3C6EF372FE94F82BL);
         Shape shape = Shape.values()[number % Shape.values().length];
-        int listings = shape == Shape.NEW_ID ? 1 : 2;
+        int listings = shape == Shape.NEW_ID || shape == Shape.CARRIED ? 1 : 2;
         List<List<Integer>> pages = new ArrayList<>();
         for (int listing = 0; listing < listings; listing++) {
             boolean feed = switch (shape) {
                 case LIST_THEN_FEED -> listing == 1;
                 case TWO_LISTS -> false;
-                case TWO_FEEDS, NEW_ID -> true;
+                case TWO_FEEDS, NEW_ID, CARRIED -> true;
             };
             int count = feed ? random.nextInt(1, 5) : 1;
             List<Integer> sizes = new ArrayList<>();

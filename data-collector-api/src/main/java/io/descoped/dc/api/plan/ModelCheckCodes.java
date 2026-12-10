@@ -42,6 +42,18 @@ public final class ModelCheckCodes {
     public static final String NEXT_NAME = "check.next-name";
 
     /**
+     * A carried value of a feed names neither its paging value nor a parameter of the specification, or a feed carries
+     * one name twice.
+     */
+    public static final String CARRY_NAME = "check.carry-name";
+
+    /**
+     * A carried value of a feed names a parameter of the specification whose name is secret, or whose default reads a
+     * secret, a setting or a call: a carried value is stored.
+     */
+    public static final String CARRY_SECRET = "check.carry-secret";
+
+    /**
      * A call path from the start function reaches a store step without passing through an items step.
      */
     public static final String STORE_OUTSIDE_ITEMS = "check.store-outside-items";

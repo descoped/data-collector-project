@@ -77,6 +77,7 @@ public final class ModelEngine {
      * @param credentials     the worker's credentials: its secrets and the issuers each credential is bound to
      * @param parameters      the values of the specification's parameters, those a task gave and the defaults
      *                        evaluated ({@link #parameters})
+     * @param given           the names of the parameters a task gave a value, which wins over a value a feed carries
      * @param workerHeaders   the headers given to the worker, sent when the specification has none
      * @param limit           the entry limit of the task, or {@code null} for none
      * @param entryCount      the count of the entry limit, kept by the worker over its runs, -1 before it counts
@@ -95,7 +96,7 @@ public final class ModelEngine {
     public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
                         CertificateFactory certificates, CredentialStore credentials,
-                        Map<String, Object> parameters,
+                        Map<String, Object> parameters, Set<String> given,
                         Map<String, List<String>> workerHeaders, Long limit, AtomicLong entryCount, int readAhead,
                         boolean debug, TopicState committed, Function<String, Processor> processors,
                         EngineEvents events, HostLimiters limiters, AddressGuard guard, String previous,
@@ -116,6 +117,7 @@ public final class ModelEngine {
             Objects.requireNonNull(credentials, "credentials");
             Objects.requireNonNull(queries, "queries");
             Objects.requireNonNull(parameters, "parameters");
+            given = Set.copyOf(given);
             Objects.requireNonNull(workerHeaders, "workerHeaders");
             Objects.requireNonNull(entryCount, "entryCount");
             Objects.requireNonNull(committed, "committed");
@@ -137,7 +139,8 @@ public final class ModelEngine {
          */
         public Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
-                    credentials, parameters, workerHeaders, limit, entryCount, readAhead, debug, committed, processors, other,
+                    credentials, parameters, given, workerHeaders, limit, entryCount, readAhead, debug, committed,
+                    processors, other,
                     limiters, guard, previous, clock);
         }
     }
@@ -464,7 +467,7 @@ public final class ModelEngine {
         }
         Functions functions = new Functions(setup.model().functions(), sender, queries, values, items, writer,
                 setup.committed(), new Processes(setup.processors()), secrets, events, control,
-                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl);
+                setup.readAhead(), setup.debug(), rehearsal, journey != null ? journey : crawl, setup.given());
         return new Parts(logins, functions, secrets, fetchers, limits, credentials.signing(), crawl);
     }
 

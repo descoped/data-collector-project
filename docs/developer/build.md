@@ -374,6 +374,7 @@ counts from its own start.
 | `BrregGoldenRunTest` | the three Enhetsregisteret examples, against answers recorded from the public API |
 | `HtmlListGoldenRunTest` | `html-list-spec.dc`, the example of the query language `css` |
 | `ExtractJobGoldenRunTest` | `extract-job-spec.dc`, an extract job, against a recorded register of a made-up company |
+| `DriveDeltaGoldenRunTest` | `drive-delta-spec.dc`, a delta of a drive simulated from Microsoft Graph's public documentation: a run, the drive changes, a run from the carried delta link |
 | `SiteCrawlGoldenRunTest` | `site-crawl-spec.dc`, a crawl |
 | `PageTestGoldenRunTest` | the server's `page-test.dc` |
 
