@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.test.closed.EntraShape;
 import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.log.CapturedLog;
@@ -30,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.ECGenParameterSpec;
@@ -251,10 +253,143 @@ class OAuthClientTest {
                     "client credentials"));
 
             assertIssued(engineCase, ending);
-            Map<String, Object> header = decoded(tokenRequests().getFirst().form("client_assertion"), 0);
+            Received token = tokenRequests().getFirst();
+            Map<String, Object> header = decoded(token.form("client_assertion"), 0);
             assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())),
                     header.get("x5c"));
+            assertEquals(thumbprint(), header.get("x5t#S256"));
+            assertEquals("client-authentication+jwt", header.get("typ"));
+            assertEquals(OAuthProvider.ISSUER, decoded(token.form("client_assertion"), 1).get("aud"));
+            assertEquals(CLIENT_ID, token.form("client_id"), "the client id beside the assertion");
         }
+    }
+
+    // the shape of Entra's v2.0 endpoint for a tenant: its issuer has a path and only OpenID Connect's metadata, and it
+    // takes an assertion with the certificate's x5t#S256, of typ JWT, whose aud is its token endpoint, which the login
+    // says with audience token endpoint; without the line, the assertion's aud is the issuer, and it is refused
+    @Test
+    @Timeout(120)
+    void thatACertificateLoginOfEntrasShapeSaysItsAudience() throws Exception {
+        TestCertificates.pemBundle(directory, "client-certs", material);
+        String issuer = EntraShape.issuer(EntraShape.TENANT);
+        String text = ENTRA.formatted("client certificate \"client-certs\"\n    audience token endpoint");
+        for (boolean audience : List.of(true, false)) {
+            Simulator.oauth().reset();
+            EntraShape.apply(Simulator.oauth());
+            Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+            try (EngineCase engineCase = EngineCase.of(testServer)) {
+                engineCase.source().script(_ -> Answer.json("{}"));
+                engineCase.settings().mapping(EntraShape.hostMapping(testServer)).certificates(directory)
+                        .bind("client-certs", issuer);
+
+                Ending ending = engineCase.run(audience ? text : text.replace("\n    audience token endpoint", ""));
+
+                List<Received> tokens = Simulator.oauth().requests().stream().filter(request -> request.line()
+                        .equals("POST /" + EntraShape.TENANT + "/oauth2/v2.0/token")).toList();
+                assertEquals(1, tokens.size(), ending.causes()::toString);
+                Map<String, Object> claims = decoded(tokens.getFirst().form("client_assertion"), 1);
+                if (!audience) {
+                    assertEquals(WorkerStatus.FAILED, ending.status());
+                    // RFC 7523bis's assertion: aud the issuer, typ client-authentication+jwt, refused at its type
+                    // before its audience is read
+                    assertEquals(issuer, claims.get("aud"));
+                    assertEquals("client-authentication+jwt", decoded(tokens.getFirst().form("client_assertion"), 0)
+                            .get("typ"));
+                    assertEquals(List.of("typ must be JWT"), Simulator.oauth().refusals());
+                    continue;
+                }
+                assertIssued(engineCase, ending);
+                Map<String, Object> header = decoded(tokens.getFirst().form("client_assertion"), 0);
+                assertEquals("JWT", header.get("typ"));
+                assertEquals(thumbprint(), header.get("x5t#S256"));
+                assertEquals(EntraShape.tokenEndpoint(EntraShape.TENANT), claims.get("aud"));
+                assertEquals(CLIENT_ID, claims.get("iss"));
+                assertEquals(CLIENT_ID, claims.get("sub"));
+                assertEquals(Map.of("grant_type", "client_credentials", "scope",
+                        "https://graph.microsoft.com/.default", "client_id", CLIENT_ID, "client_assertion_type",
+                        OAuthProvider.ASSERTION_TYPE), without(tokens.getFirst().form(), "client_assertion"));
+                assertEquals(List.of("GET /.well-known/oauth-authorization-server/" + EntraShape.TENANT + "/v2.0",
+                        "GET /" + EntraShape.TENANT + "/v2.0/.well-known/openid-configuration"),
+                        Simulator.oauth().requests().stream().map(Received::line).filter(line -> line.startsWith(
+                                "GET")).toList(), "RFC 8414's path answers 404: dc asks OpenID Connect's next");
+            }
+        }
+    }
+
+    // a client secret against Entra's shape works as it is: HTTP Basic to the tenant's token endpoint
+    @Test
+    @Timeout(120)
+    void thatAClientSecretLoginOfEntrasShapeIsIssued() throws Exception {
+        EntraShape.apply(Simulator.oauth());
+        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(_ -> Answer.json("{}"));
+            engineCase.settings().mapping(EntraShape.hostMapping(testServer))
+                    .bind("client-pw", EntraShape.issuer(EntraShape.TENANT))
+                    .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
+
+            assertIssued(engineCase, engineCase.run(ENTRA.formatted("client secret \"client-pw\"")));
+        }
+    }
+
+    // audience token endpoint sets the aud of a JWT bearer grant too, for an issuer that takes that audience; without
+    // the line, the issuer, which that issuer refuses
+    @Test
+    @Timeout(120)
+    void thatAJwtBearerGrantTakesTheTokenEndpointAsItsAudienceWhenTheLoginSaysSo() throws Exception {
+        for (boolean audience : List.of(true, false)) {
+            Simulator.oauth().reset();
+            Simulator.oauth().audience(OAuthProvider.Audience.TOKEN_ENDPOINT);
+            Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+            try (EngineCase engineCase = oauthCase()) {
+                engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+
+                Ending ending = engineCase.run(specification("client key \"" + KEY + "\""
+                        + (audience ? "\n    audience token endpoint" : ""), "jwt bearer"));
+
+                Map<String, Object> claims = decoded(tokenRequests().getFirst().form("assertion"), 1);
+                if (audience) {
+                    assertIssued(engineCase, ending);
+                    assertEquals(Simulator.oauth().tokenEndpoint(), claims.get("aud"));
+                    assertEquals("JWT", decoded(tokenRequests().getFirst().form("assertion"), 0).get("typ"));
+                } else {
+                    assertEquals(WorkerStatus.FAILED, ending.status());
+                    assertEquals(OAuthProvider.ISSUER, claims.get("aud"));
+                }
+            }
+        }
+    }
+
+    // an oauth login at Entra's shape, of its tenant
+    static final String ENTRA = """
+            specification ENTRA "a client of a tenant" {
+              uses api 1, auth 1
+              topic "entra"
+              source "https://source.test"
+
+              auth entra oauth {
+                issuer "https://login.microsoftonline.com/aaaabbbb-0000-cccc-1111-dddd2222eeee/v2.0"
+                client id "client-1"
+                %s
+                grant client credentials
+                scope "https://graph.microsoft.com/.default"
+              }
+
+              get page "https://source.test/page" {
+                auth entra
+              }
+            }
+            """;
+
+    static String thumbprint() throws Exception {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256")
+                .digest(material.certificate().getEncoded()));
+    }
+
+    static Map<String, String> without(Map<String, String> form, String name) {
+        Map<String, String> rest = new LinkedHashMap<>(form);
+        rest.remove(name);
+        return rest;
     }
 
     // the JWT bearer grant signed with a key: the grant names the key's kid

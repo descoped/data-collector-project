@@ -90,6 +90,7 @@ Specification
       claims
         "tenant"
           Template "${tenantId}"
+      audience ISSUER
       binding null
       profile null
       origins

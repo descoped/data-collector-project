@@ -36,6 +36,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -106,7 +107,7 @@ class PrintedGoldenTest {
         Login oauth = new OAuthLogin(GRANT, new Template("https://login.example.org/"), new Setting("grant.clientId"),
                 new ClientProof(ClientProof.Kind.CERTIFICATE, "jwt-certs"), OAuthGrant.JWT_BEARER, null, null, null, new Template("read write"), null,
                 List.of(new Template("https://example.org/resource")), Map.of("consumer_org",
-                new Template("999999999")), null, null, List.of(new Template("https://files.example.org")));
+                new Template("999999999")), Audience.ISSUER, null, null, List.of(new Template("https://files.example.org")));
         Login session = new RequestLogin("session", List.of(new LoginRequest(Method.POST, new Template("/session"),
                 GRANT, Map.of(), null, null, null, List.of(), List.of(new Next("id", jq(".id"))), jq(".ttl"))),
                 Map.of("X-Session", List.of(new Template("${id}"))), List.of());

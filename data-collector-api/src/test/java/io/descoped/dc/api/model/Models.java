@@ -31,6 +31,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -99,7 +100,7 @@ final class Models {
         OAuthLogin idp = new OAuthLogin("idp", new Template("https://login.acme.example.com/"),
                 new Setting("acme.clientId"), new ClientProof(ClientProof.Kind.CERTIFICATE, "acme-certs"), OAuthGrant.JWT_BEARER, null, null, null,
                 new Template("instances.read instances.write"), null,
-                List.of(new Template("https://platform.acme.example.com/api/")), Map.of(), null, null, List.of());
+                List.of(new Template("https://platform.acme.example.com/api/")), Map.of(), Audience.ISSUER, null, null, List.of());
 
         RequestLogin platform = new RequestLogin(PLATFORM, List.of(
                 new LoginRequest(Method.GET,
@@ -150,7 +151,7 @@ final class Models {
         OAuthLogin signer = new OAuthLogin("signer", new Template("https://auth.example/"),
                 new Template("${clientId}"), new ClientProof(ClientProof.Kind.CERTIFICATE, "signer-certs"), OAuthGrant.JWT_BEARER, null, null, null, new Template("read write"), null,
                 List.of(new Template("https://api.example/"), new Template("https://files.example/")),
-                ordered(entry("tenant", new Template("${tenantId}"))), null, null, List.of(new Template("https://files.example")));
+                ordered(entry("tenant", new Template("${tenantId}"))), Audience.ISSUER, null, null, List.of(new Template("https://files.example")));
 
         Request signIn = new Request("sign-in", List.of(), Method.POST, new Template("/token"), null,
                 null, null, ordered(entry("Content-Type", List.of(new Template("text/plain")))),

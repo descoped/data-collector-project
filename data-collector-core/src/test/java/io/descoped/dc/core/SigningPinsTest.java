@@ -150,7 +150,8 @@ class SigningPinsTest {
 
         Map<String, Object> header = decoded(token[0]);
         // the order of the header's names is the JOSE library's (nimbus-jose-jwt), which no JSON reader reads
-        assertEquals(Set.of("alg", "x5c", "typ"), header.keySet());
+        // x5t#S256, the certificate's SHA-256 thumbprint, goes beside x5c for an issuer that finds a certificate by it
+        assertEquals(Set.of("alg", "x5c", "x5t#S256", "typ"), header.keySet());
         assertEquals("RS256", header.get("alg"));
         assertEquals("JWT", header.get("typ"));
         assertEquals(List.of(Base64.getEncoder().encodeToString(material.certificate().getEncoded())), header.get("x5c"));

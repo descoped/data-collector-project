@@ -7,6 +7,7 @@ import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthFrom;
 import io.descoped.dc.dsl.syntax.AuthRequest;
 import io.descoped.dc.dsl.syntax.AuthStep;
+import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.BlockedBody;
@@ -366,6 +367,8 @@ final class TokenWalk {
             }
             case Redirect redirect -> valueLine(redirect.trivia(), "redirect", redirect.value());
             case Level level -> valueLine(level.trivia(), "level", level.value());
+            case Audience audience -> new Own(audience.trivia()).token("audience").token("token").token("endpoint")
+                    .end();
             case Bind bind -> new Own(bind.trivia()).token("bind").token(bind.kind()).end();
             case Profile profile -> new Own(profile.trivia()).token("profile").token(profile.name())
                     .token(Long.toString(profile.version())).end();

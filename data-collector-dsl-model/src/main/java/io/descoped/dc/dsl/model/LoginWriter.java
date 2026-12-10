@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
@@ -102,6 +103,9 @@ final class LoginWriter {
         }, login.refreshToken() == null ? null : ValueWriter.plain(printing, login.refreshToken(), at,
                 "refreshToken", "the refresh token of " + block), login.journey() == null ? null
                 : printing.name(login.journey(), at, "journey", "the journey of " + block)));
+        if (login.audience() == Audience.TOKEN_ENDPOINT) {
+            lines.add(new io.descoped.dc.dsl.syntax.Audience(Printing.NO_SPAN, Printing.NO_TRIVIA));
+        }
         if (login.redirect() != null) {
             lines.add(new Redirect(Printing.NO_SPAN, Printing.NO_TRIVIA, ValueWriter.value(printing,
                     login.redirect(), at, "redirect", "the redirect URI of " + block)));

@@ -73,7 +73,7 @@ than `embedding` have tests only.
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | The test harness: the embedded test server, the scripted, recorded and simulated sources, and the contracts of the plug-ins (`io.descoped.dc.test.contract`). |
 | `data-collector-testkit` | none (class path) | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)). |
-| `data-collector-simulators` | none (class path) | Maskinporten and the shape of HelseID, simulated for dc's own tests and the collectors', and the certificate bundles of tests (`TestCertificates`). Not published. |
+| `data-collector-simulators` | none (class path) | Maskinporten and the shapes of HelseID and of Microsoft Entra ID's v2.0 endpoint, simulated for dc's own tests and the collectors', and the certificate bundles of tests (`TestCertificates`). Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
 | `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |

@@ -954,6 +954,31 @@ class GrammarTest {
                 }""")));
     }
 
+    // audience token endpoint: beside the grant, before or after it, once, before what the grant asks for, and only
+    // those two words
+    @Test
+    void oauthAudience() {
+        String head = """
+                auth id oauth {
+                 issuer "https://i.example/"
+                 client id "c"
+                 client certificate "b"
+                """;
+        for (String lines : List.of(" audience token endpoint\n grant client credentials\n",
+                " grant client credentials\n audience token endpoint\n")) {
+            OAuth oauth = (OAuth) specification(wrap(head + lines + " scope \"s\"\n}")).headers().getFirst();
+            assertEquals(1, oauth.lines().stream().filter(io.descoped.dc.dsl.syntax.Audience.class::isInstance)
+                    .count(), lines);
+        }
+        String granted = head + " grant client credentials\n";
+        assertEquals(List.of("8:13 " + SyntaxCodes.EXPECTED), mistakes(wrap(granted + " audience issuer\n}")));
+        assertEquals(List.of("9:3 " + SyntaxCodes.EXPECTED), mistakes(wrap(granted + " audience token\n}")));
+        assertEquals(List.of("9:4 " + SyntaxCodes.REPEATED), mistakes(wrap(granted
+                + " audience token endpoint\n audience token endpoint\n}")));
+        assertEquals(List.of("9:4 " + SyntaxCodes.OUT_OF_ORDER), mistakes(wrap(granted
+                + " scope \"s\"\n audience token endpoint\n}")));
+    }
+
     // a call of a function: its provider, its function and its arguments
     @Test
     void functionCall() {

@@ -12,6 +12,7 @@ import io.descoped.dc.dsl.syntax.Call;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Certificate;
+import io.descoped.dc.dsl.syntax.Audience;
 import io.descoped.dc.dsl.syntax.Bind;
 import io.descoped.dc.dsl.syntax.Claim;
 import io.descoped.dc.dsl.syntax.ClientId;
@@ -613,6 +614,8 @@ final class Printer {
                     .value(required(redirect.value(), "the redirect URI")));
             case Level assurance -> line(assurance.trivia(), new Line().word("level")
                     .value(required(assurance.value(), "the level")));
+            case Audience audience -> line(audience.trivia(), new Line().word("audience").word("token")
+                    .word("endpoint"));
             case Bind bind -> line(bind.trivia(), new Line().word("bind").word(bind.kind()));
             case Profile profile -> line(profile.trivia(), new Line().word("profile").word(profile.name())
                     .word(Long.toString(profile.version())));

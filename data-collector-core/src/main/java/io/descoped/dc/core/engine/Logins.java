@@ -89,8 +89,10 @@ import java.util.regex.Pattern;
  * each name and value URL-encoded: {@code grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer} and the
  * {@code assertion} ({@link GrantSigner}) for the JWT bearer grant; {@code grant_type=client_credentials}, its
  * {@code scope} and {@code resource}s for the client credentials grant, with the client's proof: a client assertion
- * ({@code private_key_jwt}) for a certificate or a key, {@code Authorization: Basic} for a secret (the only place a
- * client secret goes), {@code client_id} over mutual TLS with the bundle for {@code client tls}. Before any login runs,
+ * ({@code private_key_jwt}) and the {@code client_id} for a certificate or a key, {@code Authorization: Basic} for a
+ * secret (the only place a client secret goes), {@code client_id} over mutual TLS with the bundle for
+ * {@code client tls}; what dc signs has the issuer as its audience, or the token endpoint with
+ * {@code audience token endpoint}. Before any login runs,
  * each credential must be bound to its login's issuer ({@link #requireBoundCredentials}). The answer's
  * {@code token_type} must be {@code Bearer}, and its {@code access_token} is the {@code Authorization: Bearer} header
  * the login gives, for {@code expires_in} seconds from the start of the login. These requests are tried again after a
@@ -1225,7 +1227,7 @@ final class Logins {
         Map<String, String> form = new LinkedHashMap<>();
         if (grant == null && login.grant() == OAuthGrant.JWT_BEARER) {
             form.put(GRANT_TYPE, JWT_BEARER_GRANT);
-            form.put(ASSERTION, signer.grant(login, call.issuer(), variables, call.key(), call.algorithm(), read));
+            form.put(ASSERTION, signer.grant(login, audience(call), variables, call.key(), call.algorithm(), read));
             return form;
         }
         if (grant != null) {
@@ -1246,9 +1248,11 @@ final class Logins {
         }
         switch (call.proof().kind()) {
             case CERTIFICATE, KEY -> {
+                // client_id beside the assertion, which RFC 7521 4.2 allows and some issuers require
+                form.put("client_id", call.clientId());
                 form.put("client_assertion_type", CLIENT_ASSERTION);
-                form.put("client_assertion", signer.assertion(id, call.clientId(), call.issuer(), call.key(),
-                        call.algorithm()));
+                form.put("client_assertion", signer.assertion(id, call.clientId(), login.audience(), audience(call),
+                        call.key(), call.algorithm()));
             }
             case TLS -> form.put("client_id", call.clientId());
             // the client secret goes in Authorization: Basic, never in the form
@@ -1257,6 +1261,11 @@ final class Logins {
             }
         }
         return form;
+    }
+
+    // the audience of what a login signs: its issuer, or the token endpoint its issuer's metadata names
+    private static String audience(OAuthCall call) {
+        return GrantSigner.audience(call.login(), call.issuer(), call.endpoints().token());
     }
 
     // the issuer of a login, filled in, which must be an issuer identifier

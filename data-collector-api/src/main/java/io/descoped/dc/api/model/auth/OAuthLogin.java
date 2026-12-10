@@ -13,8 +13,9 @@ import java.util.Objects;
  * its {@code issuer} is this one exactly, gets an access token from its token endpoint with the grant, and gives every
  * request that names the login the header {@code Authorization} with the token: {@code Bearer}, or {@code DPoP} with a
  * new proof for each request when the token is bound with DPoP. What the standards decide is dc's, and no field
- * changes it: the claims {@code iss}, {@code aud}, {@code iat}, {@code exp} and {@code jti} of what dc signs, the
- * algorithm, the lifetime of a grant, and the DPoP key.
+ * changes it: the claims {@code iss}, {@code iat}, {@code exp} and {@code jti} of what dc signs, the algorithm, the
+ * lifetime of a grant, and the DPoP key; {@code aud} is the issuer, or the token endpoint when the text says so
+ * ({@link Audience}).
  *
  * @param id           the login's id
  * @param issuer       the issuer identifier of the authorization server
@@ -32,14 +33,15 @@ import java.util.Objects;
  *                     ID token ({@code acr}), for {@link OAuthGrant#AUTHORIZATION_CODE} alone; or {@code null}
  * @param resources    the resource indicators (RFC 8707), in the order written
  * @param claims       the further claims of a JWT bearer grant, the value by name, in the order written
+ * @param audience     the audience of what the login signs: its client assertion and its JWT bearer grant
  * @param binding      how the token is bound to dc, or {@code null} when it is not
  * @param profile      the profile the login must meet, or {@code null} for none
  * @param origins      the origins beside the source's that its session may go to, in the order written
  */
 public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof client, OAuthGrant grant,
                          String refreshToken, String journey, Value redirect, Value scope, Value level,
-                         List<Value> resources, Map<String, Value> claims, TokenBinding binding, OAuthProfile profile,
-                         List<Value> origins)
+                         List<Value> resources, Map<String, Value> claims, Audience audience, TokenBinding binding,
+                         OAuthProfile profile, List<Value> origins)
         implements Login {
 
     /**
@@ -57,10 +59,12 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
      * @param level        the authentication context class, for the authorization code grant only, or {@code null}
      * @param resources    the resource indicators
      * @param claims       the further claims
+     * @param audience     the audience of what the login signs
      * @param binding      how the token is bound, or {@code null}
      * @param profile      the profile, or {@code null}
      * @param origins      the further origins of its session
-     * @throws NullPointerException     if a part that is not optional is {@code null}, or a list or the claims hold
+     * @throws NullPointerException     if a part that is not optional (the audience among them) is {@code null}, or a
+     *                                  list or the claims hold
      *                                  {@code null}
      * @throws IllegalArgumentException if the id, the name of a claim or the name of the refresh token is blank, or a
      *                                  refresh token is named for another grant than the refresh token grant, or none
@@ -73,6 +77,7 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
         Objects.requireNonNull(clientId, "clientId");
         Objects.requireNonNull(client, "client");
         Objects.requireNonNull(grant, "grant");
+        Objects.requireNonNull(audience, "audience");
         ModelCollections.optionalName(refreshToken, "refreshToken");
         if ((grant == OAuthGrant.REFRESH_TOKEN) != (refreshToken != null)) {
             throw new IllegalArgumentException("A refresh token is named for the refresh token grant, and for no"
@@ -93,8 +98,8 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
     }
 
     /**
-     * The id, the grant, its journey, whether it asks for a level, the binding, the profile, the names of the claims
-     * and how many resources and origins it lists, without the issuer, the client, the redirect URI, the scope, the
+     * The id, the grant, its journey, whether it asks for a level, the audience, the binding, the profile, the names of
+     * the claims and how many resources and origins it lists, without the issuer, the client, the redirect URI, the scope, the
      * level or a claim's value: each may read a parameter or hold a secret.
      *
      * @return the text for a log or a message
@@ -104,6 +109,7 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
         return "OAuthLogin[id=" + id + ", client=" + client.kind().written() + ", grant=" + grant.written()
                 + (journey == null ? "" : ", journey=" + journey) + (level == null ? "" : ", level")
                 + ", resources=" + resources.size() + ", claims=" + claims.keySet()
+                + ", audience=" + audience.written()
                 + ", binding=" + (binding == null ? "none" : binding.written())
                 + ", profile=" + (profile == null ? "none" : profile.written()) + ", origins=" + origins.size() + "]";
     }

@@ -120,6 +120,21 @@ public final class AuthFeature {
     public static final String CLAIM = "claim";
 
     /**
+     * The word of the audience of what an {@code oauth} login signs: <code>audience token endpoint</code>.
+     */
+    public static final String AUDIENCE = "audience";
+
+    /**
+     * The first word after {@code audience}.
+     */
+    public static final String TOKEN = "token";
+
+    /**
+     * The second word after {@code audience}.
+     */
+    public static final String ENDPOINT = "endpoint";
+
+    /**
      * The word of how the token of an {@code oauth} login is bound: <code>bind dpop</code> or <code>bind tls</code>.
      */
     public static final String BIND = "bind";
@@ -165,6 +180,8 @@ public final class AuthFeature {
     private static final String FAPI_GRANT = "auth.fapi-grant";
     private static final String FAPI_CLIENT_PROOF = "auth.fapi-client-proof";
     private static final String FAPI_UNBOUND = "auth.fapi-unbound";
+    private static final String AUDIENCE_FAPI = "auth.audience-fapi";
+    private static final String AUDIENCE_UNSIGNED = "auth.audience-unsigned";
     private static final String CYCLE = "auth.cycle";
     private static final String NOT_A_JOURNEY = "auth.not-a-journey";
     private static final String NOT_FOR_GRANT = "auth.not-for-grant";
@@ -252,7 +269,8 @@ public final class AuthFeature {
                                 + " secrets provider; plain text")),
                         List.of(keyword("tls"), slot("string", A_BUNDLE)))))
                 .means("The client: its id, once and required, and how it proves itself, once: certificate, the"
-                        + " bundle whose key signs and whose certificates go with what it signs (x5c); key, a private"
+                        + " bundle whose key signs and whose certificates go with what it signs (x5c), with the SHA-256"
+                        + " thumbprint of its certificate (x5t#S256); key, a private"
                         + " key that signs, its key id with what it signs (kid); secret, a shared secret, sent as"
                         + " HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's"
                         + " endpoints. The operator binds each credential to the issuers it may go to.")
@@ -267,9 +285,10 @@ public final class AuthFeature {
                                 "the id of the journey in whose browser a person logs in")))))
                 .means("How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs"
                         + " with the client's key or certificate and posts as the grant, with only iss (the client"
-                        + " id), aud (the issuer), iat, exp (60 seconds after), jti, scope, resource and the claim"
-                        + " lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with"
-                        + " its client line: a signed assertion (private_key_jwt) for key and certificate, HTTP Basic"
+                        + " id), aud (the issuer, or the token endpoint with audience token endpoint), iat, exp (60"
+                        + " seconds after), jti, scope, resource and the claim lines; or client credentials, the grant"
+                        + " of RFC 6749 4.4, the client proving itself with its client line: a signed assertion"
+                        + " (private_key_jwt, with the client id beside it) for key and certificate, HTTP Basic"
                         + " for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh"
                         + " token the worker's secrets provider holds under the name, the client proving itself as for"
                         + " client credentials, and a refresh token the issuer rotates written back before the new"
@@ -280,6 +299,14 @@ public final class AuthFeature {
                         + " as for client credentials, and checks the ID token; it is never run again in a run, and a"
                         + " refresh token it gives is held in guarded memory for the run alone.")
                 .codes(CLIENT_PROOF, FAPI_GRANT, NOT_A_JOURNEY, JOURNEY_TAKEN).build());
+        words.add(word(AUDIENCE, OAUTH, OAUTH_LINE, 1).once()
+                .follows(keyword(TOKEN), keyword(ENDPOINT))
+                .means("The audience (aud) of what the login signs, its client assertion and its JWT bearer grant, is"
+                        + " the token endpoint of the issuer's metadata, as RFC 7523 3 has it, in place of the"
+                        + " issuer, as RFC 7523bis and FAPI 2.0 have it; a client assertion is then of typ JWT, in"
+                        + " place of client-authentication+jwt. For an issuer that reads that audience alone: no"
+                        + " metadata says which one an issuer reads.")
+                .codes(AUDIENCE_UNSIGNED, AUDIENCE_FAPI).build());
         words.add(word(REDIRECT, OAUTH, OAUTH_LINE, 2).once()
                 .follows(slot(VALUE, "the redirect URI the client is registered with: https://, or http:// to a"
                         + " loopback host, no fragment, and no state, code, iss or error in its query; not secret"))
@@ -375,9 +402,10 @@ public final class AuthFeature {
                         + " it uses among them, then the values it reads and when its headers expire.",
                         List.of("the request lines", "the next and expires lines"), null, List.of()),
                 new Block(OAUTH, "the oauth login", "A standard OAuth 2.0 login: the issuer and the client, the"
-                        + " grant, what the grant asks for, how its token is bound and the profile it meets, then the"
-                        + " origins beside the source's that its session may go to.", List.of("the issuer and the"
-                        + " client", "the grant", "what the grant asks for", "the binding and the profile",
+                        + " grant and the audience of what it signs, what the grant asks for, how its token is bound"
+                        + " and the profile it meets, then the origins beside the source's that its session may go"
+                        + " to.", List.of("the issuer and the client", "the grant and the audience",
+                        "what the grant asks for", "the binding and the profile",
                         "the origins"), null, List.of()),
                 new Block(FROM_JOURNEY, "the login from a journey", "The origins beside the source's whose cookies"
                         + " of the journey's session the login takes, and that its session may go to.",
@@ -414,6 +442,10 @@ public final class AuthFeature {
                         + " with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."),
                 new DiagnosticCode(FAPI_UNBOUND, "A login under profile fapi 2 whose token is not bound: FAPI 2.0"
                         + " needs bind dpop or bind tls."),
+                new DiagnosticCode(AUDIENCE_UNSIGNED, "audience token endpoint in a login that signs nothing: its"
+                        + " client proves itself with client secret or client tls."),
+                new DiagnosticCode(AUDIENCE_FAPI, "audience token endpoint in a login under profile fapi 2: FAPI 2.0"
+                        + " takes the issuer as the audience of what a client signs."),
                 new DiagnosticCode(CYCLE, "Logins that use each other in a ring."),
                 new DiagnosticCode(NOT_A_JOURNEY, "A login from or through a name that is not a journey of the"
                         + " specification."),

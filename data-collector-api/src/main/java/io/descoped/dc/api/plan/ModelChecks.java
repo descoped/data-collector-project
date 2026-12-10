@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -174,8 +175,8 @@ public final class ModelChecks {
 
     // an oauth login: its issuer, when written in full, is an issuer identifier; a JWT bearer grant is signed, so its
     // client proof signs; only a JWT bearer grant has claims, and no claim is one dc sets or one with a line of its own;
-    // bind tls has client tls and a source whose certificate is that bundle; and under fapi 2 its grant, its proof and
-    // its binding are those FAPI 2.0 allows
+    // bind tls has client tls and a source whose certificate is that bundle; audience token endpoint is of a login that
+    // signs; and under fapi 2 its grant, its proof, its audience and its binding are those FAPI 2.0 allows
     private static void oauth(OAuthLogin login, String certificate, CheckFindings findings) {
         StepAddress at = StepAddress.login(login.id());
         if (login.binding() == TokenBinding.TLS && (login.client().kind() != ClientProof.Kind.TLS
@@ -188,6 +189,11 @@ public final class ModelChecks {
         }
         if (login.profile() == OAuthProfile.FAPI_2) {
             fapi(login, at, findings);
+        }
+        if (login.audience() == Audience.TOKEN_ENDPOINT && !login.client().signs()) {
+            findings.error(AuthCodes.AUDIENCE_UNSIGNED, at, "audience", "The login " + login.id() + " sets the"
+                    + " audience of what it signs (audience token endpoint), and its client proves itself with "
+                    + login.client().kind().written() + ", so it signs nothing: the line has no use");
         }
         if (login.grant() == OAuthGrant.JWT_BEARER && !login.client().signs()) {
             findings.error(AuthCodes.CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " has the"
@@ -225,7 +231,7 @@ public final class ModelChecks {
         }
     }
 
-    // the checks of fapi 2 a text decides: the grant, the client's proof and the binding (an issuer written whole is
+    // the checks of fapi 2 a text decides: the grant, the client's proof, the audience and the binding (an issuer written whole is
     // https for every login)
     private static void fapi(OAuthLogin login, StepAddress at, CheckFindings findings) {
         if (login.grant() == OAuthGrant.JWT_BEARER) {
@@ -237,6 +243,11 @@ public final class ModelChecks {
             findings.error(AuthCodes.FAPI_CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " is"
                     + " under profile fapi 2, and its client proves itself with a shared secret: FAPI 2.0 takes"
                     + " client key, client certificate or client tls");
+        }
+        if (login.audience() == Audience.TOKEN_ENDPOINT) {
+            findings.error(AuthCodes.AUDIENCE_FAPI, at, "audience", "The login " + login.id() + " is under profile"
+                    + " fapi 2, and says audience token endpoint: FAPI 2.0 takes the issuer as the audience of what"
+                    + " a client signs");
         }
         if (login.binding() == null) {
             findings.error(AuthCodes.FAPI_UNBOUND, at, "profile", "The login " + login.id() + " is under profile"

@@ -220,6 +220,7 @@ and the grant. dc makes the requests the standards describe, and the session is 
 | `client id value` | The client's id. Required. It is not a secret. |
 | `client certificate`, `client key`, `client secret` or `client tls` | How the client proves itself. Exactly one. |
 | `grant ...` | How the token is got: `client credentials`, `jwt bearer`, `refresh token "name"` or `authorization code through journey`. Required. |
+| `audience token endpoint` | What dc signs has the token endpoint as its audience, not the issuer, for an issuer that reads that one alone. |
 | `scope value` | The scope the token is asked for, its values separated by spaces. |
 | `resource value` | A resource the token is for (RFC 8707). Any number. |
 | `claim name = value` | A further claim of a JWT bearer grant, such as `consumer_org`. |
@@ -228,7 +229,8 @@ and the grant. dc makes the requests the standards describe, and the session is 
 | `profile fapi 2` | Holds the login to the FAPI 2.0 Security Profile. |
 | `for value` | An origin besides the source's that the session may go to. |
 
-The lines stand in that order. The full rules are in [auth 1](../language/auth.md).
+The lines stand in that order, `audience` before or after `grant`. The full rules are in
+[auth 1](../language/auth.md).
 
 ### The issuer's metadata
 
@@ -251,7 +253,7 @@ The client proves itself in one of four ways. The text names a credential by its
 
 | Line | What the credential is | How it is used |
 |---|---|---|
-| `client certificate "bundle"` | A certificate bundle the server loads. | Its key signs, and its certificates go with what it signs (`x5c`). |
+| `client certificate "bundle"` | A certificate bundle the server loads. | Its key signs, and its certificates go with what it signs (`x5c`), with the SHA-256 thumbprint of its own (`x5t#S256`). |
 | `client key "name"` | A private key in the secrets provider: a JWK (RSA, EC on P-256 or Ed25519) or PKCS#8, as PEM or DER. | It signs, and its key id goes with what it signs (`kid`). |
 | `client secret "name"` | A shared secret in the secrets provider. | It is sent as HTTP Basic to the token endpoint, and nowhere else. |
 | `client tls "bundle"` | A certificate bundle the server loads. | It is offered in mutual TLS (RFC 8705 `tls_client_auth`), to the issuer's mTLS endpoint when the metadata names one. |
@@ -260,6 +262,13 @@ A certificate or a key signs a client assertion (`private_key_jwt`) or a JWT bea
 that both the key and the issuer take: `PS256`, `RS256`, `RS384` or `RS512` for an RSA key, `ES256` for an EC key,
 `EdDSA` for an Ed25519 key, never `none` or an HMAC. When the issuer's metadata names no algorithms, an RSA key signs
 with `RS256`. A JWT that dc signs lives 60 seconds and has a new `jti` each time, so no issuer gets the same one twice.
+A client assertion goes with the `client_id` beside it in the form.
+
+Its audience (`aud`) is the issuer, as RFC 7523bis and FAPI 2.0 have it. Some issuers read the token endpoint as the
+audience alone, as RFC 7523 first had it, and their documentation says so. For such an issuer the login says
+`audience token endpoint`: the `aud` of the client assertion and of a JWT bearer grant is then the `token_endpoint` of
+the metadata, and a client assertion is of `typ` `JWT`. A login with a client secret or `client tls` signs nothing and
+cannot say it, nor can a login under `profile fapi 2`.
 
 The operator binds each credential, by its name, to the issuers it may go to. At the start of a run, before anything
 is sent, a login whose credential is not bound to its issuer refuses the run:
@@ -325,6 +334,29 @@ specification RECORDS "Records behind a FAPI 2.0 issuer" {
 
 This is the shape HelseID takes. [Bound tokens](#bound-tokens) and [The FAPI 2.0 profile](#the-fapi-20-profile)
 explain its last two lines.
+
+Microsoft Entra ID takes the client credentials grant at a tenant's v2.0 endpoint, with a client secret or a
+certificate. Its issuer is `https://login.microsoftonline.com/<tenant>/v2.0`, the tenant written as its GUID: the
+metadata names that form as the issuer, and dc requires the text's issuer exactly. Its metadata is OpenID Connect's,
+which dc reads after RFC 8414's path answers `404`, and its token endpoint is `/<tenant>/oauth2/v2.0/token` on the same
+host. With a client secret, the login works as any other. With a certificate, Microsoft's documentation of certificate
+credentials asks for the certificate's `x5t#S256` in the header, `typ` `JWT`, and the token endpoint as `aud`, so the
+login says `audience token endpoint`:
+
+```text
+  auth entra oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client certificate "entra-certs"
+    grant client credentials
+    audience token endpoint
+    scope "https://graph.microsoft.com/.default"
+  }
+```
+
+The task gives the tenant's GUID as the parameter `tenant`, and the operator binds the bundle to the issuer with that
+GUID in it (`data.collector.credentials.entra-certs.issuers`). The scope is one resource's `.default`. The token has no
+refresh token, and dc asks for a new one before it ends.
 
 ### The JWT bearer grant
 

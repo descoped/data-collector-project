@@ -30,6 +30,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -154,7 +155,7 @@ class ModelSecretsTest {
         parameters.put("token", SETTING);
         parameters.put("signed", CALL);
         OAuthLogin identity = new OAuthLogin("signer", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, MARKER), OAuthGrant.JWT_BEARER, null, null, null, TEMPLATE, null,
-                List.of(TEMPLATE), ordered(entry("claim", TEMPLATE)), null, null, List.of(TEMPLATE));
+                List.of(TEMPLATE), ordered(entry("claim", TEMPLATE)), Audience.ISSUER, null, null, List.of(TEMPLATE));
         RequestLogin login = new RequestLogin("login", List.of(new LoginRequest(Method.POST, TEMPLATE, "signer",
                 ordered(entry("Authorization", List.of(TEMPLATE))), null, new Text(TEMPLATE), null, List.of(),
                 List.of(new Next("token", QUERY)), QUERY)), ordered(entry("Authorization", List.of(CALL))), List.of());

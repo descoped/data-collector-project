@@ -24,6 +24,7 @@ import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -109,7 +110,7 @@ class ModelChecksSecretsTest {
         }
         return new Specification("test", "test", Map.of(), new Template("topic"), Map.of("variable", CALL), Source.unlimited(new Template("https://example.org"), headers, null),
                 List.of(new OAuthLogin("oauth", TEMPLATE, TEMPLATE, new ClientProof(ClientProof.Kind.CERTIFICATE, "bundle"), OAuthGrant.JWT_BEARER, null, null, null, TEMPLATE, null,
-                                List.of(TEMPLATE), Map.of("iss", TEMPLATE), null, null, List.of()),
+                                List.of(TEMPLATE), Map.of("iss", TEMPLATE), Audience.ISSUER, null, null, List.of()),
                         new RequestLogin("ring", List.of(new LoginRequest(Method.GET, TEMPLATE, "ring", headers, null,
                                 null, null, List.of(), List.of(), null)), headers, List.of())), functions, start);
     }

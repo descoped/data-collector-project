@@ -133,7 +133,7 @@ final class MaskedModel {
             case OAuthLogin oauth -> new OAuthLogin(oauth.id(), oauth.issuer(), oauth.clientId(),
                     oauth.client(), oauth.grant(), oauth.refreshToken(), oauth.journey(),
                     oauth.redirect() == null ? null : url(oauth.redirect()), oauth.scope(), oauth.level(),
-                    oauth.resources(), values(oauth.claims()), oauth.binding(), oauth.profile(), oauth.origins());
+                    oauth.resources(), values(oauth.claims()), oauth.audience(), oauth.binding(), oauth.profile(), oauth.origins());
             case JourneyLogin journey -> journey;
         };
     }
