@@ -1,14 +1,18 @@
 package io.descoped.dc.collectors.confluence;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 /**
  * The simulator's clock: the machine's, moved by an offset a test sets, so that a test can stand just before the top of
  * an hour (the quota's window) and see the hour end after a wait of seconds. It runs on from the instant it was set to, or stands still at an
- * instant a test gives it ({@link #stand}).
+ * instant a test gives it ({@link #stand}). It is the worker's clock too ({@code WorkerBuilder.clock}), so the time a
+ * pass of a listing starts at is the simulator's, and a change a test makes is before or after it as the test says.
  */
-public final class SimulatedClock {
+public final class SimulatedClock extends Clock {
 
     private volatile Duration offset = Duration.ZERO;
     private volatile Instant standing;
@@ -24,6 +28,21 @@ public final class SimulatedClock {
     public Instant now() {
         Instant still = standing;
         return still != null ? still : Instant.now().plus(offset);
+    }
+
+    @Override
+    public Instant instant() {
+        return now();
+    }
+
+    @Override
+    public ZoneId getZone() {
+        return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+        throw new UnsupportedOperationException("The simulator's clock is in UTC");
     }
 
     /**

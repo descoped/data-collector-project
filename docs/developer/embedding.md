@@ -342,6 +342,7 @@ A model cannot be changed, so one model can be given to any number of workers, a
 | `readAhead(Integer)` | The task setting `read-ahead`: how many positions a feed reads ahead of what is released. `null`: `data.collector.task.read-ahead`, or 0. Less than 0 fails `build()`. |
 | `debug(Boolean)` | The task setting `debug`: log each response at `INFO`, with secret values masked. `null`: `data.collector.task.debug`, or off. |
 | `previous(String)` | The task setting `previous`: makes the run of a [crawl](../glossary.md#crawl) a [recrawl](../glossary.md#recrawl) against the topic of an earlier, ended crawl of the same name. `build()` refuses it for a specification that is no crawl, a name that is no topic name and the run's own topic. |
+| `clock(Clock)` | What the run reads the time from: the time a feed's pass starts at, which `carry name = started ...` carries, and the time a crawl's `revisit after` counts its days from. Without it, the system's clock in UTC. |
 | `header(name, value)` | A header for the requests to the source's origin (to every request when the specification has no source), sent only when the source sets no headers of its own, and never through a plug-in fetcher. The value is sent as written. |
 | `processor(Class<? extends Processor>)` | Registers a processor's class under its qualified name, for a `process` step that names a processor no `ProcessorProvider` gives. |
 | `destinationCheck(DestinationCheck)` | Refuses origins of the application's choosing. See [Refusing destinations](#refusing-destinations). |

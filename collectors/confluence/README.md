@@ -1,13 +1,17 @@
 # Confluence
 
 Confluence Cloud, a product with a public REST API: every space, page, blog post, attachment and comment that a
-service account can read, collected in full. It serves any Confluence Cloud site. It is tested against
+service account can read, collected in full, and then by what changed, into one topic. It serves any Confluence Cloud
+site. It is tested against
 `ConfluenceSimulator`, built from Atlassian's published OpenAPI files for the REST API v2 and v1 and the metadata of
 its issuer, with made-up data. It has not been run against a real site: the list [To verify on a real
 tenant](#to-verify-on-a-real-tenant) says what the simulator had to guess, and it comes first.
 
-This version collects a site in full, once. Collecting again by what changed needs two things dc does not have yet
-(a value that a run carries to the next, and one topic that resumes several listings), and is not in it.
+The same text runs every time. The first run collects the site in full; every later run reads each listing newest
+change first, from ten minutes before that listing's run before it started, and writes what it has not written. **The
+later runs are not to be relied on before items V1 and V2 are answered on a real tenant**
+([To verify on a real tenant](#to-verify-on-a-real-tenant)): they hold only if the listings sort as the simulator
+assumes.
 
 ## What is collected
 
@@ -34,13 +38,14 @@ gives that account read access to every space. The topic holds one message for e
   only a file of at most that size, and takes an attachment whose listing gives no `fileSize` for one over it. Such an
   attachment is stored without `file`, and its `fileSize` tells why when it has one.
 - **A position holds the id, the version and the status**, and never a name or a title, which are free text. A new
-  version or a new status is a new position, so a later harvest into the same topic never takes it for one already
-  written. A space has no version in the API, so its position holds its status and its key, and a harvest lists all of
-  them.
-- **Not collected:** the versions a page had before the harvest (each is a request of its own: with ten versions a page
-  a large site's first harvest would take about four times as long), permissions and restrictions, likes, and the
-  other kinds of content (whiteboards, databases, folders, custom content). A permission is an identity object that
-  costs 2 points, and the collector does not filter by who may see what.
+  version or a new status is a new position, so a later run never takes it for one already written. A space has no
+  version in the API, so its position holds its status and its key; every run lists all of them, and writes only a
+  space whose position is new.
+- **Not collected:** the versions a page had before the first run (each is a request of its own: with ten versions a
+  page a large site's first run would take about four times as long), of the versions made between two runs all but
+  the last, permissions and restrictions, likes, and the other kinds of content (whiteboards, databases, folders,
+  custom content). A permission is an identity object that costs 2 points, and the collector does not filter by who may
+  see what.
 
 **What a reader does.** Per id, take the entry with the highest version, and of two with one version the later message:
 its status says whether the content is current, archived, trashed or deleted. The listings are written one after the
@@ -58,24 +63,34 @@ Every restricted page the account can read is in the topic. The topic should be 
 | [`confluence-token-spec.dc`](specs/confluence-token-spec.dc) | the service account's scoped API token, as a Bearer header to the gateway. The token is good for up to a year and goes with every request. The alternative, for a site where the quota of the OAuth credential turns out to be the narrower one (item V6). |
 
 The two texts differ in the login only, and they give the same stream. Each takes the site's cloud id, which is not
-the organisation id, from the task, and each harvest is a topic of its own:
+the organisation id, from the task, and every run of a site goes into its one topic, `confluence-<cloud id>`:
 
 ```console
 $ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT \
-       'http://localhost:9990/tasks?cloudId=<cloud id>&harvest=2026-12-10' \
+       'http://localhost:9990/tasks?cloudId=<cloud id>' \
        -H 'Content-Type: text/plain; charset=utf-8' --data-binary @collectors/confluence/specs/confluence-spec.dc
 ```
-
-The topic is `confluence-<cloud id>-<harvest>`, `harvest` is `full` when the task gives none. A harvest that failed is
-run again into a new topic: on today's dc only the last listing of a topic resumes, and the listings before it are
-written again in the same topic.
 
 The cloud id is the string after `/s/` in the address of the site at `admin.atlassian.com`. The text first reads one
 space, which proves the login and the cloud id before any listing is started.
 
-`since` is a parameter of the text, `1970-01-01T00:00:00.000Z` by default, so that every listing pages to its end. A task can give a time (`&since=2026-12-09T00:00:00.000Z`), and a
-listing of pages, blog posts, attachments and comments then ends at the first page with nothing changed since then,
-since each listing is newest change first. The listing of spaces always lists every space.
+**The runs.** The six listings run one after the other, each its own listing of the topic's page topic,
+`confluence-<cloud id>-pages`, which keeps where each one is:
+
+- **The first run** reads every listing to its end: `since`, a parameter of the text, is `1970-01-01T00:00:00.000Z`.
+- **A later run** gives each listing the time its run before started, less ten minutes, as `since` (`carry since =
+  started minus 10m ...`, kept in the listing's `end` record). Each listing is newest change first, and the time filter
+  in its split leaves only what changed since then, so it ends at the first page with nothing newer. What the run
+  before wrote, or skipped as written, in those ten minutes is skipped again. The listing of spaces, which have no
+  change time, lists every space each run, and writes only a space whose position is new.
+- **A run that stops** (a fault, the quota past the most wait, the task's `limit`) is resumed by the next run of the
+  task in the same topic: each listing goes on from its own records, the one that stopped at its open page, and a
+  listing that ended starts its next pass. The topic then holds each position once, as one run that never stopped
+  would.
+- **A task's `since`** (`&since=2026-12-09T00:00:00.000Z`) wins over the carried time for that run, to read a window
+  again by hand. What the topic has already is skipped.
+- **An entry skipped** as written still makes its calls (the detail, the download), whose answers are dropped: the
+  details and the files of the ten minutes of overlap are asked again each run, a few points.
 
 ## What the operator sets up
 
@@ -127,8 +142,10 @@ and `start with 2 at once`; no request cap can follow the points, and spreading 
 | **Hours at 65,000 points an hour** | **1.7** | **16.7** |
 
 The points are the bound, not the requests or the bytes. Dropping the `page-detail` and `blogpost-detail` calls leaves
-the `export_view` bodies out and takes about a fifth off the points. These figures follow Atlassian's rule as the
-design reads it; item V7 below is what a tenant would show.
+the `export_view` bodies out and takes about a fifth off the points. A later run costs what changed since the run
+before, plus the spaces, which are listed again each run, and the ten minutes of overlap: on the large site, run each
+hour with 1% of its pages changed a day, about 2,400 points, under 4% of the hour. These figures follow Atlassian's
+rule as the design reads it; item V7 below is what a tenant would show.
 
 ## To verify on a real tenant
 
@@ -137,10 +154,11 @@ issuer's metadata) and nothing else. It follows what they say and guesses the re
 tenant, not an assumption to build on. Every answer that differs from the simulator changes the simulator and the golden
 files, in a pull request of its own, with the difference shown.
 
-**Before an incremental run is relied on (not in this version), items V1 and V2 are answered on a real tenant.** A later
-run reads each listing newest change first and stops at the first page with nothing changed since the last run, which
-holds only if V1 and V2 are as assumed. The fallback is a search by `lastmodified` through CQL on the v1 API, which
-gives another shape of entry and needs its own text.
+**Before the later runs are relied on, items V1 and V2 are answered on a real tenant.** A later run reads each listing
+newest change first and stops at the first page with nothing changed since its run before, which holds only if V1 and
+V2 are as assumed: what a listing sorts later than it should, or a status change that does not move the modified
+date, is never seen by a later run, only by a full run into a new topic. The fallback is a search by `lastmodified`
+through CQL on the v1 API, which gives another shape of entry and needs its own text.
 
 | # | Question | Why it matters | If the answer is no |
 |---|---|---|---|
@@ -152,7 +170,7 @@ gives another shape of entry and needs its own text.
 | V6 | Which quota does a service account's OAuth token fall under, and its scoped API token? | the hours of a harvest | the token text for the first harvest |
 | V7 | How many points do a detail with labels and properties, a v1 download and its redirect cost? | the table above | the table changes, not the design |
 | V8 | Are repeated `status=` parameters taken, or only a comma list? What is the default status of `/spaces`? | the listings | the start URLs change |
-| V9 | Does a cursor expire, and with what answer? | a resume hours later | a `restart when status` on the feeds, when dc has it |
+| V9 | Does a cursor expire, and with what answer? | a resume hours later | `restart when status n` on the feeds, with the status a tenant shows |
 | V10 | Does `/pages/{id}?status=trashed` give a trashed page's `export_view`? | the detail | the `404` is already stored |
 | V11 | Does a deleted comment leave a trace? | deletions | an inventory text |
 | V12 | Does a label change alone change the page's modified date? | the labels after the first run | labels are current as of the page's last version |
@@ -173,6 +191,9 @@ the three origins the texts reach to them:
   and the download's `302`. A request costs points, and over the pool it is `429`.
 - `ConfluenceFiles`, a made-up file host that the download leads to, which keeps what each request carried.
 
+The simulator's clock (`SimulatedClock`) is the worker's too (`WorkerBuilder.clock`), so the time a listing's run
+starts at, which it carries, and the time of a change a test makes are on one clock, which a test stands still.
+
 `ConfluenceSite` is the made-up site: 3 spaces, 12 pages (one with three versions, one archived, one trashed, one with
 55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one whose listing gives no size), 5 footer and 3 inline comments. A test
 changes it (edit, status, purge, a new file, a comment, a renamed space), and `ConfluenceSources.reset()` makes it
@@ -182,9 +203,9 @@ again.
 |---|---|
 | `ConfluenceSimulatorTest` | the simulator against the published files: the checks, the cursor, the statuses, the `302`, the points and the `429`, the changes, the issuer |
 | `SpecificationTextsTest` | each text is in the formatter's layout and prints back to its model |
-| `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since` |
+| `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions, nothing twice (`confluence-changed`); a harvest stopped in its attachments and resumed, held to the kit's `StreamGuarantees`, whose stream is the full harvest's (`confluence-resumed`) |
 | `ConfluenceDownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
-| `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the harvest run again into a new topic gives the golden stream |
+| `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the next run resumes the harvest in the same topic, which then holds the golden stream |
 
 The golden files are rewritten with `-Dgolden.update=true`; read their diff.
 

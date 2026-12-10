@@ -15,4 +15,14 @@
     <name>Data Collector Collector Confluence</name>
     <description>Confluence Cloud, a product with a public REST API: its specifications, its simulator and their tests. Not published.</description>
 
+    <dependencies>
+        <!-- the guarantees of the stream, which a resumed harvest is held to -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
 </project>

@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -60,7 +59,7 @@ class ChangedRecordsGoldenRunTest {
                 .configuration(configuration())
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);
-        WorkerInternals.clock(builder, Clock.fixed(now, ZoneOffset.UTC));
+        builder.clock(Clock.fixed(now, ZoneOffset.UTC));
         ExampleSettings.apply(builder, EXAMPLE, null);
         CompiledRun.run(builder.build());
     }
