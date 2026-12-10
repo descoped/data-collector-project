@@ -669,7 +669,10 @@ feed changed "/records?changed-since=${since}&page=${page}" {
 #### Starting over
 
 A source may no longer have what an earlier pass left: a delta link that expired (Microsoft Graph answers `410`), a
-page it dropped. `restart when status 410` names such refusals, each a 4xx or a 5xx (`check.restart-status`):
+page it dropped. `restart when status 410` names such refusals, each a 4xx or a 5xx, each once
+(`check.restart-status`). It cannot name what dc answers itself: a `401` runs the login again, and a `429` or a `503`
+makes the host's limiter wait and ask again ([A busy source](#a-busy-source)), so neither is a sign that what the
+pass started from is gone.
 
 - It applies to the first request of a pass that starts from what an earlier pass left: a carried value, the last
   page of a pass that ended read again, or the page a pass that a later run goes on with starts at. Any other request
@@ -1785,7 +1788,7 @@ a fetcher (`fetch.*`), what dc cannot run (`lower.*`), and whether a feed's URL 
 | `check.carry-secret` | A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored. |
 | `check.carry-pattern` | A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text. |
 | `check.carry-zone` | A carried time whose zone Java does not know. |
-| `check.restart-status` | A restart of a feed on a status that is not a 4xx or a 5xx. |
+| `check.restart-status` | A restart of a feed on no status, on a status twice, on 401, 429 or 503, which dc answers itself, or on a status that is not a 4xx or a 5xx. |
 | `check.store-outside-items` | A store that a call path reaches outside any items. |
 | `check.misplaced-stream-items` | json-items or xml-items anywhere but as the split of items directly in a request or a feed. |
 | `check.header-name` | A header whose name is not a token of HTTP. |

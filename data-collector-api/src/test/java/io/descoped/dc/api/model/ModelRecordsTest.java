@@ -3,6 +3,7 @@ package io.descoped.dc.api.model;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
@@ -29,7 +30,6 @@ import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
-
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -188,6 +188,8 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new AcceptWhen(null, values));
         assertThrows(NullPointerException.class, () -> new AcceptWhen(QUERY, null));
         assertThrows(NullPointerException.class, () -> new Retry(500, null));
+        assertThrows(IllegalArgumentException.class, () -> new CarryStarted(Duration.ZERO, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new CarryStarted(Duration.ofMinutes(-10), null, null));
         assertThrows(NullPointerException.class, () -> new Text(null));
         assertThrows(NullPointerException.class, () -> new Form(null));
         assertThrows(NullPointerException.class, () -> new Multipart(null));

@@ -651,7 +651,8 @@ public final class ApiFeature {
                 new DiagnosticCode("check.carry-pattern", "A carried time whose pattern Java cannot read, or whose"
                         + " text varies in width, so its values would not compare as text."),
                 new DiagnosticCode("check.carry-zone", "A carried time whose zone Java does not know."),
-                new DiagnosticCode("check.restart-status", "A restart of a feed on a status that is not a 4xx or a"
+                new DiagnosticCode("check.restart-status", "A restart of a feed on no status, on a status twice, on"
+                        + " 401, 429 or 503, which dc answers itself, or on a status that is not a 4xx or a"
                         + " 5xx."),
                 new DiagnosticCode("check.store-outside-items", "A store that a call path reaches outside any"
                         + " items."),

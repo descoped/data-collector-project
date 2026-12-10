@@ -1,10 +1,13 @@
 package io.descoped.dc.api.model;
 
-import io.descoped.dc.api.model.api.CarryQuery;
-import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.grammar.Field;
+import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.AcceptWhen;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Carry;
+import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
@@ -24,6 +27,7 @@ import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
@@ -42,8 +46,6 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
-import io.descoped.dc.api.grammar.Field;
-import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.FollowLinks;
@@ -56,9 +58,6 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
-import io.descoped.dc.api.model.api.CarryStarted;
-import io.descoped.dc.api.model.api.Restart;
-
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

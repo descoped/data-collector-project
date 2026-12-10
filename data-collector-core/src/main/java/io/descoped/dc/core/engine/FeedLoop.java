@@ -2,12 +2,13 @@ package io.descoped.dc.core.engine;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
-import io.descoped.dc.api.model.api.CarryStarted;
 
+import java.time.Clock;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -18,7 +19,6 @@ import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-import java.time.Clock;
 
 /**
  * One run of a feed: its pages, each on a thread of its own, read ahead, and completed in order on the thread that
@@ -127,6 +127,9 @@ final class FeedLoop implements Page.Listener {
             if (!(e.getCause() instanceof Restarted restarted)) {
                 throw e;
             }
+            // the refused page started and never completes: it is done for the observers, which count the pages
+            // in flight
+            events.pageComplete(feed.id());
             restart(variables, restarted.status());
         }
     }
@@ -139,12 +142,19 @@ final class FeedLoop implements Page.Listener {
         boolean fromPassStart = listing.from() == Listing.From.RESUMES && passStart != null
                 && !passStart.equals(firstAsked);
         listing = listing.restart(status, committed, fromPassStart, clock.instant());
-        pages.clear();
-        records.clear();
-        last = null;
-        prefetch = false;
-        pending = 1;
-        ended = null;
+        // the pass's pages are gone: its group ended with the refused page, so no page thread reads them now, but each
+        // field is the lock's, as every other write of it is
+        lock.lock();
+        try {
+            pages.clear();
+            records.clear();
+            last = null;
+            prefetch = false;
+            pending = 1;
+            ended = null;
+        } finally {
+            lock.unlock();
+        }
         pass(variables, fromPassStart ? passStart : null);
     }
 

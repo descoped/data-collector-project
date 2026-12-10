@@ -1598,7 +1598,7 @@
     {"code": "check.carry-secret", "meaning": "A carry of a parameter whose name is secret, or whose default reads a secret, a setting or a call: a carried value is stored."},
     {"code": "check.carry-pattern", "meaning": "A carried time whose pattern Java cannot read, or whose text varies in width, so its values would not compare as text."},
     {"code": "check.carry-zone", "meaning": "A carried time whose zone Java does not know."},
-    {"code": "check.restart-status", "meaning": "A restart of a feed on a status that is not a 4xx or a 5xx."},
+    {"code": "check.restart-status", "meaning": "A restart of a feed on no status, on a status twice, on 401, 429 or 503, which dc answers itself, or on a status that is not a 4xx or a 5xx."},
     {"code": "check.store-outside-items", "meaning": "A store that a call path reaches outside any items."},
     {"code": "check.misplaced-stream-items", "meaning": "json-items or xml-items anywhere but as the split of items directly in a request or a feed."},
     {"code": "check.header-name", "meaning": "A header whose name is not a token of HTTP."},

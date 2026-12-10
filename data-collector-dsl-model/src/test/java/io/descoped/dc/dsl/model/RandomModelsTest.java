@@ -2,7 +2,6 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.StreamFormat;
@@ -12,14 +11,15 @@ import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthProfile;
 import io.descoped.dc.api.model.auth.TokenBinding;
+import io.descoped.dc.api.model.connector.Connector;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
-import java.util.ArrayDeque;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;

@@ -6,6 +6,7 @@ import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Carry;
 import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
@@ -23,22 +24,22 @@ import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.WaitFor;
-import io.descoped.dc.api.model.api.CarryStarted;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The checks of {@link ModelChecks} that one function decides alone, whichever call path reaches it, and so are made
@@ -63,6 +64,8 @@ final class FunctionShape {
     private static final String NAME = "name";
     private static final String TOKEN_MARKS = "!#$%&'*+-.^_`|~";
     private static final int MAX_SHOWN = 40;
+    // the statuses dc answers itself, which a restart cannot name
+    private static final Set<Integer> RESTART_RESERVED = Set.of(401, 429, 503);
 
     // the parameters of each function, by its id
     private final Map<String, List<String>> parameters;
@@ -277,12 +280,30 @@ final class FunctionShape {
         }
         carry(feed, at);
         if (feed.restart() != null) {
-            for (int status : feed.restart().statuses()) {
-                if (status < 400 || status > 599) {
-                    findings.error(ModelCheckCodes.RESTART_STATUS, at.part("restart"), "statuses", "The feed "
-                            + feed.id() + " starts a pass over when status " + status + ", which is not a refusal:"
-                            + " a source refuses with a 4xx or a 5xx");
-                }
+            restart(feed, at.part("restart"));
+        }
+    }
+
+    // the statuses of a feed's restart: at least one, each once, each a refusal (a 4xx or a 5xx) that dc does not
+    // answer itself: a 401 runs the login again, and a 429 or a 503 is the host limiter's to wait on
+    private void restart(Feed feed, StepAddress at) {
+        String of = "The feed " + feed.id() + " starts a pass over ";
+        if (feed.restart().statuses().isEmpty()) {
+            findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "on no status");
+        }
+        Set<Integer> seen = new HashSet<>();
+        for (int status : feed.restart().statuses()) {
+            if (status < 400 || status > 599) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which is not a refusal: a source refuses with a 4xx or a 5xx");
+            } else if (RESTART_RESERVED.contains(status)) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which dc answers itself: a 401 runs the login again, and a 429 or a 503 makes the host's"
+                        + " limiter wait and ask again");
+            }
+            if (!seen.add(status)) {
+                findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
+                        + ", which it names twice");
             }
         }
     }

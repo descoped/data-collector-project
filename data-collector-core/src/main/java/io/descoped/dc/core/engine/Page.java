@@ -193,16 +193,6 @@ final class Page implements Slot.Owner {
         this.carried = Map.copyOf(values);
     }
 
-    /**
-     * Whether the pass of the feed ends at this page, once its steps are done: the feed ends at it, or it has no
-     * items; and the entry limit did not cut it.
-     *
-     * @return whether the pass ends here
-     */
-    boolean endsPass() {
-        return !cut && (endOfStream || ends());
-    }
-
     boolean isStepsDone() {
         return stepsDone;
     }

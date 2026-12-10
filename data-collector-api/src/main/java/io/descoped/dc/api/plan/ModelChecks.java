@@ -13,8 +13,8 @@ import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.OAuthProfile;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.model.auth.TokenBinding;
-import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 
 import java.net.URI;
 import java.net.URISyntaxException;

@@ -65,7 +65,8 @@ public final class ModelCheckCodes {
     public static final String CARRY_ZONE = "check.carry-zone";
 
     /**
-     * A feed's {@code restart when status} names a status that is not a 4xx or a 5xx.
+     * A feed's {@code restart when status} names no status, a status twice, a status that is not a 4xx or a 5xx, or one
+     * that dc answers itself: 401 (the login runs again), 429 and 503 (the host limiter waits).
      */
     public static final String RESTART_STATUS = "check.restart-status";
 

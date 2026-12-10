@@ -143,6 +143,25 @@ class RestartTest {
         }
     }
 
+    // the observers count the pages in flight: the refused page is done for them, so every page started is complete
+    @Test
+    @Timeout(60)
+    void thatEveryPageStartedIsCompleteAfterARestart() throws Exception {
+        WorkerEventsRecorder recorder = new WorkerEventsRecorder();
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.listen(recorder);
+            Source source = scripted(engineCase);
+            completed(engineCase);
+            source.deltaExpired = true;
+            completed(engineCase);
+
+            List<String> pages = recorder.events().stream().map(WorkerEventsRecorder.Recorded::name)
+                    .filter(name -> name.equals("pageStarted") || name.equals("pageEntriesCompleted")).toList();
+            assertEquals(5, pages.stream().filter("pageStarted"::equals).count(), pages::toString);
+            assertEquals(5, pages.stream().filter("pageEntriesCompleted"::equals).count(), pages::toString);
+        }
+    }
+
     // a second refusal in a run fails it: the start, asked again, is refused too
     @Test
     @Timeout(60)
@@ -175,11 +194,15 @@ class RestartTest {
         }
     }
 
-    // a restart names refusals: a 4xx or a 5xx
+    // a restart names refusals (a 4xx or a 5xx), each once, and none that dc answers itself: a 401 runs the login
+    // again, a 429 or a 503 makes the host's limiter wait
     @Test
     void thatARestartIsChecked() {
-        assertEquals(List.of("check.restart-status changes:restart statuses"),
-                codes(DELTA.replace("restart when status 410", "restart when status 410, 302")));
+        String error = "check.restart-status changes:restart statuses";
+        assertEquals(List.of(error), codes(DELTA.replace("restart when status 410", "restart when status 410, 302")));
+        assertEquals(List.of(error, error, error), codes(DELTA.replace("restart when status 410",
+                "restart when status 401, 429, 503")));
+        assertEquals(List.of(error), codes(DELTA.replace("restart when status 410", "restart when status 410, 410")));
     }
 
     private static List<String> codes(String text) {

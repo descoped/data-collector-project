@@ -2,24 +2,24 @@ package io.descoped.dc.dsl.model.api;
 
 import io.descoped.dc.api.model.api.Carry;
 import io.descoped.dc.api.model.api.CarryQuery;
+import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FeedLine;
 import io.descoped.dc.dsl.api.Request;
+import io.descoped.dc.dsl.api.Started;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
 import io.descoped.dc.dsl.syntax.Span;
-import io.descoped.dc.api.model.api.CarryStarted;
-import io.descoped.dc.dsl.api.Started;
-import io.descoped.dc.api.model.api.Restart;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.time.Duration;
 
 /**
  * A request, with its lines ({@link RequestLineReader}) and its steps, and a feed, with its request lines, its start,

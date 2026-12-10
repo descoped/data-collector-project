@@ -28,6 +28,20 @@ public record CarryStarted(Duration minus, String pattern, String zone) implemen
     public static final String DEFAULT_ZONE = "UTC";
 
     /**
+     * Creates the carried time.
+     *
+     * @param minus   the overlap, or {@code null} for none
+     * @param pattern the pattern, or {@code null} for the default
+     * @param zone    the zone, or {@code null} for the default
+     * @throws IllegalArgumentException if the overlap is not longer than zero
+     */
+    public CarryStarted {
+        if (minus != null && (minus.isNegative() || minus.isZero())) {
+            throw new IllegalArgumentException("minus is not longer than zero: " + minus);
+        }
+    }
+
+    /**
      * The pattern of the text: its own, or {@link #DEFAULT_PATTERN}.
      *
      * @return the pattern
