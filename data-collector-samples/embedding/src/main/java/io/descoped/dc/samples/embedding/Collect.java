@@ -56,8 +56,9 @@ public final class Collect {
 
     // the specification of the application, read into its model and checked: nothing is built or sent
     static Specification specification() {
+        // read in the language dc has: its own features and those of the providers on the module path
         ReadResult read = SpecificationReader.read("events.dc",
-                new String(resource("/events.dc"), StandardCharsets.UTF_8));
+                new String(resource("/events.dc"), StandardCharsets.UTF_8), SpecificationCheck.language());
         if (read.hasErrors()) {
             throw new PlanException(read.diagnostics());
         }

@@ -2,7 +2,7 @@ package io.descoped.dc.core.query;
 
 import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.query.QueryLanguage;
-import io.descoped.dc.core.language.LanguageWords;
+import io.descoped.dc.dsl.BuiltIn;
 
 import java.util.Collections;
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /**
  * The query languages dc has, each found by its name: the providers of {@link QueryLanguage}, dc's own and those of
  * the installed plug-ins, loaded once. A name is looked up among them only, so a specification never names a class. A name two
- * providers give, a name the text cannot write as a name, and a name the language takes ({@link LanguageWords}: a
+ * providers give, a name the text cannot write as a name, and a name the language takes ({@code BuiltIn.LANGUAGE.taken}: a
  * word of the core or of {@code api}, such as the terms of a query {@code body}, {@code json-items} and
  * {@code xml-items}, a word kept for later, {@code core} or {@code api}) are refused: {@link #installed()} throws,
  * with an error that names it, every time it is asked, so no specification is checked or run with the providers in
@@ -100,7 +100,7 @@ public final class QueryLanguages {
             }
             // one rule for the words no feature may take; the terms of a query (body, json-items, xml-items) are
             // words of api
-            if (LanguageWords.taken(name)) {
+            if (BuiltIn.LANGUAGE.taken(name)) {
                 throw new IllegalStateException("A query language's name is a word of the language or the name of"
                         + " one of its features, which no feature may take: " + name + " ("
                         + provider.getClass().getName() + ")");

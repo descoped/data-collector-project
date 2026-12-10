@@ -119,7 +119,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   fetchers, functions, request signers (`signed by`), processors, content stores, stores of host state and engine
   observers. `GET /language` lists the features a server has, with a JSON description of each for tools.
 - A Java application can run dc without the server: `SpecificationReader`, `SpecificationCheck`, `Worker` and
-  `DryRun`, with an optional check that refuses destinations of its own choosing.
+  `DryRun`, with an optional check that refuses destinations of its own choosing. It reads a text in the language dc
+  has, `SpecificationCheck.language()`, as the server does; the parser, the formatter, the reader and the printer take
+  the language, and without one read the built-in features.
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).

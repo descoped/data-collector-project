@@ -24,6 +24,7 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.model.api.QueryWriter;
 import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.core.ValueWriter;
@@ -165,7 +166,7 @@ class PrintDiagnosticsTest {
     // gave, with the empty result a later lexer could give: it is a diagnostic, never the stand-in printed silently.
     @Test
     void aTextThatTokensCannotWriteForAnotherReasonIsNotWritable() {
-        Printing printing = new Printing();
+        Printing printing = new Printing(BuiltIn.LANGUAGE);
         StepAddress query = StepAddress.of(F).step("steps", 0).part("query");
         assertEquals(Printing.STAND_IN_STRING, ValueWriter.plain(printing, Optional.empty(), null, TOPIC,
                 THE_TOPIC));
@@ -178,7 +179,7 @@ class PrintDiagnosticsTest {
 
     @Test
     void aLineBreakAtTheSeamIsALineBreakOnlyForARawLiteral() {
-        Printing printing = new Printing();
+        Printing printing = new Printing(BuiltIn.LANGUAGE);
         ValueWriter.plain(printing, Optional.empty(), null, TOPIC, THE_TOPIC);
         QueryWriter.raw(printing, Optional.empty(), "a\nb", StepAddress.of(F));
         assertEquals(List.of(PrintCodes.NOT_WRITABLE, PrintCodes.LINE_BREAK),
@@ -187,7 +188,7 @@ class PrintDiagnosticsTest {
 
     @Test
     void aStringHoldsEveryTextSoPlainTextIsAlwaysWritten() {
-        Printing printing = new Printing();
+        Printing printing = new Printing(BuiltIn.LANGUAGE);
         for (String text : List.of("a\nb", "a\r\nb\t", "\u0007 ${x}\"\\")) {
             ValueWriter.plain(printing, text, null, TOPIC, THE_TOPIC);
         }
@@ -196,7 +197,7 @@ class PrintDiagnosticsTest {
 
     @Test
     void whatTokensGivesAtTheSeamIsWhatIsPrinted() {
-        Printing printing = new Printing();
+        Printing printing = new Printing(BuiltIn.LANGUAGE);
         StringLiteral string = Tokens.string("plain").orElseThrow();
         RawLiteral raw = Tokens.raw(".x").orElseThrow();
         assertEquals(string, ValueWriter.plain(printing, Optional.of(string), null, TOPIC, THE_TOPIC));

@@ -11,7 +11,8 @@
 module io.descoped.dc.dsl.model {
     // The model, the diagnostics and the step addresses of this module's API are types of data-collector-api.
     requires transitive io.descoped.dc.api;
-    requires io.descoped.dc.dsl;
+    // The language a text is read and a model printed in is a type of data-collector-dsl.
+    requires transitive io.descoped.dc.dsl;
 
     // the readers and writers of the features, and what they share, are in packages that are not exported
     exports io.descoped.dc.dsl.model;

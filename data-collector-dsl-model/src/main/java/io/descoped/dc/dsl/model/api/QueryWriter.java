@@ -8,7 +8,6 @@ import io.descoped.dc.api.model.api.ResponseBody;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.api.Binding;
 import io.descoped.dc.dsl.api.BodyTerm;
 import io.descoped.dc.dsl.api.JsonItemsTerm;
@@ -86,7 +85,7 @@ public final class QueryWriter {
 
     // a name the text reads alone as a name: not body, json-items or xml-items, and not a word that starts a statement
     private static Name reference(Printing printing, Reference reference, Place place) {
-        if (Tokens.isName(reference.name()) && !BuiltIn.isNameTerm(reference.name())) {
+        if (Tokens.isName(reference.name()) && !printing.isNameTerm(reference.name())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), "name", "the name '" + reference.name()
                     + "' is a term of a query, a boolean or a word that starts a statement in the text, never a name a"
                     + " query reads alone");

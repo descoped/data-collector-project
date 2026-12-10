@@ -4,6 +4,8 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.core.compile.CompiledModel;
+import io.descoped.dc.core.language.LanguageFeatures;
+import io.descoped.dc.dsl.language.Language;
 
 import java.util.List;
 import java.util.Map;
@@ -54,6 +56,20 @@ public final class SpecificationCheck {
     public static SpecificationCheck of(Specification model, Map<String, String> parameters) {
         Objects.requireNonNull(model, "model");
         return new SpecificationCheck(CompiledModel.compile(model, parameters));
+    }
+
+    /**
+     * The language dc reads a text in: the built-in features and every feature of the providers installed, query
+     * languages, providers of functions and of signers, and fetchers. An application reads the text of a
+     * specification in it ({@code SpecificationReader.read(file, text, SpecificationCheck.language())}), as the server
+     * does, so that it reads a text as dc does.
+     *
+     * @return the language
+     * @throws IllegalStateException if the installed providers are refused, or cannot be one language with dc's own
+     *                               features
+     */
+    public static Language language() {
+        return LanguageFeatures.installed().language();
     }
 
     /**

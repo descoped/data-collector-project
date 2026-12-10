@@ -2,7 +2,9 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.SpecificationFormatter;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.core.ValueWriter;
 import io.descoped.dc.dsl.syntax.Function;
@@ -44,15 +46,30 @@ public final class SpecificationPrinter {
     }
 
     /**
-     * Prints a model.
+     * Prints a model as the language of the built-in features ({@link BuiltIn#LANGUAGE}) reads it.
      *
      * @param specification the model
      * @return the text, or what the text cannot say
      * @throws NullPointerException if the model is {@code null}
      */
     public static PrintResult print(Specification specification) {
+        return print(specification, BuiltIn.LANGUAGE);
+    }
+
+    /**
+     * Prints a model as a language reads it: a name the language reads as a word where the model has a name, such as
+     * the name of a query language alone in a query, is what the text cannot say. The text reads back with
+     * {@link SpecificationReader#read(String, String, Language)} in the same language.
+     *
+     * @param specification the model
+     * @param language      the language
+     * @return the text, or what the text cannot say
+     * @throws NullPointerException if the model or the language is {@code null}
+     */
+    public static PrintResult print(Specification specification, Language language) {
         Objects.requireNonNull(specification, "specification");
-        Printing printing = new Printing();
+        Objects.requireNonNull(language, "language");
+        Printing printing = new Printing(language);
         Name id = printing.name(specification.id(), null, "id", "the id of the specification");
         StringLiteral name = ValueWriter.plain(printing, specification.name(), null, "name",
                 "the name of the specification");

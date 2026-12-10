@@ -57,21 +57,21 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `SpecificationFormatter`, `FormatResult` (root), `Printer`, `FeaturePrinting` (`core`), `Line` (`syntax`) | Prints a tree in the one layout of the language. `Printer` prints the core's statements and the layout of lines and blocks; the `FeaturePrinting` of each feature (`ApiPrinting`, `CrawlPrinting`, `JourneyPrinting`, `AuthPrinting`, package-private) prints its own statements, and `ApiLines` (public) writes a query, a signer, a fetcher and a `next` line as a `Line` for the features that build on `api`. |
 | `io.descoped.dc.dsl.syntax` | The syntax tree of the core: sealed interfaces and records, one kind for each production that carries meaning, with `Span`, `Trivia`, `Leading`, `Comment` and `InnerComment`. The records of a feature's words are in the feature's package; the sealed kinds that span features (`Statement`, `Function`, `Header`, `RequestLine`, `CrawlLine`, `JourneyLine`, `AuthStep`) stay here and permit them. |
 | `ApiFeature`, `CrawlFeature`, `JourneyFeature`, `AuthFeature` (in the package of the feature), `CoreFeature` (`io.descoped.dc.dsl.language`) | The tables of the built-in features: `core 1`, `api 1`, `crawl 1`, `journey 1` and `auth 1`. |
-| `Language` | The features the parser reads (`BuiltIn.LANGUAGE` is the built-in ones), indexed by where a word stands, with the checks that every word has one owner. It names no feature. |
+| `Language` | The features the parser reads (`BuiltIn.LANGUAGE` is the built-in ones; an application gives the language of every feature it has), indexed by where a word stands, with the checks that every word has one owner and that no feature is named as a word of another. `taken(name)` is true for a word, a reserved word and the name of a feature. It names no feature. |
 | `Feature`, `Word`, `Block`, `Part`, `SlotKind`, `FeatureOption`, `FeatureFunction`, `FeatureSigner`, `DiagnosticCode`, `Version` | The records the tables are made of. `WordBuilder` builds a `Word`. |
 | `SpecCodes` | The `spec.*` codes of conformance. |
 | `FeatureDocument`, `FeatureTables`, `TextMateGrammar`, `Json` | A feature as its JSON document, and as the tables of its Markdown document; the features as the TextMate grammar that colours a text. |
-| `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text)` gives the model and its `SourceMap`, or the diagnostics. |
+| `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text, language)` gives the model and its `SourceMap`, or the diagnostics; `read(file, text)` reads in the built-in language. |
 | `HeaderReader`, `FunctionReader` (`io.descoped.dc.dsl.model`, package-private) | The dispatch of the header lines and of the functions to the reader of each feature. |
 | `Reading` and `ValueReader` (`io.descoped.dc.dsl.model.core`) | The state of one reading: the diagnostics, the places, the functions; and the reading of values, which every feature shares. The package is not exported and names no feature. |
 | `RequestReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `ApiReader` (`io.descoped.dc.dsl.model.api`) | One reading for each production of `api`; `ApiReader` has the small conversions that other features use too. |
 | `CrawlReader` (`model.crawl`), `JourneyReader` (`model.journey`), `LoginReader` and `OAuthReader` (`model.auth`) | The readings of the other features. A feature package takes from `core`, the root's value types and the features it builds on (`DslModelBoundTest`). |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
 | `SourceMap`, `SourcePlace` | The place in the text of each part of the model. |
-| `SpecificationPrinter`, `PrintResult` | Model to text. |
+| `SpecificationPrinter`, `PrintResult` | Model to text: `print(model, language)`, or `print(model)` in the built-in language. |
 | `HeaderWriter`, `FunctionWriter` (root), `Printing` and `ValueWriter` (`model.core`), `RequestWriter`, `StepWriter`, `RequestLineWriter`, `QueryWriter`, `ApiWriter` (`model.api`), `CrawlWriter`, `JourneyWriter`, `LoginWriter` (each in the package of its feature) | One writing for each reading of the reader. |
 | `PrintCodes` | The `print.*` codes: what the model holds that the text cannot say. |
-| `LanguageFeatures`, `LanguageWords` (`io.descoped.dc.core.language`, data-collector-core) | The features a server has: the built-in ones and one for each installed provider. The names no provider may take. |
+| `LanguageFeatures` (`io.descoped.dc.core.language`, data-collector-core) | The features a server has: the built-in ones and one for each installed provider, and `language()`, the one `Language` of them all that dc reads a text in (`SpecificationCheck.language()` for an application). |
 | `ModelFeatures` (`io.descoped.dc.core.compile`, package-private) | The first check of the compile: the `uses` line of a model against the features the server has. |
 
 ## From text to model
@@ -475,9 +475,11 @@ puts them together.
   ([the REST API](../user/rest-api.md)).
 - `whyNot(name, kind)` says, for a message, why a name a text uses is not a feature of that kind it may use.
 
-`LanguageWords.taken(name)` is true for every word of the built-in features, every reserved word and the name of
+`BuiltIn.LANGUAGE.taken(name)` is true for every word of the built-in features, every reserved word and the name of
 every built-in feature. `QueryLanguages`, `FunctionProviders`, `SignerProviders` and `FetcherProviders` refuse a
-provider whose name is taken, and `FetcherProviders` also refuses `http`, dc's own fetcher.
+provider whose name is taken, and `FetcherProviders` also refuses `http`, dc's own fetcher. `language()` is the one
+`Language` of every feature, which refuses a name or a word another feature has; the server, the embedding sample
+and the test kit read a text in it (`SpecificationCheck.language()`), so a text reads as dc reads it.
 
 `ModelFeatures.check(model, features)` is the first check of the compile, so it also covers a model built in code.
 It gives `spec.unknown-feature` for a feature the server does not have, `spec.unknown-version` for a version it does
@@ -713,7 +715,7 @@ example: its pull request touched each of the places below.
 A feature of a query language, of functions, of signers or of a fetcher is a plug-in. It needs no change to the
 language: its provider says its name, version and meaning, `LanguageFeatures` builds its feature, the parser accepts
 its name where such a name stands and checks that the `uses` line names it. How to write one is in
-[plug-ins](plugins.md). Its name must not be a word of the language (`LanguageWords`).
+[plug-ins](plugins.md). Its name must not be a word of the language (`Language.taken`).
 
 A new domain, a feature with words of its own as `crawl` or `journey`, needs the owner's decision. Then:
 

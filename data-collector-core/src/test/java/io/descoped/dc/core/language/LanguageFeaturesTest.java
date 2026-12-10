@@ -65,6 +65,9 @@ class LanguageFeaturesTest {
         assertEquals(1, sign.functions().getFirst().arguments().size());
         assertEquals(Feature.Kind.QUERY_LANGUAGE, features.find("jq").orElseThrow().kind());
         assertTrue(features.find("jsonpath").isEmpty());
+        // one language of them all, which a text is read in
+        assertEquals(features.features(), features.language().features());
+        assertEquals("sign", features.language().ownerOf("sign").name());
     }
 
     // the feature for a version asked for is the one dc has when it reads that version, by the rule of conformance:

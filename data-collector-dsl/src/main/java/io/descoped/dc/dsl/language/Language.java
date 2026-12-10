@@ -10,8 +10,11 @@ import java.util.Set;
 
 /**
  * The features whose words the parser reads, looked up by where a word stands. The language of the built-in
- * features is {@code BuiltIn.LANGUAGE} in the root of this module.
- * Each word has one owner: no feature defines a word of the core or of another feature, which the constructor checks.
+ * features is {@code BuiltIn.LANGUAGE} in the root of this module; an application that has more features (query
+ * languages, providers of functions or of signers, fetchers) builds a language of all of them and gives it to the
+ * parser.
+ * Each word has one owner: no feature defines a word of the core or of another feature, and no feature is named as a
+ * word of another, which the constructor checks.
  * A feature that builds on another ({@link Feature#buildsOn()}) may add lines to that feature's blocks, and its own
  * blocks may take named words of it ({@link Feature#takes()}); such a word keeps its owner, and a text that uses it
  * names that feature.
@@ -33,7 +36,11 @@ public final class Language {
      */
     public static final String FETCHER = "fetcher";
 
+    // where a word stands that starts no line of a block
+    private static final Set<String> PLACES = Set.of(CoreFeature.VALUE, QUERY, SIGNER, FETCHER);
+
     private final List<Feature> features;
+    private final Set<String> names = new LinkedHashSet<>();
     private final Map<String, Block> blocks = new LinkedHashMap<>();
     private final Map<String, Feature> blockOwners = new LinkedHashMap<>();
     private final Map<String, Map<String, Word>> words = new LinkedHashMap<>();
@@ -46,7 +53,8 @@ public final class Language {
      * The features, with their words indexed.
      *
      * @param features the features
-     * @throws IllegalArgumentException if two features have one name, a feature defines a word of another, a word
+     * @throws IllegalArgumentException if two features have one name, a feature defines a word of another, a
+     *                                  feature is named as a word of another, a word
      *                                  stands twice in one block, a word stands in a block no feature defines or in a
      *                                  block of a feature its own does not build on, a feature builds on one that is
      *                                  not there, or a block takes a word that is not a word of a feature its own
@@ -54,7 +62,6 @@ public final class Language {
      */
     public Language(List<Feature> features) {
         this.features = List.copyOf(features);
-        Set<String> names = new LinkedHashSet<>();
         for (Feature feature : this.features) {
             if (!names.add(feature.name())) {
                 throw new IllegalArgumentException("two features are named " + feature.name());
@@ -86,8 +93,7 @@ public final class Language {
                     throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
                             + " is kept for later");
                 }
-                if (!blocks.containsKey(word.in()) && !word.in().equals(CoreFeature.VALUE)
-                        && !word.in().equals(QUERY)) {
+                if (!blocks.containsKey(word.in()) && !PLACES.contains(word.in())) {
                     throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
                             + ", which no feature defines");
                 }
@@ -99,6 +105,13 @@ public final class Language {
                             + feature.name() + " does not build on");
                 }
                 index(word, feature);
+            }
+        }
+        for (Feature feature : this.features) {
+            Feature owner = ownerOfWord.get(feature.name());
+            if (owner != null && owner != feature) {
+                throw new IllegalArgumentException("the name of the feature " + feature.name() + " is a word of "
+                        + owner.name());
             }
         }
         for (Feature feature : this.features) {
@@ -229,15 +242,29 @@ public final class Language {
     }
 
     /**
-     * Whether a word, as a query reads it alone, is a name: not a word of a query term, not a word that starts a
-     * statement, and not {@code true} or {@code false}. A query that is missing does not take the word of the next
-     * statement.
+     * Whether a word, as a query reads it alone, is a name: not a word of a query term ({@code body},
+     * {@code json-items}, {@code xml-items}; the name of a query language is a name when no query text follows it),
+     * not a word that starts a statement, and not {@code true} or {@code false}. A query that is missing does not take
+     * the word of the next statement.
      *
      * @param word the word
      * @return {@code true} when a query reads the word as a name
      */
     public boolean isNameTerm(String word) {
-        return word(QUERY, word) == null && !starts.contains(word) && !"true".equals(word) && !"false".equals(word);
+        Word term = word(QUERY, word);
+        return (term == null || owner(term).kind() == Feature.Kind.QUERY_LANGUAGE) && !starts.contains(word)
+                && !"true".equals(word) && !"false".equals(word);
+    }
+
+    /**
+     * Whether a name is taken by the language, so that no other feature may have it as its name or its word: a word
+     * of a feature, a word kept for a later version, or the name of a feature.
+     *
+     * @param name the name
+     * @return {@code true} when the language has it
+     */
+    public boolean taken(String name) {
+        return ownerOfWord.containsKey(name) || reserved.contains(name) || names.contains(name);
     }
 
     /**

@@ -8,6 +8,9 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.SpecificationSource;
 import io.descoped.dc.core.compile.VariableCodes;
+import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import java.util.Map;
@@ -74,6 +77,18 @@ class SpecificationCheckTest {
         ReadResult read = SpecificationReader.read("test.dc", text);
         assertEquals(List.of(), read.diagnostics());
         return read.specification();
+    }
+
+    // the language dc reads a text in: the built-in features and those of the providers installed, the query languages
+    // of core among them; a text reads in it as in the built-in language
+    @Test
+    void theLanguageIsTheBuiltInFeaturesAndThoseOfTheInstalledProviders() {
+        Language language = SpecificationCheck.language();
+        assertTrue(language.features().containsAll(BuiltIn.LANGUAGE.features()), language.features()::toString);
+        for (String name : List.of("jq", "xpath", "regex")) {
+            assertEquals(Feature.Kind.QUERY_LANGUAGE, language.ownerOf(name).kind(), name);
+        }
+        assertEquals(model(NESTED), SpecificationReader.read("test.dc", NESTED, language).specification());
     }
 
     static List<String> codes(List<Diagnostic> diagnostics) {

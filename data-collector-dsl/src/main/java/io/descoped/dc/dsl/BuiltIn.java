@@ -9,9 +9,11 @@ import io.descoped.dc.dsl.core.Parser;
 import io.descoped.dc.dsl.crawl.CrawlFeature;
 import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
+import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.Tokens;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,13 +39,48 @@ public final class BuiltIn {
             AuthFeature.NAME);
 
     /**
-     * The grammars of the built-in features for a parser, each built on the grammars it builds on.
+     * The grammars of the built-in features of the parser's language for a parser, each built on the grammars it
+     * builds on.
      *
      * @param parser the parser they read through
      * @return the grammars by the name of their feature
      */
     static Map<String, Grammar> grammars(Parser parser) {
-        return Features.grammars(parser, FEATURES);
+        Map<String, Grammar> all = Features.grammars(parser, FEATURES);
+        Map<String, Grammar> grammars = new LinkedHashMap<>();
+        for (Feature feature : parser.language().features()) {
+            Grammar grammar = all.get(feature.name());
+            if (grammar != null) {
+                grammars.put(feature.name(), grammar);
+            }
+        }
+        return grammars;
+    }
+
+    /**
+     * Checks that the parser can read a language: it has the core, and each of its domains is a built-in feature as
+     * this class has it, since the parser has a grammar for those alone. Its other features, of any kind but a domain,
+     * are read by their kind.
+     *
+     * @param language the language
+     * @return the language
+     * @throws NullPointerException     if the language is {@code null}
+     * @throws IllegalArgumentException if the parser cannot read it
+     */
+    static Language readable(Language language) {
+        Objects.requireNonNull(language, "language");
+        List<Feature> builtIn = LANGUAGE.features();
+        if (!language.features().contains(CoreFeature.FEATURE)) {
+            throw new IllegalArgumentException("the language has not the core, which every text is");
+        }
+        for (Feature feature : language.features()) {
+            if ((feature.kind() == Feature.Kind.CORE || feature.kind() == Feature.Kind.DOMAIN)
+                    && !builtIn.contains(feature)) {
+                throw new IllegalArgumentException("the parser has no grammar of the domain " + feature.name()
+                        + ": a language has the built-in domains as dc has them, and features of the other kinds");
+            }
+        }
+        return language;
     }
 
     /**

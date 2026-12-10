@@ -7,6 +7,7 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.DryRun;
+import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
@@ -300,7 +301,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return the model
      */
     public static Specification read(String text) {
-        ReadResult read = SpecificationReader.read("case.dc", text);
+        ReadResult read = SpecificationReader.read("case.dc", text, SpecificationCheck.language());
         if (read.hasErrors()) {
             fail("the text has diagnostics: " + read.diagnostics());
         }

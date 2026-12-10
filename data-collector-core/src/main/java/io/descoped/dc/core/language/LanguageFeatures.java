@@ -18,6 +18,7 @@ import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.dsl.language.FeatureFunction;
 import io.descoped.dc.dsl.language.FeatureOption;
 import io.descoped.dc.dsl.language.FeatureSigner;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.Version;
 
 import java.util.ArrayList;
@@ -28,18 +29,24 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The features of the language dc has, each with its version: the core and {@code api}, which dc builds in, every
+ * The features of the language dc has, each with its version: the core and the domains, which dc builds in, every
  * query language a provider gives, every provider of functions, every provider of signers and every fetcher a provider
- * gives. A specification's
+ * gives, and the one {@link Language} of them all, which dc reads a text in ({@link #language()}). A specification's
  * {@code uses} line is checked against them. A name that two providers of different kinds both give is refused, as
- * two providers of one kind are.
+ * two providers of one kind are, and so is any feature the language refuses: a name or a word another feature has.
  */
 public final class LanguageFeatures {
 
     private final Map<String, Feature> byName;
+    private final Language language;
 
     private LanguageFeatures(Map<String, Feature> byName) {
         this.byName = Collections.unmodifiableMap(byName);
+        try {
+            this.language = new Language(List.copyOf(byName.values()));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("The features cannot be one language: " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -62,7 +69,8 @@ public final class LanguageFeatures {
      * @param functions the providers of functions
      * @param signers   the providers of signers
      * @param fetchers  the providers of fetchers
-     * @throws IllegalStateException if a provider is refused, or two providers give one name
+     * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
+     *                               one language
      */
     public static void check(List<QueryLanguage> languages, List<FunctionProvider> functions,
                              List<SignerProvider> signers, List<FetcherProvider> fetchers) {
@@ -90,7 +98,8 @@ public final class LanguageFeatures {
      * @param signers   the providers of signers
      * @param fetchers  the providers of fetchers
      * @return the features
-     * @throws IllegalStateException if two providers of different kinds give one name
+     * @throws IllegalStateException if two providers of different kinds give one name, or the features cannot be one
+     *                               language
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
                                FetcherProviders fetchers) {
@@ -139,6 +148,16 @@ public final class LanguageFeatures {
      */
     public List<Feature> features() {
         return List.copyOf(byName.values());
+    }
+
+    /**
+     * The language of the features, which a text is read in: the parser reads the built-in features by their
+     * grammars, and every other feature by its kind.
+     *
+     * @return the language
+     */
+    public Language language() {
+        return language;
     }
 
     /**
