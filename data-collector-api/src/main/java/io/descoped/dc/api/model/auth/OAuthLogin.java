@@ -99,8 +99,8 @@ public record OAuthLogin(String id, Value issuer, Value clientId, ClientProof cl
 
     /**
      * The id, the grant, its journey, whether it asks for a level, the audience, the binding, the profile, the names of
-     * the claims and how many resources and origins it lists, without the issuer, the client, the redirect URI, the scope, the
-     * level or a claim's value: each may read a parameter or hold a secret.
+     * the claims and how many resources and origins it lists, without the issuer, the client, the redirect URI, the
+     * scope, the level or a claim's value: each may read a parameter or hold a secret.
      *
      * @return the text for a log or a message
      */

@@ -553,6 +553,10 @@ assertion. No field of the metadata says which one an issuer reads, so the text 
   }
 ```
 
+The line holds for every assertion the login signs, the client assertion of a pushed authorization request too.
+RFC 9126 only requires a pushed authorization request endpoint to accept the issuer, so check what the issuer documents
+before using the line with the authorization code grant.
+
 With `audience token endpoint`, the `aud` of the client assertion and of a JWT bearer grant is the `token_endpoint` of
 the issuer's metadata, one value, and a client assertion is of `typ` `JWT`, as RFC 7523 had it. Everything else is as
 without the line. A login that signs nothing, whose client is a `client secret` or `client tls`, cannot say it
