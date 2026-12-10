@@ -509,7 +509,7 @@ final class EngineCase extends SpecificationCase {
             }
             builder.previous(previous);
             if (clock != null) {
-                WorkerInternals.clock(builder, clock);
+                builder.clock(clock);
             }
             if (certificates != null) {
                 builder.buildCertificateFactory(certificates);

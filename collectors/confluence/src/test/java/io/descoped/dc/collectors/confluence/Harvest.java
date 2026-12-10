@@ -18,14 +18,13 @@ import java.util.Map;
  * What the tests of the collector share: the configuration an operator gives a worker that runs a specification of the
  * collector against the simulated Atlassian (the three origins mapped to the simulator, the client id as a setting, the
  * client secret and the scoped token in a secrets file, and the bindings of each to where it may go), the run of a
- * specification on a store that stays open, and the comparison with a golden file.
+ * specification on a store that stays open, on the simulator's clock, and the comparison with a golden file.
  */
 final class Harvest {
 
     static final String OAUTH = "confluence";
     static final String TOKEN = "confluence-token";
-    static final String HARVEST = "full";
-    static final String TOPIC = "confluence-" + ConfluenceSite.CLOUD_ID + "-" + HARVEST;
+    static final String TOPIC = "confluence-" + ConfluenceSite.CLOUD_ID;
     static final Path GOLDEN = Path.of("src/test/resources/golden");
 
     private Harvest() {
@@ -67,7 +66,7 @@ final class Harvest {
     }
 
     /**
-     * One run of a specification on a store that stays open.
+     * One run of a specification on a store that stays open, on the simulator's clock.
      *
      * @param specification the name of the specification, without {@code -spec.dc}
      * @param configuration the worker's configuration
@@ -82,6 +81,7 @@ final class Harvest {
                 .configuration(configuration)
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true)
+                .clock(ConfluenceSources.clock())
                 .parameter("cloudId", ConfluenceSite.CLOUD_ID);
         parameters.forEach(builder::parameter);
         Specifications.apply(builder, limit).build().run();

@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * The limits: the hourly quota of points is met by 429 with Retry-After, which the text does nothing about. A wait
  * within data.collector.http.retry-after.max is waited, and the harvest goes on to the same stream as one that was never
- * refused; a wait past it fails the run at once, naming the key, and the harvest run again in the quota's next hour,
- * into a new topic, gives the golden stream. The simulator's clock stands still seconds before the top of an hour, and
+ * refused; a wait past it fails the run at once, naming the key, and the next run, in the quota's next hour, resumes
+ * the harvest in the same topic and gives the golden stream. The simulator's clock stands still seconds before the top of an hour, and
  * moves to the next hour where a request is refused, so that no wall time decides what the test sees.
  */
 @ExtendWith(TestServerExtension.class)
@@ -51,6 +51,11 @@ class ConfluenceLimitsTest {
         return snapshot.lines().filter(line -> line.startsWith("position ")).toList();
     }
 
+    // a page topic with the times of the run's clock left out: when each pass started, and the since it carries
+    static String withoutStarted(String pages) {
+        return pages.replaceAll("\"(started|since)\":\"[^\"]*\"", "\"$1\":\"*\"");
+    }
+
     static String golden(String file) {
         try {
             return Files.readString(Harvest.GOLDEN.resolve(ConfluenceGoldenRunTest.GOLDEN).resolve(file), StandardCharsets.UTF_8);
@@ -62,7 +67,7 @@ class ConfluenceLimitsTest {
     // the points a whole harvest takes, from a run that is never refused, on a topic of its own
     long costOfAHarvest(Map<String, String> configuration) throws Exception {
         try (ContentStore contentStore = Harvest.store(configuration)) {
-            Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of("harvest", "measure"), null);
+            Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of(), null);
         }
         long total = ConfluenceSources.points().total();
         ConfluenceSources.reset();
@@ -84,16 +89,19 @@ class ConfluenceLimitsTest {
             Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of(), null);
             assertTrue(ConfluenceSources.confluence().refusals() >= 1, "the quota refused no request");
             assertEquals(golden("stream.txt"), Harvest.snapshot(contentStore, Harvest.TOPIC));
-            assertEquals(golden("pages.txt"), Harvest.snapshot(contentStore, Harvest.TOPIC + "-pages"));
+            // the golden page marks, each page with its hashes and its next; only the times a pass started and
+            // carries are this run's clock, not the golden run's
+            assertEquals(withoutStarted(golden("pages.txt")),
+                    withoutStarted(Harvest.snapshot(contentStore, Harvest.TOPIC + "-pages")));
         }
         assertEquals(total, ConfluenceSources.points().total(), "each request is paid once, a refused one not at all");
     }
 
     // a Retry-After of two minutes, past the most the operator allows: the run fails at the 429, and says which key
-    // to raise; the harvest is then run again, in the hour after, into a new topic, and gives the golden stream
+    // to raise; the next run, in the hour after, resumes the harvest in the same topic, and gives the golden stream
     @Test
     @Timeout(120)
-    void aRetryAfterPastTheMostFailsTheRunAndTheHarvestRunAgainIsWhole() throws Exception {
+    void aRetryAfterPastTheMostFailsTheRunAndTheNextRunResumesIt() throws Exception {
         Map<String, String> configuration = Harvest.configuration(testServer, secretsDir, Map.of(RETRY_AFTER_MAX, "PT5S"));
         try (ContentStore contentStore = Harvest.store(configuration)) {
             ConfluenceSources.clock().stand(Instant.parse("2026-12-10T11:58:00Z"));
@@ -109,13 +117,12 @@ class ConfluenceLimitsTest {
             List<String> before = positions(Harvest.snapshot(contentStore, Harvest.TOPIC));
             assertTrue(before.size() < 32, "the run got part of the harvest: " + before.size());
 
-            // the next hour, with a pool that holds the rest: the harvest is run again into a new topic, as the README
-            // says, and its stream is the golden one
+            // the next hour, with a pool that holds the rest: the next run resumes the harvest in the same topic, each
+            // listing by its own records, and the topic's stream is the golden one
             ConfluenceSources.clock().stand(Instant.parse("2026-12-10T12:00:01Z"));
             ConfluenceSources.points().budget(Long.MAX_VALUE);
-            Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of("harvest", "again"), null);
-            assertEquals(positions(golden("stream.txt")), positions(Harvest.snapshot(contentStore,
-                    "confluence-" + ConfluenceSite.CLOUD_ID + "-again")));
+            Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of(), null);
+            assertEquals(positions(golden("stream.txt")), positions(Harvest.snapshot(contentStore, Harvest.TOPIC)));
         }
     }
 }

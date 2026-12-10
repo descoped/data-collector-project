@@ -1,11 +1,10 @@
 specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attachment of a Confluence Cloud site, with a scoped API token" {
   uses api 1, jq 1
-  topic "confluence-${cloudId}-${harvest}"
+  topic "confluence-${cloudId}"
   // the site's cloud id, which the task gives: PUT /tasks?cloudId=...
   parameter cloudId = "00000000-0000-0000-0000-000000000000"
-  // each harvest is a topic of its own: PUT /tasks?cloudId=...&harvest=2026-12-10
-  parameter harvest = "full"
-  // the first change time a listing reads: the whole history, unless the task gives a window by hand
+  // the first change time a listing reads: the whole history in the first run, then the time each listing's pass
+  // before started, less ten minutes, which the listing carries; a task may give a window by hand
   parameter since = "1970-01-01T00:00:00.000Z"
   // the service account's scoped API token, which goes as a Bearer to the gateway only
   parameter token = secret 'confluence.token'
@@ -28,13 +27,16 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
     call inline-comments()
   }
 
-  // a space has no change time and no version: the position holds what can change in it
+  // a space has no change time and no version: the position holds what can change in it, and each pass lists every
+  // space again, writing only those whose position the pass before did not have; it carries since, which it does not
+  // read, so that a pass of it is a pass from the one before
   feed spaces "${link}" {
     start link = "/wiki/api/v2/spaces?limit=250&description-format=plain"
     items jq '.results[]' key jq '"space/" + .id + "/" + .status + "/" + .key' {
       store space
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 
   feed pages "${link}" {
@@ -47,6 +49,7 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
       )
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 
   get page-detail(id, status) "/wiki/api/v2/pages/${id}?status=${status}&body-format=export_view&include-labels=true&include-properties=true" {
@@ -64,6 +67,7 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
       )
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 
   get blogpost-detail(id, status) "/wiki/api/v2/blogposts/${id}?status=${status}&body-format=export_view&include-labels=true&include-properties=true" {
@@ -86,6 +90,7 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
       }
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 
   // answers 302 to the host of the file; dc follows it, and the Bearer stays out at another origin
@@ -99,6 +104,7 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
       store comment
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 
   feed inline-comments "${link}" {
@@ -107,5 +113,6 @@ specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attach
       store comment
     }
     next link = jq '._links.next'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss.SSS'Z'" in "UTC"
   }
 }

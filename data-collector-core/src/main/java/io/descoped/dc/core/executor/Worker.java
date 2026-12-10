@@ -720,8 +720,16 @@ public class Worker {
             return this;
         }
 
-        // what a crawl with revisit after reads the time from, in place of the system's: a test's clock
-        WorkerBuilder clock(Clock given) {
+        /**
+         * What the run reads the time from, in place of the system's: the time a feed's pass starts at, which a
+         * {@code carry name = started ...} line carries, and the time a crawl with {@code revisit after} counts its days
+         * from. A test, or an application with a clock of its own, gives it; without one, the system's clock in UTC.
+         *
+         * @param given the clock
+         * @return this builder
+         * @throws NullPointerException if the clock is {@code null}
+         */
+        public WorkerBuilder clock(Clock given) {
             this.clock = Objects.requireNonNull(given, "clock");
             return this;
         }

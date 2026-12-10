@@ -102,6 +102,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A crawl may stand beside a browser journey that logs in for it (`auth site from signin`, `auth site` in
   the crawl): the journey, the start, writes nothing, and the crawl reads the site with its session ([crawl]). Each
   run, a resume too, runs the journey again. A crawl's fingerprint counts the name of its login.
+- `WorkerBuilder.clock(Clock)` gives a run the time it reads: the time a feed's pass starts at, which `carry ... =
+  started` carries, and the time a crawl's `revisit after` counts from ([embedding]).
 - A limiter for each host, shared by the server's tasks, sets how many requests go at once and how far apart, waits
   when the host says it is busy, and stops when the host blocks dc. A specification states what a source allows in
   `limits` blocks ([limits]). `GET /limits` shows each host, and `DELETE /limits/<host>` clears a block.
@@ -173,7 +175,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   contract test for each kind of plug-in.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
   sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
-  with a simulator of its source and its golden runs ([collectors]).
+  with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in
+  full and then by what changed since each listing's run before.
 
 **Operating**
 
@@ -340,6 +343,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [language]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/README.md
 [limits]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#limits
 [carry]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#carried-values
+[embedding]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/embedding.md#building-a-worker
 [headers]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#the-headers-dc-adds
 [credentials]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#where-credentials-go
 [auth]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/auth.md

@@ -1004,7 +1004,7 @@ source:
 | `freg/specs/ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
 | `sirius/specs/ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
 | `moveit/specs/moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |
-| `confluence/specs/confluence-spec.dc` | an `oauth` login with a client secret, feeds paged by a next link, a time filter in the split, a detail request and a download called from each item, and an `each` that decides whether to download |
+| `confluence/specs/confluence-spec.dc` | an `oauth` login with a client secret, feeds paged by a next link, a time filter in the split by a time each feed carries from its pass before, six feeds in one topic, a detail request and a download called from each item, and an `each` that decides whether to download |
 | `altinn3/specs/altinn3-test-spec.dc` | `oauth` logins, `each`, and a content key made of a value |
 
 The specifications with a login are told in [Logins](logins.md), and `site-crawl-spec.dc` in
