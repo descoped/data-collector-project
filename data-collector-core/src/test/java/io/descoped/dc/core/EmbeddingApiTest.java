@@ -66,6 +66,7 @@ class EmbeddingApiTest {
             "executor.DryRunRefusedException",
             "executor.HostStatus",
             "executor.HostStatus$Block",
+            "executor.HostStatus$Budget",
             "executor.ParameterException",
             "executor.SpecificationCheck",
             "executor.TerminationException",

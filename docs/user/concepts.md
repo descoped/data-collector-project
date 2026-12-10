@@ -643,7 +643,8 @@ Content-Type: application/json
   "stored": false,
   "share": null,
   "instances": 1,
-  "fallback": false
+  "fallback": false,
+  "budgets": []
 }
 ```
 

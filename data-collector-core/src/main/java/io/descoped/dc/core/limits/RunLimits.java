@@ -293,8 +293,14 @@ public final class RunLimits implements AutoCloseable {
                 case Gate.Change.Window(var window) -> events.limitWindowEnded(host, window);
                 case Gate.Change.Held(var lasts) -> LOG.info("The budgets of {} are held for {} s: its quota is"
                         + " spent", host, lasts.toSeconds());
-                case Gate.Change.BudgetEnded(var what) -> LOG.info("The host {}: {} is spent; it ends the run's work"
-                        + " on the host", host, what);
+                case Gate.Change.BudgetWait(var wait, var what) -> {
+                    LOG.debug("An attempt to {} waits up to {} ms for {}", host, wait.toMillis(), what);
+                    events.hostBudgetWaited(host, wait, what);
+                }
+                case Gate.Change.BudgetEnded(var what) -> {
+                    LOG.info("The host {}: {} is spent; it ends the run's work on the host", host, what);
+                    events.hostBudgetEnded(host, what);
+                }
             }
         }
     }

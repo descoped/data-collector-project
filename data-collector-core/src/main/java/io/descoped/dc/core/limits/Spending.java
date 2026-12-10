@@ -133,9 +133,10 @@ final class Spending {
      * @param sourceLeft what the source last said is left, less what was spent since, or {@code null} when it said
      *                   nothing that holds now
      * @param holdUntil  until when a hold stops every start, or {@code null}
+     * @param total      the units spent of it since the gate was made, as a counter counts them
      */
     record View(Key key, long units, long spent, long reserved, long left, Long renews, Long sourceLeft,
-                Long holdUntil) {
+                Long holdUntil, long total) {
     }
 
     /**
@@ -257,6 +258,7 @@ final class Spending {
         long reserved = smallest == 0 ? 0 : reserve(charge, now, smallest);
         for (Count count : budgets.values()) {
             count.window.add(now, cost);
+            count.total += cost;
             if (count.units > 0) {
                 count.tokens = tokens(count, now) - cost;
             }
@@ -283,6 +285,7 @@ final class Spending {
         if (added != 0) {
             for (Count count : budgets.values()) {
                 count.window.add(spend.at(), added);
+                count.total += Math.max(0, added);
                 if (count.units > 0 && added > 0) {
                     // the rate clock takes what an answer adds; what one gives back it keeps, so it never runs ahead
                     count.tokens = tokens(count, now) - added;
@@ -372,7 +375,7 @@ final class Spending {
             views.add(new View(each.getKey(), count.units, spent, held, Math.max(0, count.units - spent - held),
                     renews == Long.MAX_VALUE ? null : renews,
                     count.sourceLeft < 0 ? null : Math.max(0, count.sourceLeft - count.sourceSpent),
-                    holdUntil > now ? holdUntil : null));
+                    holdUntil > now ? holdUntil : null, count.total));
         }
         return views;
     }
@@ -504,6 +507,7 @@ final class Spending {
         private long sourceAt;
         private long sourceEnds;
         private long renewsAt = NONE;
+        private long total;
 
         Count(UnitWindow window) {
             this.window = window;

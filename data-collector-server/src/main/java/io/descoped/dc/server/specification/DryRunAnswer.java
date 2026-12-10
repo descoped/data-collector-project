@@ -117,6 +117,7 @@ final class DryRunAnswer {
         ArrayNode blocked = node.putArray("blockedWhen");
         limits.blockedWhen().forEach(blocked::add);
         value(node, "blockedUnderBytes", limits.blockedUnderBytes());
+        value(node, "cost", limits.cost());
         if (limits.state() == null) {
             node.putNull(STATE);
         } else {

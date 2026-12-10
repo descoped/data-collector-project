@@ -641,8 +641,10 @@ Each element of an item's `stored` is one content the item would store:
 `limits` has the `host`; `atOnce`, the most requests in flight at once, the strictest of the text and the running
 tasks; `spacingMillis`, the least time between two starts; `start`, the limit at once a new gate of the host starts
 at, `null` when the limiter holds the host already; `busyWhen` and `blockedWhen`, the statuses the text says are busy
-or a block, besides 429 and 503; `blockedUnderBytes`, the size under which a 2xx answer is a block page; and `state`,
-what the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`. Since the
+or a block, besides 429 and 503; `blockedUnderBytes`, the size under which a 2xx answer is a block page; `state`,
+what the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`; and
+`cost`, the units of the host's [budgets](../language/api.md#budgets-and-costs) the request would spend before it is
+sent, or `null` when the text gives the host no budget. Since the
 dry run reads none of the server's configuration, an `atOnce` that no text and no running task sets is the default
 number of places of a run, the processors plus two, and not the server's `data.collector.worker.threads`.
 
@@ -730,7 +732,8 @@ Content-Type: application/json
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": null,
-    "state": null
+    "state": null,
+    "cost": null
   },
   "diagnostics": []
 }
@@ -841,7 +844,8 @@ Content-Type: application/json
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": 1024,
-    "state": null
+    "state": null,
+    "cost": null
   },
   "diagnostics": []
 }
@@ -1000,7 +1004,8 @@ Content-Type: application/json
   "stored": false,
   "share": null,
   "instances": 1,
-  "fallback": false
+  "fallback": false,
+  "budgets": []
 }
 ```
 
@@ -1020,6 +1025,7 @@ Content-Type: application/json
 | `share` | When instances of dc share a store of host state: this instance's share of the requests at once, `0` while it holds no part. `null` when it holds the whole. |
 | `instances` | The instances of dc that hold a lease on the host, this one included: 1 alone, 0 for a host only stored. |
 | `fallback` | `true` when this instance could not renew its lease and holds the safe share, one request at once. |
+| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`) and `heldForMillis` (how long a `Retry-After` still holds it, or `null`). Empty when no task declares one. |
 
 ```console
 $ curl -i -H "$AUTH" $DC/limits/example.org

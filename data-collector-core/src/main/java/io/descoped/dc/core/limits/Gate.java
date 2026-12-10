@@ -301,6 +301,12 @@ final class Gate {
                         tell.add(new Change.BudgetEnded(what));
                         throw spent;
                     }
+                    if ((wait > 0 || earliest.answers()) && !me.budgetTold) {
+                        // told once for each attempt that waits for its units
+                        me.budgetTold = true;
+                        tell.add(new Change.BudgetWait(Duration.ofMillis(Math.max(0, wait)),
+                                spent(earliest.by())));
+                    }
                     if (earliest.answers() && wait <= 0) {
                         // only the answers in flight hold it back: it waits for one of them to give back its reserve
                         me.condition.await();
@@ -501,10 +507,23 @@ final class Gate {
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
                     blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
                     shared,
-                    share.instances(), share.fallback());
+                    share.instances(), share.fallback(), budgetStates(now));
         } finally {
             lock.unlock();
         }
+    }
+
+    // the budgets in force, as the health shows them; under the lock
+    private List<HostState.BudgetState> budgetStates(long now) {
+        long wall = wall(now);
+        List<HostState.BudgetState> states = new ArrayList<>();
+        for (Spending.View view : spending.views(wall)) {
+            states.add(new HostState.BudgetState(view.key().window(), view.key().fixed(), view.units(), view.spent(),
+                    view.left(), view.renews() == null ? null : Duration.ofMillis(Math.max(0, view.renews() - wall)),
+                    view.sourceLeft(), view.holdUntil() == null ? null : Duration.ofMillis(view.holdUntil() - wall),
+                    view.total()));
+        }
+        return states;
     }
 
     // the caps of the runs registered now, combined, given to the controller, and the retries their places allow on
@@ -1060,6 +1079,15 @@ final class Gate {
         }
 
         /**
+         * An attempt waits for the units of a budget of the host to come free.
+         *
+         * @param upTo how long it waits at most, as the budget says now; zero when it waits for the answers in flight
+         * @param what the budget, in words
+         */
+        record BudgetWait(Duration upTo, String what) implements Change {
+        }
+
+        /**
          * The run's work on the host ended: its units of a budget would not come free in time.
          *
          * @param what what is spent, in words
@@ -1103,6 +1131,8 @@ final class Gate {
     // an attempt in line, woken by its own condition; one waiter is told from another by identity
     private static final class Waiter {
         private final Condition condition;
+        // whether its wait for the units of a budget was told
+        private boolean budgetTold;
 
         Waiter(Condition condition) {
             this.condition = condition;

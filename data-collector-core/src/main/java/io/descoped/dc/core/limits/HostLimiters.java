@@ -921,7 +921,7 @@ public final class HostLimiters {
                 case Gate.Change.Pause(var lasts, var why) -> LOG.info("The host {} is paused for {} ms: {}", host,
                         lasts.toMillis(), why);
                 case Gate.Change.Blocked(var why, _) -> LOG.info("The host {} blocked dc: {}", host, why);
-                case Gate.Change.Window _, Gate.Change.BudgetEnded _, Gate.Change.Held _ -> {
+                case Gate.Change.Window _, Gate.Change.BudgetEnded _, Gate.Change.BudgetWait _, Gate.Change.Held _ -> {
                     // never on a renewal: the windows it ends wait in the controller for a run to tell them to, and a
                     // budget ends a run's work only as an attempt of the run waits
                 }
@@ -1152,7 +1152,7 @@ public final class HostLimiters {
         HostState.BlockState blocked = block == null || !block.until().isAfter(now) ? null
                 : new HostState.BlockState(block.why(), Duration.between(now, block.until()), block.count());
         return new HostState(host, state.limit(), 0, 0, Duration.ZERO, Duration.ZERO, blocked, 0, 0,
-                state.ceiling(), true, null, 0, false);
+                state.ceiling(), true, null, 0, false, List.of());
     }
 
     private static String lower(String host) {

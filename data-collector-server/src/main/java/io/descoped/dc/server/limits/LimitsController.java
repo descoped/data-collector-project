@@ -142,6 +142,26 @@ public class LimitsController implements Controller {
         }
         node.put("instances", host.instances());
         node.put("fallback", host.fallback());
+        ArrayNode budgets = node.putArray("budgets");
+        for (HostStatus.Budget budget : host.budgets()) {
+            ObjectNode one = budgets.addObject();
+            one.put("window", budget.window());
+            one.put("fixed", budget.fixed());
+            one.put("units", budget.units());
+            one.put("spent", budget.spent());
+            one.put("left", budget.left());
+            nullable(one, "renewsInMillis", budget.renewsInMillis());
+            nullable(one, "sourceLeft", budget.sourceLeft());
+            nullable(one, "heldForMillis", budget.heldForMillis());
+        }
+    }
+
+    private static void nullable(ObjectNode node, String name, Long value) {
+        if (value == null) {
+            node.putNull(name);
+        } else {
+            node.put(name, value.longValue());
+        }
     }
 
     private static void message(HttpServerExchange exchange, int status, String message) {

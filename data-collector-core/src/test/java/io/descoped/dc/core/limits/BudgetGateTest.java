@@ -191,6 +191,53 @@ class BudgetGateTest {
         }
     }
 
+    // what the health shows of a budget, and what a run tells: a wait for its units and the end of its work
+    @Test
+    void aBudgetIsShownAndItsWaitAndEndAreTold() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        Told told = new Told();
+        try (RunLimits limits = run(registry, List.of(perMinute(60)), List.of(), SHORT_WAIT, told)) {
+            ok(limits.enter(URL));
+            HostState.BudgetState budget = GateTest.state(registry).budgets().getFirst();
+            assertEquals(Duration.ofMinutes(1), budget.window());
+            assertFalse(budget.fixed());
+            assertEquals(60, budget.units());
+            assertEquals(1, budget.spent());
+            assertEquals(59, budget.left());
+            assertEquals(1, budget.total());
+            // within the window and its last bucket, a sixtieth of it
+            assertTrue(budget.renewsIn().compareTo(Duration.ofSeconds(61)) <= 0, budget.renewsIn()::toString);
+            assertNull(budget.sourceLeft());
+            assertNull(budget.heldFor());
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+            assertEquals(List.of("its budget per 1m"), told.ended);
+        }
+        HostLimiters waiting = new HostLimiters();
+        Told waited = new Told();
+        try (RunLimits limits = run(waiting, List.of(perMinute(1200)), List.of(), LimitSettings.STANDARD, waited)) {
+            for (int i = 0; i < 21; i++) {
+                ok(limits.enter(URL));
+            }
+            assertEquals(1, waited.waited.size(), "the attempt past the burst of 20 waited for its unit");
+        }
+    }
+
+    // what a run tells of a host's budgets
+    private static final class Told implements HostEvents {
+        final List<String> waited = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        final List<String> ended = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+
+        @Override
+        public void hostBudgetWaited(String host, Duration wait, String what) {
+            waited.add(what);
+        }
+
+        @Override
+        public void hostBudgetEnded(String host, String what) {
+            ended.add(what);
+        }
+    }
+
     // the paths of cost lines: * within a segment, ** the rest, the query never matched
     @Test
     void aCostLineMatchesItsPath() {

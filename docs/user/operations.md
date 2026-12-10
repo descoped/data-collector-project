@@ -701,6 +701,8 @@ does: give Prometheus the token in a file, as the stack's setup `metrics` does w
 | `dc_content_stream_pagination_entry_publish_position_duration`, `dc_content_stream_pagination_page_publish_duration` | `topic` | Histograms of how long a publish and a page's write took. |
 | `dc_host_limit`, `dc_host_in_flight`, `dc_host_spacing_seconds` | `host` | For each host the tasks share: the most requests at once, the requests in flight, and the time between two starts. |
 | `dc_host_limit_cut_total`, `dc_host_pause_total`, `dc_host_block_total`, `dc_host_retry_refused_total` | `host` | The host limiter's cuts, pauses for `Retry-After`, blocks, and failed requests it did not try again. |
+| `dc_host_budget_units`, `dc_host_budget_left`, `dc_host_units_spent_total` | `host`, `window` | For each [budget](../language/api.md#budgets-and-costs) of a host the tasks share: its units, what is left of it now, and the units spent of it. `window` is the budget's window, such as `1h` or `24h fixed`. |
+| `dc_host_budget_wait_total`, `dc_host_budget_ended_total` | `host` | Requests that waited for the units of a budget, and tasks whose work on a host a budget ended (`data.collector.limits.budget-wait`). |
 
 The metrics of tasks and hosts appear once a task has run. The metrics of the JVM and the process (`jvm_*`,
 `process_*`) are there too, unless `prometheus.defaultExports.disabled=true`. After a task of 5 entries:

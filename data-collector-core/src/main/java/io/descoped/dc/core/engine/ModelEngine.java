@@ -585,6 +585,16 @@ public final class ModelEngine {
         }
 
         @Override
+        public void hostBudgetWaited(String host, Duration wait, String what) {
+            events.hostBudgetWaited(host, wait, what);
+        }
+
+        @Override
+        public void hostBudgetEnded(String host, String what) {
+            events.hostBudgetEnded(host, what);
+        }
+
+        @Override
         public void hostBlocked(String host, String why, boolean last) {
             events.hostBlocked(host, why, last);
         }

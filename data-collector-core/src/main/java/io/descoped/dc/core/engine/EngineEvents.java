@@ -172,6 +172,25 @@ public interface EngineEvents {
     }
 
     /**
+     * An attempt waits for the units of a budget of the host to come free.
+     *
+     * @param host the host, by its name alone
+     * @param wait how long it waits at most, as the budget says now
+     * @param what the budget, in words
+     */
+    default void hostBudgetWaited(String host, Duration wait, String what) {
+    }
+
+    /**
+     * A budget of the host ended the run's work there.
+     *
+     * @param host the host, by its name alone
+     * @param what the budget, in words
+     */
+    default void hostBudgetEnded(String host, String what) {
+    }
+
+    /**
      * A failed attempt was not tried again: the host's retry budget is spent, or it blocked dc.
      *
      * @param host the host, by its name alone

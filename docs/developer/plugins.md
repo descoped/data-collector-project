@@ -1087,7 +1087,7 @@ needs. The main ones:
 | `positionsExpected`, `positionsCompleted`, `positionsReleased`, `entryFannedOut` | Positions and items. |
 | `addingPage`, `publishing` | Writes of the content store. Each gives an `Observation`, closed when the write ends. |
 | `entryBuffered`, `documentBuffered` | Buffers of the content store. |
-| `limitChanged`, `limitWindowEnded`, `hostPaused`, `hostBlocked`, `retryRefused` | The host limiter. |
+| `limitChanged`, `limitWindowEnded`, `hostPaused`, `hostBlocked`, `hostBudgetWaited`, `hostBudgetEnded`, `retryRefused` | The host limiter. |
 
 The events carry no bodies and no request headers. The start of a run carries its settings, with the values of secret
 headers masked, as the health shows them. The worker, run, function and position events carry the worker's id; the

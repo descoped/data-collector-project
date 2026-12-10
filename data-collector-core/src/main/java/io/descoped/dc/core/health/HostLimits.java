@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -137,6 +138,10 @@ public final class HostLimits {
                 state.spacing().toMillis(), state.pause().toMillis(), block == null ? null
                 : new HostStatus.Block(block.why(), block.endsIn().toMillis(), block.count()),
                 state.runs(), state.ended(), state.ceiling(), state.stored(), state.share(), state.instances(),
-                state.fallback());
+                state.fallback(), state.budgets().stream().map(budget -> new HostStatus.Budget(
+                        budget.window().toString().substring(2).toLowerCase(Locale.ROOT), budget.fixed(),
+                        budget.units(), budget.spent(), budget.left(),
+                        budget.renewsIn() == null ? null : budget.renewsIn().toMillis(), budget.sourceLeft(),
+                        budget.heldFor() == null ? null : budget.heldFor().toMillis())).toList());
     }
 }
