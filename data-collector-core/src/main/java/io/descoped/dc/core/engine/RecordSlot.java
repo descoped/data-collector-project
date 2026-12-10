@@ -14,7 +14,7 @@ final class RecordSlot extends Slot {
 
     // the record, given whole in one write so a reader sees all of it or none of it
     private final AtomicReference<PageRecord> held = new AtomicReference<>();
-    private volatile RecordPosition written;
+    private final AtomicReference<RecordPosition> written = new AtomicReference<>();
 
     RecordSlot() {
         super(null, null);
@@ -37,7 +37,7 @@ final class RecordSlot extends Slot {
      */
     @Override
     String position() {
-        RecordPosition at = written;
+        RecordPosition at = written.get();
         return at == null ? null : at.position();
     }
 
@@ -46,10 +46,10 @@ final class RecordSlot extends Slot {
     }
 
     boolean isWritten() {
-        return written != null;
+        return written.get() != null;
     }
 
     void written(RecordPosition position) {
-        written = position;
+        written.set(position);
     }
 }

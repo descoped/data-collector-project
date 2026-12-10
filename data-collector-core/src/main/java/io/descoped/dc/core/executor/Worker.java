@@ -318,11 +318,23 @@ public class Worker {
 
             if (LOG.isDebugEnabled()) LOG.debug("[{}] After the run of the engine", workerId);
 
+        } catch (InterruptedException e) {
+            failure.set(e);
+            Thread.currentThread().interrupt();
         } catch (Exception | Error e) {
             if (LOG.isDebugEnabled()) LOG.debug("[{}] Worker failure occurred!", workerId);
             failure.set(e);
         }
-        finish(startedObservers, failure);
+        // the run is finished on a thread that is not interrupted, so its topics are closed; it is interrupted again
+        // after
+        boolean interrupted = Thread.interrupted();
+        try {
+            finish(startedObservers, failure);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
 
         Throwable throwable = failure.get();
         if (throwable instanceof RuntimeException runtimeException) {

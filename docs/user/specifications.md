@@ -965,7 +965,10 @@ specification on the same topic [resumes](../glossary.md#resume) where the last 
   with no page mark, or with other values, starts from its `start`.
 - A position the topic already has is never written again. Each `items` step, a list or a feed, resumes by its own
   records, so a run that asks for a page again writes only the items it has not written, and a list or a feed that
-  ended writes only what the source gained ([what the stream guarantees](concepts.md#what-the-stream-guarantees)).
+  ended writes only what the source gained ([what the stream guarantees](concepts.md#what-the-stream-guarantees)),
+  wherever the source puts it. A page or a list of more than 10,000 entries is the exception: read again, it writes
+  only its entries after the last one it ended at
+  ([pages, page marks and resume](concepts.md#pages-page-marks-and-resume)).
 - A page the task's `limit` cut is not complete, and is not kept.
 
 The health above shows it, read from the bottom up. The tasks of `updates.dc` in this guide ran four times on one

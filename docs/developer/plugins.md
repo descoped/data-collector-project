@@ -902,7 +902,9 @@ protected byte[] stored(String topic, String position, String contentKey, byte[]
 
 The engine is the one writer of a topic. It buffers each document of a position with `bufferDocument` or
 `bufferPaginationEntryDocument`, publishes the positions of a page in their order with `publish`, writes a page
-document at once with `addPaginationDocument`, drops what it will not publish with `discard`, and asks `lastPosition`
+document at once with `addPaginationDocument(topic, position, recordKey, record, contentKey, content, fetchInfo)` (a
+record dc writes under its key, a page under its own, or both in one message; one key for both is refused), drops
+what it will not publish with `discard`, and asks `lastPosition`
 when a run starts. A crawl reads its page topic back with `read` when it resumes, and a recrawl reads an earlier
 crawl's topics. `last` gives a topic's last message, and `read` with two message ids the messages between them, found
 by their ids (UUIDv7, ordered by `TimeOrderedIds.ORDER`) and not by their positions, which a topic may hold twice;

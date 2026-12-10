@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * What an earlier run of a worker's topic left, read when the worker starts, and the positions a run does not write
@@ -61,13 +62,8 @@ public final class TopicState {
     // the bytes of the hash a record keeps of a position: 128 bits
     private static final int HASH_BYTES = 16;
 
-    private volatile ContentStore contentStore;
-    private volatile String topic;
-    private volatile String lastEntry;
-    private volatile UUID lastEntryId;
-    private volatile RecordPosition lastRecord;
-    private volatile ObjectNode lastMark;
-    private volatile ObjectNode state = JsonNodeFactory.instance.objectNode();
+    // what the worker read when the run started, replaced whole by each read
+    private final AtomicReference<Read> read = new AtomicReference<>(Read.NONE);
     private final AtomicBoolean firstBatchSeen = new AtomicBoolean();
     // the committed positions of the pages seen, each taken once by the entry that would publish it
     private final Set<String> committed = ConcurrentHashMap.newKeySet();
@@ -89,21 +85,17 @@ public final class TopicState {
      * @throws InterruptedException when the thread is interrupted while it reads
      */
     public void read(ContentStore contentStore, String topic) throws InterruptedException {
-        this.contentStore = contentStore;
-        this.topic = topic;
-        lastEntry = null;
-        lastEntryId = null;
-        lastRecord = null;
-        lastMark = null;
-        state = JsonNodeFactory.instance.objectNode();
+        read.set(Read.NONE);
         firstBatchSeen.set(false);
         committed.clear();
         if (topic == null || contentStore == null || contentStore.isClosed()) {
             return;
         }
+        String[] entry = new String[1];
+        UUID[] entryId = new UUID[1];
         contentStore.last(topic, message -> {
-            lastEntry = message.position();
-            lastEntryId = message.id();
+            entry[0] = message.position();
+            entryId[0] = message.id();
         });
         String[] position = new String[1];
         byte[][] mark = new byte[1][];
@@ -112,20 +104,27 @@ public final class TopicState {
             mark[0] = message.content(PageTopic.MARK);
         });
         if (position[0] == null) {
-            if (lastEntry != null) {
+            if (entry[0] != null) {
                 // every entry is of a listing or a crawl, whose record comes before it
                 throw otherLayout(topic);
             }
+            read.set(new Read(contentStore, topic, null, null, null, null, Read.NONE.state()));
             return;
         }
         RecordPosition record = RecordPosition.parse(position[0]);
-        ObjectNode read = record == null ? null : mark(mark[0]);
-        if (read == null || !(read.get(STATE) instanceof ObjectNode readState)) {
+        ObjectNode lastMark = record == null ? null : mark(mark[0]);
+        if (lastMark == null || !(lastMark.get(STATE) instanceof ObjectNode readState)) {
             throw otherLayout(topic);
         }
-        lastRecord = record;
-        lastMark = read;
-        state = readState;
+        read.set(new Read(contentStore, topic, entry[0], entryId[0], record, lastMark, readState));
+    }
+
+    // what a run read when it started: the topic's last message and the page topic's last record; its nodes are
+    // never changed, and given out as copies
+    private record Read(ContentStore contentStore, String topic, String lastEntry, UUID lastEntryId,
+                        RecordPosition lastRecord, ObjectNode lastMark, ObjectNode state) {
+
+        static final Read NONE = new Read(null, null, null, null, null, null, JsonNodeFactory.instance.objectNode());
     }
 
     /**
@@ -158,7 +157,7 @@ public final class TopicState {
      * @return the position, or {@code null} when the topic has none
      */
     public String lastEntry() {
-        return lastEntry;
+        return read.get().lastEntry();
     }
 
     /**
@@ -167,7 +166,7 @@ public final class TopicState {
      * @return the id, or {@code null} when the topic has none
      */
     UUID lastEntryId() {
-        return lastEntryId;
+        return read.get().lastEntryId();
     }
 
     /**
@@ -176,7 +175,7 @@ public final class TopicState {
      * @return the position, or {@code null} when the page topic has none
      */
     RecordPosition lastRecord() {
-        return lastRecord;
+        return read.get().lastRecord();
     }
 
     /**
@@ -185,6 +184,7 @@ public final class TopicState {
      * @return the mark, or {@code null} when the page topic has none
      */
     ObjectNode lastMark() {
+        ObjectNode lastMark = read.get().lastMark();
         return lastMark == null ? null : lastMark.deepCopy();
     }
 
@@ -194,6 +194,7 @@ public final class TopicState {
      * @return the number, or 0 when the page topic has none
      */
     long lastRecordNumber() {
+        RecordPosition lastRecord = read.get().lastRecord();
         return lastRecord == null ? 0 : lastRecord.n();
     }
 
@@ -205,10 +206,11 @@ public final class TopicState {
      * @return a copy of the state
      */
     ObjectNode initialState() {
-        ObjectNode initial = state.deepCopy();
-        if (lastRecord != null && initial.get(lastRecord.key()) instanceof ObjectNode summary
+        Read now = read.get();
+        ObjectNode initial = now.state().deepCopy();
+        if (now.lastRecord() != null && initial.get(now.lastRecord().key()) instanceof ObjectNode summary
                 && !summary.has(OPEN) && Listing.isOpen(summary)) {
-            summary.put(OPEN, lastEntry);
+            summary.put(OPEN, now.lastEntry());
         }
         return initial;
     }
@@ -234,15 +236,16 @@ public final class TopicState {
      */
     Set<String> writtenSince(JsonNode since) throws InterruptedException {
         Set<String> written = new HashSet<>();
-        if (lastEntryId == null || since == null || !since.isObject()) {
+        Read now = read.get();
+        if (now.lastEntryId() == null || since == null || !since.isObject()) {
             return written;
         }
         UUID after = since.path("after").isTextual() ? UUID.fromString(since.get("after").asText()) : null;
-        if (lastEntryId.equals(after)) {
+        if (now.lastEntryId().equals(after)) {
             return written;
         }
         AtomicLong skip = new AtomicLong(since.path("count").asLong());
-        contentStore.read(topic, after, lastEntryId, message -> {
+        now.contentStore().read(now.topic(), after, now.lastEntryId(), message -> {
             if (skip.getAndDecrement() <= 0) {
                 written.add(hash(message.position()));
             }
@@ -285,7 +288,7 @@ public final class TopicState {
         if (!firstBatchSeen.compareAndSet(false, true)) {
             return Set.of();
         }
-        Set<String> inBatch = upTo(lastEntry, expectedPositions);
+        Set<String> inBatch = upTo(read.get().lastEntry(), expectedPositions);
         committed.addAll(inBatch);
         return inBatch;
     }

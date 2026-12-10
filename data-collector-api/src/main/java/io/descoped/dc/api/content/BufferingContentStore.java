@@ -131,6 +131,10 @@ public abstract class BufferingContentStore implements ContentStore {
             if (contentKey != null || content != null) {
                 Objects.requireNonNull(contentKey, "contentKey");
                 Objects.requireNonNull(content, "content");
+                if (recordKey.equals(contentKey)) {
+                    throw new IllegalArgumentException("A record and a document of one message have one key: "
+                            + recordKey);
+                }
             }
         }
         ContentStreamProducer producer = contentStream().producer(paginationDocumentTopic);

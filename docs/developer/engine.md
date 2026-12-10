@@ -276,10 +276,11 @@ of its key decides how it starts (`Listing.of`), and which positions each page s
 | Summary | Same values | Other values |
 |---|---|---|
 | none | a new pass from the start | |
-| in a pass | it goes on, at the `next`, or at the page its pass started at; the first page skips up to its `open` entry | `REPLACES`: a new pass; every page skips each position the pass not ended wrote, once, read back from the topic from the `since` of its `pass` record (`TopicState.writtenSince`) |
-| ended | a new pass: a feed reads its last page again and skips the hashes it released (or up to its `last`, past 10,000 positions); a list skips up to its `last` | a new pass from the start |
+| in a pass | it goes on, at the `next`, or at the page its pass started at; the first page skips up to its `open` entry | `REPLACES`: a new pass; every page skips each position the pass not ended wrote, once, read back from the topic from the `since` of its `pass` record (`TopicState.writtenSince`): every position written in that window, those of other listings too, which a page of this one may give and then skips |
+| ended | a new pass: a feed reads its last page again and skips the hashes it released, a list the hashes its `end` released (each up to its `last` past `Listing.MOST_RELEASED`, 10,000 positions) | a new pass from the start |
 
-Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
+The released hashes are in the state only (the key's summary), never in a record's own fields, so a mark holds them
+once. Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
 in the open page. A skipped entry still runs its steps and holds its slot; the writer discards its content. A page
 every entry of which was skipped is kept without its document.
 

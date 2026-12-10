@@ -1450,8 +1450,9 @@ record's position names it and holds no value ([pages, page marks and resume](..
   (`topic "sirius-person-${event}"`). One whose topic does not read them resumes the feed as the same feed.
 - `page` is the paging value of the page, with its type: a number is a number, a text a text.
 - `next` is the paging value of the page after it, or `null` when the feed ended at the page.
-- `last` is the page's last position, and `released` a hash of each of its positions: a later run that asks for the
-  page again does not write them again.
+- `last` is the page's last position. The state beside it holds `released`, a hash of each of its positions: a later
+  run that asks for the page again does not write them again. A page of more than 10,000 entries keeps no hashes, and
+  read again it skips its entries up to its `last`.
 
 A page without items, a failed page and a page that the entry limit cut are not kept. So the last page mark of a
 feed is always that of its last complete page.
@@ -1474,13 +1475,15 @@ or after it in the text:
 - A feed that ended asks for its last complete page again, and writes only the entries that page did not release
   before: those it gained since, when the source's last page grows. The page is kept again, without its document when
   it gained nothing.
-- A list that ended (the items of a request function) is listed again, and writes only its entries after the last one
-  it ended at.
+- A list that ended (the items of a request function) is listed again, and writes only the entries its `end` did not
+  release, wherever the source puts them now. A list of more than 10,000 entries (an item stream) writes only its
+  entries after the last one it ended at.
 - The listing the run stopped in goes on: a feed from the page after its last kept page, a list from its start. The
   first page it reads is the open page, the one the topic may hold entries of; its entries up to and including the
   topic's last position are not written again.
 - A feed whose values are new while its pass was not ended (a start that creates a job again, with a new id) starts a
-  new pass that replaces the one not ended: it skips every position that pass wrote, read back from the topic.
+  new pass that replaces the one not ended: it skips every position written to the topic since that pass started,
+  read back from the topic, those of other listings in that window too.
 
 A pass that starts after the pass before ended, with other values, is a new pass and writes its positions again: a
 position a source gives again in a new pass is written again, which a key with a version makes the normal case.

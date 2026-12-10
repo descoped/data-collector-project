@@ -24,7 +24,8 @@ import java.util.List;
  * every hand-over: a list or a feed that ended is not written again, the listing the run stopped in goes on, and a
  * job created again with a new id replaces the one not ended.</li>
  * <li>Once the source has grown, the run after writes only what it gained, listing by listing: each list's new entry,
- * each feed's new entry on its last page. A job created again after one that ended is a new pass, which writes every
+ * each feed's new entry on its last page, wherever the source puts it, after the last entry, before the first, or in
+ * place of the last, which is gone. A job created again after one that ended is a new pass, which writes every
  * entry of the job again: a position a source gives again in a new pass is written again, by the rule.</li>
  * </ul>
  */
@@ -88,7 +89,7 @@ final class ListingOracle {
             return positions;
         }
         for (int listing = 0; listing < listingCase.pages().size(); listing++) {
-            positions.add(listingCase.positions(listing, true).getLast());
+            positions.add(listingCase.gained(listing));
         }
         return positions;
     }

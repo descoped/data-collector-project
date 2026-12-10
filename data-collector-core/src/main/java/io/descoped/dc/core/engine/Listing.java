@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,12 +38,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * <tr><td>in a pass: its last record is its {@code pass}, or a {@code page} with a next page</td><td>it resumes: a
  * feed at the next page, or at the page its pass started at; a list lists again. Its first page skips the entries up
  * to its open entry (the open page)</td><td>a new pass that replaces the one not ended: every page skips the positions
- * that pass wrote, each once, read back from the topic</td></tr>
+ * written to the topic since that pass started, each once, read back from the topic; they are every position written
+ * in that window, those of other listings too, which a page of this one may give</td></tr>
  * <tr><td>ended: its {@code end}, or a {@code page} without a next page</td><td>a new pass: a feed reads its last page
  * again and skips the positions that page released, or starts at the page after it when the feed ended at a page
- * without items; a list lists again and skips its entries up to the last one it ended at</td><td>a new pass from the
- * start, which skips nothing</td></tr>
+ * without items; a list lists again and skips the positions its end released, wherever the source puts them now
+ * </td><td>a new pass from the start, which skips nothing</td></tr>
  * </table>
+ * A page record and a list's end keep the hashes of every position they released in the state only
+ * ({@link TopicState#summary}), never in their own fields, so a mark holds them once; past {@value #MOST_RELEASED}
+ * positions they keep none, and a page or list read again then skips its entries up to its last one, in its order.
  * A new pass after one that ended keeps in its {@code pass} record what that pass ended at, so a run that stops before
  * the new pass's first page is kept reads that page again the same way. A position a source gives again in a later,
  * new pass is written again: that is the rule, as a key with a version makes it the normal case.
@@ -62,7 +67,7 @@ final class Listing {
      */
     static final String LIST = "list";
 
-    // the most positions a page record lists as released; past it, a page read again skips up to its last entry
+    // the most positions a page or a list's end lists as released; past it, one read again skips up to its last entry
     static final int MOST_RELEASED = 10_000;
 
     private static final String KIND = "kind";
@@ -283,8 +288,8 @@ final class Listing {
 
     /**
      * The positions of a page of the listing that are not written again, in the page's order: in its first page, the
-     * entries up to its open entry, or up to the last entry its pass before ended at, and those its last page
-     * released; in every page, those a replaced pass wrote, each once.
+     * entries up to its open entry, and those the page or list its pass before ended at released (or the entries up to
+     * its last one, past {@value #MOST_RELEASED}); in every page, those a replaced pass wrote, each once.
      *
      * @param positions the page's positions, in its order
      * @return the positions skipped
@@ -345,13 +350,11 @@ final class Listing {
         fields.set(NEXT, MarkValues.json(page.ends() ? null : page.next()));
         List<String> positions = page.positions();
         fields.put(LAST, positions.getLast());
-        if (positions.size() <= MOST_RELEASED) {
-            ArrayNode hashes = fields.putArray(RELEASED);
-            new LinkedHashSet<>(positions).forEach(position -> hashes.add(TopicState.hash(position)));
-        }
-        lastPage = pageFields(fields);
+        ObjectNode pageSummary = summary(RecordPosition.PAGE, fields);
+        release(pageSummary, positions);
+        lastPage = pageFields(pageSummary);
         boolean written = page.skipped() >= page.expected();
-        return new PageRecord(RecordPosition.PAGE, key, fields, summary(RecordPosition.PAGE, fields),
+        return new PageRecord(RecordPosition.PAGE, key, fields, pageSummary,
                 written ? null : PAGE, written ? null : page.fetched().body(),
                 written ? null : page.fetched().info());
     }
@@ -368,20 +371,37 @@ final class Listing {
             fields.putNull(NEXT);
         } else {
             fields.setAll(lastPage.deepCopy());
+            fields.remove(RELEASED);
         }
-        return new PageRecord(RecordPosition.END, key, fields, summary(RecordPosition.END, fields), null, null, null);
+        ObjectNode endSummary = summary(RecordPosition.END, fields);
+        if (lastPage != null && lastPage.has(RELEASED)) {
+            endSummary.set(RELEASED, lastPage.get(RELEASED).deepCopy());
+        }
+        return new PageRecord(RecordPosition.END, key, fields, endSummary, null, null, null);
     }
 
     /**
-     * The {@code end} record of a list: its last entry.
+     * The {@code end} record of a list: its last entry, and in the state the hashes of every entry it released.
      *
-     * @param last the last position of the list, in its order
+     * @param positions the positions of the list, in its order
      * @return the record
      */
-    PageRecord end(String last) {
+    PageRecord end(List<String> positions) {
         ObjectNode fields = common();
-        fields.put(LAST, last);
-        return new PageRecord(RecordPosition.END, key, fields, summary(RecordPosition.END, fields), null, null, null);
+        fields.put(LAST, positions.getLast());
+        ObjectNode endSummary = summary(RecordPosition.END, fields);
+        release(endSummary, positions);
+        return new PageRecord(RecordPosition.END, key, fields, endSummary, null, null, null);
+    }
+
+    // the hashes of the positions a page or a list released, which only the state keeps; none past MOST_RELEASED. An
+    // item whose key finds nothing has no position, and fails when it stores
+    private static void release(ObjectNode summary, List<String> positions) {
+        if (positions.size() <= MOST_RELEASED) {
+            ArrayNode hashes = summary.putArray(RELEASED);
+            positions.stream().filter(Objects::nonNull).distinct()
+                    .forEach(position -> hashes.add(TopicState.hash(position)));
+        }
     }
 
     private ObjectNode common() {

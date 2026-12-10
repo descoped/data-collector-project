@@ -133,7 +133,7 @@ final class ItemFanOut {
         }
         List<Slot> slots = writer.expect(positions, page);
         if (list) {
-            writer.record(listing.end(positions.getLast()));
+            writer.record(listing.end(positions));
         }
         nexts.run();
         limit.itemsStep();

@@ -84,7 +84,8 @@ public interface ContentStore extends AutoCloseable {
      * beside it under its own key, or both in one message. The record's manifest entry has the resource type
      * {@code record}; the document's has the resource type {@code page} with what dc records of its fetch, or
      * {@code record} when it has no fetch. A key without its content, or a content without its key, is refused with a
-     * {@link NullPointerException}, and so is a message with neither, and nothing is written.
+     * {@link NullPointerException}, and so is a message with neither, and nothing is written. A record and a document
+     * under one key are refused with an {@link IllegalArgumentException}, and nothing is written.
      *
      * @param topic      the topic
      * @param position   the message's position

@@ -54,11 +54,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `previous` (the crawl to compare with).
 - Resuming is dc's: a specification says nothing about it. Every `items` step a run reaches is a listing, keyed by its
   call path, which keeps records in `<topic>-pages`, layout 1: a `pass` before its first entry, a `page` for each
-  complete page of a feed (the page beside a mark with the feed, a hash of its parameters, the page, the next and the
-  hashes of its positions) and an `end` after its last entry. A record's position numbers it and names its kind and
+  complete page of a feed (the page beside a mark with the feed, a hash of its parameters, the page and the next) and
+  an `end` after its last entry; the state keeps a hash of each position of a feed's page and of a list. A record's position numbers it and names its kind and
   key; its mark holds the state of every key, so a run reads the last record alone. Each listing resumes by its own
   records, so a later run writes no position twice, whatever the text's shape: a list or a feed that ended writes only
-  what the source gained, the one the run stopped in goes on, and a pass with new values (a job created again) replaces
+  what the source gained, wherever the source puts it (a page or list of more than 10,000 entries: only what comes
+  after its last entry), the one the run stopped in goes on, and a pass with new values (a job created again) replaces
   the one not ended and skips what it wrote. The paging values are in the mark, not the position, so a continuation
   token may be of any length and an encrypting store encrypts it. A page topic of another layout, or a topic with
   messages and no record, fails the run before anything is sent ([concepts]).
@@ -120,7 +121,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A Java application can run dc without the server: `SpecificationReader`, `SpecificationCheck`, `Worker` and
   `DryRun`, with an optional check that refuses destinations of its own choosing.
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
-  decrypted, as soon as the publish returns; `discarding` has none.
+  decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
+  under its own key, a page beside it under another, or both in one message ([content stores]).
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
   contract test for each kind of plug-in.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
@@ -299,6 +301,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [journey]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/journey.md
 [collectors]: https://github.com/descoped/data-collector-project/blob/v4.0.0/collectors/README.md
 [SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md
+[content stores]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/plugins.md#how-dc-calls-it-4
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
 [sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts

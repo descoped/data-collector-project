@@ -18,7 +18,8 @@ import java.util.stream.IntStream;
  * <p>
  * A case is run three times on one topic ({@link ListingOracle}): once with a fault, a publish its store refuses at
  * one position of the stream (or none), then again without it, and once more after the source has grown: each
- * listing gains an entry on its last page.
+ * listing gains an entry on its last page, after its last entry, before its first, or in place of its last
+ * ({@link Growth}).
  */
 final class ListingGenerator {
 
@@ -58,6 +59,24 @@ final class ListingGenerator {
     }
 
     /**
+     * How a listing's last page grows.
+     */
+    enum Growth {
+        /**
+         * It gains an entry after its last one.
+         */
+        AT_END,
+        /**
+         * It gains an entry before its first one, as a source that gives its newest first does.
+         */
+        AT_FRONT,
+        /**
+         * Its last entry is gone, and an entry is gained in its place.
+         */
+        LAST_REPLACED
+    }
+
+    /**
      * A made-up case.
      *
      * @param number    its number
@@ -66,8 +85,9 @@ final class ListingGenerator {
      * @param fault     the index in the stream of the position whose publish the first run's store refuses, or -1 for
      *                  none
      * @param readAhead the task's read-ahead
+     * @param growth    how each listing's last page grows
      */
-    record ListingCase(int number, Shape shape, List<List<Integer>> pages, int fault, int readAhead) {
+    record ListingCase(int number, Shape shape, List<List<Integer>> pages, int fault, int readAhead, Growth growth) {
 
         /**
          * The text of the case's specification.
@@ -128,15 +148,34 @@ final class ListingGenerator {
          *
          * @param listing the listing
          * @param page    the page
-         * @param grown   whether the source has grown: the last page has one entry more
+         * @param grown   whether the source has grown: the last page has gained an entry, as the case's growth says
          * @return the positions
          */
         List<String> positions(int listing, int page, boolean grown) {
             List<Integer> sizes = pages.get(listing);
             int first = sizes.subList(0, page).stream().mapToInt(Integer::intValue).sum();
-            int size = sizes.get(page) + (grown && page == sizes.size() - 1 ? 1 : 0);
             String prefix = String.valueOf((char) ('a' + listing));
-            return IntStream.rangeClosed(first + 1, first + size).mapToObj(n -> prefix + n).toList();
+            List<String> positions = new ArrayList<>(IntStream.rangeClosed(first + 1, first + sizes.get(page))
+                    .mapToObj(n -> prefix + n).toList());
+            if (grown && page == sizes.size() - 1) {
+                String gained = prefix + "new";
+                switch (growth) {
+                    case AT_END -> positions.add(gained);
+                    case AT_FRONT -> positions.addFirst(gained);
+                    case LAST_REPLACED -> positions.set(positions.size() - 1, gained);
+                }
+            }
+            return List.copyOf(positions);
+        }
+
+        /**
+         * The entry a listing gains once the source has grown.
+         *
+         * @param listing the listing
+         * @return its position
+         */
+        String gained(int listing) {
+            return (char) ('a' + listing) + "new";
         }
 
         /**
@@ -161,7 +200,8 @@ final class ListingGenerator {
          */
         String describe() {
             return "listing case " + number + " (-D" + LISTING_PROPERTY + "=" + number + "): " + shape + ", pages "
-                    + pages + ", fault at " + fault + ", read-ahead " + readAhead + "\n" + text();
+                    + pages + ", fault at " + fault + ", read-ahead " + readAhead + ", growth " + growth + "\n"
+                    + text();
         }
     }
 
@@ -178,7 +218,7 @@ final class ListingGenerator {
             this.listingCase = listingCase;
         }
 
-        // each listing's last page gains an entry
+        // each listing's last page gains an entry, as the case's growth says
         void grow() {
             grown = true;
         }
@@ -254,6 +294,8 @@ final class ListingGenerator {
         }
         int total = pages.stream().flatMap(List::stream).mapToInt(Integer::intValue).sum();
         int fault = random.nextInt(8) == 0 ? -1 : random.nextInt(total);
-        return new ListingCase(number, shape, List.copyOf(pages), fault, random.nextInt(4));
+        int readAhead = random.nextInt(4);
+        return new ListingCase(number, shape, List.copyOf(pages), fault, readAhead,
+                Growth.values()[random.nextInt(Growth.values().length)]);
     }
 }

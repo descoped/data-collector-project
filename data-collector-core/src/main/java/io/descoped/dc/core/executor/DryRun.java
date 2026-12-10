@@ -597,7 +597,7 @@ public final class DryRun {
         try {
             ObjectNode mark = (ObjectNode) KEPT.readTree(keptPage);
             mark.put("page", Masking.MASK);
-            if (!mark.path("next").isNull()) {
+            if (mark.hasNonNull("next")) {
                 mark.put("next", Masking.MASK);
             }
             return KEPT.writeValueAsString(mark);

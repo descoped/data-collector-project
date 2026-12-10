@@ -163,7 +163,8 @@ public abstract class ContentStoreContract {
     /**
      * A record and a page are written at once in one message of the page topic, each under its key, the record of
      * resource type {@code record} and the page of resource type {@code page}; a record may be written alone. Each is
-     * read back as the store was given it. A key without its content is refused, and nothing is written.
+     * read back as the store was given it. A key without its content is refused, and so are a record and a page under
+     * one key, and nothing is written.
      *
      * @throws InterruptedException if the page topic cannot be read
      */
@@ -176,6 +177,8 @@ public abstract class ContentStoreContract {
                     () -> store.addPaginationDocument(TOPIC, "1", null, bytes("x"), null, null, null));
             refused(NullPointerException.class, "a message with neither",
                     () -> store.addPaginationDocument(TOPIC, "1", null, null, null, null, null));
+            refused(IllegalArgumentException.class, "a record and a page under one key",
+                    () -> store.addPaginationDocument(TOPIC, "1", "page", bytes("x"), "page", bytes("y"), request()));
             assertNull(store.lastPosition(PAGES), "nothing refused is written");
 
             store.addPaginationDocument(TOPIC, "1", "mark", bytes("the mark"), "page", bytes("a page"), request());
