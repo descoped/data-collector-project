@@ -750,7 +750,8 @@ The walk's settings are `data.collector.walk.checkpoint-records` and `data.colle
 Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connector`), where the test connectors are
 registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
 position on one place and four, a shelf started over, checkpoints of every size, the rules, with `catalog 1` and the
-probe of `ProbeConnector`).
+probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
+`WalkOracle`.
 
 ## The dry run
 

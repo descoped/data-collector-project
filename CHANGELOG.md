@@ -58,7 +58,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   none again that the pass wrote, and the next pass starts from the state the last one left. A walk that breaks a rule
   fails the run with its code (`connector.position`, `.batch`, `.part`, `.state`, `.open-slot`, `.thread`). New keys:
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
-  `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`).
+  `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of
+  it, each stopped, resumed and started over at random, are held to a reference.
 - `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
   accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor

@@ -277,6 +277,12 @@ dc writes of its own has no request and the resource type `record`. The
   to hide a broken case. CI runs it a second time on one processor, a step of the job `build`. It also runs 200 made-up crawls
   (`CrawlGenerator`, held message for message to `CrawlOracle`, which works the crawl out on one thread from the site and
   the text alone, each also resumed after its fault, and each that ends recrawled on its unchanged site): `-Dcomparison.crawl=…` runs one, `-Dcomparison.crawls=…` more. And 200 made-up cases of more than one listing (`ListingGenerator`, a random of its own: a list then a feed, two lists, two feeds, a new job id each run), each run with a fault, resumed and run again after its source grew, held to `ListingOracle`: `-Dcomparison.listing=…` runs one, `-Dcomparison.listings=…` more.
+  `GeneratedWalksTest` (data-collector-samples, where the test connectors are installed) runs 200 made-up walks of the
+  connector `catalog 1` (`WalkGenerator`, seed 1: a catalog, a text, one to three passes after changes of the catalog,
+  each perhaps stopped by a refused publish or the task's limit, shelves the catalog starts over before the run that
+  goes on, one to four places, checkpoints of every size), held pass by pass to `WalkOracle`, which works each pass
+  out from the catalog's state on one thread: `-Dcomparison.seed=… -Dcomparison.walk=…` runs one,
+  `-Dcomparison.walks=…` more.
   `GeneratedGrammarTest` (data-collector-dsl-model) makes up 200 connectors within the language's rules (seed 1),
   with texts from their parts, each of which must read, print in the formatter's layout and read back to the same
   model: `-Dgrammar.seed=… -Dgrammar.case=…` runs one again, `-Dgrammar.cases=…` more.
