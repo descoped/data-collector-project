@@ -91,19 +91,26 @@ public final class MemoryHostStateStore implements HostStateStore {
      */
     synchronized void putForm(String host, byte[] form) {
         forms.put(host, form.clone());
+        Instant now = Instant.now();
         while (forms.size() > hostsKept) {
-            String dropped = oldest(host);
+            String dropped = oldest(host, now);
+            if (dropped == null) {
+                // every other host holds a live lease: the bound waits for one to end
+                return;
+            }
             forms.remove(dropped);
             leases.remove(dropped);
         }
     }
 
-    // the host written longest ago, one whose form this dc does not read first; never the one just kept
-    private String oldest(String kept) {
+    // the host written longest ago, one whose form this dc does not read first; never the one just kept, nor one with
+    // a live lease (instances share its budget now); or null when there is none
+    private String oldest(String kept, Instant now) {
         String oldest = null;
         Instant at = null;
         for (Map.Entry<String, byte[]> entry : forms.entrySet()) {
-            if (entry.getKey().equals(kept)) {
+            if (entry.getKey().equals(kept)
+                    || leases.getOrDefault(entry.getKey(), List.of()).stream().anyMatch(one -> one.liveAt(now))) {
                 continue;
             }
             Instant written = HostStateForm.written(entry.getValue()).orElse(Instant.MIN);

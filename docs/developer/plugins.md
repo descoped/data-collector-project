@@ -992,9 +992,13 @@ instance names one (`data.collector.limits.egress`), never a URL.
 
 A store keeps each state as the bytes of `HostStateForm`, a small JSON object whose `version` says how to read the
 rest. `HostStateForm.write` and `read` turn a `StoredHost` into a form and back, `writeLeases` and `readLeases` do the
-same for the leases, and `written`, `keptUntil` and `stale` read what a store needs for its bound and its sweep
+same for the leases (with their allotments), and `written`, `keptUntil` and `stale` read what a store needs for its bound and its sweep
 without the rest. A form of a version this dc does not read is ignored and logged by the host's name, never a failure,
 and never stale, since a later dc may read it.
+
+On a shared store dc also keeps the units of a host's budgets under the key `units <host>`, which the store keeps as it
+keeps a host: `update` changes it, `hosts()` lists it and `deleteStale` forgets it when stale. Its leases carry the
+allotments of the instances.
 
 ### How dc calls it
 
@@ -1003,7 +1007,7 @@ and never stale, since a later dc may read it.
   calls the store under its registry's lock.
 - A store is bounded: it keeps at most `data.collector.limits.hosts-kept` hosts (10 000 by default,
   `HostStateStore.HOSTS_KEPT`), and a save of a new host past the bound drops the host written longest ago, a form it
-  cannot read first.
+  cannot read first, never one with a live lease (instances share its budget now).
 - On a shared store, the limiter takes a lease when it makes a gate and renews every lease each lease period
   (`data.collector.limits.lease`) with `update`, on a thread of its own (`dc-host-leases`). Requests on other threads
   call `update` too. `update` is one transaction that no other update of the key interleaves with, also one of another

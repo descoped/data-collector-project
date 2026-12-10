@@ -30,7 +30,9 @@ import java.util.stream.Stream;
 /**
  * The store of host state {@code postgres}, which several instances of dc share: one table of budgets, keyed by the
  * budget key, each row the host's state in {@link HostStateForm} with when it was written and when its block ends
- * (for the bound and the sweep), and one table of leases, a row per instance of a budget, deleted with its budget.
+ * (for the bound and the sweep), and one table of leases, a row per instance of a budget, deleted with its budget,
+ * whose allotments of units (on a host's units key) are one value in the form of
+ * {@link HostStateForm#writeAllotments}.
  * Every read and write is a short transaction; an {@link #update} locks the budget's row ({@code SELECT ... FOR
  * UPDATE}, the row made first when there is none), so the updates of one key, from every instance, run one after the
  * other. A transaction that PostgreSQL ends for a deadlock or a serialization failure is tried again, at most three
@@ -53,7 +55,7 @@ final class PostgresHostStateStore implements HostStateStore {
     /**
      * The version of the tables this store makes and reads.
      */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     static final String VERSIONS = "dc_host_limits_version";
     static final String BUDGETS = "dc_host_budgets";
@@ -292,7 +294,8 @@ final class PostgresHostStateStore implements HostStateStore {
             statement.execute("CREATE TABLE IF NOT EXISTS " + LEASES + " (budget_key text NOT NULL REFERENCES "
                     + BUDGETS + " (budget_key) ON DELETE CASCADE, instance text NOT NULL, share integer NOT NULL,"
                     + " parts integer NOT NULL, used integer NOT NULL, wants integer, at_once integer,"
-                    + " spacing_nanos bigint, expires_millis bigint NOT NULL, PRIMARY KEY (budget_key, instance))");
+                    + " spacing_nanos bigint, expires_millis bigint NOT NULL, allotments bytea,"
+                    + " PRIMARY KEY (budget_key, instance))");
             if (versions.isEmpty()) {
                 statement.execute("INSERT INTO " + VERSIONS + " (version) VALUES (" + VERSION + ")");
             }
@@ -303,14 +306,16 @@ final class PostgresHostStateStore implements HostStateStore {
     private static List<Lease> leases(Connection connection, String key) throws SQLException {
         List<Lease> leases = new ArrayList<>();
         try (PreparedStatement select = connection.prepareStatement("SELECT instance, share, parts, used, wants,"
-                + " at_once, spacing_nanos, expires_millis FROM " + LEASES + " WHERE budget_key = ? ORDER BY instance")) {
+                + " at_once, spacing_nanos, expires_millis, allotments FROM " + LEASES
+                + " WHERE budget_key = ? ORDER BY instance")) {
             select.setString(1, key);
             try (ResultSet rows = select.executeQuery()) {
                 while (rows.next()) {
                     long spacing = rows.getLong(7);
                     Duration spaced = rows.wasNull() ? null : Duration.ofNanos(spacing);
                     leases.add(new Lease(rows.getString(1), rows.getInt(2), rows.getInt(3), rows.getInt(4),
-                            integer(rows, 5), integer(rows, 6), spaced, Instant.ofEpochMilli(rows.getLong(8))));
+                            integer(rows, 5), integer(rows, 6), spaced, Instant.ofEpochMilli(rows.getLong(8)),
+                            HostStateForm.readAllotments(key, rows.getBytes(9))));
                 }
             }
         }
@@ -322,8 +327,8 @@ final class PostgresHostStateStore implements HostStateStore {
             return;
         }
         try (PreparedStatement insert = connection.prepareStatement("INSERT INTO " + LEASES + " (budget_key,"
-                + " instance, share, parts, used, wants, at_once, spacing_nanos, expires_millis)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                + " instance, share, parts, used, wants, at_once, spacing_nanos, expires_millis, allotments)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             for (Lease lease : leases) {
                 insert.setString(1, key);
                 insert.setString(2, lease.instance());
@@ -338,14 +343,19 @@ final class PostgresHostStateStore implements HostStateStore {
                     insert.setLong(8, lease.spacing().toNanos());
                 }
                 insert.setLong(9, millis(lease.expires()));
+                if (lease.allotments().isEmpty()) {
+                    insert.setNull(10, Types.BINARY);
+                } else {
+                    insert.setBytes(10, HostStateForm.writeAllotments(lease.allotments()));
+                }
                 insert.addBatch();
             }
             insert.executeBatch();
         }
     }
 
-    // drops the budgets written longest ago, one whose form this dc does not read first, never the one just kept,
-    // until the bound holds
+    // drops the budgets written longest ago, one whose form this dc does not read first, never the one just kept nor
+    // one with a live lease (instances share it now), until the bound holds or none is left to drop
     private void bound(Connection connection, String kept) throws SQLException {
         long count;
         try (Statement statement = connection.createStatement();
@@ -358,10 +368,13 @@ final class PostgresHostStateStore implements HostStateStore {
             return;
         }
         try (PreparedStatement delete = connection.prepareStatement("DELETE FROM " + BUDGETS
-                + " WHERE budget_key IN (SELECT budget_key FROM " + BUDGETS + " WHERE form IS NOT NULL"
-                + " AND budget_key <> ? ORDER BY written_millis ASC NULLS FIRST, budget_key LIMIT ?)")) {
+                + " WHERE budget_key IN (SELECT b.budget_key FROM " + BUDGETS + " b WHERE b.form IS NOT NULL"
+                + " AND b.budget_key <> ? AND NOT EXISTS (SELECT 1 FROM " + LEASES + " l WHERE l.budget_key ="
+                + " b.budget_key AND l.expires_millis > ?) ORDER BY b.written_millis ASC NULLS FIRST, b.budget_key"
+                + " LIMIT ?)")) {
             delete.setString(1, kept);
-            delete.setLong(2, over);
+            delete.setLong(2, Instant.now().toEpochMilli());
+            delete.setLong(3, over);
             delete.executeUpdate();
         }
     }

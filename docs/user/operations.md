@@ -509,7 +509,8 @@ It is written at once on a block and when a block is cleared (`DELETE /limits/<h
 minute for each host whose state changed, and when the server stops. A crash loses at most the last minute of what was
 learned, never a block. A store that cannot be opened stops the start. A write that fails later is logged with the
 host's name and counted in the health section `host-state-store`, and no task fails for it.
-`data.collector.limits.hosts-kept` is the most hosts it keeps.
+`data.collector.limits.hosts-kept` is the most hosts it keeps; a host whose budget instances share now is never dropped
+for it.
 
 ### Several instances: `postgres`
 
@@ -557,7 +558,7 @@ A start with the store opened:
 
 ```
 22:49:25.727 [main] INFO  Plugins - Plug-in limits-postgres: store of host state postgres
-22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 1
+22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
 ```
 
 How the instances share:
@@ -578,6 +579,22 @@ How the instances share:
   clocks of the instances in step with NTP, with a difference well under the lease period.
 - **Several addresses.** The budget is per host. Instances that send from different addresses each set
   `data.collector.limits.egress` to the name of theirs, so each address has a budget of its own.
+- **The units of a host** (its [budgets](../language/api.md#budgets-and-costs) of units) are one count for each host,
+  whatever `data.collector.limits.egress` says: a quota is the account's, not the address's. Each instance spends
+  only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. An allotment is
+  at most what the budget allows on average in two lease periods, and a sixtieth of the budget at once, or more when
+  one request costs more. The allotments and what was spent never add up to more than the budget, and what is left
+  is divided by what each instance wants. What an instance spent reaches the store at its renewal. A request whose
+  allotment is spent waits for a renewal, which comes about a second after the last, and for the units within
+  `data.collector.limits.budget-wait`.
+- **An instance that crashes** may have spent its allotment: when its lease expires, its allotment counts as spent
+  in its window.
+- **When the store cannot be reached**, an instance spends only what is left of its allotment, until its lease would
+  have expired, and then nothing until the store answers again.
+- **What the source says** is left lowers the count for every instance, at the renewal of the instance that read it.
+  What another instance spent before the source answered is in what it says, and counts once.
+  A hold (a long `Retry-After`) is written to the store at once, the others take it within one lease period, and
+  `DELETE /limits/<host>` on any instance ends it for all.
 
 In a run two instances shared one PostgreSQL. The database was stopped while a task ran, and started again 20 seconds
 later. The log of one instance:

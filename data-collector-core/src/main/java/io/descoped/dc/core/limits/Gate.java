@@ -57,6 +57,11 @@ import java.util.random.RandomGenerator;
  * operator cleared in the store is cleared ({@link #renewed}). While a renewal is on its way no attempt starts past
  * what the gate reported in use, so the share its lease records (the share granted, or what it still had in use when
  * that is more) holds every attempt in flight: a share given up is free for the others only when its places are.
+ * <p>
+ * <b>Its units.</b> On a shared store the host's budgets of units are shared too ({@link Allotments}): the gate spends
+ * only its allotment of each, and an attempt its allotment holds back waits for a renewal of the lease on the host's
+ * units, which the registry then asks for within a second, at most the run's {@link LimitSettings#budgetWait()}. While
+ * such a renewal is on its way no attempt to a host with a budget starts, so what it reports is all that was spent.
  */
 final class Gate {
 
@@ -71,6 +76,8 @@ final class Gate {
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
+    // what holds an attempt back when only its allotment does
+    private static final String SHARED = "its share of the budgets the instances of dc share";
     // the longest single wait of an attempt, in milliseconds: a hundred years, which it looks again after
     private static final long LONGEST_WAIT_MILLIS = Duration.ofDays(36_500).toMillis();
     // the attempts waiting, in the order they came
@@ -98,6 +105,9 @@ final class Gate {
     // holds
     private boolean renewing;
     private int frozen;
+    // whether this instance took a lease on the host's units, and whether a renewal of it is on its way
+    private boolean unitsLeased;
+    private boolean unitsRenewing;
 
     /**
      * A gate with nothing kept of its host, as the run that reaches it first starts it.
@@ -279,7 +289,7 @@ final class Gate {
                 }
                 boolean first = waiting.peekFirst() == me;
                 boolean busy = share.hold() || inFlight >= decision.limit();
-                if (!first || busy || (renewing && inFlight >= frozen)) {
+                if (!first || busy || (renewing && inFlight >= frozen) || (unitsRenewing && spending.budgeted())) {
                     if (first && busy) {
                         // busy: it could use more than it has, whatever holds it back
                         wanted = true;
@@ -303,15 +313,35 @@ final class Gate {
                         tell.add(new Change.BudgetEnded(what));
                         throw spent;
                     }
-                    if ((wait > 0 || earliest.answers()) && !me.budgetTold) {
+                    if ((wait > 0 || earliest.answers() || earliest.renewal()) && !me.budgetTold) {
                         // told once for each attempt that waits for its units
                         me.budgetTold = true;
-                        tell.add(new Change.BudgetWait(Duration.ofMillis(Math.max(0, wait)),
-                                spent(earliest.by())));
+                        boolean allotment = earliest.renewal() && wait <= 0;
+                        tell.add(new Change.BudgetWait(allotment ? most : Duration.ofMillis(Math.max(0, wait)),
+                                allotment ? SHARED : spent(earliest.by())));
                     }
                     if (earliest.answers() && wait <= 0) {
                         // only the answers in flight hold it back: it waits for one of them to give back its reserve
                         me.condition.await();
+                        continue;
+                    }
+                    if (earliest.renewal() && wait <= 0) {
+                        // only its allotment holds it back: it waits for a renewal to grant units, within the wait
+                        if (me.unitsLeft == Long.MIN_VALUE) {
+                            me.unitsLeft = most.toNanos();
+                        }
+                        if (me.unitsLeft <= 0) {
+                            HostBudgetSpentException spent = new HostBudgetSpentException(host, "The host " + host
+                                    + ": " + SHARED + " is spent: no renewal granted units within"
+                                    + " data.collector.limits.budget-wait, so the run's work on the host has ended");
+                            if (mine != null) {
+                                mine.spent = spent.getMessage();
+                            }
+                            tell.add(new Change.BudgetEnded(SHARED));
+                            throw spent;
+                        }
+                        // the time left of the wait, whatever woke it
+                        me.unitsLeft = me.condition.awaitNanos(me.unitsLeft);
                         continue;
                     }
                     if (wait > 0) {
@@ -543,6 +573,134 @@ final class Gate {
         return states;
     }
 
+    /**
+     * Shares the host's budgets of units through allotments, or no longer. Shared, a budget has no units to spend
+     * until a renewal grants some.
+     *
+     * @param on whether they are shared
+     */
+    void shareUnits(boolean on) {
+        lock.lock();
+        try {
+            if (spending.shared() != on) {
+                spending.share(on);
+            }
+            if (!on) {
+                unitsRenewing = false;
+            }
+            waiting.forEach(waiter -> waiter.condition.signal());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Whether the lease on the host's units is to be renewed with the lease on its budget: its budgets are shared, and
+     * a run declares one or the instance holds a lease.
+     *
+     * @return {@code true} when it is
+     */
+    boolean unitsDue() {
+        lock.lock();
+        try {
+            return spending.shared() && (spending.budgeted() || unitsLeased);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Whether this instance took a lease on the host's units, to be given back.
+     *
+     * @return {@code true} when it did
+     */
+    boolean unitsLeased() {
+        lock.lock();
+        try {
+            return unitsLeased;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Begins a renewal of the lease on the host's units: what this instance reports of its budgets, after which no
+     * attempt to the host starts until the renewal is taken in ({@link #unitsRenewed}) or failed
+     * ({@link #unitsFailed}).
+     *
+     * @return the report
+     */
+    Spending.Units beginUnits() {
+        lock.lock();
+        try {
+            unitsRenewing = true;
+            return spending.units(wall(clocks.now()));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * What this instance would report of its budgets now, without beginning a renewal: a lease given back reads it.
+     *
+     * @return the report
+     */
+    Spending.Units unitsSnapshot() {
+        lock.lock();
+        try {
+            return spending.units(wall(clocks.now()));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Takes in a renewal of the lease on the host's units: the allotments granted, the count of every instance and a
+     * hold of the host.
+     *
+     * @param reported what was reported
+     * @param renewed  the renewal
+     */
+    void unitsRenewed(Spending.Units reported, Allotments.Renewed renewed) {
+        lock.lock();
+        try {
+            unitsRenewing = false;
+            unitsLeased = true;
+            spending.allot(reported, renewed.granted(), renewed.counted(), renewed.holdUntil(), renewed.until(),
+                    wall(clocks.now()));
+            spendingChanges++;
+            waiting.forEach(waiter -> waiter.condition.signal());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * A renewal of the lease on the host's units failed (the store cannot be reached): the allotments stay as they
+     * were, until the lease's end.
+     */
+    void unitsFailed() {
+        lock.lock();
+        try {
+            unitsRenewing = false;
+            waiting.forEach(waiter -> waiter.condition.signal());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * The lease on the host's units was given back.
+     */
+    void unitsReleased() {
+        lock.lock();
+        try {
+            unitsLeased = false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     // the caps of the runs registered now, combined, given to the controller, and the retries their places allow on
     // top of the retry budget's share
     private void applyCaps(List<Change> tell) {
@@ -715,7 +873,8 @@ final class Gate {
         lock.lock();
         try {
             long since = clocks.now() - renewedNanos;
-            return since >= lease || (share.hold() && !waiting.isEmpty() && since >= Math.min(lease, SECOND));
+            boolean held = (share.hold() || spending.unitsWanted()) && !waiting.isEmpty();
+            return since >= lease || (held && since >= Math.min(lease, SECOND));
         } finally {
             lock.unlock();
         }
@@ -1164,8 +1323,10 @@ final class Gate {
     // an attempt in line, woken by its own condition; one waiter is told from another by identity
     private static final class Waiter {
         private final Condition condition;
-        // whether its wait for the units of a budget was told
+        // whether its wait for the units of a budget was told; what is left of its wait for an allotment, in
+        // nanoseconds, or MIN_VALUE before it waits for one
         private boolean budgetTold;
+        private long unitsLeft = Long.MIN_VALUE;
 
         Waiter(Condition condition) {
             this.condition = condition;

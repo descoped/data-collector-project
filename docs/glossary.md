@@ -481,8 +481,15 @@ goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`,
 An instance's share of a host's budget when several instances of dc share a store of host state. Each instance renews
 its lease every `data.collector.limits.lease`, the budget is divided fairly by use and never past what the host
 allows, and a block one instance meets reaches the others within one lease period. An instance that cannot reach the
-store falls to one attempt at once for the host. The instances need clocks in step (NTP). Code: `Lease`, `Budget`,
-`Leases`.
+store falls to one attempt at once for the host. The instances need clocks in step (NTP). On the host's units, a
+lease carries an [allotment](#allotment) of each budget. Code: `Lease`, `Budget`, `Leases`.
+
+### Allotment
+
+The units of a host's [budget](language/api.md#budgets-and-costs) one instance of dc may spend until its next
+renewal, when several instances share a store of host state. The allotments and what was spent never add up to more
+than the budget. An instance spends only from its allotment, and what it spent reaches the store at its renewal. The
+allotment of an instance that crashes counts as spent. Code: `Allotment`, `Allotments`.
 
 ### Redirect
 

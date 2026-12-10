@@ -388,7 +388,7 @@ server starts. [Operations](operations.md) tells how to run several servers on o
 | Key | Default | Meaning | Example |
 |---|---|---|---|
 | `data.collector.limits.store` | `local` | The store: `local`, in the server's own LMDB under `data.collector.integrityCheck.database.location` (in `_host-limits`), or the name of a store a plug-in gives, such as `postgres`. | `postgres` |
-| `data.collector.limits.hosts-kept` | `10000` | The most hosts the store keeps. The one written longest ago is dropped first. | `50000` |
+| `data.collector.limits.hosts-kept` | `10000` | The most hosts the store keeps. The one written longest ago is dropped first, never one whose budget instances share now. | `50000` |
 | `data.collector.limits.egress` | none | The name of the network this server sends from, up to 100 letters, digits and `. _ : / -`. Servers that share a store and an egress share each host's budget. | `nat-gw-1` |
 | `data.collector.limits.lease` | `PT10S` | How often a server renews its leases on a shared store, from `PT0.001S` to `PT1H`. A store that cannot be reached refuses calls for one lease. | `PT5S` |
 

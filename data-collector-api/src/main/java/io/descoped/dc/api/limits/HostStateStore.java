@@ -22,9 +22,18 @@ import java.util.function.UnaryOperator;
  * one of another instance on the same store. How a budget is divided, when a lease expires, the lowest ceiling and
  * blocks across instances are the limiter's (dc's core), the same for every store.
  * <p>
+ * <b>Units keys.</b> On a shared store the units spent of a host's budgets ({@code budget n per window}) are kept
+ * under a key of their own, {@code units } and the host's name (a space, which no host name and no egress has), never
+ * with the egress: a budget of units is the credential's, not the address's. Its state holds only what was spent
+ * ({@link StoredHost#spent()}) and a hold ({@link StoredHost#holdUntil()}), and its leases the {@link Allotment}s of
+ * the instances. A store keeps, lists, counts, bounds and sweeps it as it does a host's state; the host limiter knows
+ * it is no host. Other keys with a space hold leases alone (a lock of a refresh token's renewal): such a key is no
+ * host, and the store neither counts, lists nor sweeps it.
+ * <p>
  * A store is bounded: it keeps at most so many hosts ({@code data.collector.limits.hosts-kept}, 10 000), and a save
- * of a new host past the bound drops the host written longest ago (a state it cannot read first). A store is safe for
- * threads; each save, delete and sweep is one transaction where the store has them. A store that fails throws an
+ * of a new host past the bound drops the host written longest ago (a state it cannot read first), never one with a live
+ * {@link Lease} (instances share its budget now): the bound waits while every other host is leased. A store is safe
+ * for threads; each save, delete and sweep is one transaction where the store has them. A store that fails throws an
  * unchecked exception; the limiter logs it and goes on in memory.
  */
 public interface HostStateStore extends AutoCloseable {

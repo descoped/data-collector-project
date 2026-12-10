@@ -180,14 +180,18 @@ public final class LmdbHostStateStore implements HostStateStore {
         });
     }
 
-    // drops the hosts written longest ago, one whose form this dc does not read first, never the one just kept, until
-    // the bound holds
+    // drops the hosts written longest ago, one whose form this dc does not read first, never the one just kept nor one
+    // with a live lease (instances share its budget now), until the bound holds or none is left to drop
     private void dropOldest(Txn<ByteBuffer> txn, String kept) {
         List<Map.Entry<String, Instant>> written = new ArrayList<>();
+        Instant now = Instant.now();
         try (CursorIterable<ByteBuffer> entries = db.iterate(txn)) {
             for (CursorIterable.KeyVal<ByteBuffer> entry : entries) {
                 String host = text(entry.key());
-                if (!host.equals(kept)) {
+                ByteBuffer leased = leases.get(txn, key(host));
+                boolean live = leased != null && HostStateForm.readLeases(host, bytes(leased)).stream()
+                        .anyMatch(one -> one.liveAt(now));
+                if (!host.equals(kept) && !live) {
                     written.add(Map.entry(host, HostStateForm.written(bytes(entry.val())).orElse(Instant.MIN)));
                 }
             }
