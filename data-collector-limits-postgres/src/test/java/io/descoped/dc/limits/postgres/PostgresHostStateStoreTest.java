@@ -148,11 +148,12 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
     void thatTablesOfAnotherVersionRefuseTheStart() throws SQLException {
         store(10).close();
         try (Connection connection = connect(); Statement statement = connection.createStatement()) {
-            statement.execute("UPDATE " + schema + "." + PostgresHostStateStore.VERSIONS + " SET version = 2");
+            statement.execute("UPDATE " + schema + "." + PostgresHostStateStore.VERSIONS + " SET version = 1");
         }
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store(10));
-        assertEquals("The tables of the store of host state postgres are of version [2], which this dc does not read"
-                + " (1)", refused.getMessage());
+        assertEquals("The tables of the store of host state postgres are of version [1], which this dc does not read"
+                + " (2): drop the tables dc_host_budgets, dc_host_leases and dc_host_limits_version once, and dc makes"
+                + " them anew", refused.getMessage());
     }
 
     // a setting that is missing or not of its form is refused by its key, never its value

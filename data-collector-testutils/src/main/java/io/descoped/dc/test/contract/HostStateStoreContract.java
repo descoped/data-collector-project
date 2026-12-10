@@ -1,5 +1,6 @@
 package io.descoped.dc.test.contract;
 
+import io.descoped.dc.api.limits.Allotment;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateForm;
 import io.descoped.dc.api.limits.HostStateStore;
@@ -37,6 +38,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * each used and wants, a lease past its expiry is still given back until the limiter drops it, the state an update
  * gives (its ceiling, its block) is kept as given, and updates of one key from many threads, and from a second store
  * on the same storage where there is one ({@link #sameStorage}), never lose one another.
+ * <p>
+ * <b>Units.</b> The units spent of a host's budgets, shared by the instances, are kept under the host's units key
+ * ({@code units <host>}): its state holds what was spent and a hold, and its leases the instances' allotments. A store
+ * keeps both as given, keeps the key as it keeps a host (listed, counted, swept by its time written, kept while its hold
+ * is in force), and concurrent renewals that each add what they spent lose no unit.
  * <p>
  * Every test makes its own store with {@link #store(int)} and closes it.
  */
@@ -88,7 +94,8 @@ public abstract class HostStateStoreContract {
     }
 
     private static Lease lease(String instance, int share, int parts, int used, Integer wants, Instant expires) {
-        return new Lease(instance, share, parts, used, wants, wants == null ? null : 4, Duration.ofMillis(250), expires);
+        return new Lease(instance, share, parts, used, wants, wants == null ? null : 4, Duration.ofMillis(250), expires,
+                List.of());
     }
 
     // a budget with its leases by instance: a store keeps them in an order of its own
@@ -319,7 +326,7 @@ public abstract class HostStateStoreContract {
     void thatALockOfLeasesAloneIsNoHostAndIsGoneWhenGivenBack() {
         try (HostStateStore store = store(10)) {
             String key = "refresh-token DrF2Q9TpJhFjeDpCCFnJLH0hL6liQQahK1EK--wmYSA";
-            Lease lock = new Lease("one", 0, 0, 0, null, null, null, T0.plusSeconds(120));
+            Lease lock = new Lease("one", 0, 0, 0, null, null, null, T0.plusSeconds(120), List.of());
             store.save("a.test", state(1, T0));
             Budget taken = store.update(key, budget -> budget.leases().isEmpty()
                     ? new Budget(null, List.of(lock)) : budget);
@@ -330,7 +337,7 @@ public abstract class HostStateStoreContract {
             assertEquals(1, store.count());
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0), "the host only");
             assertEquals(List.of(lock), store.update(key, UnaryOperator.identity()).leases(), "a lock is not swept");
-            Lease other = new Lease("two", 0, 0, 0, null, null, null, T0.plusSeconds(120));
+            Lease other = new Lease("two", 0, 0, 0, null, null, null, T0.plusSeconds(120), List.of());
             assertEquals(List.of(lock), store.update(key, budget -> budget.leases().isEmpty()
                     ? new Budget(null, List.of(other)) : budget).leases(), "held: another cannot take it");
 
@@ -345,8 +352,9 @@ public abstract class HostStateStoreContract {
     @Test
     void thatALeasePastItsExpiryIsGivenBackAsItWasWritten() {
         try (HostStateStore store = store(10)) {
-            Lease whole = new Lease("whole", 0, 0, 7, 3, null, null, T0.minusSeconds(1));
-            Lease held = new Lease("held", 0, 1000, 0, null, 2, Duration.ofSeconds(2), T0.plusMillis(1));
+            Lease whole = new Lease("whole", 0, 0, 7, 3, null, null, T0.minusSeconds(1), List.of());
+            Lease held = new Lease("held", 0, 1000, 0, null, 2, Duration.ofSeconds(2), T0.plusMillis(1),
+                    List.of());
             store.update("a.test", renew(whole));
             Budget kept = store.update("a.test", renew(held));
             assertEquals(List.of(whole, held), kept.leases().stream()
@@ -452,6 +460,106 @@ public abstract class HostStateStoreContract {
                 assertEquals(threadCount * renewals, kept.state().limit(), "no update of the state is lost");
                 assertEquals(threadCount, kept.leases().size());
                 kept.leases().forEach(lease -> assertEquals(renewals, lease.used(), lease.instance()));
+            } finally {
+                if (second != null) {
+                    second.close();
+                }
+            }
+        }
+    }
+
+    private static Lease allotted(String instance, long granted, long spent, Long wants, Instant expires) {
+        return new Lease(instance, 0, 0, 0, null, null, null, expires, List.of(
+                new Allotment(Duration.ofHours(1), true, granted, spent, wants),
+                new Allotment(Duration.ofMinutes(1), false, granted / 60, spent / 60, null)));
+    }
+
+    // the units key of a host: what was spent, a hold, and an allotment on each lease, kept as given
+    @Test
+    void thatTheUnitsOfAHostAndTheAllotmentsOfItsLeasesAreKeptAsGiven() {
+        try (HostStateStore store = store(10)) {
+            String key = "units quota.test";
+            Lease one = allotted("one", 360, 212, null, T0.plusSeconds(30));
+            Lease two = allotted("two", 120, 0, 40L, T0.plusSeconds(20));
+            Budget kept = store.update(key, budget -> new Budget(spent(T0), List.of(one, two)));
+            assertEquals(new Budget(spent(T0), List.of(one, two)), sorted(kept));
+            assertEquals(new Budget(spent(T0), List.of(one, two)), sorted(store.update(key, UnaryOperator.identity())),
+                    "every bucket, the hold, and each allotment");
+            Lease renewed = allotted("one", 300, 360, 200L, T0.plusSeconds(40));
+            assertEquals(List.of(renewed, two), sorted(store.update(key, renew(renewed))).leases(),
+                    "a renewal replaces one instance's allotments, the other's as it wrote them");
+            assertEquals(Optional.of(spent(T0)), store.load(key));
+        }
+    }
+
+    // a units key is kept as a host is: listed, counted, swept by its time written once its hold has ended
+    @Test
+    void thatAUnitsKeyIsKeptAsAHostIs() {
+        try (HostStateStore store = store(10)) {
+            store.update("units quota.test", budget -> new Budget(spent(T0), List.of(allotted("one", 10, 0, null,
+                    T0.plusSeconds(30)))));
+            store.save("quota.test", state(2, T0));
+            assertEquals(List.of("quota.test", "units quota.test"), store.hosts());
+            assertEquals(2, store.count());
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofMinutes(5))), "its hold keeps it");
+            assertEquals(List.of("units quota.test"), store.hosts());
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
+            assertEquals(Budget.EMPTY, store.update("units quota.test", UnaryOperator.identity()),
+                    "swept with its allotments");
+        }
+    }
+
+    // concurrent renewals of a units key: each adds what it spent to the count and keeps its allotment, from this store
+    // and, where there is one, from a second store on the same storage: no unit is lost
+    @Test
+    void thatConcurrentRenewalsLoseNoUnitSpent() throws InterruptedException {
+        try (HostStateStore store = store(10)) {
+            HostStateStore second = sameStorage(store);
+            try {
+                int threadCount = 6;
+                int renewals = 20;
+                List<Thread> threads = new ArrayList<>();
+                AtomicReference<Throwable> failure = new AtomicReference<>();
+                for (int t = 0; t < threadCount; t++) {
+                    String instance = "instance-" + t;
+                    long spentEach = t + 1L;
+                    HostStateStore mine = second != null && t % 2 == 1 ? second : store;
+                    threads.add(Thread.ofVirtual().start(() -> {
+                        try {
+                            for (int i = 0; i < renewals; i++) {
+                                mine.update("units shared.test", budget -> {
+                                    long counted = budget.state() == null ? 0
+                                            : budget.state().spent().getFirst().units().getFirst();
+                                    long reported = budget.lease(instance).map(lease -> lease.allotments()
+                                            .getFirst().spent()).orElse(0L);
+                                    List<Lease> leases = new ArrayList<>(budget.leases().stream()
+                                            .filter(other -> !other.instance().equals(instance)).toList());
+                                    leases.add(new Lease(instance, 0, 0, 0, null, null, null, T0, List.of(
+                                            new Allotment(Duration.ofHours(1), true, 10, reported + spentEach,
+                                                    null))));
+                                    return new Budget(new StoredHost(1, null, null, null, null, 0, null, T0,
+                                            List.of(new Spent(Duration.ofHours(1), true, T0, Duration.ofHours(1),
+                                                    List.of(counted + spentEach), null, null, null)), null), leases);
+                                });
+                            }
+                        } catch (Throwable e) {
+                            failure.set(e);
+                        }
+                    }));
+                }
+                for (Thread thread : threads) {
+                    thread.join();
+                }
+                assertNull(failure.get());
+                Budget kept = store.update("units shared.test", UnaryOperator.identity());
+                long each = (long) threadCount * (threadCount + 1) / 2;
+                assertEquals(each * renewals, kept.state().spent().getFirst().units().getFirst(),
+                        "no unit spent is lost");
+                assertEquals(threadCount, kept.leases().size());
+                for (int t = 0; t < threadCount; t++) {
+                    assertEquals((t + 1L) * renewals, kept.lease("instance-" + t).orElseThrow().allotments()
+                            .getFirst().spent());
+                }
             } finally {
                 if (second != null) {
                     second.close();

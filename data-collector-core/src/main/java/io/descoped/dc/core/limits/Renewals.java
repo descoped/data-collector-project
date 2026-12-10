@@ -198,7 +198,7 @@ public final class Renewals {
     }
 
     private Lease lease(Instant now) {
-        return new Lease(instance, 0, 0, 0, null, null, null, now.plus(hold));
+        return new Lease(instance, 0, 0, 0, null, null, null, now.plus(hold), List.of());
     }
 
     // the lock of one renewal: its lease renewed every third of the hold on a thread of its own, until it is closed;

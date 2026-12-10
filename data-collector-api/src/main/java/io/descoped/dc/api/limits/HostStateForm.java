@@ -2,6 +2,7 @@ package io.descoped.dc.api.limits;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,8 +40,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * same version:
  * <pre>
  * {"version":1,"leases":[{"instance":"0193a1b2-...","share":2,"parts":4,"used":2,"wants":null,"atOnce":4,
- *  "spacingNanos":null,"expiresMillis":1765000030000}]}
+ *  "spacingNanos":null,"expiresMillis":1765000030000,
+ *  "allotments":[{"windowMillis":3600000,"fixed":true,"granted":360,"spent":212,"wants":null}]}]}
  * </pre>
+ * {@code allotments} are there only on a lease of a host's units key; read as none when they are missing. A store
+ * that keeps a lease's numbers in columns of its own keeps its allotments as one value in the form of
+ * {@link #writeAllotments}: {@code {"version":1,"allotments":[...]}}.
  */
 public final class HostStateForm {
 
@@ -88,6 +93,8 @@ public final class HostStateForm {
     private static final String HOLD_UNTIL = "holdUntilMillis";
     // the longest a hold keeps a state past when it was written
     private static final Duration HOLD_KEPT = Duration.ofDays(1);
+    private static final String ALLOTMENTS = "allotments";
+    private static final String GRANTED = "granted";
 
     private HostStateForm() {
     }
@@ -320,6 +327,9 @@ public final class HostStateForm {
                 one.put(SPACING, lease.spacing().toNanos());
             }
             one.put(EXPIRES, lease.expires().toEpochMilli());
+            if (!lease.allotments().isEmpty()) {
+                allotments(one.putArray(ALLOTMENTS), lease.allotments());
+            }
         }
         try {
             return JSON.writeValueAsBytes(node);
@@ -351,13 +361,86 @@ public final class HostStateForm {
                 leases.add(new Lease(required(one, INSTANCE).asText(), required(one, SHARE).asInt(),
                         required(one, PARTS).asInt(), required(one, USED).asInt(), integer(one, WANTS),
                         integer(one, AT_ONCE), one.hasNonNull(SPACING) ? Duration.ofNanos(one.get(SPACING).asLong())
-                        : null, Instant.ofEpochMilli(required(one, EXPIRES).asLong())));
+                        : null, Instant.ofEpochMilli(required(one, EXPIRES).asLong()), allotments(one.path(ALLOTMENTS))));
             }
             return List.copyOf(new Budget(null, leases).leases());
         } catch (IllegalArgumentException | DateTimeException _) {
             LOG.warn("The kept leases of the host {} cannot be read: they are ignored", key);
             return List.of();
         }
+    }
+
+    /**
+     * Writes the allotments of one lease in the form of this dc, for a store that keeps a lease's numbers in columns
+     * of its own.
+     *
+     * @param allotments the allotments
+     * @return the form, UTF-8 JSON
+     */
+    public static byte[] writeAllotments(List<Allotment> allotments) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put(VERSION_FIELD, VERSION);
+        allotments(node.putArray(ALLOTMENTS), allotments);
+        try {
+            return JSON.writeValueAsBytes(node);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Reads the allotments of one lease. A form of a version this dc does not read, or one it cannot parse, is logged
+     * at WARN by the key alone, and read as none: the instance that holds the lease is granted units again as it
+     * renews, and until then what it held counts as spent.
+     *
+     * @param key  the key the lease is kept under, for the log
+     * @param form the form, or {@code null} for none
+     * @return the allotments
+     */
+    public static List<Allotment> readAllotments(String key, byte[] form) {
+        if (form == null) {
+            return List.of();
+        }
+        JsonNode node = parse(form);
+        if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION || !node.path(ALLOTMENTS).isArray()) {
+            LOG.warn("The kept allotments of the host {} cannot be read: they are ignored", key);
+            return List.of();
+        }
+        try {
+            return allotments(node.get(ALLOTMENTS));
+        } catch (IllegalArgumentException _) {
+            LOG.warn("The kept allotments of the host {} cannot be read: they are ignored", key);
+            return List.of();
+        }
+    }
+
+    private static void allotments(ArrayNode array, List<Allotment> allotments) {
+        for (Allotment allotment : allotments) {
+            ObjectNode one = array.addObject();
+            one.put(WINDOW, allotment.window().toMillis());
+            one.put(FIXED, allotment.fixed());
+            one.put(GRANTED, allotment.granted());
+            one.put(SPENT, allotment.spent());
+            if (allotment.wants() == null) {
+                one.putNull(WANTS);
+            } else {
+                one.put(WANTS, allotment.wants().longValue());
+            }
+        }
+    }
+
+    // the allotments of a lease's form; none when the field is missing
+    private static List<Allotment> allotments(JsonNode array) {
+        if (!array.isArray()) {
+            return List.of();
+        }
+        List<Allotment> allotments = new ArrayList<>();
+        for (JsonNode one : array) {
+            allotments.add(new Allotment(Duration.ofMillis(required(one, WINDOW).asLong()), required(one, FIXED)
+                    .asBoolean(), required(one, GRANTED).asLong(), required(one, SPENT).asLong(),
+                    one.hasNonNull(WANTS) ? one.get(WANTS).asLong() : null));
+        }
+        return List.copyOf(allotments);
     }
 
     // the JSON object of a form, or null when it is not one

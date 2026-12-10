@@ -30,7 +30,9 @@ import java.util.stream.Stream;
 /**
  * The store of host state {@code postgres}, which several instances of dc share: one table of budgets, keyed by the
  * budget key, each row the host's state in {@link HostStateForm} with when it was written and when its block ends
- * (for the bound and the sweep), and one table of leases, a row per instance of a budget, deleted with its budget.
+ * (for the bound and the sweep), and one table of leases, a row per instance of a budget, deleted with its budget,
+ * whose allotments of units (on a host's units key) are one value in the form of
+ * {@link HostStateForm#writeAllotments}.
  * Every read and write is a short transaction; an {@link #update} locks the budget's row ({@code SELECT ... FOR
  * UPDATE}, the row made first when there is none), so the updates of one key, from every instance, run one after the
  * other. A transaction that PostgreSQL ends for a deadlock or a serialization failure is tried again, at most three
@@ -38,7 +40,9 @@ import java.util.stream.Stream;
  * <p>
  * <b>The schema.</b> At its first start on a database the store makes its tables and notes their version
  * ({@value #VERSION}) in a table of its own, under an advisory lock so that two instances that start together do not
- * both make them; a database whose tables are of another version refuses the start.
+ * both make them; a database whose tables are of another version refuses the start. Version 2 added the allotments
+ * of the leases; a database of version 1 is not changed: the operator drops its three tables once, and the store makes
+ * them anew (what they held is learned again).
  * <p>
  * <b>Connections.</b> One connection, used by one transaction at a time, opened when it is first needed and again
  * after one fails, with the timeouts of the settings. A store that cannot be reached fails fast: after a connection
@@ -53,7 +57,7 @@ final class PostgresHostStateStore implements HostStateStore {
     /**
      * The version of the tables this store makes and reads.
      */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     static final String VERSIONS = "dc_host_limits_version";
     static final String BUDGETS = "dc_host_budgets";
@@ -285,14 +289,16 @@ final class PostgresHostStateStore implements HostStateStore {
             }
             if (!versions.isEmpty() && !versions.equals(List.of(VERSION))) {
                 throw new IllegalStateException("The tables of the store of host state postgres are of version "
-                        + versions + ", which this dc does not read (" + VERSION + ")");
+                        + versions + ", which this dc does not read (" + VERSION + "): drop the tables " + BUDGETS
+                        + ", " + LEASES + " and " + VERSIONS + " once, and dc makes them anew");
             }
             statement.execute("CREATE TABLE IF NOT EXISTS " + BUDGETS + " (budget_key text PRIMARY KEY,"
                     + " form bytea, written_millis bigint, block_until_millis bigint)");
             statement.execute("CREATE TABLE IF NOT EXISTS " + LEASES + " (budget_key text NOT NULL REFERENCES "
                     + BUDGETS + " (budget_key) ON DELETE CASCADE, instance text NOT NULL, share integer NOT NULL,"
                     + " parts integer NOT NULL, used integer NOT NULL, wants integer, at_once integer,"
-                    + " spacing_nanos bigint, expires_millis bigint NOT NULL, PRIMARY KEY (budget_key, instance))");
+                    + " spacing_nanos bigint, expires_millis bigint NOT NULL, allotments bytea,"
+                    + " PRIMARY KEY (budget_key, instance))");
             if (versions.isEmpty()) {
                 statement.execute("INSERT INTO " + VERSIONS + " (version) VALUES (" + VERSION + ")");
             }
@@ -303,14 +309,16 @@ final class PostgresHostStateStore implements HostStateStore {
     private static List<Lease> leases(Connection connection, String key) throws SQLException {
         List<Lease> leases = new ArrayList<>();
         try (PreparedStatement select = connection.prepareStatement("SELECT instance, share, parts, used, wants,"
-                + " at_once, spacing_nanos, expires_millis FROM " + LEASES + " WHERE budget_key = ? ORDER BY instance")) {
+                + " at_once, spacing_nanos, expires_millis, allotments FROM " + LEASES
+                + " WHERE budget_key = ? ORDER BY instance")) {
             select.setString(1, key);
             try (ResultSet rows = select.executeQuery()) {
                 while (rows.next()) {
                     long spacing = rows.getLong(7);
                     Duration spaced = rows.wasNull() ? null : Duration.ofNanos(spacing);
                     leases.add(new Lease(rows.getString(1), rows.getInt(2), rows.getInt(3), rows.getInt(4),
-                            integer(rows, 5), integer(rows, 6), spaced, Instant.ofEpochMilli(rows.getLong(8))));
+                            integer(rows, 5), integer(rows, 6), spaced, Instant.ofEpochMilli(rows.getLong(8)),
+                            HostStateForm.readAllotments(key, rows.getBytes(9))));
                 }
             }
         }
@@ -322,8 +330,8 @@ final class PostgresHostStateStore implements HostStateStore {
             return;
         }
         try (PreparedStatement insert = connection.prepareStatement("INSERT INTO " + LEASES + " (budget_key,"
-                + " instance, share, parts, used, wants, at_once, spacing_nanos, expires_millis)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                + " instance, share, parts, used, wants, at_once, spacing_nanos, expires_millis, allotments)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             for (Lease lease : leases) {
                 insert.setString(1, key);
                 insert.setString(2, lease.instance());
@@ -338,6 +346,11 @@ final class PostgresHostStateStore implements HostStateStore {
                     insert.setLong(8, lease.spacing().toNanos());
                 }
                 insert.setLong(9, millis(lease.expires()));
+                if (lease.allotments().isEmpty()) {
+                    insert.setNull(10, Types.BINARY);
+                } else {
+                    insert.setBytes(10, HostStateForm.writeAllotments(lease.allotments()));
+                }
                 insert.addBatch();
             }
             insert.executeBatch();

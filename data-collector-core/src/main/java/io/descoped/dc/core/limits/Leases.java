@@ -122,7 +122,7 @@ final class Leases {
         List<Lease> kept = new ArrayList<>(others);
         if (atOnce == null && spacing == null) {
             kept.add(new Lease(report.instance(), 0, 0, report.used(), report.wants(), report.atOnce(),
-                    report.spacing(), expires));
+                    report.spacing(), expires, List.of()));
             return new Renewed(new Budget(state, kept), new Share(false, null, null, instances, false));
         }
         boolean bounded = atOnce != null;
@@ -149,7 +149,7 @@ final class Leases {
         // are free for the others once it reported them given back
         int held = bounded ? Math.clamp(Math.max(share, report.inFlight()), 0, parts) : share;
         kept.add(new Lease(report.instance(), held, parts, report.used(), report.wants(), report.atOnce(),
-                report.spacing(), expires));
+                report.spacing(), expires, List.of()));
         return new Renewed(new Budget(state, kept), share(share, parts, bounded, spacing, instances));
     }
 
