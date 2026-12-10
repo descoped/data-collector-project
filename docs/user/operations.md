@@ -509,7 +509,8 @@ It is written at once on a block and when a block is cleared (`DELETE /limits/<h
 minute for each host whose state changed, and when the server stops. A crash loses at most the last minute of what was
 learned, never a block. A store that cannot be opened stops the start. A write that fails later is logged with the
 host's name and counted in the health section `host-state-store`, and no task fails for it.
-`data.collector.limits.hosts-kept` is the most hosts it keeps.
+`data.collector.limits.hosts-kept` is the most hosts it keeps; a host whose budget instances share now is never dropped
+for it.
 
 ### Several instances: `postgres`
 
@@ -545,11 +546,8 @@ data.collector.limits.postgres.secrets.mounted.directory=/secrets
 
 At its first start on a database the store makes its tables, `dc_host_budgets`, `dc_host_leases` and
 `dc_host_limits_version`. The user needs `CREATE` on the schema the first time, and `SELECT`, `INSERT`, `UPDATE` and
-`DELETE` on the tables after. A database whose tables are of another version stops the start. The tables are of
-version 2 since the leases carry the allotments of the budgets: a database made by an earlier build of 4.0.0 has
-tables of version 1. Stop every instance, drop the three tables once, and the store makes them anew at its next
-start. What the instances learned of the hosts is lost with them, as in a first start. The plug-in with a setting
-left out stops the start too, naming the keys:
+`DELETE` on the tables after. A database whose tables are of another version stops the start. The plug-in with a
+setting left out stops the start too, naming the keys:
 
 ```
 Exception in thread "main" java.lang.IllegalArgumentException: Provider 'postgres' is missing configuration:
@@ -594,6 +592,7 @@ How the instances share:
 - **When the store cannot be reached**, an instance spends only what is left of its allotment, until its lease would
   have expired, and then nothing until the store answers again.
 - **What the source says** is left lowers the count for every instance, at the renewal of the instance that read it.
+  What another instance spent before the source answered is in what it says, and counts once.
   A hold (a long `Retry-After`) is written to the store at once, the others take it within one lease period, and
   `DELETE /limits/<host>` on any instance ends it for all.
 

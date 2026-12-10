@@ -26,21 +26,21 @@ import java.util.Map;
  * holds the count (the units every instance spent that still count, by budget window, as {@link Spent}) and a hold
  * (a {@code Retry-After} longer than a pause); its leases, one per instance, hold the instances' {@link Allotment}s.
  * <p>
- * <b>A renewal</b> ({@link #renew}), every lease period with the lease on the host's budget: what the instance
- * reports spent since its last renewal is added to the count (at the time of the renewal, never earlier than it was
- * spent, so it counts at least as long as it would have); the leases that ended are dropped and their allotments
- * counted as spent (an instance that crashed may have spent them), and an instance whose own lease was dropped that way
- * adds only what it spent past that allotment; the source's word is taken: a renewal it said has come frees what was
- * counted before it, and what it said is left raises the count to the budget less that; a hold is the later of the
+ * <b>A renewal</b> ({@link #renew}), every lease period with the lease on the host's budget: what the instance reports
+ * spent since its last renewal is added to the count (at the time of the renewal, never earlier than it was spent, so
+ * it counts at least as long as it would have); the leases that ended are dropped and their allotments counted as spent
+ * (an instance that crashed may have spent them), and an instance whose own lease was dropped that way adds only what
+ * it spent past that allotment; the source's word is taken: a renewal it said has come frees what was counted before
+ * it, and what it said is left raises the count, once, to the budget less that and what was counted after it (what the
+ * others had not reported then is counted by it once, so their next reports leave it out); a hold is the later of the
  * kept one and the reported one. Then the instance is granted its allotment of each budget it declares: what is left
  * (the budget, less the count, less the live allotments of the others) divided max-min fairly by what each instance
- * wants ({@link Leases#divide}; what none wants goes to the instance that renews), each grant at most the budget's
- * mean rate for two lease periods and a burst (so the instances together spend evenly), or what one attempt needs when
- * that is more. An instance whose first attempt waits for more units than are free of a budget is granted none of any,
- * and one whose
- * fair part is less than that attempt needs is granted what it needs when that is free: a part too small to start an
- * attempt is of no use to it, and of use to the others. So in every window the count and every live allotment never
- * pass the budget.
+ * wants ({@link Leases#divide}; what none wants goes to the instance that renews), each grant at most the budget's mean
+ * rate for two lease periods and a burst (so the instances together spend evenly), or what one attempt needs when that
+ * is more. An instance whose first attempt waits for more units than are free of a budget is granted none of any, and
+ * one whose fair part is less than that attempt needs is granted what it needs when that is free: a part too small to
+ * start an attempt is of no use to it, and of use to the others. So in every window the count and every live allotment
+ * never pass the budget.
  * <p>
  * <b>A release</b> ({@link #release}): what the instance spent is added and its lease dropped, its allotment's unspent
  * units free for the others at once.
@@ -135,7 +135,7 @@ final class Allotments {
         for (Spending.Use use : report.units().uses()) {
             if (use.units() > 0) {
                 allotments.add(new Allotment(use.key().window(), use.key().fixed(), granted.get(use.key()),
-                        use.spent(), use.wants()));
+                        use.spent(), use.wants(), null, 0));
             }
         }
         List<Lease> kept = new ArrayList<>(others);
@@ -177,6 +177,8 @@ final class Allotments {
         }
         Spending.Units units = report.units();
         List<Spending.Key> reported = new ArrayList<>();
+        Map<Spending.Key, Long> added = new LinkedHashMap<>();
+        Map<Spending.Key, Long> skipped = new LinkedHashMap<>();
         for (Spending.Use use : units.uses()) {
             reported.add(use.key());
             UnitWindow window = counts.window(use.key());
@@ -184,10 +186,24 @@ final class Allotments {
                 counts.renewedAt(use.key(), use.renewed(), t);
             }
             // a lease of its own that another dropped was counted whole: only what was spent past it is new
-            window.add(t, mine != null ? use.spent() : Math.max(0, use.spent() - use.granted()));
-            if (use.sourceLeft() != null && use.units() > 0) {
-                long floor = use.units() - use.sourceLeft();
-                window.add(t, Math.max(0, floor - window.spent(t)));
+            long add = mine != null ? use.spent() : Math.max(0, use.spent() - use.granted());
+            // what another instance's word counted already, what was answered by then, is in the count at the word's
+            // time: it moves to now, so it counts once, and never less long
+            Allotment own = mine == null ? null : allotment(mine, use.key());
+            long skip = own == null || own.counted() == null ? 0
+                    : Math.min(Math.min(add, own.counts()), units.answeredBy(own.counted().toEpochMilli()));
+            if (skip > 0) {
+                window.add(own.counted().toEpochMilli(), -skip);
+            }
+            window.add(t, add);
+            added.put(use.key(), add);
+            skipped.put(use.key(), skip);
+        }
+        for (Spending.Use use : units.uses()) {
+            Spending.Word said = use.said();
+            if (said != null && use.units() > 0 && t < said.ends() && said.at() > counts.wordAt(use.key())) {
+                others = floor(counts, use, report.units(), added.get(use.key()), skipped.get(use.key()), others,
+                        t);
             }
         }
         if (mine != null) {
@@ -198,6 +214,56 @@ final class Allotments {
         counts.hold(units.holdUntil(), t);
         counts.others = others;
         return counts;
+    }
+
+    // takes what the source said is left of a budget at a time: everything answered by then counts in it, so the count
+    // rises to the budget less it, and what was counted since the instance's last renewal (which may have been spent
+    // after the word) on top. What the others spent and had not reported may be in it: their leases say until when, and
+    // at most how many of the units the word added (shared out by their allotments), and their next reports leave out
+    // what was answered by then, up to that. So no unit counts twice, and the count never falls below what dc counted
+    // itself, whatever the source says. Returns the others' leases.
+    private static List<Lease> floor(Counts counts, Spending.Use use, Spending.Units units, long added, long skipped,
+                                     List<Lease> others, long t) {
+        Spending.Key key = use.key();
+        Spending.Word said = use.said();
+        UnitWindow window = counts.window(key);
+        UnitWindow before = new UnitWindow(key.window(), key.fixed());
+        before.restore(said.counted());
+        if (use.renewed() != Long.MIN_VALUE && use.renewed() <= t) {
+            Counts.renewedAt(before, use.renewed(), t);
+        }
+        long since = Math.max(0, window.spent(t) - before.spent(t));
+        // of what it added now, what was answered by the word is in it, and what a word counted before is not added
+        long mineBefore = Math.clamp(units.answeredBy(said.at()) - skipped, 0, Math.max(0, added - skipped));
+        long floor = Math.max(0, use.units() - said.left()) + Math.max(0, since - mineBefore);
+        // what the count lacks was spent by the word's time
+        long raised = Math.max(0, floor - window.spent(t));
+        window.add(said.at(), raised);
+        counts.said(key, said);
+        Instant at = Instant.ofEpochMilli(said.at());
+        List<Lease> marked = new ArrayList<>(others.size());
+        for (Lease other : others) {
+            List<Allotment> allotments = new ArrayList<>();
+            for (Allotment one : other.allotments()) {
+                long share = Math.min(raised, one.granted());
+                if (!key(one).equals(key) || share == 0) {
+                    allotments.add(one);
+                    continue;
+                }
+                raised -= share;
+                boolean earlier = one.counted() != null;
+                allotments.add(new Allotment(one.window(), one.fixed(), one.granted(), one.spent(), one.wants(),
+                        earlier && one.counted().isAfter(at) ? one.counted() : at,
+                        Spending.plus(earlier ? one.counts() : 0, share)));
+            }
+            marked.add(new Lease(other.instance(), other.share(), other.parts(), other.used(), other.wants(),
+                    other.atOnce(), other.spacing(), other.expires(), allotments));
+        }
+        return marked;
+    }
+
+    private static Allotment allotment(Lease lease, Spending.Key key) {
+        return lease.allotments().stream().filter(one -> key(one).equals(key)).findFirst().orElse(null);
     }
 
     // the grant of one budget to the instance: its fair part of what is left, or what its first attempt waits for when
@@ -263,6 +329,8 @@ final class Allotments {
     // other instances
     private static final class Counts {
         private final Map<Spending.Key, UnitWindow> windows = new LinkedHashMap<>();
+        // the latest word of the source taken, by the budget's window
+        private final Map<Spending.Key, Spending.Word> words = new LinkedHashMap<>();
         private long holdUntil = Long.MIN_VALUE;
         private List<Lease> others = List.of();
 
@@ -273,6 +341,10 @@ final class Allotments {
             for (Spent spent : state.spent()) {
                 Spending.Kept kept = Spending.Kept.of(spent);
                 window(kept.key()).restore(kept.buckets());
+                if (kept.sourceLeft() >= 0) {
+                    words.put(kept.key(), new Spending.Word(kept.sourceLeft(), kept.sourceAt(), kept.sourceEnds(),
+                            null));
+                }
             }
             if (state.holdUntil() != null) {
                 holdUntil = state.holdUntil().toEpochMilli();
@@ -283,9 +355,22 @@ final class Allotments {
             return windows.computeIfAbsent(key, one -> new UnitWindow(one.window(), one.fixed()));
         }
 
+        // when the latest word of the source taken on a budget was said, or MIN_VALUE
+        long wordAt(Spending.Key key) {
+            Spending.Word word = words.get(key);
+            return word == null ? Long.MIN_VALUE : word.at();
+        }
+
+        void said(Spending.Key key, Spending.Word word) {
+            words.put(key, word);
+        }
+
         // a renewal the source said has come: the buckets that ended by then count no more
         void renewedAt(Spending.Key key, long renewal, long t) {
-            UnitWindow window = window(key);
+            renewedAt(window(key), renewal, t);
+        }
+
+        static void renewedAt(UnitWindow window, long renewal, long t) {
             UnitWindow.Buckets buckets = window.buckets(t);
             long[] units = buckets.units().clone();
             for (int i = 0; i < units.length; i++) {
@@ -323,9 +408,19 @@ final class Allotments {
             return kept;
         }
 
-        // the state of the units key: the count and the hold, nothing learned of the host
+        // the state of the units key: the count, the latest word of the source taken while it holds, and the hold,
+        // nothing learned of the host
         StoredHost state(Instant now) {
-            List<Spent> spent = kept(now.toEpochMilli()).stream().map(Spending.Kept::spent).toList();
+            long t = now.toEpochMilli();
+            List<Spent> spent = new ArrayList<>();
+            for (Map.Entry<Spending.Key, UnitWindow> each : windows.entrySet()) {
+                Spending.Word word = words.get(each.getKey());
+                boolean said = word != null && t < word.ends();
+                if (each.getValue().spent(t) > 0 || said) {
+                    spent.add(new Spending.Kept(each.getKey(), each.getValue().buckets(t), said ? word.left() : -1,
+                            said ? word.at() : 0, said ? word.ends() : 0).spent());
+                }
+            }
             return new StoredHost(1, null, null, null, null, 0, null, now, spent,
                     holdUntil == Long.MIN_VALUE ? null : Instant.ofEpochMilli(holdUntil));
         }

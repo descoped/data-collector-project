@@ -43,7 +43,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *  "spacingNanos":null,"expiresMillis":1765000030000,
  *  "allotments":[{"windowMillis":3600000,"fixed":true,"granted":360,"spent":212,"wants":null}]}]}
  * </pre>
- * {@code allotments} are there only on a lease of a host's units key; read as none when they are missing. A store
+ * {@code allotments} are there only on a lease of a host's units key; read as none when they are missing. An
+ * allotment's {@code countedMillis} and {@code counts} are there only when a word of the source counted what its
+ * instance had not reported ({@link Allotment#counted()}). A store
  * that keeps a lease's numbers in columns of its own keeps its allotments as one value in the form of
  * {@link #writeAllotments}: {@code {"version":1,"allotments":[...]}}.
  */
@@ -95,6 +97,8 @@ public final class HostStateForm {
     private static final Duration HOLD_KEPT = Duration.ofDays(1);
     private static final String ALLOTMENTS = "allotments";
     private static final String GRANTED = "granted";
+    private static final String COUNTED = "countedMillis";
+    private static final String COUNTS = "counts";
 
     private HostStateForm() {
     }
@@ -426,6 +430,10 @@ public final class HostStateForm {
             } else {
                 one.put(WANTS, allotment.wants().longValue());
             }
+            if (allotment.counted() != null) {
+                one.put(COUNTED, allotment.counted().toEpochMilli());
+                one.put(COUNTS, allotment.counts());
+            }
         }
     }
 
@@ -438,7 +446,9 @@ public final class HostStateForm {
         for (JsonNode one : array) {
             allotments.add(new Allotment(Duration.ofMillis(required(one, WINDOW).asLong()), required(one, FIXED)
                     .asBoolean(), required(one, GRANTED).asLong(), required(one, SPENT).asLong(),
-                    one.hasNonNull(WANTS) ? one.get(WANTS).asLong() : null));
+                    one.hasNonNull(WANTS) ? one.get(WANTS).asLong() : null,
+                    one.hasNonNull(COUNTED) ? Instant.ofEpochMilli(one.get(COUNTED).asLong()) : null,
+                    one.hasNonNull(COUNTED) ? one.path(COUNTS).asLong() : 0));
         }
         return List.copyOf(allotments);
     }

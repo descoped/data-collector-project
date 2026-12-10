@@ -395,6 +395,24 @@ public abstract class HostStateStoreContract {
         }
     }
 
+    // the bound never drops a host whose budget instances share now (a live lease): its count and allotments would be
+    // lost while they are used; it drops it once the lease ended
+    @Test
+    void thatTheBoundKeepsAHostWithALiveLease() {
+        try (HostStateStore store = store(2)) {
+            Instant live = Instant.now().plus(Duration.ofMinutes(5));
+            store.update("units leased.test", budget -> new Budget(state(1, T0), List.of(lease("one", 0, 0, 0, null,
+                    live))));
+            store.save("b.test", state(1, T0.plusSeconds(1)));
+            store.save("c.test", state(1, T0.plusSeconds(2)));
+            assertEquals(List.of("c.test", "units leased.test"), store.hosts(), "the leased one is kept");
+            store.update("units leased.test", budget -> new Budget(budget.state(), List.of(lease("one", 0, 0, 0, null,
+                    Instant.now().minusSeconds(1)))));
+            store.save("d.test", state(1, T0.plusSeconds(3)));
+            assertEquals(List.of("c.test", "d.test"), store.hosts(), "its lease ended");
+        }
+    }
+
     // a state an update keeps under a new key counts toward the bound as a save does
     @Test
     void thatAnUpdateKeepsTheBound() {
@@ -470,8 +488,9 @@ public abstract class HostStateStoreContract {
 
     private static Lease allotted(String instance, long granted, long spent, Long wants, Instant expires) {
         return new Lease(instance, 0, 0, 0, null, null, null, expires, List.of(
-                new Allotment(Duration.ofHours(1), true, granted, spent, wants),
-                new Allotment(Duration.ofMinutes(1), false, granted / 60, spent / 60, null)));
+                new Allotment(Duration.ofHours(1), true, granted, spent, wants, null, 0),
+                new Allotment(Duration.ofMinutes(1), false, granted / 60, spent / 60, null,
+                        Instant.ofEpochMilli(1_700_000_000_123L), 7)));
     }
 
     // the units key of a host: what was spent, a hold, and an allotment on each lease, kept as given
@@ -536,7 +555,7 @@ public abstract class HostStateStoreContract {
                                             .filter(other -> !other.instance().equals(instance)).toList());
                                     leases.add(new Lease(instance, 0, 0, 0, null, null, null, T0, List.of(
                                             new Allotment(Duration.ofHours(1), true, 10, reported + spentEach,
-                                                    null))));
+                                                    null, null, 0))));
                                     return new Budget(new StoredHost(1, null, null, null, null, 0, null, T0,
                                             List.of(new Spent(Duration.ofHours(1), true, T0, Duration.ofHours(1),
                                                     List.of(counted + spentEach), null, null, null)), null), leases);

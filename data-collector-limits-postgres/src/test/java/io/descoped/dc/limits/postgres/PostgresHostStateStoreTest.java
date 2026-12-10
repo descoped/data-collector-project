@@ -152,8 +152,7 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
         }
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store(10));
         assertEquals("The tables of the store of host state postgres are of version [1], which this dc does not read"
-                + " (2): drop the tables dc_host_budgets, dc_host_leases and dc_host_limits_version once, and dc makes"
-                + " them anew", refused.getMessage());
+                + " (2)", refused.getMessage());
     }
 
     // a setting that is missing or not of its form is refused by its key, never its value

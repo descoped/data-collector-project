@@ -76,6 +76,8 @@ final class Gate {
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
+    // what holds an attempt back when only its allotment does
+    private static final String SHARED = "its share of the budgets the instances of dc share";
     // the longest single wait of an attempt, in milliseconds: a hundred years, which it looks again after
     private static final long LONGEST_WAIT_MILLIS = Duration.ofDays(36_500).toMillis();
     // the attempts waiting, in the order they came
@@ -325,11 +327,10 @@ final class Gate {
                     }
                     if (earliest.renewal() && wait <= 0) {
                         // only its allotment holds it back: it waits for a renewal to grant units, within the wait
-                        if (me.unitsSince == Long.MIN_VALUE) {
-                            me.unitsSince = now;
+                        if (me.unitsLeft == Long.MIN_VALUE) {
+                            me.unitsLeft = most.toNanos();
                         }
-                        long left = most.toNanos() - (now - me.unitsSince);
-                        if (left <= 0) {
+                        if (me.unitsLeft <= 0) {
                             HostBudgetSpentException spent = new HostBudgetSpentException(host, "The host " + host
                                     + ": " + SHARED + " is spent: no renewal granted units within"
                                     + " data.collector.limits.budget-wait, so the run's work on the host has ended");
@@ -339,7 +340,8 @@ final class Gate {
                             tell.add(new Change.BudgetEnded(SHARED));
                             throw spent;
                         }
-                        me.condition.awaitNanos(left);
+                        // the time left of the wait, whatever woke it
+                        me.unitsLeft = me.condition.awaitNanos(me.unitsLeft);
                         continue;
                     }
                     if (wait > 0) {
@@ -1208,9 +1210,6 @@ final class Gate {
     }
 
     // what is spent, in words: the budget that holds an attempt back, or the source's quota a Retry-After told
-    // what holds an attempt back when only its allotment does
-    private static final String SHARED = "its share of the budgets the instances of dc share";
-
     private static String spent(Spending.Key by) {
         if (by == null) {
             return "its quota, which a Retry-After told,";
@@ -1324,9 +1323,10 @@ final class Gate {
     // an attempt in line, woken by its own condition; one waiter is told from another by identity
     private static final class Waiter {
         private final Condition condition;
-        // whether its wait for the units of a budget was told; since when it waits for an allotment, or MIN_VALUE
+        // whether its wait for the units of a budget was told; what is left of its wait for an allotment, in
+        // nanoseconds, or MIN_VALUE before it waits for one
         private boolean budgetTold;
-        private long unitsSince = Long.MIN_VALUE;
+        private long unitsLeft = Long.MIN_VALUE;
 
         Waiter(Condition condition) {
             this.condition = condition;

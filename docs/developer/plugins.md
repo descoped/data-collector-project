@@ -1007,7 +1007,7 @@ allotments of the instances.
   calls the store under its registry's lock.
 - A store is bounded: it keeps at most `data.collector.limits.hosts-kept` hosts (10 000 by default,
   `HostStateStore.HOSTS_KEPT`), and a save of a new host past the bound drops the host written longest ago, a form it
-  cannot read first.
+  cannot read first, never one with a live lease (instances share its budget now).
 - On a shared store, the limiter takes a lease when it makes a gate and renews every lease each lease period
   (`data.collector.limits.lease`) with `update`, on a thread of its own (`dc-host-leases`). Requests on other threads
   call `update` too. `update` is one transaction that no other update of the key interleaves with, also one of another

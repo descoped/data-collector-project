@@ -6,12 +6,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The budgets of one host: so many units per window, each attempt spending its cost before it starts and what its
@@ -75,6 +80,16 @@ final class Spending {
     private long allotUntil = NONE;
     private boolean unitsWanted;
     private long need;
+    // shared: when this instance last renewed its lease on the units; the cost of each attempt started since the last
+    // report that has no answer yet, and the units spent whose answers were in, by the second; what the report being
+    // renewed holds of both
+    private long allottedAt = NONE;
+    private final Map<Spend, Long> unanswered = new IdentityHashMap<>();
+    private final TreeMap<Long, Long> answered = new TreeMap<>();
+    private Set<Spend> reportedUnanswered = Set.of();
+    private NavigableMap<Long, Long> reportedAnswered = Collections.emptyNavigableMap();
+    // the most seconds of answers kept between two reports: older ones are taken as later, which a word counts less
+    private static final int ANSWERED_KEPT = 1024;
 
     /**
      * A budget's window: its length and whether it is fixed. Two budgets of one window are one: the lower holds.
@@ -226,11 +241,22 @@ final class Spending {
      * @param wants      what it could use in a lease period (what it spent), or {@code null} when its allotment held an
      *                   attempt back
      * @param need       the most units an attempt held back by its allotment needed, 0 for none
-     * @param sourceLeft what the source last said is left, less what was spent since, or {@code null}
+     * @param said       what the source said is left, read since the last renewal, or {@code null}
      * @param renewed    the latest time the source said the budget renews at that has come, in milliseconds since the
      *                   epoch, or {@link Long#MIN_VALUE}
      */
-    record Use(Key key, long units, long spent, long granted, Long wants, long need, Long sourceLeft, long renewed) {
+    record Use(Key key, long units, long spent, long granted, Long wants, long need, Word said, long renewed) {
+    }
+
+    /**
+     * What the source said is left of a budget, read since this instance last renewed its lease on the host's units.
+     *
+     * @param left    the units the source said are left, as it said it
+     * @param at      when its answer was in, in milliseconds since the epoch
+     * @param ends    when its word ends (the source's renewal, or else the end of dc's window)
+     * @param counted the count of every instance this instance took at its last renewal, before the word
+     */
+    record Word(long left, long at, long ends, UnitWindow.Buckets counted) {
     }
 
     /**
@@ -240,8 +266,27 @@ final class Spending {
      * @param open      the reserve of the attempts in flight reported among what was spent
      * @param holdUntil until when a hold it read in an answer since it last reported one stops every start, or
      *                  {@link Long#MIN_VALUE}: a hold reported once is the store's, which an operator may clear
+     * @param answered  the units among what was spent whose answers were in, by the last millisecond of the second
+     *                  they were in: what a source's word read later may count already
      */
-    record Units(List<Use> uses, long open, long holdUntil) {
+    record Units(List<Use> uses, long open, long holdUntil, NavigableMap<Long, Long> answered) {
+
+        /**
+         * Checks the report.
+         */
+        Units {
+            answered = Collections.unmodifiableNavigableMap(new TreeMap<>(answered));
+        }
+
+        /**
+         * The units among what was spent whose answers were in by a time.
+         *
+         * @param at the time, in milliseconds since the epoch
+         * @return the units, 0 or more
+         */
+        long answeredBy(long at) {
+            return Math.max(0, answered.headMap(at, true).values().stream().mapToLong(Long::longValue).sum());
+        }
     }
 
     /**
@@ -386,7 +431,11 @@ final class Spending {
             }
         }
         held += reserved;
-        return new Spend(now, charge, reserved);
+        Spend spend = new Spend(now, charge, reserved);
+        if (shared && cost != 0) {
+            unanswered.put(spend, cost);
+        }
+        return spend;
     }
 
     /**
@@ -428,6 +477,24 @@ final class Spending {
         if (spend.charge().reads() && spend.charge().line() != null) {
             reserves.computeIfAbsent(spend.charge().line(), line -> new SlidingMax()).add(now, Math.max(0, added));
         }
+        if (shared) {
+            // its cost counts as answered now, unless a report already holds it, and what the answer adds with it;
+            // units given back of a cost reported already stay counted, as the store keeps them
+            Long cost = unanswered.remove(spend);
+            long counted = (cost == null || reportedUnanswered.contains(spend) ? 0 : cost) + net;
+            if (counted > 0) {
+                answered(now, counted);
+            }
+        }
+    }
+
+    // units spent whose answers are in, by the last millisecond of their second
+    private void answered(long now, long units) {
+        answered.merge(Math.floorDiv(now, 1_000L) * 1_000L + 999, units, Long::sum);
+        if (answered.size() > ANSWERED_KEPT) {
+            Map.Entry<Long, Long> oldest = answered.pollFirstEntry();
+            answered.merge(answered.firstKey(), oldest.getValue(), Long::sum);
+        }
     }
 
     /**
@@ -438,6 +505,8 @@ final class Spending {
     void givenUp(Spend spend) {
         held = Math.max(0, held - spend.reserved());
         prepaid = Math.min(prepaid, held);
+        // no answer says the source counted it: a word never counts it
+        unanswered.remove(spend);
     }
 
     /**
@@ -457,6 +526,11 @@ final class Spending {
         unitsWanted = false;
         need = 0;
         heard = NONE;
+        allottedAt = NONE;
+        unanswered.clear();
+        answered.clear();
+        reportedUnanswered = Set.of();
+        reportedAnswered = Collections.emptyNavigableMap();
     }
 
     /**
@@ -491,14 +565,25 @@ final class Spending {
         List<Use> uses = new ArrayList<>();
         for (Map.Entry<Key, Count> each : budgets.entrySet()) {
             Count count = each.getValue();
+            if (count.allotSpent + open < 0) {
+                // units given back after their cost was reported: the store never takes a unit back, and they must not
+                // cancel what is spent later
+                count.allotSpent = -open;
+            }
             long spent = Math.max(0, count.allotSpent + open);
             long granted = Math.max(0, count.allotted);
             Long wants = unitsWanted || count.allotted <= 0 ? null : spent;
+            // a word read since the last renewal, reported until a renewal takes it
+            boolean said = count.sourceLeft >= 0 && count.counted != null && count.sourceAt >= allottedAt
+                    && now < count.sourceEnds;
             uses.add(new Use(each.getKey(), count.units, spent, granted, wants, need,
-                    count.sourceLeft < 0 ? null : Math.max(0, count.sourceLeft - count.sourceSpent),
+                    said ? new Word(count.sourceLeft, count.sourceAt, count.sourceEnds, count.counted) : null,
                     count.renewed));
         }
-        return new Units(uses, open, heard);
+        reportedUnanswered = Collections.newSetFromMap(new IdentityHashMap<>());
+        reportedUnanswered.addAll(unanswered.keySet());
+        reportedAnswered = new TreeMap<>(answered);
+        return new Units(uses, open, heard, reportedAnswered);
     }
 
     /**
@@ -533,7 +618,19 @@ final class Spending {
             if (kept != null) {
                 count.window.restore(kept.buckets());
             }
+            count.counted = count.window.buckets(now);
         }
+        // what was reported is the store's: only what was spent or answered since stays to report
+        reportedUnanswered.forEach(unanswered::remove);
+        reportedAnswered.forEach((second, units) -> {
+            Long at = answered.ceilingKey(second);
+            if (at != null && answered.merge(at, -units, Long::sum) == 0) {
+                answered.remove(at);
+            }
+        });
+        reportedUnanswered = Set.of();
+        reportedAnswered = Collections.emptyNavigableMap();
+        allottedAt = now;
         prepaid = Math.min(held, prepaid + reported.open());
         allotUntil = until;
         unitsWanted = false;
@@ -812,9 +909,11 @@ final class Spending {
         private long renewsAt = NONE;
         private long renewed = NONE;
         private long total;
-        // shared: the units of its allotment (-1 when not shared), and what was spent of them since the last report
+        // shared: the units of its allotment (-1 when not shared), what was spent of them since the last report, and
+        // the count of every instance taken at the last renewal
         private long allotted = -1;
         private long allotSpent;
+        private UnitWindow.Buckets counted;
 
         Count(UnitWindow window) {
             this.window = window;

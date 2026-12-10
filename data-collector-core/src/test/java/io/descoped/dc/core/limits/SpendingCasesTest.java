@@ -475,6 +475,8 @@ class SpendingCasesTest {
             store.update(UNITS, budget -> Allotments.release(budget, new Allotments.Report("i" + i, units),
                     Instant.ofEpochMilli(now)));
             released[i] = true;
+            // its last report takes a renewal of the source it read, as a renewal of its lease does
+            events.add(new Renewed(i, now, Long.MIN_VALUE));
         }
     }
 

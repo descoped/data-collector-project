@@ -84,9 +84,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   PostgreSQL, with the plug-in `data-collector-limits-postgres`, which is not in the image ([instances]).
 - Instances of dc that share a store share the units of a host's budgets too, one count for each host whatever their
   address: each spends from an allotment renewed with its lease, the allotments and what was spent never pass the
-  budget, the allotment of an instance that crashes counts as spent, and one that cannot reach the store spends only
-  what is left of its allotment ([instances]). The store `postgres` keeps its tables at version 2: a database made by
-  an earlier build has its three tables dropped once, and the store makes them anew.
+  budget, the allotment of an instance that crashes counts as spent, one that cannot reach the store spends only
+  what is left of its allotment, and what the source says is left counts each unit once ([instances]). A store of
+  host state never drops a host whose budget instances share now to keep `data.collector.limits.hosts-kept`.
 
 **Crawling** ([crawl], [crawl guide])
 

@@ -40,9 +40,7 @@ import java.util.stream.Stream;
  * <p>
  * <b>The schema.</b> At its first start on a database the store makes its tables and notes their version
  * ({@value #VERSION}) in a table of its own, under an advisory lock so that two instances that start together do not
- * both make them; a database whose tables are of another version refuses the start. Version 2 added the allotments
- * of the leases; a database of version 1 is not changed: the operator drops its three tables once, and the store makes
- * them anew (what they held is learned again).
+ * both make them; a database whose tables are of another version refuses the start.
  * <p>
  * <b>Connections.</b> One connection, used by one transaction at a time, opened when it is first needed and again
  * after one fails, with the timeouts of the settings. A store that cannot be reached fails fast: after a connection
@@ -289,8 +287,7 @@ final class PostgresHostStateStore implements HostStateStore {
             }
             if (!versions.isEmpty() && !versions.equals(List.of(VERSION))) {
                 throw new IllegalStateException("The tables of the store of host state postgres are of version "
-                        + versions + ", which this dc does not read (" + VERSION + "): drop the tables " + BUDGETS
-                        + ", " + LEASES + " and " + VERSIONS + " once, and dc makes them anew");
+                        + versions + ", which this dc does not read (" + VERSION + ")");
             }
             statement.execute("CREATE TABLE IF NOT EXISTS " + BUDGETS + " (budget_key text PRIMARY KEY,"
                     + " form bytea, written_millis bigint, block_until_millis bigint)");
@@ -357,8 +354,8 @@ final class PostgresHostStateStore implements HostStateStore {
         }
     }
 
-    // drops the budgets written longest ago, one whose form this dc does not read first, never the one just kept,
-    // until the bound holds
+    // drops the budgets written longest ago, one whose form this dc does not read first, never the one just kept nor
+    // one with a live lease (instances share it now), until the bound holds or none is left to drop
     private void bound(Connection connection, String kept) throws SQLException {
         long count;
         try (Statement statement = connection.createStatement();
@@ -371,10 +368,13 @@ final class PostgresHostStateStore implements HostStateStore {
             return;
         }
         try (PreparedStatement delete = connection.prepareStatement("DELETE FROM " + BUDGETS
-                + " WHERE budget_key IN (SELECT budget_key FROM " + BUDGETS + " WHERE form IS NOT NULL"
-                + " AND budget_key <> ? ORDER BY written_millis ASC NULLS FIRST, budget_key LIMIT ?)")) {
+                + " WHERE budget_key IN (SELECT b.budget_key FROM " + BUDGETS + " b WHERE b.form IS NOT NULL"
+                + " AND b.budget_key <> ? AND NOT EXISTS (SELECT 1 FROM " + LEASES + " l WHERE l.budget_key ="
+                + " b.budget_key AND l.expires_millis > ?) ORDER BY b.written_millis ASC NULLS FIRST, b.budget_key"
+                + " LIMIT ?)")) {
             delete.setString(1, kept);
-            delete.setLong(2, over);
+            delete.setLong(2, Instant.now().toEpochMilli());
+            delete.setLong(3, over);
             delete.executeUpdate();
         }
     }

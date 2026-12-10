@@ -9,7 +9,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.SplittableRandom;
+import java.util.TreeMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,7 +39,23 @@ class AllotmentsTest {
     }
 
     static Allotments.Report report(String instance, Spending.Use use, long holdUntil) {
-        return new Allotments.Report(instance, new Spending.Units(List.of(use), 0, holdUntil));
+        return report(instance, use, holdUntil, new TreeMap<>());
+    }
+
+    static Allotments.Report report(String instance, Spending.Use use, long holdUntil,
+                                    NavigableMap<Long, Long> answered) {
+        return new Allotments.Report(instance, new Spending.Units(List.of(use), 0, holdUntil, answered));
+    }
+
+    // what the source said is left at a time, read by an instance whose last renewal counted nothing
+    static Spending.Word said(Spending.Key key, long left, Instant at) {
+        return new Spending.Word(left, at.toEpochMilli(), at.plus(key.window()).toEpochMilli(),
+                new UnitWindow(key.window(), key.fixed()).buckets(at.toEpochMilli()));
+    }
+
+    // units answered at a time, as a report holds them
+    static NavigableMap<Long, Long> answered(Instant at, long units) {
+        return new TreeMap<>(Map.of(at.toEpochMilli(), units));
     }
 
     static long granted(Allotments.Renewed renewed, Spending.Key key) {
@@ -56,7 +75,7 @@ class AllotmentsTest {
         Allotments.Renewed first = Allotments.renew(Budget.EMPTY, report("one", HOUR, 3600, 0, 0, null), T0, PERIOD);
         assertEquals(80, granted(first, HOUR));
         Lease lease = first.budget().lease("one").orElseThrow();
-        assertEquals(List.of(new Allotment(Duration.ofHours(1), true, 80, 0, null)), lease.allotments());
+        assertEquals(List.of(new Allotment(Duration.ofHours(1), true, 80, 0, null, null, 0)), lease.allotments());
         assertEquals(T0.plus(PERIOD.multipliedBy(3)), lease.expires());
         assertEquals(T0.plus(PERIOD.multipliedBy(3)).toEpochMilli(), first.until());
         assertEquals(List.of(), first.budget().state().spent(), "nothing spent yet");
@@ -122,10 +141,52 @@ class AllotmentsTest {
     // what the source says is left raises the count to the budget less it
     @Test
     void theSourcesLeftRaisesTheCount() {
-        Spending.Use said = new Spending.Use(HOUR, 3600, 0, 0, null, 0, 10L, NONE);
+        Spending.Use said = new Spending.Use(HOUR, 3600, 0, 0, null, 0, said(HOUR, 10, T0), NONE);
         Allotments.Renewed renewed = Allotments.renew(Budget.EMPTY, report("one", said, NONE), T0, PERIOD);
         assertEquals(3590, counted(renewed, HOUR, T0));
         assertEquals(10, granted(renewed, HOUR));
+        renewed = Allotments.renew(renewed.budget(), report("one", said, NONE), T0.plusSeconds(1), PERIOD);
+        assertEquals(3590, counted(renewed, HOUR, T0.plusSeconds(1)), "a word is taken once");
+    }
+
+    // what another instance spent and had not reported when the source said what is left is in the word: its report
+    // adds only what was answered after it, so no unit counts twice
+    @Test
+    void aWordCountsWhatAnotherHadNotReportedOnce() {
+        Allotments.Renewed two = Allotments.renew(Budget.EMPTY, report("two", HOUR, 3600, 0, 0, null), T0, PERIOD);
+        Allotments.Renewed one = Allotments.renew(two.budget(), report("one", HOUR, 3600, 0, 0, null),
+                T0.plusMillis(100), PERIOD);
+        two = Allotments.renew(one.budget(), report("two", HOUR, 3600, 0, 80, 30L), T0.plusMillis(200), PERIOD);
+        assertEquals(30, granted(two, HOUR), "what it wants");
+        // one spent 20 answered at 4 s, two 30 answered at 3 s; at 5 s the source says 3550 are left
+        Spending.Use mine = new Spending.Use(HOUR, 3600, 20, 80, null, 0, said(HOUR, 3550, T0.plusSeconds(5)), NONE);
+        one = Allotments.renew(two.budget(), report("one", mine, NONE, answered(T0.plusSeconds(4), 20)),
+                T0.plusSeconds(10), PERIOD);
+        assertEquals(50, counted(one, HOUR, T0.plusSeconds(10)), "what the source said was spent");
+        Allotment marked = one.budget().lease("two").orElseThrow().allotments().getFirst();
+        assertEquals(T0.plusSeconds(5), marked.counted());
+        assertEquals(30, marked.counts(), "the units the word added, at most its allotment");
+        NavigableMap<Long, Long> answered = answered(T0.plusSeconds(3), 30);
+        answered.put(T0.plusSeconds(8).toEpochMilli(), 5L);
+        two = Allotments.renew(one.budget(), report("two",
+                new Spending.Use(HOUR, 3600, 35, 0, null, 0, null, NONE), NONE, answered), T0.plusSeconds(11), PERIOD);
+        assertEquals(55, counted(two, HOUR, T0.plusSeconds(11)), "only what was answered after the word is new");
+        assertNull(two.budget().lease("two").orElseThrow().allotments().getFirst().counted(), "once");
+    }
+
+    // what another instance reported after the source's word, before the word reached the store, is added to it
+    @Test
+    void aWordCountsWhatWasReportedAfterIt() {
+        Allotments.Renewed one = Allotments.renew(Budget.EMPTY, report("one", HOUR, 3600, 0, 0, null), T0, PERIOD);
+        Allotments.Renewed two = Allotments.renew(one.budget(), report("two", HOUR, 3600, 0, 0, null),
+                T0.plusSeconds(1), PERIOD);
+        two = Allotments.renew(two.budget(), report("two", new Spending.Use(HOUR, 3600, 30, 0, null, 0, null, NONE),
+                NONE, answered(T0.plusSeconds(6), 30)), T0.plusSeconds(7), PERIOD);
+        // the source said 3550 are left at 5 s: one's 20, and 30 dc did not spend
+        Spending.Use mine = new Spending.Use(HOUR, 3600, 20, 80, null, 0, said(HOUR, 3550, T0.plusSeconds(5)), NONE);
+        one = Allotments.renew(two.budget(), report("one", mine, NONE, answered(T0.plusSeconds(4), 20)),
+                T0.plusSeconds(10), PERIOD);
+        assertEquals(80, counted(one, HOUR, T0.plusSeconds(10)), "the word and what two spent after it");
     }
 
     // a renewal the source said has come frees what was counted before it, the buckets that ended by then

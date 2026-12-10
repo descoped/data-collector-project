@@ -1,6 +1,7 @@
 package io.descoped.dc.api.limits;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 
 /**
@@ -18,8 +19,13 @@ import java.util.Objects;
  *                allotment), 0 or more
  * @param wants   the units the instance could use in a lease period, or {@code null} when its allotment held an
  *                attempt back (it could use as many as it gets)
+ * @param counted until when what the instance spent and has not reported yet may be counted already, by what the
+ *                source said is left, read by another instance since this one renewed; or {@code null}
+ * @param counts  at most how many of those units the source's word counted that no instance had counted, 0 or more
+ *                (0 when {@code counted} is {@code null})
  */
-public record Allotment(Duration window, boolean fixed, long granted, long spent, Long wants) {
+public record Allotment(Duration window, boolean fixed, long granted, long spent, Long wants, Instant counted,
+                        long counts) {
 
     /**
      * Checks the allotment.
@@ -32,7 +38,7 @@ public record Allotment(Duration window, boolean fixed, long granted, long spent
         if (window.isNegative() || window.isZero()) {
             throw new IllegalArgumentException("An allotment's window is above zero");
         }
-        if (granted < 0 || spent < 0 || (wants != null && wants < 0)) {
+        if (granted < 0 || spent < 0 || counts < 0 || (wants != null && wants < 0)) {
             throw new IllegalArgumentException("An allotment's numbers are not negative");
         }
     }

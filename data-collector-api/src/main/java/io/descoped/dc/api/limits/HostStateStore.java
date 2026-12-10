@@ -31,8 +31,9 @@ import java.util.function.UnaryOperator;
  * host, and the store neither counts, lists nor sweeps it.
  * <p>
  * A store is bounded: it keeps at most so many hosts ({@code data.collector.limits.hosts-kept}, 10 000), and a save
- * of a new host past the bound drops the host written longest ago (a state it cannot read first). A store is safe for
- * threads; each save, delete and sweep is one transaction where the store has them. A store that fails throws an
+ * of a new host past the bound drops the host written longest ago (a state it cannot read first), never one with a live
+ * {@link Lease} (instances share its budget now): the bound waits while every other host is leased. A store is safe
+ * for threads; each save, delete and sweep is one transaction where the store has them. A store that fails throws an
  * unchecked exception; the limiter logs it and goes on in memory.
  */
 public interface HostStateStore extends AutoCloseable {

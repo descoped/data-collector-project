@@ -31,8 +31,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import java.util.function.LongSupplier;
+import java.util.function.UnaryOperator;
 
 /**
  * The limiters of the hosts dc reaches, by host name in lower case (the budget key; scheme and port do not make
@@ -882,18 +882,33 @@ public final class HostLimiters {
         Allotments.Report units = new Allotments.Report(instance, report);
         Instant now = clocks.wall().instant();
         AtomicReference<Allotments.Renewed> renewed = new AtomicReference<>();
-        try {
-            into.update(Allotments.key(gate.host()), budget -> {
+        AtomicReference<RuntimeException> broken = new AtomicReference<>();
+        UnaryOperator<Budget> renewal = budget -> {
+            try {
                 Allotments.Renewed one = Allotments.renew(budget, units, now, on.lease());
                 renewed.set(one);
                 return one.budget();
-            });
+            } catch (RuntimeException e) {
+                // dc's own failure, not the store's: what the store keeps stays as it is
+                broken.set(e);
+                return budget;
+            }
+        };
+        try {
+            into.update(Allotments.key(gate.host()), renewal);
         } catch (RuntimeException e) {
             gate.unitsFailed();
             unreachable(into, e);
             return;
         }
         reached(into);
+        if (broken.get() != null) {
+            gate.unitsFailed();
+            failures.incrementAndGet();
+            LOG.error("The allotments of the units of the host {} cannot be renewed: its last allotments hold until"
+                    + " they end ({})", gate.host(), broken.get().getClass().getSimpleName());
+            return;
+        }
         gate.unitsRenewed(report, renewed.get());
     }
 
