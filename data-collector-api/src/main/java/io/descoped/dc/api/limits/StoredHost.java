@@ -28,23 +28,6 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
                          Instant lastBlock, Instant written, List<Spent> spent, Instant holdUntil) {
 
     /**
-     * The state of a host with nothing spent of a budget and no hold.
-     *
-     * @param limit     the most attempts at once
-     * @param ssthresh  where slow start ended, or {@code null}
-     * @param ceiling   the most attempts at once a block left, or {@code null}
-     * @param baseline  the host's own latency, or {@code null}
-     * @param block     the block in force, or {@code null}
-     * @param blocks    the blocks of the host so far
-     * @param lastBlock when the host last blocked dc, or {@code null}
-     * @param written   when it was written
-     */
-    public StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration baseline, Block block, int blocks,
-                      Instant lastBlock, Instant written) {
-        this(limit, ssthresh, ceiling, baseline, block, blocks, lastBlock, written, List.of(), null);
-    }
-
-    /**
      * Checks the state.
      *
      * @throws NullPointerException     when the time written or the units spent are {@code null}

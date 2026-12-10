@@ -201,7 +201,7 @@ class LeasesTest {
         model.using("b", 4, null, T0);
         StoredHost.Block block = new StoredHost.Block(T0.plus(Duration.ofMinutes(15)), "BLOCKED", "a challenge", 1);
         // a met it at 4 at once: its own ceiling is 2; b had 4 in flight
-        StoredHost learned = new StoredHost(1, 2, 2, null, block, 1, T0, T0);
+        StoredHost learned = new StoredHost(1, 2, 2, null, block, 1, T0, T0, List.of(), null);
         Leases.Renewed renewed = model.renew(new Leases.Report("a", 4, 1, 4, null, null, learned, true), T0);
         StoredHost kept = renewed.budget().state();
         assertEquals(block, kept.block());
@@ -209,7 +209,7 @@ class LeasesTest {
         assertTrue(renewed.share().hold(), "b holds the whole it had before anything was bounded, until it renews");
 
         StoredHost higher = new StoredHost(1, 5, 5, null, new StoredHost.Block(T0.plus(Duration.ofMinutes(20)),
-                "BLOCKED", "a challenge", 2), 2, T0.plusSeconds(1), T0.plusSeconds(1));
+                "BLOCKED", "a challenge", 2), 2, T0.plusSeconds(1), T0.plusSeconds(1), List.of(), null);
         kept = Leases.renew(renewed.budget(), new Leases.Report("b", 4, 4, 4, null, null, higher, true),
                 T0.plusSeconds(1), LEASE, FORGET).budget().state();
         assertEquals(4, kept.ceiling(), "the lowest ceiling is kept");
@@ -217,7 +217,7 @@ class LeasesTest {
         assertEquals(2, kept.blocks(), "the blocks so far, the more of the two");
         assertEquals(T0.plus(Duration.ofMinutes(20)), kept.block().until());
 
-        StoredHost unaware = new StoredHost(8, null, null, null, null, 0, null, T0.plusSeconds(2));
+        StoredHost unaware = new StoredHost(8, null, null, null, null, 0, null, T0.plusSeconds(2), List.of(), null);
         kept = Leases.renew(renewed.budget(), new Leases.Report("b", 4, 4, 4, null, null, unaware, false),
                 T0.plusSeconds(2), LEASE, FORGET).budget().state();
         assertEquals(block, kept.block(), "an instance that did not meet the block does not end it");

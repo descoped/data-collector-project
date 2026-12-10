@@ -217,7 +217,7 @@ final class Leases {
         }
         Duration baseline = learned.baseline() != null || kept == null ? learned.baseline() : kept.baseline();
         int blocks = Math.max(kept == null ? 0 : kept.blocks(), learned.blocks());
-        return new StoredHost(learned.limit(), learned.ssthresh(), ceiling, baseline, block, blocks, lastBlock, now);
+        return new StoredHost(learned.limit(), learned.ssthresh(), ceiling, baseline, block, blocks, lastBlock, now, List.of(), null);
     }
 
     /**

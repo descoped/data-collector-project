@@ -108,7 +108,7 @@ public abstract class HostStateStoreContract {
     }
 
     private static StoredHost state(int limit, Instant written) {
-        return new StoredHost(limit, null, null, null, null, 0, null, written);
+        return new StoredHost(limit, null, null, null, null, 0, null, written, List.of(), null);
     }
 
     private static StoredHost spent(Instant written) {
@@ -122,7 +122,7 @@ public abstract class HostStateStoreContract {
     private static StoredHost full(Instant written) {
         return new StoredHost(4, 4, 2, Duration.ofMillis(12),
                 new StoredHost.Block(written.plus(Duration.ofMinutes(15)), "BLOCKED", "a cf-mitigated header", 2),
-                2, written, written);
+                2, written, written, List.of(), null);
     }
 
     @Test
@@ -369,7 +369,7 @@ public abstract class HostStateStoreContract {
             kept = store.update("a.test", UnaryOperator.identity());
             assertEquals(state(3, T0.plusSeconds(1)), kept.state());
             assertEquals(List.of(lease("one", 1, 2, 1, null, T0)), kept.leases(), "a save keeps the leases");
-            StoredHost lower = new StoredHost(1, 1, 1, null, null, 1, T0, T0.plusSeconds(2));
+            StoredHost lower = new StoredHost(1, 1, 1, null, null, 1, T0, T0.plusSeconds(2), List.of(), null);
             assertEquals(lower, store.update("a.test", budget -> new Budget(lower, budget.leases())).state());
             assertTrue(store.delete("a.test"));
             assertEquals(Budget.EMPTY, store.update("a.test", UnaryOperator.identity()), "the leases are forgotten too");
