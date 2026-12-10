@@ -1,12 +1,12 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.model.Limits;
-import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Literal;
-import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.LimitsFor;
+import io.descoped.dc.api.model.api.Source;
 
 import java.util.ArrayList;
 import java.util.HashMap;

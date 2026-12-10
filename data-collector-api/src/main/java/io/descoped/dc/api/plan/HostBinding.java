@@ -2,10 +2,10 @@ package io.descoped.dc.api.plan;
 
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Signer;
 
 import java.util.ArrayList;
 import java.util.HashMap;

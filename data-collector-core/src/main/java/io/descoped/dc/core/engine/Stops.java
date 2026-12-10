@@ -1,8 +1,8 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.model.Comparison;
-import io.descoped.dc.api.model.Feed;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.value.Values;
 
 import java.math.BigDecimal;

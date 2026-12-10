@@ -2,13 +2,13 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Step;
 
 import java.util.LinkedHashMap;
 import java.util.List;

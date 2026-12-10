@@ -1,9 +1,14 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
+
 import java.util.List;
 
 /**
- * A function of a specification: it has an id, by which a {@link Call} and the specification's start name it, and the
+ * A function of a specification: it has an id, by which a {@code Call} and the specification's start name it, and the
  * parameters a call gives it. It sees its parameters and the specification's, and nothing of its caller.
  */
 public sealed interface Function permits Request, Feed, Crawl, Journey {

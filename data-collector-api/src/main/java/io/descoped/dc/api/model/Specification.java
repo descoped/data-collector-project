@@ -1,5 +1,8 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.core.ModelCollections;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

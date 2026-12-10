@@ -1,17 +1,17 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.FeatureVersion;
-import io.descoped.dc.api.model.Fetch;
-import io.descoped.dc.api.model.FollowLinks;
 import io.descoped.dc.api.model.FunctionArgument;
-import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.RobotsSitemaps;
-import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.SpecificationDump;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.model.Within;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.crawl.FollowLinks;
+import io.descoped.dc.api.model.crawl.RobotsSitemaps;
+import io.descoped.dc.api.model.crawl.SitemapUrl;
+import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.ModelChecks;

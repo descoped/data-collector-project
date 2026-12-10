@@ -1,22 +1,22 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.model.Accept;
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
-import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.ResponseBody;
-import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Store;
-import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.CompiledQueries;
 

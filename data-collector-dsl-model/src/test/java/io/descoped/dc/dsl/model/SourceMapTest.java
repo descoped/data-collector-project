@@ -1,14 +1,14 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Step;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import org.junit.jupiter.api.DynamicTest;

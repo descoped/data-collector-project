@@ -1,22 +1,22 @@
 package io.descoped.dc.core.compile;
 
 import io.descoped.dc.api.function.ArgumentType;
-import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.FunctionCall;
-import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.value.FunctionProviders;
-import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;
 

@@ -150,14 +150,18 @@ a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embeddin
 
 ## The plug-in API
 
-The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports thirteen packages to every module,
-and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these thirteen are the only
+The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports seventeen packages to every module,
+and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these seventeen are the only
 packages the module exports to all.
 
 | Package | What it holds |
 |---|---|
 | `io.descoped.dc.api` | The processors of `process` steps: `Processor`, with its one method `process(Processor.Input)` on plain values, and `ProcessorProvider`, which registers a processor's class under the name a specification gives. |
-| `io.descoped.dc.api.model` | The model of a specification as an author writes it: records in sealed families (`Function`, `Step`, `Value`, `RequestBody`, `Query`), standing on the JDK alone. It holds the requests and feeds, the declared logins (`Login`, with `RequestLogin` and `OAuthLogin`), a crawl (`Crawl`), a journey (`Journey`, `JourneyStep`, `JourneyLogin`), a source's limits (`Limits`, `LimitsFor`), the features on the `uses` line (`FeatureVersion`), and `SpecificationDump`, which prints a model with its texts. A record's `toString` never shows text that may be a secret. |
+| `io.descoped.dc.api.model` | The root of the model of a specification as an author writes it, which is split by the features of the language (the four packages below): the `Specification`, the sealed roots `Function` and `Login`, the values a text is made of (`Value` and its `Template`, `Setting`, `Secret`, `FunctionCall` and `Literal`, `FunctionArgument`, `Reference`), `Query`, the features on the `uses` line (`FeatureVersion`), and `SpecificationDump`, which prints a model with its texts. Records in sealed families standing on the JDK alone; a record's `toString` never shows text that may be a secret. |
+| `io.descoped.dc.api.model.api` | The records of `api`'s words: requests and feeds (`Request`, `Feed`, `Start`, `Next`, `Stop`), the steps of an answer (`Step`, with `Items`, `Each`, `Call`, `Store`, `ProcessStep`), queries (`LanguageQuery`, `ResponseBody`, `StreamItems`), request bodies (`RequestBody`), the source and its limits (`Source`, `Limits`, `LimitsFor`), the fetcher of a request (`Fetch`) and its signer (`Signer`). |
+| `io.descoped.dc.api.model.crawl` | The records of `crawl`'s words: `Crawl`, `Within`, `SitemapSource` (with `SitemapUrl` and `RobotsSitemaps`) and `FollowLinks`. |
+| `io.descoped.dc.api.model.journey` | The records of `journey`'s words: `Journey`, and its steps in the browser (`JourneyStep`: `GoTo`, `TypeSecret`, `Click`, `SelectOption`, `WaitFor`). |
+| `io.descoped.dc.api.model.auth` | The records of `auth`'s words: the logins a specification declares (`RequestLogin` with its `LoginRequest`, `OAuthLogin` with `OAuthGrant`, `OAuthProfile`, `TokenBinding` and `ClientProof`, and `JourneyLogin`), which the root's `Login` permits. |
 | `io.descoped.dc.api.plan` | The checks of whether the records of a model fit together: `ModelChecks`, with its codes in `ModelCheckCodes` (`check.*`, and `limits.*` for a source's limits, which `LimitChecks` checks) and `AuthCodes` (`auth.*`); `Diagnostic`; `StepAddress`, the address of a part of a model; `Origin`, the scheme, host and port of a URL; and `PlanException`, the refusal of a specification with an error. The embedding API gives these diagnostics, so the package is stable for that reason too. |
 | `io.descoped.dc.api.query` | The [query languages](../glossary.md#query-language): `QueryLanguage`, found by its name, `CompiledQuery`, `QueryBinding`, `QuerySyntaxException` with its range in the text, and `QueryException`, every failure at run time, whose message never shows the document. |
 | `io.descoped.dc.api.function` | The functions a deployment gives specifications (`name.function(...)` in a text): `FunctionProvider`, each function a `ProvidedFunction` with its `ValueFunction`, and `ArgumentType`. |
@@ -170,7 +174,16 @@ packages the module exports to all.
 | `io.descoped.dc.api.ids` | `TimeOrderedIds`: UUIDv7 ids, as rawdata-client gives messages, and their order, `TimeOrderedIds.ORDER`. |
 | `io.descoped.dc.api.error` | `ExecutionException`, the base of dc's failures of a run. |
 
-The module has a fourteenth package, `io.descoped.dc.api.internal`. It is exported to `io.descoped.dc.core` and
+The model's packages follow the language's features, and a package takes only from the root, from
+`io.descoped.dc.api.model.core` and from the features its feature builds on (`crawl`, `journey` and `auth` from `api`;
+`ModelBoundTest` holds it): the root names a feature only in the `permits` of a sealed family, in the fields of
+`Specification` and in `SpecificationDump`. `io.descoped.dc.api.model.core` holds what the records share (the checks
+and copies of their collections and the reading of a template's text). It is public only so that the feature packages
+can use it, and is exported to no module.
+
+
+
+The module has a package of another kind, `io.descoped.dc.api.internal`. It is exported to `io.descoped.dc.core` and
 `io.descoped.dc.server` alone, so a plug-in cannot read it, and it is no part of the plug-in API. Its `Providers` is
 the one place where dc looks up the providers of a service, those of the boot layer and the class path and those of
 each plug-in's module layer. Its `NamedProviders` chooses a content store or a store of host state by name.
@@ -234,7 +247,7 @@ Two tests hold the boundary, and a build that breaks it fails.
 
 `PluginApiTest`, in `data-collector-api`, reads the module and fails when
 
-- the module exports a package to all modules that is not one of the thirteen stable packages, or exports
+- the module exports a package to all modules that is not one of the seventeen stable packages, or exports
   `io.descoped.dc.api.internal` to any module but core and the server;
 - the module `requires transitive` any module (it requires SLF4J and Jackson's databind plainly, for its own code);
 - a public or protected signature of a stable package (a supertype, field, constructor, method, exception or record
@@ -263,7 +276,7 @@ so the test does not read it.
 ## Stability and versions
 
 A stable package is part of the SDK's promise. From the first release of the SDK, a minor version only adds to a
-stable package, and a removal or a change needs a new major version. The stable packages are the thirteen of the
+stable package, and a removal or a change needs a new major version. The stable packages are the seventeen of the
 plug-in API, the two of the embedding API, and the package of the test kit. Nothing else of dc is an API. On the
 module path an application or a plug-in cannot read the rest; on the class path Java holds nothing back, and what is
 in another package may change in any version.

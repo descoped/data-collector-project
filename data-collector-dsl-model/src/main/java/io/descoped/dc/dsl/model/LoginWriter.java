@@ -1,13 +1,13 @@
 package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.FunctionCall;
-import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.OAuthLogin;
-import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.language.AuthFeature;
 import io.descoped.dc.dsl.syntax.Auth;
@@ -24,15 +24,15 @@ import io.descoped.dc.dsl.syntax.GrantKind;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.HeaderLine;
 import io.descoped.dc.dsl.syntax.Issuer;
-import io.descoped.dc.dsl.syntax.Level;
 import io.descoped.dc.dsl.syntax.Leading;
+import io.descoped.dc.dsl.syntax.Level;
 import io.descoped.dc.dsl.syntax.LoginOrigin;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.OAuth;
 import io.descoped.dc.dsl.syntax.OAuthLine;
 import io.descoped.dc.dsl.syntax.Profile;
-import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.ProofKind;
+import io.descoped.dc.dsl.syntax.Redirect;
 import io.descoped.dc.dsl.syntax.Resource;
 import io.descoped.dc.dsl.syntax.Scope;
 

@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.model.Call;
+import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;

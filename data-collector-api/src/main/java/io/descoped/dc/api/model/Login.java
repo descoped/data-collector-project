@@ -1,5 +1,9 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
+
 import java.util.List;
 
 /**

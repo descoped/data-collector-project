@@ -1,11 +1,11 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Reference;
-import io.descoped.dc.api.model.ResponseBody;
-import io.descoped.dc.api.model.StreamFormat;
-import io.descoped.dc.api.model.StreamItems;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Binding;
 import io.descoped.dc.dsl.syntax.BodyTerm;

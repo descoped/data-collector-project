@@ -1,14 +1,14 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.AcceptWhen;
-import io.descoped.dc.api.model.Fetch;
-import io.descoped.dc.api.model.Form;
-import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Signer;
-import io.descoped.dc.api.model.StatusRange;
-import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.AcceptWhen;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.RequestBody;
+import io.descoped.dc.api.model.api.Signer;
+import io.descoped.dc.api.model.api.StatusRange;
+import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Accept;
 import io.descoped.dc.dsl.syntax.Body;
@@ -58,13 +58,13 @@ final class RequestLineReader {
     private final StepAddress at;
     private final Map<String, Span> seen = new HashMap<>();
     private final Map<String, List<Value>> headers = new LinkedHashMap<>();
-    private final List<io.descoped.dc.api.model.Part> parts = new ArrayList<>();
-    private final List<io.descoped.dc.api.model.Accept> accept = new ArrayList<>();
+    private final List<io.descoped.dc.api.model.api.Part> parts = new ArrayList<>();
+    private final List<io.descoped.dc.api.model.api.Accept> accept = new ArrayList<>();
     private RequestBody body;
     private Span bodySpan;
     private Span firstPart;
     private Span lastPart;
-    private io.descoped.dc.api.model.Retry retry;
+    private io.descoped.dc.api.model.api.Retry retry;
     private String login;
     private Signer signer;
     private Fetch fetch;
@@ -126,11 +126,11 @@ final class RequestLineReader {
         return new Multipart(parts);
     }
 
-    io.descoped.dc.api.model.Retry retry() {
+    io.descoped.dc.api.model.api.Retry retry() {
         return retry;
     }
 
-    List<io.descoped.dc.api.model.Accept> accept() {
+    List<io.descoped.dc.api.model.api.Accept> accept() {
         return accept;
     }
 
@@ -179,7 +179,7 @@ final class RequestLineReader {
             charset = ValueReader.name(reading, part.charset(), "the charset of the part '"
                     + Reading.shown(part.name().text()) + "'");
         }
-        parts.add(new io.descoped.dc.api.model.Part(reading.stringOrName(part.name(), "the name of the part"), file,
+        parts.add(new io.descoped.dc.api.model.api.Part(reading.stringOrName(part.name(), "the name of the part"), file,
                 ValueReader.value(reading, part.value()), charset));
     }
 
@@ -189,7 +189,7 @@ final class RequestLineReader {
         }
         reading.put(at.part("retry"), retry.span());
         int status = status(retry.status());
-        this.retry = new io.descoped.dc.api.model.Retry(status == NO_STATUS ? STAND_IN_STATUS : status,
+        this.retry = new io.descoped.dc.api.model.api.Retry(status == NO_STATUS ? STAND_IN_STATUS : status,
                 duration(reading, retry.every(), "a retry"));
     }
 
@@ -206,7 +206,7 @@ final class RequestLineReader {
         if (accept.when() != null) {
             when = when(accept, field.part("when"));
         }
-        this.accept.add(new io.descoped.dc.api.model.Accept(codes, when));
+        this.accept.add(new io.descoped.dc.api.model.api.Accept(codes, when));
     }
 
     private AcceptWhen when(Accept accept, StepAddress field) {

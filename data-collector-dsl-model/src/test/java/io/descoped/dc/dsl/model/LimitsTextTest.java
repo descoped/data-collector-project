@@ -1,11 +1,11 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Limits;
-import io.descoped.dc.api.model.LimitsFor;
-import io.descoped.dc.api.model.Rate;
-import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.LimitsFor;
+import io.descoped.dc.api.model.api.Rate;
+import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.ModelChecks;

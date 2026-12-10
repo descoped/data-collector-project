@@ -1,11 +1,11 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.JourneyLogin;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Next;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Auth;
 import io.descoped.dc.dsl.syntax.AuthFrom;

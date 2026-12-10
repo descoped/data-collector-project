@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Comparison;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Start;
-import io.descoped.dc.api.model.Stop;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.api.Stop;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Name;
@@ -49,7 +49,7 @@ final class FunctionReader {
         };
     }
 
-    private io.descoped.dc.api.model.Request request(Request request) {
+    private io.descoped.dc.api.model.api.Request request(Request request) {
         String id = request.name().text();
         StepAddress at = start(id, request.span(), request.name().span());
         List<String> parameters = parameters(request.parameters(), at);
@@ -57,12 +57,12 @@ final class FunctionReader {
         io.descoped.dc.api.model.Value url = ValueReader.value(reading, request.url());
         RequestLineReader lines = new RequestLineReader(reading, at);
         lines.read(request.lines());
-        return new io.descoped.dc.api.model.Request(id, parameters, method(request.method()), url, lines.login(),
+        return new io.descoped.dc.api.model.api.Request(id, parameters, method(request.method()), url, lines.login(),
                 lines.signer(), lines.fetch(), lines.headers(), lines.body(), lines.retry(), lines.accept(),
                         steps.steps(request.steps(), at));
     }
 
-    private io.descoped.dc.api.model.Feed feed(io.descoped.dc.dsl.syntax.Feed feed) {
+    private io.descoped.dc.api.model.api.Feed feed(io.descoped.dc.dsl.syntax.Feed feed) {
         String id = feed.name().text();
         StepAddress at = start(id, feed.span(), feed.name().span());
         List<String> parameters = parameters(feed.parameters(), at);
@@ -94,7 +94,7 @@ final class FunctionReader {
             }
         }
         // the parser refuses a feed without its start or its next
-        return new io.descoped.dc.api.model.Feed(id, parameters, url, lines.login(), lines.signer(), lines.fetch(),
+        return new io.descoped.dc.api.model.api.Feed(id, parameters, url, lines.login(), lines.signer(), lines.fetch(),
                 lines.headers(), lines.retry(), lines.accept(), start, steps.steps(feed.steps(), at), next, stop);
     }
 
@@ -160,12 +160,12 @@ final class FunctionReader {
         return at;
     }
 
-    static io.descoped.dc.api.model.Method method(io.descoped.dc.dsl.syntax.Method method) {
+    static io.descoped.dc.api.model.api.Method method(io.descoped.dc.dsl.syntax.Method method) {
         return switch (method) {
-            case GET -> io.descoped.dc.api.model.Method.GET;
-            case POST -> io.descoped.dc.api.model.Method.POST;
-            case PUT -> io.descoped.dc.api.model.Method.PUT;
-            case DELETE -> io.descoped.dc.api.model.Method.DELETE;
+            case GET -> io.descoped.dc.api.model.api.Method.GET;
+            case POST -> io.descoped.dc.api.model.api.Method.POST;
+            case PUT -> io.descoped.dc.api.model.api.Method.PUT;
+            case DELETE -> io.descoped.dc.api.model.api.Method.DELETE;
         };
     }
 

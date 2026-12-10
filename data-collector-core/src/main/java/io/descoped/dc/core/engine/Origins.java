@@ -1,19 +1,19 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Journey;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.OAuthLogin;
-import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.Values;

@@ -1,5 +1,8 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.core.ModelCollections;
+import io.descoped.dc.api.model.core.TemplateText;
+
 /**
  * A secret of the worker's secrets provider, written {@code secret 'name'}: read by its name into guarded memory where
  * a text is filled in, and secret wherever it goes: a name whose value is one, and a header that holds one, are masked

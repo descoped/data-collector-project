@@ -1,18 +1,18 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.ProcessStep;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Step;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;

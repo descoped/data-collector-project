@@ -1,7 +1,7 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Limits;
-import io.descoped.dc.api.model.Rate;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.BlockedBody;
 import io.descoped.dc.dsl.syntax.BlockedStatus;

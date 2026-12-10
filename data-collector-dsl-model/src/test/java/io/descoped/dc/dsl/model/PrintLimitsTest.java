@@ -1,14 +1,14 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.SpecificationParser;
 import org.junit.jupiter.api.Test;
