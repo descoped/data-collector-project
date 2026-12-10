@@ -623,12 +623,23 @@ The documents a tool and an author read are written from the same tables the par
   `words`, `takes`, `reserved`, `queries` and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
   table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`
   (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
-  examples, and the grammar under the heading `## Grammar`.
+  examples, and the grammar under the heading `## Grammar`. `FeatureTables.fill(document, feature, language)` writes
+  every table of a document anew and keeps the text around them, and refuses a document that misses a table the
+  feature has (`FeatureTables.sections`) or holds one it has nothing for; `FeatureTables.skeleton(feature, language)`
+  is a new document with every table in its place, for a plug-in whose feature has none yet.
 - **`TextMateGrammar.json(features)`** writes the TextMate grammar of the language, `docs/language/dc.tmLanguage.json`,
   which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or
   `dcl`). It reads the tables: the words that start a statement (any word not of a query or a value), the words that
   declare a function (the group `function`), the words written inside a statement (each `Part.Keyword`), and the
   names of the query languages. It reads lines by patterns, so a word is coloured by where it stands.
+- **`TextMateGrammar.injection(feature)`** writes the grammar of one feature a plug-in gives,
+  `<name>.tmLanguage.json` (`TextMateGrammar.fileName`): an injection grammar into `source.dc`, which an editor or
+  Shiki adds beside the language's own. It colours what the feature adds as the language's grammar colours dc's own
+  words: a query language's name before its query, a connector's words, and a fetcher's options before their `=`.
+- **`ProvidedFeatures`** (data-collector-dsl-model) makes the feature of a provider of the plug-in API: a query
+  language, a provider of functions or of signers, a fetcher or a connector. Core's `LanguageFeatures` makes the
+  features of the providers it installs with it, once it has checked them, and a plug-in's tests write the documents
+  of its own feature with it, through the test kit.
 
 `LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of
 `LanguageFeatures.installed()`. data-collector-query-css is on the path of core's tests, so the features are `core`,

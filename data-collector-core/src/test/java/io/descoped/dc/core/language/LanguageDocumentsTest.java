@@ -92,47 +92,11 @@ class LanguageDocumentsTest {
 
     // the document with each of its tables as the feature gives it; every table the feature has must stand in it
     private static String tables(String document, Feature feature, Path file) {
-        String text = document;
-        for (String section : sections(feature)) {
-            String start = FeatureTables.start(section) + "\n";
-            String end = FeatureTables.end(section);
-            int from = text.indexOf(start);
-            int to = from < 0 ? -1 : text.indexOf(end, from);
-            if (from < 0 || to < from) {
-                fail(file.getFileName() + " has no table " + section + " between the lines " + start.strip() + " and "
-                        + end);
-            }
-            text = text.substring(0, from + start.length()) + FeatureTables.section(section, feature, BuiltIn.LANGUAGE)
-                    + text.substring(to);
+        try {
+            return FeatureTables.fill(document, feature, BuiltIn.LANGUAGE);
+        } catch (IllegalArgumentException e) {
+            return fail(file.getFileName() + ": " + e.getMessage());
         }
-        for (String section : FeatureTables.SECTIONS) {
-            if (!sections(feature).contains(section) && text.contains(FeatureTables.start(section))) {
-                fail(file.getFileName() + " has a table " + section + ", which " + feature.use() + " has nothing for");
-            }
-        }
-        return text;
-    }
-
-    private static List<String> sections(Feature feature) {
-        List<String> sections = new ArrayList<>(List.of("about"));
-        if (!feature.blocks().isEmpty()) {
-            sections.add("blocks");
-        }
-        if (!feature.slots().isEmpty()) {
-            sections.add("slots");
-        }
-        sections.add("words");
-        if (!feature.takes().isEmpty()) {
-            sections.add("takes");
-        }
-        if (!feature.reserved().isEmpty()) {
-            sections.add("reserved");
-        }
-        if (feature.queries() != null) {
-            sections.add("queries");
-        }
-        sections.add("codes");
-        return sections;
     }
 
     @Test

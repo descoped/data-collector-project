@@ -3,26 +3,20 @@ package io.descoped.dc.core.language;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.api.function.ProvidedFunction;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
-import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignerProvider;
 import io.descoped.dc.core.connector.ConnectorProviders;
-import io.descoped.dc.core.connector.ConnectorTables;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.BuiltIn;
-import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
-import io.descoped.dc.dsl.language.FeatureFunction;
-import io.descoped.dc.dsl.language.FeatureOption;
-import io.descoped.dc.dsl.language.FeatureSigner;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.language.Version;
+import io.descoped.dc.dsl.model.ProvidedFeatures;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -171,7 +165,7 @@ public final class LanguageFeatures {
             byName.put(feature.name(), feature);
         }
         for (String name : languages.names()) {
-            byName.put(name, queryLanguage(languages.find(name)));
+            byName.put(name, ProvidedFeatures.of(languages.find(name)));
         }
         for (FunctionProviders.Described provider : functions.described()) {
             String name = provider.name();
@@ -179,7 +173,8 @@ public final class LanguageFeatures {
                 throw new IllegalStateException("A query language and a function provider give the name '" + name
                         + "': a feature has one name");
             }
-            byName.put(name, functions(provider, functions));
+            byName.put(name, ProvidedFeatures.functions(name, provider.version(), provider.meaning(),
+                    functions.schema(name)));
         }
         for (SignerProviders.Described provider : signers.described()) {
             String name = provider.name();
@@ -187,7 +182,8 @@ public final class LanguageFeatures {
                 throw new IllegalStateException("A signer provider and a query language or a function provider give"
                         + " the name '" + name + "': a feature has one name");
             }
-            byName.put(name, signers(provider, signers));
+            byName.put(name, ProvidedFeatures.signers(name, provider.version(), provider.meaning(),
+                    signers.signers(name)));
         }
         for (FetcherProviders.Described provider : fetchers.described()) {
             String name = provider.name();
@@ -195,7 +191,8 @@ public final class LanguageFeatures {
                 throw new IllegalStateException("A fetcher provider and a query language or a provider of functions"
                         + " or of signers give the name '" + name + "': a feature has one name");
             }
-            byName.put(name, fetcher(provider));
+            byName.put(name, ProvidedFeatures.fetcher(name, provider.version(), provider.meaning(),
+                    provider.options()));
         }
         for (ConnectorProviders.Described provider : connectors.described()) {
             String name = provider.name();
@@ -203,7 +200,8 @@ public final class LanguageFeatures {
                 throw new IllegalStateException("A connector provider and a query language or a provider of functions,"
                         + " of signers or of a fetcher give the name '" + name + "': a feature has one name");
             }
-            byName.put(name, ConnectorTables.feature(provider));
+            byName.put(name, ProvidedFeatures.connector(name, provider.version(), provider.title(),
+                    provider.meaning(), provider.grammar()));
         }
         return new LanguageFeatures(byName);
     }
@@ -305,81 +303,5 @@ public final class LanguageFeatures {
 
     private static Version version(FeatureVersion version) {
         return new Version(version.major(), version.minor());
-    }
-
-    private static Feature queryLanguage(QueryLanguage language) {
-        List<DiagnosticCode> codes = new ArrayList<>();
-        codes.add(new DiagnosticCode("query.syntax", "A query the language does not read."));
-        codes.add(new DiagnosticCode("query.not-a-split", "The split of items or each that gives one value."));
-        if (language.readsInput()) {
-            codes.add(new DiagnosticCode("lower.input-missing", "A query with no query before it in a pipeline,"
-                    + " which it reads."));
-        } else {
-            codes.add(new DiagnosticCode("query.template", "A ${ in the text of a query, which is never a"
-                    + " template."));
-            codes.add(new DiagnosticCode("lower.input-not-taken", "A query after another in a pipeline: it reads the"
-                    + " document at hand."));
-        }
-        if (language.takesBindings()) {
-            codes.add(new DiagnosticCode("query.binding-name", "A binding whose name the query cannot read as"
-                    + " $name."));
-            codes.add(new DiagnosticCode("query.binding-out-of-scope", "A binding on the split of an each, or on a"
-                    + " query under it."));
-            codes.add(new DiagnosticCode("model.duplicate-binding", "Two bindings of a query with the same name."));
-        } else {
-            codes.add(new DiagnosticCode("lower.bindings-not-taken", "A binding on a query of the language, which"
-                    + " takes none."));
-        }
-        return Feature.queryLanguage(language.name(), version(language.version()), language.title(),
-                language.meaning(), new Feature.Queries(language.gives(), language.readsInput(),
-                        language.takesBindings(), language.splits()), codes);
-    }
-
-    private static Feature functions(FunctionProviders.Described provider, FunctionProviders functions) {
-        String name = provider.name();
-        List<FeatureFunction> schema = new ArrayList<>();
-        functions.schema(name).forEach((function, provided) -> schema.add(function(function, provided)));
-        List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
-                new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
-                        + " function takes."));
-        return Feature.functions(name, version(provider.version()), provider.meaning(),
-                schema, codes);
-    }
-
-    private static Feature signers(SignerProviders.Described provider, SignerProviders signers) {
-        String name = provider.name();
-        List<FeatureSigner> schema = new ArrayList<>();
-        signers.signers(name).forEach((signer, provided) -> schema.add(signer(signer, provided)));
-        List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
-                new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
-                        + " one it does not take."));
-        return Feature.signers(name, version(provider.version()), provider.meaning(), schema,
-                codes);
-    }
-
-    private static Feature fetcher(FetcherProviders.Described provider) {
-        List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("fetch.options", "A fetch with that misses an option the fetcher requires, gives"
-                        + " one it does not take or a value of another type, or gives options the fetcher's own"
-                        + " check refuses."));
-        return Feature.fetcher(provider.name(), version(provider.version()), provider.meaning(),
-                provider.options().stream().map(option -> new FeatureOption(option.name(), option.type().written(),
-                        option.meaning(), option.required())).toList(), codes);
-    }
-
-    private static FeatureSigner signer(String name, ProvidedSigner provided) {
-        return new FeatureSigner(name, provided.meaning(), provided.arguments().stream()
-                .map(argument -> new FeatureFunction.Argument(argument.name(), argument.type().written(),
-                        argument.meaning()))
-                .toList(), provided.headers());
-    }
-
-    private static FeatureFunction function(String name, ProvidedFunction provided) {
-        return new FeatureFunction(name, provided.meaning(), provided.arguments().stream()
-                .map(argument -> new FeatureFunction.Argument(argument.name(), argument.type().written(),
-                        argument.meaning()))
-                .toList(), provided.gives());
     }
 }

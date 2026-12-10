@@ -69,6 +69,87 @@ public final class FeatureTables {
         };
     }
 
+    /**
+     * The tables a feature's document holds, in the order of {@link #SECTIONS}: {@code about}, {@code words} and
+     * {@code codes} always, and each other one the feature has something for.
+     *
+     * @param feature the feature
+     * @return the names of the tables
+     */
+    public static List<String> sections(Feature feature) {
+        List<String> sections = new ArrayList<>(List.of("about"));
+        if (!feature.blocks().isEmpty()) {
+            sections.add("blocks");
+        }
+        if (!feature.slots().isEmpty()) {
+            sections.add("slots");
+        }
+        sections.add("words");
+        if (!feature.takes().isEmpty()) {
+            sections.add("takes");
+        }
+        if (!feature.reserved().isEmpty()) {
+            sections.add("reserved");
+        }
+        if (feature.queries() != null) {
+            sections.add("queries");
+        }
+        sections.add("codes");
+        return List.copyOf(sections);
+    }
+
+    /**
+     * A feature's document with each of its tables written anew from the feature, between its {@link #start} and
+     * {@link #end} lines; the text around them is kept as it is.
+     *
+     * @param document the document, as it is
+     * @param feature  the feature
+     * @param language the language the feature is read in
+     * @return the document with its tables as the feature gives them
+     * @throws IllegalArgumentException if a table the feature has ({@link #sections}) does not stand in the document,
+     *                                  or one it has nothing for does
+     */
+    public static String fill(String document, Feature feature, Language language) {
+        String text = document;
+        List<String> sections = sections(feature);
+        for (String section : sections) {
+            String start = start(section) + "\n";
+            String end = end(section);
+            int from = text.indexOf(start);
+            int to = from < 0 ? -1 : text.indexOf(end, from);
+            if (from < 0 || to < from) {
+                throw new IllegalArgumentException("the document has no table " + section + " between the lines "
+                        + start.strip() + " and " + end);
+            }
+            text = text.substring(0, from + start.length()) + section(section, feature, language) + text.substring(to);
+        }
+        for (String section : SECTIONS) {
+            if (!sections.contains(section) && text.contains(start(section))) {
+                throw new IllegalArgumentException("the document has a table " + section + ", which "
+                        + feature.use() + " has nothing for");
+            }
+        }
+        return text;
+    }
+
+    /**
+     * A new document of a feature, for a plug-in that has none yet: a title, and each of its tables in its place, to
+     * write the reference around.
+     *
+     * @param feature  the feature
+     * @param language the language the feature is read in
+     * @return the document, ending with a line feed
+     */
+    public static String skeleton(Feature feature, Language language) {
+        StringBuilder out = new StringBuilder("# ").append(feature.use()).append(": ").append(feature.title())
+                .append("\n");
+        for (String section : sections(feature)) {
+            out.append('\n').append(start(section)).append('\n').append(section(section, feature, language))
+                    .append(end(section)).append('\n');
+        }
+        return out.toString();
+    }
+
     private static String about(Feature feature) {
         StringBuilder out = new StringBuilder("| | |\n|---|---|\n");
         row(out, "Feature", code(feature.name()));

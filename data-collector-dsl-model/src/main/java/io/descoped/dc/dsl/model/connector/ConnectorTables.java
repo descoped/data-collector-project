@@ -1,4 +1,4 @@
-package io.descoped.dc.core.connector;
+package io.descoped.dc.dsl.model.connector;
 
 import io.descoped.dc.api.grammar.Block;
 import io.descoped.dc.api.grammar.Code;
@@ -6,6 +6,7 @@ import io.descoped.dc.api.grammar.FeatureGrammar;
 import io.descoped.dc.api.grammar.Part;
 import io.descoped.dc.api.grammar.Taken;
 import io.descoped.dc.api.grammar.Word;
+import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.auth.AuthFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -33,12 +34,15 @@ public final class ConnectorTables {
     /**
      * The feature of a connector.
      *
-     * @param connector the connector as its provider was read
+     * @param name    the connector's name
+     * @param version its version
+     * @param title   its title
+     * @param meaning what it reads
+     * @param grammar its words
      * @return the feature
      */
-    public static Feature feature(ConnectorProviders.Described connector) {
-        String name = connector.name();
-        FeatureGrammar grammar = connector.grammar();
+    public static Feature feature(String name, FeatureVersion version, String title, String meaning,
+                                  FeatureGrammar grammar) {
         List<String> buildsOn = new ArrayList<>(List.of(ApiFeature.NAME));
         List<Feature.Taken> takes = new ArrayList<>();
         for (Taken taken : grammar.takes()) {
@@ -51,8 +55,8 @@ public final class ConnectorTables {
                 }
             }
         }
-        return Feature.connector(name, new Version(connector.version().major(), connector.version().minor()),
-                connector.title(), connector.meaning(), buildsOn, grammar.blocks().stream().map(ConnectorTables::block)
+        return Feature.connector(name, new Version(version.major(), version.minor()), title, meaning, buildsOn,
+                grammar.blocks().stream().map(ConnectorTables::block)
                         .toList(), grammar.words().stream().map(ConnectorTables::word).toList(), takes,
                 grammar.codes().stream().map(ConnectorTables::code).toList());
     }

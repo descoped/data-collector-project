@@ -214,6 +214,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   under its own key, a page beside it under another, or both in one message ([content stores]).
 - A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
   contract test for each kind of plug-in.
+- A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
+  (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
+  its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
+  editor or Shiki adds beside `dc.tmLanguage.json`.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
   sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
   with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in
