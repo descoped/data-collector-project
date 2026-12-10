@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.connector.Answer;
 import io.descoped.dc.api.connector.Ask;
 import io.descoped.dc.api.connector.ConnectorProvider;
+import io.descoped.dc.api.connector.Download;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
@@ -38,6 +39,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,6 +57,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -546,6 +555,16 @@ final class WalkLoop implements StartRun {
         @Override
         public Answer send(Ask ask) throws InterruptedException {
             requireNotStopped();
+            return new WalkAnswer(fetch(ask, false));
+        }
+
+        @Override
+        public Download download(Ask ask) throws InterruptedException {
+            requireNotStopped();
+            return new FileDownload(fetch(ask, true));
+        }
+
+        private Fetched fetch(Ask ask, boolean toFile) throws InterruptedException {
             control.check();
             if (!sender.connectorMayGo(connector.login(), ask.url())) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, "The connector " + connector.id()
@@ -581,11 +600,13 @@ final class WalkLoop implements StartRun {
                     connector.login(), null, null, headers, null, null,
                     connector.login() == null ? ANSWERS_WITHOUT_LOGIN : ANSWERS, List.of());
             Fetched fetched = sender.sendForConnector(request, variables, hidden, hiddenHeaders,
-                    Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null);
+                    Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null,
+                    toFile);
             if (Thread.interrupted()) {
+                fetched.deleteFile();
                 throw new InterruptedException();
             }
-            return new WalkAnswer(fetched);
+            return fetched;
         }
 
         // whether a text holds what a setting or a call gave
@@ -947,18 +968,14 @@ final class WalkLoop implements StartRun {
         private final FetchInfo info;
 
         WalkAnswer(Fetched fetched) {
-            this.status = fetched.response().statusCode();
-            Map<String, List<String>> kept = new LinkedHashMap<>();
-            fetched.response().headers().asMap().forEach((name, given) -> {
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (!lower.equals("set-cookie") && !lower.equals("set-cookie2")) {
-                    kept.put(name, List.copyOf(given));
-                }
-            });
-            this.headers = Collections.unmodifiableMap(kept);
-            byte[] given = fetched.response().body();
-            this.body = given == null ? new byte[0] : given;
-            this.info = fetched.info();
+            this(fetched.response().statusCode(), kept(fetched), fetched.response().body(), fetched.info());
+        }
+
+        WalkAnswer(int status, Map<String, List<String>> headers, byte[] body, FetchInfo info) {
+            this.status = status;
+            this.headers = headers;
+            this.body = body == null ? new byte[0] : body;
+            this.info = info;
         }
 
         WalkLoop loop() {
@@ -1004,6 +1021,119 @@ final class WalkLoop implements StartRun {
         @Override
         public String toString() {
             return "Answer[status=" + status + ", " + body.length + " bytes]";
+        }
+    }
+
+    // the headers of an answer without the cookies the source sets
+    private static Map<String, List<String>> kept(Fetched fetched) {
+        Map<String, List<String>> kept = new LinkedHashMap<>();
+        fetched.response().headers().asMap().forEach((name, given) -> {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (!lower.equals("set-cookie") && !lower.equals("set-cookie2")) {
+                kept.put(name, List.copyOf(given));
+            }
+        });
+        return Collections.unmodifiableMap(kept);
+    }
+
+    // a download: its body in a temporary file, or in memory when the answer was not written to one, given in parts of
+    // at most the bytes one message of the store holds
+    private final class FileDownload implements Download {
+        private final Fetched fetched;
+        private final Map<String, List<String>> headers;
+        private final Path file;
+        private final long size;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        FileDownload(Fetched fetched) {
+            this.fetched = fetched;
+            this.headers = kept(fetched);
+            this.file = fetched.file() == null ? null : fetched.file().getFile();
+            long bytes;
+            try {
+                bytes = file == null ? body().length : Files.size(file);
+            } catch (IOException e) {
+                fetched.deleteFile();
+                throw new UncheckedIOException(e);
+            }
+            this.size = bytes;
+        }
+
+        private byte[] body() {
+            byte[] body = fetched.body();
+            return body == null ? new byte[0] : body;
+        }
+
+        @Override
+        public int status() {
+            return fetched.response().statusCode();
+        }
+
+        @Override
+        public Optional<String> header(String name) {
+            return headers.entrySet().stream().filter(header -> header.getKey().equalsIgnoreCase(name))
+                    .flatMap(header -> header.getValue().stream()).findFirst();
+        }
+
+        @Override
+        public String contentType() {
+            return header("Content-Type").orElse(null);
+        }
+
+        @Override
+        public FetchInfo info() {
+            return fetched.info();
+        }
+
+        @Override
+        public long size() {
+            return size;
+        }
+
+        @Override
+        public int parts() {
+            long most = Math.max(1, maxBodyBytes);
+            return size == 0 ? 1 : (int) ((size + most - 1) / most);
+        }
+
+        @Override
+        public Answer part(int index) {
+            Objects.checkIndex(index, parts());
+            if (closed.get()) {
+                throw new IllegalStateException("The download is closed");
+            }
+            long most = Math.max(1, maxBodyBytes);
+            long from = index * most;
+            int length = (int) Math.min(most, size - from);
+            byte[] bytes;
+            if (file == null) {
+                bytes = Arrays.copyOfRange(body(), (int) from, (int) from + length);
+            } else {
+                bytes = new byte[length];
+                try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+                    ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                    while (buffer.hasRemaining()) {
+                        if (channel.read(buffer, from + buffer.position()) < 0) {
+                            throw new IOException("The file of a download ended before its size");
+                        }
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+            return new WalkAnswer(status(), headers, bytes, fetched.info());
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                fetched.deleteFile();
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "Download[status=" + status() + ", " + size + " bytes]";
         }
     }
 

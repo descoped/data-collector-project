@@ -64,6 +64,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
   `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of
   it, each stopped, resumed and started over at random, are held to a reference.
+- A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
+  writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
+  and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
 - `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
   accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
