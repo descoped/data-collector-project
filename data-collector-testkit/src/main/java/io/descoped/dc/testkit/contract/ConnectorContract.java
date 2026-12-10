@@ -102,6 +102,27 @@ public abstract class ConnectorContract {
     protected abstract void change();
 
     /**
+     * The headers of the source's answer to a request, besides its content type, such as the {@code Location} of a
+     * redirect.
+     *
+     * @param request the request
+     * @return the headers; none by default
+     */
+    protected Map<String, String> answerHeaders(ScriptedSource.Received request) {
+        return Map.of();
+    }
+
+    /**
+     * The origins besides {@link SpecificationCase#ORIGIN} that the source answers at, such as the host a download is
+     * redirected to, which dc follows.
+     *
+     * @return the origins; none by default
+     */
+    protected List<String> origins() {
+        return List.of();
+    }
+
+    /**
      * The configuration keys the text reads, with their values: none may be seen in a position, in the page topic or
      * in a line logged.
      *
@@ -135,7 +156,9 @@ public abstract class ConnectorContract {
         layOut();
         SpecificationCase specificationCase = SpecificationCase.of(testServer);
         settings().forEach(specificationCase::configure);
+        origins().forEach(specificationCase::scripted);
         specificationCase.source().script(this::answer);
+        specificationCase.source().answerHeaders(this::answerHeaders);
         return specificationCase;
     }
 

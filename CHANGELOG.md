@@ -72,7 +72,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
   that only adds, and no other text changed. `ConnectorContract` holds its run: each position once across a run
   stopped anywhere and the run after, a run stopped when asked, the same stream on one place and four, a later pass
-  that writes what changed, and no value of a setting in a position, the page topic or a log. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
+  that writes what changed, and no value of a setting in a position, the page topic or a log; its hooks
+  `answerHeaders(request)` and `origins()` give a source that redirects to another origin. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
   ones, so their words are checked before they are installed.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,

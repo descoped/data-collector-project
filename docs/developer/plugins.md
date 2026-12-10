@@ -178,7 +178,7 @@ weakens one.
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
 | `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `document()`, `earlierDocuments()`, `loggers()` |
-| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `settings()`, `incremental()`, `loggers()` |
+| `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `answerHeaders(request)`, `origins()`, `settings()`, `incremental()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
@@ -984,9 +984,11 @@ the document a deployment's server gives). A change to its words changes both, a
 `ConnectorContract` holds its run, on dc's engine through the test kit, against a source the test answers at
 `https://source.test`. The hooks: `provider()`; `text()`, a specification with one function of the connector that
 writes two entries at least; `layOut()`, which lays the source out anew, as before its first pass; `answer(request)`,
-the source's answer; `change()`, a change of the source after a pass; `settings()`, the configuration keys the text
-reads, with their values; `incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`,
-the connector's package and dc's engine by default.
+the source's answer; `change()`, a change of the source after a pass; `answerHeaders(request)`, the headers of the
+answer besides its content type, such as a redirect's `Location`; `origins()`, other origins the source answers at,
+such as the host a download is redirected to; `settings()`, the configuration keys the text reads, with their values;
+`incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`, the connector's package
+and dc's engine by default.
 
 | Test | Holds |
 |---|---|
