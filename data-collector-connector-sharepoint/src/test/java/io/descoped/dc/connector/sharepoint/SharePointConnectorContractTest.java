@@ -35,6 +35,7 @@ class SharePointConnectorContractTest extends ConnectorContract {
                   sharepoint contoso {
                     sites all
                     files up to 1 MB
+                    versions all
                   }
                 }
                 """;
@@ -52,6 +53,11 @@ class SharePointConnectorContractTest extends ConnectorContract {
                 .file("archive-docs", "old.txt", "Old").file("adele-docs", "notes.txt", "Notes");
         // a file Graph's delta gives again on the next page: written once, downloaded once
         tenant.again("hr-docs", "handbook.txt");
+        tenant.list("hr", "hr-news", "Announcements").listItem("hr-news", "welcome", "Welcome")
+                .listItem("hr-news", "party", "Summer party").listItem("hr-news", "lunch", "Lunch");
+        tenant.againInList("hr-news", "welcome");
+        tenant.page("hr", "Home", "<h1>Human resources</h1>").page("hr", "Benefits", "<p>Our benefits</p>")
+                .page("hr", "Travel", "<p>Travel</p>");
     }
 
     @Override
@@ -74,5 +80,8 @@ class SharePointConnectorContractTest extends ConnectorContract {
         tenant.file("hr-docs", "handbook.txt", "The handbook, second edition").delete("hr-docs", "leave.txt")
                 .file("hr-policies", "remote.txt", "Remote work").site("sales", "/sites/sales")
                 .drive("sales", "sales-docs", "Documents").file("sales-docs", "deals.txt", "Deals");
+        tenant.listItem("hr-news", "welcome", "Welcome, all").deleteListItem("hr-news", "party")
+                .page("hr", "Benefits", "<p>Our new benefits</p>").removePage("hr", "Travel")
+                .page("sales", "Deals", "<p>Deals</p>");
     }
 }

@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -21,39 +22,61 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * A SharePoint Online tenant as Microsoft Graph v1.0 shows it, laid out by a test, from Microsoft's public
- * documentation only (Graph's reference of sites, drives, driveItem delta and content download, and the guidance on
- * scanning at scale). It answers the requests of a scripted source ({@link #answer}, {@link #headers}), at whatever
- * origin the test maps to it:
+ * documentation only (Graph's reference of sites, drives, lists, driveItem and listItem delta, content download,
+ * versions and site pages, and the guidance on scanning at scale). It answers the requests of a scripted source
+ * ({@link #answer}, {@link #headers}), at whatever origin the test maps to it:
  * <ul>
  * <li>{@code GET /v1.0/sites/getAllSites}, paged by {@code $skiptoken}, personal sites among them, or {@code 403}
  * when the app may read only granted sites ({@link #sitesSelected()});</li>
  * <li>{@code GET /v1.0/sites/{hostname}:/{path}} and {@code /v1.0/sites/{hostname}}, a site by its path;
- * {@code GET /v1.0/sites/{id}/sites}, its subsites; {@code GET /v1.0/sites/{id}/drives}, its drives;</li>
+ * {@code GET /v1.0/sites/{id}/sites}, its subsites; {@code GET /v1.0/sites/{id}/drives}, its drives;
+ * {@code GET /v1.0/sites/{id}/lists}, its lists: each drive as a {@code documentLibrary}, the site's pages as a
+ * {@code webPageLibrary}, and its lists as {@code genericList}s;</li>
  * <li>{@code GET /v1.0/drives/{id}/root/delta}: the whole drive, the root first, then, from the {@code deltaLink} of
  * the last page, the items changed since, each in its state now, a deleted one with the {@code deleted} facet and no
  * name; paged by {@code @odata.nextLink}; {@code token=<time>} for the changes since a time; {@code 410} with
  * {@code resyncChangesApplyDifferences} and a {@code Location} for a delta link it has forgotten
- * ({@link #forgetDeltaLinks()}), and for a time too ({@link #refuseTimes()});</li>
+ * ({@link #forgetDeltaLinks()}), and for a time too ({@link #refuseTimes()}); an item given again on the page after
+ * its own ({@link #again});</li>
+ * <li>{@code GET /v1.0/sites/{s}/lists/{l}/items/delta}: a list's items the same way, each with its {@code fields}, a
+ * deleted one with {@code deleted.state};</li>
  * <li>{@code GET /v1.0/drives/{d}/items/{i}/content}: {@code 302} to a pre-authenticated URL at the file host, whose
  * {@code tempauth} is the credential; the file host answers {@code 401} to a request that carries an
- * {@code Authorization}.</li>
+ * {@code Authorization};</li>
+ * <li>{@code GET /v1.0/drives/{d}/items/{i}/versions}: the file's versions, newest first, the current one first; and
+ * {@code .../versions/{v}/content}, {@code 302} to a previous version's bytes, {@code 400} for the current one ("not
+ * supported");</li>
+ * <li>{@code GET /v1.0/sites/{s}/pages/microsoft.graph.sitePage}, the site's pages sorted by name, paged by
+ * {@code $skiptoken}; {@code GET /v1.0/sites/{s}/pages/{p}/microsoft.graph.sitePage}, a page, with its
+ * {@code canvasLayout} when asked by {@code $expand=canvasLayout}.</li>
  * </ul>
- * What the documentation leaves open, the tenant takes from the shapes the documentation shows: the ids (a site's
- * {@code hostname,siteCollectionId,webId}, a drive's {@code b!...}), the order of an enumeration (the order items
- * were made in) and the tokens of its links (its own).
+ * The tenant keeps its own clock ({@link #clock}), so the same changes give the same answers, byte for byte. What the
+ * documentation leaves open, the tenant takes from the shapes the documentation shows: the ids (a site's
+ * {@code hostname,siteCollectionId,webId}, a drive's {@code b!...}, a list item's a number), the order of an
+ * enumeration (the order items were made in) and the tokens of its links (its own); a link keeps the {@code fields} of
+ * a list item delta that asked for them.
  */
 public final class GraphTenant {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Instant EPOCH = Instant.parse("2026-01-05T08:00:00Z");
-    private static final Pattern DRIVE_PATH = Pattern.compile("/v1\\.0/drives/([^/]+)/(root/delta|items/([^/]+)/content)");
+    private static final Pattern DELTA = Pattern.compile("/v1\\.0/drives/([^/]+)/root/delta");
+    private static final Pattern CONTENT = Pattern.compile("/v1\\.0/drives/([^/]+)/items/([^/]+)/content");
+    private static final Pattern VERSIONS = Pattern.compile("/v1\\.0/drives/([^/]+)/items/([^/]+)/versions");
+    private static final Pattern VERSION_CONTENT = Pattern.compile(
+            "/v1\\.0/drives/([^/]+)/items/([^/]+)/versions/([^/]+)/content");
     private static final Pattern SITE_PATH = Pattern.compile("/v1\\.0/sites/([^/:]+)(?::(/.*))?");
-    private static final Pattern SITE_CHILDREN = Pattern.compile("/v1\\.0/sites/([^/]+)/(sites|drives)");
+    private static final Pattern SITE_CHILDREN = Pattern.compile("/v1\\.0/sites/([^/]+)/(sites|drives|lists)");
+    private static final Pattern LIST_DELTA = Pattern.compile("/v1\\.0/sites/([^/]+)/lists/([^/]+)/items/delta");
+    private static final Pattern PAGES = Pattern.compile("/v1\\.0/sites/([^/]+)/pages/microsoft\\.graph\\.sitePage");
+    private static final Pattern PAGE = Pattern.compile(
+            "/v1\\.0/sites/([^/]+)/pages/([^/]+)/microsoft\\.graph\\.sitePage");
 
     /**
      * The path of a file's pre-authenticated download at the file host.
@@ -64,12 +87,16 @@ public final class GraphTenant {
     private final String files;
     private final Map<String, Site> sites = new LinkedHashMap<>();
     private final Map<String, Drive> drives = new LinkedHashMap<>();
+    private final Map<String, SiteList> lists = new LinkedHashMap<>();
     private int pageSize = 3;
+    // the tenant's clock: minutes after EPOCH, one more for each change, so two runs over the same changes see the
+    // same times
+    private long minutes;
     private boolean selected;
     private boolean forgetDeltaLinks;
     private boolean refuseTimes;
     private boolean downloadUrls;
-    // the ids of the items a delta gives again, on the page after their own, as Graph's delta may
+    // the items a delta gives again, on the page after their own, as Graph's delta may: by the delta's base and id
     private final Set<String> again = new HashSet<>();
     // the Location of the answer this thread gave last: a redirect's, or a 410's
     private final ThreadLocal<String> location = new ThreadLocal<>();
@@ -82,6 +109,9 @@ public final class GraphTenant {
         final boolean personal;
         final String parent;
         final List<String> drives = new ArrayList<>();
+        final List<String> lists = new ArrayList<>();
+        final Map<String, Page> pages = new LinkedHashMap<>();
+        long pageChanges;
 
         Site(String key, String hostname, String path, boolean personal, String parent) {
             this.key = key;
@@ -104,6 +134,53 @@ public final class GraphTenant {
             site.putObject("siteCollection").put("hostname", hostname);
             return site;
         }
+
+        // the site's lists as Graph lists them: its drives as document libraries, its pages' library, its lists
+        List<ObjectNode> listsJson() {
+            List<ObjectNode> all = new ArrayList<>();
+            for (String drive : drives) {
+                Drive the = GraphTenant.this.drives.get(drive);
+                all.add(library(uuid("library:" + drive), the.name, "documentLibrary"));
+            }
+            all.add(library(uuid("sitepages:" + key), "Site Pages", "webPageLibrary"));
+            lists.forEach(list -> all.add(GraphTenant.this.lists.get(list).json()));
+            return all;
+        }
+
+        private ObjectNode library(String libraryId, String name, String template) {
+            ObjectNode list = JSON.createObjectNode();
+            list.put("id", libraryId);
+            list.put("name", name.replace(" ", ""));
+            list.put("displayName", name);
+            list.put("createdDateTime", time(0));
+            list.put("lastModifiedDateTime", time(0));
+            list.put("webUrl", "https://" + hostname + path + "/" + name.replace(" ", ""));
+            ObjectNode facet = list.putObject("list");
+            facet.put("hidden", false);
+            facet.put("template", template);
+            return list;
+        }
+    }
+
+    // what a delta lists of an item: when it was made and changed, by the change numbers of its drive or list
+    private record Entry(String id, long created, long changed, boolean deleted, Supplier<ObjectNode> json) {
+    }
+
+    // the change numbers of a drive or a list, and when each was made by the tenant's clock, so a time token finds
+    // its change
+    private final class Changes {
+        final List<Instant> at = new ArrayList<>();
+        long seq;
+
+        long next() {
+            seq++;
+            at.add(tick());
+            return seq;
+        }
+
+        Instant at(long change) {
+            return at.get((int) change - 1);
+        }
     }
 
     private final class Drive {
@@ -112,9 +189,7 @@ public final class GraphTenant {
         final String name;
         final String site;
         final Map<String, Item> items = new LinkedHashMap<>();
-        // the change of each change number, so a time token finds its change
-        final List<Instant> changes = new ArrayList<>();
-        long seq;
+        final Changes changes = new Changes();
 
         Drive(String key, String name, String site) {
             this.key = key;
@@ -127,9 +202,7 @@ public final class GraphTenant {
         }
 
         void change(Item item) {
-            seq++;
-            changes.add(now());
-            item.changed = seq;
+            item.changed = changes.next();
             item.version++;
         }
 
@@ -143,6 +216,15 @@ public final class GraphTenant {
             drive.put("lastModifiedDateTime", time(0));
             return drive;
         }
+
+        List<Entry> entries() {
+            return items.values().stream().map(item -> new Entry(item.id(), item.created, item.changed,
+                    item.deleted, () -> item.json(this))).toList();
+        }
+    }
+
+    // a previous version of a file: its number, its bytes and the change that made it
+    private record Version(long number, byte[] content, long changed) {
     }
 
     private final class Item {
@@ -154,6 +236,8 @@ public final class GraphTenant {
         long changed;
         long created;
         boolean deleted;
+        // the previous versions, newest first
+        final List<Version> previous = new ArrayList<>();
 
         Item(String key, String name, String folder, byte[] content) {
             this.key = key;
@@ -200,10 +284,137 @@ public final class GraphTenant {
                 item.put("size", content.length);
                 item.putObject("file").put("mimeType", "application/octet-stream");
                 if (downloadUrls) {
-                    item.put("@microsoft.graph.downloadUrl", download(drive, this));
+                    item.put("@microsoft.graph.downloadUrl", download(drive, this, version));
                 }
             }
             return item;
+        }
+
+        ObjectNode versionJson(Drive drive, long number, byte[] bytes, long change) {
+            ObjectNode json = JSON.createObjectNode();
+            json.put("id", number + ".0");
+            json.putObject("lastModifiedBy").putObject("user").put("displayName", "Adele Vance");
+            json.put("lastModifiedDateTime", DateTimeFormatter.ISO_INSTANT.format(drive.changes.at(change)));
+            json.put("size", bytes.length);
+            return json;
+        }
+    }
+
+    private final class SiteList {
+        final String key;
+        final String id;
+        final String name;
+        final String site;
+        final Map<String, ListItem> items = new LinkedHashMap<>();
+        final Changes changes = new Changes();
+
+        SiteList(String key, String name, String site) {
+            this.key = key;
+            this.name = name;
+            this.site = site;
+            this.id = uuid("list:" + key);
+        }
+
+        ObjectNode json() {
+            ObjectNode list = JSON.createObjectNode();
+            list.put("id", id);
+            list.put("name", name.replace(" ", ""));
+            list.put("displayName", name);
+            list.put("createdDateTime", time(0));
+            list.put("lastModifiedDateTime", time(0));
+            list.put("webUrl", "https://" + sites.get(site).hostname + sites.get(site).path + "/Lists/"
+                    + name.replace(" ", ""));
+            ObjectNode facet = list.putObject("list");
+            facet.put("hidden", false);
+            facet.put("template", "genericList");
+            return list;
+        }
+
+        List<Entry> entries() {
+            return items.values().stream().map(item -> new Entry(item.id, item.created, item.changed,
+                    item.deleted, () -> item.json(this))).toList();
+        }
+    }
+
+    private final class ListItem {
+        final String key;
+        final String id;
+        String title;
+        long version;
+        long changed;
+        long created;
+        boolean deleted;
+
+        ListItem(String key, String id, String title) {
+            this.key = key;
+            this.id = id;
+            this.title = title;
+        }
+
+        ObjectNode json(SiteList list) {
+            ObjectNode item = JSON.createObjectNode();
+            item.put("id", id);
+            ObjectNode parent = item.putObject("parentReference");
+            parent.put("siteId", sites.get(list.site).id);
+            ObjectNode contentType = item.putObject("contentType");
+            contentType.put("id", "0x0100" + HexFormat.of().formatHex(uuid(list.key).getBytes(StandardCharsets.UTF_8),
+                    0, 16).toUpperCase(java.util.Locale.ROOT));
+            contentType.put("name", "Item");
+            if (deleted) {
+                item.putObject("deleted").put("state", "deleted");
+                return item;
+            }
+            String eTag = "\"{" + uuid(list.key + "/" + key).toUpperCase(java.util.Locale.ROOT) + "}," + version + "\"";
+            item.put("createdDateTime", time(created));
+            item.put("eTag", eTag);
+            item.put("lastModifiedDateTime", time(changed));
+            item.put("webUrl", "https://" + sites.get(list.site).hostname + sites.get(list.site).path + "/Lists/"
+                    + list.name.replace(" ", "") + "/DispForm.aspx?ID=" + id);
+            item.putObject("createdBy").putObject("user").put("displayName", "Adele Vance");
+            ObjectNode fields = item.putObject("fields");
+            fields.put("@odata.etag", eTag);
+            fields.put("id", id);
+            fields.put("Title", title);
+            return item;
+        }
+    }
+
+    private final class Page {
+        final String key;
+        final String id;
+        final String site;
+        String html;
+        long version;
+        long changed;
+
+        Page(String key, String site, String html) {
+            this.key = key;
+            this.site = site;
+            this.html = html;
+            this.id = uuid("page:" + site + "/" + key);
+        }
+
+        ObjectNode json(boolean canvas) {
+            Site the = sites.get(site);
+            ObjectNode page = JSON.createObjectNode();
+            page.put("@odata.type", "#microsoft.graph.sitePage");
+            page.put("eTag", "\"{" + id.toUpperCase(java.util.Locale.ROOT) + "}," + version + "\"");
+            page.put("id", id);
+            page.put("lastModifiedDateTime", time(changed));
+            page.put("name", key + ".aspx");
+            page.put("webUrl", "https://" + the.hostname + the.path + "/SitePages/" + key + ".aspx");
+            page.put("title", key);
+            page.put("pageLayout", "article");
+            page.putObject("parentReference").put("siteId", the.id);
+            page.putObject("publishingState").put("level", "published").put("versionId", version + ".0");
+            if (canvas) {
+                ArrayNode webparts = page.putObject("canvasLayout").putArray("horizontalSections").addObject()
+                        .put("layout", "oneColumn").put("id", "1").put("emphasis", "none")
+                        .putArray("columns").addObject().put("id", "1").put("width", 12).putArray("webparts");
+                webparts.addObject().put("@odata.type", "#microsoft.graph.textWebPart")
+                        .put("id", uuid(id + "/text")).put("innerHtml", html);
+            }
+            return page;
         }
     }
 
@@ -222,12 +433,24 @@ public final class GraphTenant {
         return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private static String time(long minutes) {
-        return DateTimeFormatter.ISO_INSTANT.format(EPOCH.plus(Duration.ofMinutes(minutes)));
+    // the clock one change on
+    private Instant tick() {
+        minutes++;
+        return clock();
     }
 
-    private Instant now() {
-        return Instant.now();
+    /**
+     * The tenant's clock: it moves a minute with each change of a drive or a list, and stands still between them. The
+     * {@code Date} of every answer and the times of versions are by it.
+     *
+     * @return the time now
+     */
+    public synchronized Instant clock() {
+        return EPOCH.plus(Duration.ofMinutes(minutes));
+    }
+
+    private static String time(long minutes) {
+        return DateTimeFormatter.ISO_INSTANT.format(EPOCH.plus(Duration.ofMinutes(minutes)));
     }
 
     /**
@@ -279,7 +502,7 @@ public final class GraphTenant {
     }
 
     /**
-     * Removes a site and its drives.
+     * Removes a site, its drives and its lists.
      *
      * @param key the site
      * @return this tenant
@@ -287,6 +510,7 @@ public final class GraphTenant {
     public synchronized GraphTenant removeSite(String key) {
         Site site = sites.remove(key);
         site.drives.forEach(drives::remove);
+        site.lists.forEach(lists::remove);
         return this;
     }
 
@@ -316,7 +540,7 @@ public final class GraphTenant {
     }
 
     /**
-     * Adds a file to a drive's root, or changes its content.
+     * Adds a file to a drive's root, or changes its content: the content before is a previous version.
      *
      * @param drive   the drive
      * @param key     the file's name
@@ -328,7 +552,7 @@ public final class GraphTenant {
     }
 
     /**
-     * Adds a file to a drive's root, or changes its content.
+     * Adds a file to a drive's root, or changes its content: the content before is a previous version.
      *
      * @param drive   the drive
      * @param key     the file's name
@@ -345,9 +569,13 @@ public final class GraphTenant {
         if (item == null) {
             item = new Item(key, key, "root", content);
             drive.items.put(key, item);
-            item.created = drive.seq + 1;
+            item.created = drive.changes.seq + 1;
         } else {
+            if (item.content != null && content != null && !item.deleted) {
+                item.previous.addFirst(new Version(item.version, item.content, item.changed));
+            }
             item.content = content;
+            item.deleted = false;
         }
         drive.change(item);
         return this;
@@ -369,17 +597,101 @@ public final class GraphTenant {
     }
 
     /**
-     * Refuses {@code getAllSites} with {@code 403}, as Graph does for an app granted {@code Sites.Selected}.
+     * Adds a list to a site.
      *
+     * @param site the site
+     * @param key  the list's key, which its id is made from
+     * @param name its display name
      * @return this tenant
      */
-    public synchronized GraphTenant sitesSelected() {
-        this.selected = true;
+    public synchronized GraphTenant list(String site, String key, String name) {
+        lists.put(key, new SiteList(key, name, site));
+        sites.get(site).lists.add(key);
         return this;
     }
 
     /**
-     * Gives an item of a drive again in each delta that lists it, on the page after its own (or at the end): Graph's
+     * Removes a list from its site.
+     *
+     * @param key the list
+     * @return this tenant
+     */
+    public synchronized GraphTenant removeList(String key) {
+        SiteList list = lists.remove(key);
+        sites.get(list.site).lists.remove(key);
+        return this;
+    }
+
+    /**
+     * Adds an item to a list, or changes its title.
+     *
+     * @param list  the list
+     * @param key   the item's key
+     * @param title its title
+     * @return this tenant
+     */
+    public synchronized GraphTenant listItem(String list, String key, String title) {
+        SiteList the = lists.get(list);
+        ListItem item = the.items.get(key);
+        if (item == null) {
+            item = new ListItem(key, String.valueOf(the.items.size() + 1), title);
+            the.items.put(key, item);
+            item.created = the.changes.seq + 1;
+        } else {
+            item.title = title;
+            item.deleted = false;
+        }
+        item.changed = the.changes.next();
+        item.version++;
+        return this;
+    }
+
+    /**
+     * Deletes an item of a list.
+     *
+     * @param list the list
+     * @param key  the item
+     * @return this tenant
+     */
+    public synchronized GraphTenant deleteListItem(String list, String key) {
+        SiteList the = lists.get(list);
+        ListItem item = the.items.get(key);
+        item.deleted = true;
+        item.changed = the.changes.next();
+        return this;
+    }
+
+    /**
+     * Adds a page to a site, or changes its text.
+     *
+     * @param site the site
+     * @param key  the page's name, without {@code .aspx}
+     * @param html the text of its one text web part
+     * @return this tenant
+     */
+    public synchronized GraphTenant page(String site, String key, String html) {
+        Site the = sites.get(site);
+        Page page = the.pages.computeIfAbsent(key, _ -> new Page(key, site, html));
+        page.html = html;
+        page.version++;
+        page.changed = ++the.pageChanges;
+        return this;
+    }
+
+    /**
+     * Removes a page from its site.
+     *
+     * @param site the site
+     * @param key  the page
+     * @return this tenant
+     */
+    public synchronized GraphTenant removePage(String site, String key) {
+        sites.get(site).pages.remove(key);
+        return this;
+    }
+
+    /**
+     * Gives a file or a folder again in each delta that lists it, on the page after its own (or at the end): Graph's
      * delta may give an item more than once.
      *
      * @param drive the drive
@@ -387,7 +699,32 @@ public final class GraphTenant {
      * @return this tenant
      */
     public synchronized GraphTenant again(String drive, String key) {
-        again.add(itemId(drive, key));
+        Drive the = drives.get(drive);
+        again.add(deltaBase(the) + the.items.get(key).id());
+        return this;
+    }
+
+    /**
+     * Gives an item of a list again in each delta that lists it, on the page after its own (or at the end).
+     *
+     * @param list the list
+     * @param key  the item
+     * @return this tenant
+     */
+    public synchronized GraphTenant againInList(String list, String key) {
+        SiteList the = lists.get(list);
+        again.add(deltaBase(the) + the.items.get(key).id);
+        return this;
+    }
+
+    /**
+     * Makes the app one that may read only the sites it was granted ({@code Sites.Selected}): getAllSites answers
+     * {@code 403}.
+     *
+     * @return this tenant
+     */
+    public synchronized GraphTenant sitesSelected() {
+        this.selected = true;
         return this;
     }
 
@@ -408,6 +745,17 @@ public final class GraphTenant {
      */
     public synchronized GraphTenant refuseTimes() {
         this.refuseTimes = true;
+        return this;
+    }
+
+    /**
+     * Remembers the delta links it gives from now on, and gives the changes since a time again.
+     *
+     * @return this tenant
+     */
+    public synchronized GraphTenant rememberDeltaLinks() {
+        this.forgetDeltaLinks = false;
+        this.refuseTimes = false;
         return this;
     }
 
@@ -453,6 +801,38 @@ public final class GraphTenant {
     }
 
     /**
+     * The id of a list.
+     *
+     * @param key the list
+     * @return its id
+     */
+    public synchronized String listId(String key) {
+        return lists.get(key).id;
+    }
+
+    /**
+     * The id of an item of a list.
+     *
+     * @param list the list
+     * @param key  the item
+     * @return its id
+     */
+    public synchronized String listItemId(String list, String key) {
+        return lists.get(list).items.get(key).id;
+    }
+
+    /**
+     * The id of a page.
+     *
+     * @param site the site
+     * @param key  the page
+     * @return its id
+     */
+    public synchronized String pageId(String site, String key) {
+        return sites.get(site).pages.get(key).id;
+    }
+
+    /**
      * The answer to a request.
      *
      * @param request the request
@@ -474,29 +854,93 @@ public final class GraphTenant {
             List<ObjectNode> all = sites.values().stream().map(Site::json).toList();
             return page(all, request.query("$skiptoken"), graph + "/sites/getAllSites?$skiptoken=", null);
         }
-        Matcher children = SITE_CHILDREN.matcher(path);
-        if (children.matches()) {
-            Site site = byId(children.group(1));
+        Matcher matcher = SITE_CHILDREN.matcher(path);
+        if (matcher.matches()) {
+            Site site = byId(matcher.group(1));
             if (site == null) {
                 return error(404, "itemNotFound");
             }
-            List<ObjectNode> listed = children.group(2).equals("sites")
-                    ? sites.values().stream().filter(sub -> site.key.equals(sub.parent)).map(Site::json).toList()
-                    : site.drives.stream().map(key -> drives.get(key).json()).toList();
+            List<ObjectNode> listed = switch (matcher.group(2)) {
+                case "sites" -> sites.values().stream().filter(sub -> site.key.equals(sub.parent)).map(Site::json)
+                        .toList();
+                case "drives" -> site.drives.stream().map(key -> drives.get(key).json()).toList();
+                default -> site.listsJson();
+            };
             return page(listed, null, null, null);
         }
-        Matcher drive = DRIVE_PATH.matcher(path);
-        if (drive.matches()) {
-            Drive the = drives.values().stream().filter(d -> d.id.equals(drive.group(1))).findFirst().orElse(null);
-            if (the == null) {
+        if ((matcher = DELTA.matcher(path)).matches()) {
+            Drive drive = drive(matcher.group(1));
+            return drive == null ? error(404, "itemNotFound")
+                    : delta(deltaBase(drive), drive.entries(), drive.changes, request.query("token"));
+        }
+        if ((matcher = CONTENT.matcher(path)).matches()) {
+            Drive drive = drive(matcher.group(1));
+            Item item = drive == null ? null : item(drive, matcher.group(2));
+            if (item == null || item.content == null) {
                 return error(404, "itemNotFound");
             }
-            return drive.group(3) == null ? delta(the, request.query("token")) : content(the, drive.group(3));
+            location.set(download(drive, item, item.version));
+            return new Answer(302, null, new byte[0], Duration.ZERO);
         }
-        Matcher site = SITE_PATH.matcher(path);
-        if (site.matches()) {
-            String hostname = site.group(1);
-            String sitePath = site.group(2) == null ? "" : site.group(2);
+        if ((matcher = VERSIONS.matcher(path)).matches()) {
+            Drive drive = drive(matcher.group(1));
+            Item item = drive == null ? null : item(drive, matcher.group(2));
+            if (item == null || item.content == null) {
+                return error(404, "itemNotFound");
+            }
+            List<ObjectNode> versions = new ArrayList<>();
+            versions.add(item.versionJson(drive, item.version, item.content, item.changed));
+            item.previous.forEach(version -> versions.add(item.versionJson(drive, version.number(),
+                    version.content(), version.changed())));
+            return page(versions, null, null, null);
+        }
+        if ((matcher = VERSION_CONTENT.matcher(path)).matches()) {
+            Drive drive = drive(matcher.group(1));
+            Item item = drive == null ? null : item(drive, matcher.group(2));
+            if (item == null || item.content == null) {
+                return error(404, "itemNotFound");
+            }
+            if (matcher.group(3).equals(item.version + ".0")) {
+                // "Getting the content of the current version is not supported"
+                return error(400, "invalidRequest");
+            }
+            for (Version version : item.previous) {
+                if (matcher.group(3).equals(version.number() + ".0")) {
+                    location.set(download(drive, item, version.number()));
+                    return new Answer(302, null, new byte[0], Duration.ZERO);
+                }
+            }
+            return error(404, "itemNotFound");
+        }
+        if ((matcher = LIST_DELTA.matcher(path)).matches()) {
+            Site site = byId(matcher.group(1));
+            String listId = matcher.group(2);
+            SiteList list = site == null ? null : site.lists.stream().map(lists::get)
+                    .filter(each -> each.id.equals(listId)).findFirst().orElse(null);
+            return list == null ? error(404, "itemNotFound")
+                    : delta(deltaBase(list), list.entries(), list.changes, request.query("token"));
+        }
+        if ((matcher = PAGES.matcher(path)).matches()) {
+            Site site = byId(matcher.group(1));
+            if (site == null) {
+                return error(404, "itemNotFound");
+            }
+            List<ObjectNode> all = site.pages.values().stream().sorted(Comparator.comparing(page -> page.key))
+                    .map(page -> page.json(false)).toList();
+            return page(all, request.query("$skiptoken"), graph + "/sites/" + site.id
+                    + "/pages/microsoft.graph.sitePage?$skiptoken=", null);
+        }
+        if ((matcher = PAGE.matcher(path)).matches()) {
+            Site site = byId(matcher.group(1));
+            String pageId = matcher.group(2);
+            Page page = site == null ? null : site.pages.values().stream().filter(each -> each.id.equals(pageId))
+                    .findFirst().orElse(null);
+            return page == null ? error(404, "itemNotFound")
+                    : json(200, page.json("canvasLayout".equals(request.query("$expand"))));
+        }
+        if ((matcher = SITE_PATH.matcher(path)).matches()) {
+            String hostname = matcher.group(1);
+            String sitePath = matcher.group(2) == null ? "" : matcher.group(2);
             return sites.values().stream().filter(s -> s.hostname.equals(hostname) && s.path.equals(sitePath))
                     .findFirst().map(s -> json(200, s.json())).orElseGet(() -> error(404, "itemNotFound"));
         }
@@ -512,7 +956,7 @@ public final class GraphTenant {
      */
     public synchronized Map<String, String> headers(Received request) {
         Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(now().atZone(ZoneOffset.UTC)));
+        headers.put("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(clock().atZone(ZoneOffset.UTC)));
         if (location.get() != null) {
             headers.put("Location", location.get());
             location.remove();
@@ -520,20 +964,27 @@ public final class GraphTenant {
         return headers;
     }
 
-    private String download(Drive drive, Item item) {
-        return files + DOWNLOAD + "?UniqueId=" + uuid(drive.key + "/" + item.key) + "&tempauth=v1."
-                + HexFormat.of().formatHex(uuid(drive.key + "/" + item.key + "@" + item.version)
-                .getBytes(StandardCharsets.UTF_8), 0, 24);
+    private Drive drive(String id) {
+        return drives.values().stream().filter(drive -> drive.id.equals(id)).findFirst().orElse(null);
     }
 
-    private Answer content(Drive drive, String itemId) {
-        Item item = drive.items.values().stream().filter(i -> i.id().equals(itemId) && !i.deleted).findFirst()
+    private static Item item(Drive drive, String id) {
+        return drive.items.values().stream().filter(item -> item.id().equals(id) && !item.deleted).findFirst()
                 .orElse(null);
-        if (item == null || item.content == null) {
-            return error(404, "itemNotFound");
-        }
-        location.set(download(drive, item));
-        return new Answer(302, null, new byte[0], Duration.ZERO);
+    }
+
+    private String deltaBase(Drive drive) {
+        return graph + "/drives/" + drive.id + "/root/delta";
+    }
+
+    private String deltaBase(SiteList list) {
+        return graph + "/sites/" + sites.get(list.site).id + "/lists/" + list.id + "/items/delta";
+    }
+
+    private String download(Drive drive, Item item, long version) {
+        return files + DOWNLOAD + "?UniqueId=" + uuid(drive.key + "/" + item.key) + "&version=" + version
+                + "&tempauth=v1." + HexFormat.of().formatHex(uuid(drive.key + "/" + item.key + "@" + version)
+                .getBytes(StandardCharsets.UTF_8), 0, 24);
     }
 
     private Answer file(Received request) {
@@ -542,20 +993,30 @@ public final class GraphTenant {
                     .getBytes(StandardCharsets.UTF_8), Duration.ZERO);
         }
         String uniqueId = request.query("UniqueId");
+        String version = request.query("version");
         for (Drive drive : drives.values()) {
             for (Item item : drive.items.values()) {
-                if (uuid(drive.key + "/" + item.key).equals(uniqueId) && !item.deleted && item.content != null
-                        && download(drive, item).endsWith("tempauth=" + request.query("tempauth"))) {
-                    return new Answer(200, "application/octet-stream", item.content, Duration.ZERO);
+                if (!uuid(drive.key + "/" + item.key).equals(uniqueId) || item.deleted || item.content == null) {
+                    continue;
+                }
+                byte[] bytes = String.valueOf(item.version).equals(version) ? item.content : null;
+                for (Version previous : item.previous) {
+                    if (String.valueOf(previous.number()).equals(version)) {
+                        bytes = previous.content();
+                    }
+                }
+                if (bytes != null && download(drive, item, Long.parseLong(version))
+                        .endsWith("tempauth=" + request.query("tempauth"))) {
+                    return new Answer(200, "application/octet-stream", bytes, Duration.ZERO);
                 }
             }
         }
         return new Answer(404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8), Duration.ZERO);
     }
 
-    // a delta: the whole drive (no token, or e<upto>-<offset>), or the changes since a delta link (d<since>,
+    // a delta: the whole drive or list (no token, or e<upto>-<offset>), or the changes since a delta link (d<since>,
     // c<since>-<upto>-<offset>) or a time
-    private Answer delta(Drive drive, String token) {
+    private Answer delta(String base, List<Entry> all, Changes changes, String token) {
         long since;
         long upto;
         int offset = 0;
@@ -563,7 +1024,7 @@ public final class GraphTenant {
         if (token == null) {
             whole = true;
             since = 0;
-            upto = drive.seq;
+            upto = changes.seq;
         } else if (token.startsWith("e")) {
             String[] at = token.substring(1).split("-");
             whole = true;
@@ -572,11 +1033,11 @@ public final class GraphTenant {
             offset = Integer.parseInt(at[1]);
         } else if (token.startsWith("d")) {
             if (forgetDeltaLinks) {
-                return resync(drive);
+                return resync(base);
             }
             whole = false;
             since = Long.parseLong(token.substring(1));
-            upto = drive.seq;
+            upto = changes.seq;
         } else if (token.startsWith("c")) {
             String[] at = token.substring(1).split("-");
             whole = false;
@@ -591,48 +1052,48 @@ public final class GraphTenant {
                 return error(400, "invalidRequest");
             }
             if (refuseTimes) {
-                return resync(drive);
+                return resync(base);
             }
             whole = false;
             since = 0;
-            for (int n = 0; n < drive.changes.size(); n++) {
-                if (drive.changes.get(n).isBefore(time)) {
+            for (int n = 0; n < changes.at.size(); n++) {
+                if (changes.at.get(n).isBefore(time)) {
                     since = n + 1L;
                 }
             }
-            upto = drive.seq;
+            upto = changes.seq;
         }
         long from = since;
         long to = upto;
-        Predicate<Item> listed = whole
-                ? item -> item.created <= to && !(item.deleted && item.changed <= to)
-                : item -> item.changed > from && item.changed <= to;
-        List<Item> items = drive.items.values().stream().filter(listed)
-                .sorted(whole ? (a, b) -> Long.compare(a.created, b.created)
-                        : (a, b) -> Long.compare(a.changed, b.changed)).toList();
-        items = given(items);
-        List<ObjectNode> page = items.stream().skip(offset).limit(pageSize).map(item -> item.json(drive)).toList();
-        String base = graph + "/drives/" + drive.id + "/root/delta?token=";
+        Predicate<Entry> listed = whole
+                ? entry -> entry.created() <= to && !(entry.deleted() && entry.changed() <= to)
+                : entry -> entry.changed() > from && entry.changed() <= to;
+        List<Entry> entries = given(base, all.stream().filter(listed)
+                .sorted(whole ? Comparator.comparingLong(Entry::created) : Comparator.comparingLong(Entry::changed))
+                .toList());
+        List<ObjectNode> page = entries.stream().skip(offset).limit(pageSize).map(entry -> entry.json().get())
+                .toList();
+        String link = base + "?token=";
         int next = offset + pageSize;
         ObjectNode json = JSON.createObjectNode();
         json.put("@odata.context", graph + "/$metadata#Collection(driveItem)");
         ArrayNode value = json.putArray("value");
         page.forEach(value::add);
-        if (next < items.size()) {
-            json.put("@odata.nextLink", base + (whole ? "e" + to + "-" + next : "c" + from + "-" + to + "-" + next));
+        if (next < entries.size()) {
+            json.put("@odata.nextLink", link + (whole ? "e" + to + "-" + next : "c" + from + "-" + to + "-" + next));
         } else {
-            json.put("@odata.deltaLink", base + "d" + to);
+            json.put("@odata.deltaLink", link + "d" + to);
         }
         return json(200, json);
     }
 
-    // the items of a delta with each one given again on the page after its own
-    private List<Item> given(List<Item> items) {
-        List<Item> given = new ArrayList<>(items);
-        for (Item item : items) {
-            if (again.contains(item.id())) {
-                int at = given.indexOf(item);
-                given.add(Math.min(given.size(), (at / pageSize + 1) * pageSize), item);
+    // the entries of a delta with each one given again on the page after its own
+    private List<Entry> given(String base, List<Entry> entries) {
+        List<Entry> given = new ArrayList<>(entries);
+        for (Entry entry : entries) {
+            if (again.contains(base + entry.id())) {
+                int at = given.indexOf(entry);
+                given.add(Math.min(given.size(), (at / pageSize + 1) * pageSize), entry);
             }
         }
         return given;
@@ -657,8 +1118,8 @@ public final class GraphTenant {
         return sites.values().stream().filter(site -> site.id.equals(id)).findFirst().orElse(null);
     }
 
-    private Answer resync(Drive drive) {
-        location.set(graph + "/drives/" + drive.id + "/root/delta");
+    private Answer resync(String base) {
+        location.set(base);
         ObjectNode json = JSON.createObjectNode();
         ObjectNode error = json.putObject("error");
         error.put("code", "resyncChangesApplyDifferences");

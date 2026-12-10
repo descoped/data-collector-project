@@ -93,6 +93,34 @@ public final class Graph {
      */
     public List<Listed> list(String url, String what) throws InterruptedException {
         List<Listed> listed = new ArrayList<>();
+        pages(url, what, listed::addAll);
+        return listed;
+    }
+
+    /**
+     * What a walk does with each page of a listing.
+     */
+    @FunctionalInterface
+    public interface Page {
+        /**
+         * Takes the elements of a page.
+         *
+         * @param listed the elements, in Graph's order
+         * @throws InterruptedException when the run was stopped
+         */
+        void page(List<Listed> listed) throws InterruptedException;
+    }
+
+    /**
+     * A listing read to its end, page by page, by its {@code @odata.nextLink}s, each page given as it comes: so a
+     * listing of any length is never held whole.
+     *
+     * @param url  the first page
+     * @param what what is listed, for a failure: {@code the pages of a site}
+     * @param each what is done with each page
+     * @throws InterruptedException when the run was stopped
+     */
+    public void pages(String url, String what, Page each) throws InterruptedException {
         String next = url;
         while (next != null) {
             Answer page = get(next);
@@ -100,12 +128,13 @@ public final class Graph {
                 throw failed(Codes.REFUSED, what, page);
             }
             JsonNode json = json(page);
+            List<Listed> listed = new ArrayList<>();
             for (JsonNode resource : json.path("value")) {
                 listed.add(new Listed(resource, page));
             }
+            each.page(listed);
             next = text(json, NEXT_LINK);
         }
-        return listed;
     }
 
     /**

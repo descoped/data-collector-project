@@ -1,4 +1,4 @@
-specification SHAREPOINT "Every site, document library and file the collector app can read in SharePoint Online" {
+specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
   uses api 1, auth 1, sharepoint 1
   topic "sharepoint-${tenant}"
   // the tenant's id, a GUID, which the task gives: PUT /tasks?tenant=...
@@ -15,6 +15,7 @@ specification SHAREPOINT "Every site, document library and file the collector ap
       budget 1250 per 1m
       budget 1200000 per 24h
       cost 1 for get "/v1.0/drives/*/items/*/content"
+      cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
       cost 2
     }
   }
@@ -31,6 +32,9 @@ specification SHAREPOINT "Every site, document library and file the collector ap
     auth entra
     sites all
     drives all
+    lists all
+    site-pages all
     files up to 2048 MB
+    versions latest
   }
 }

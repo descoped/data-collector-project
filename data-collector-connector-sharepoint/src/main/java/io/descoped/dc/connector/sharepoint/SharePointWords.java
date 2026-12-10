@@ -25,7 +25,10 @@ import static io.descoped.dc.api.grammar.Part.slot;
  *   auth entra
  *   sites all except personal              (or: sites "https://contoso.sharepoint.com/sites/hr", ...)
  *   drives all                             (or: drives none, drives Documents, "Shared Documents")
+ *   lists all                              (or: lists none, lists Announcements, "Team Tasks")
+ *   site-pages all                         (or: site-pages none)
  *   files up to 200 MB                     (or: files none)
+ *   versions latest                        (or: versions all)
  * }
  * </pre>
  */
@@ -53,23 +56,39 @@ final class SharePointWords {
                         choice(List.of(List.of(keyword("all")), List.of(keyword("none")),
                                 List.of(repeat(slot("drive", SlotKind.DATA_NAME, "drive")))))).once()
                         .withDefault("all"),
+                Word.of("lists", NAME, "lists", 1, "The lists of each site that are read, by name, each with its"
+                                + " items: neither a document library, which is a drive, nor the library of the"
+                                + " site's pages.",
+                        choice(List.of(List.of(keyword("all")), List.of(keyword("none")),
+                                List.of(repeat(slot("list", SlotKind.DATA_NAME, "list")))))).once()
+                        .withDefault("all"),
+                Word.of("site-pages", NAME, "site-pages", 1, "Whether each site's pages are read, each with its"
+                                + " canvas layout: its sections, columns and web parts.",
+                        choice(List.of(List.of(keyword("all")), List.of(keyword("none"))))).once()
+                        .withDefault("all"),
                 Word.of("files", NAME, "content", 2, "Which files' content is stored: a file above the most gets a"
                                 + " record content-skipped; a file larger than one message of the store is stored"
                                 + " in parts.",
                         choice(List.of(List.of(keyword("none")), List.of(keyword("up"), keyword("to"),
                                 slot("most", SlotKind.NUMBER, "most megabytes"), keyword("MB"))))).once()
-                        .withDefault("every file").withCodes(Codes.OUT_OF_RANGE));
+                        .withDefault("every file").withCodes(Codes.OUT_OF_RANGE),
+                Word.of("versions", NAME, "versions", 2, "Whether each file's previous versions are stored beside"
+                                + " its content: the list of its versions, and the bytes of each previous version"
+                                + " new to the pass.",
+                        choice(List.of(List.of(keyword("latest")), List.of(keyword("all"))))).once()
+                        .withDefault("latest"));
         List<Code> codes = List.of(
                 new Code(Codes.NOT_A_SITE, "A listed site is not an https URL with a host and no query or fragment."),
                 new Code(Codes.SITE_TWICE, "A site listed twice."),
                 new Code(Codes.OUT_OF_RANGE, "A number of megabytes of the line files that is 0 or above "
                         + MOST_MB + "."),
-                new Code(Codes.RESYNC, "Graph refused a drive's delta link and the changes since a time: the"
-                        + " drive is listed again from its start."),
+                new Code(Codes.RESYNC, "Graph refused a drive's delta link and the changes since a time, or a"
+                        + " list's delta link: the drive or the list is listed again from its start."),
                 new Code(Codes.SITES_ALL_REFUSED, "Graph refused the listing of every site (403): the app may read"
                         + " only the sites it was granted, which the text lists."),
                 new Code(Codes.SITE_NOT_FOUND, "Graph answered a listed site with 404."),
-                new Code(Codes.NO_LINK, "A page of a drive's delta has neither a next link nor a delta link."),
+                new Code(Codes.NO_LINK, "A page of a drive's or a list's delta has neither a next link nor a delta"
+                        + " link."),
                 new Code(Codes.REFUSED, "Graph answered what the walk cannot go on from."),
                 new Code(Codes.NOT_JSON, "Graph answered with what is not JSON."));
         return new FeatureGrammar(blocks, words, List.of(new Taken(TakenWord.AUTH, NAME, 0)), codes);
