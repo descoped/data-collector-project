@@ -578,10 +578,22 @@ host the run reaches:
 | `busy when status n` | A status the source answers to say it is busy, besides `429` and `503`. |
 | `blocked when status n` | A status that means the source has blocked dc. |
 | `blocked when body under n KB` | A `2xx` answer smaller than that is a block page, not content. |
+| `budget n per window` | The host's quota: at most `n` units in any window of that length, or with `fixed` in each window from midnight UTC. |
+| `cost n ...` | What a request costs of the budgets, 1 without a line: fixed, per item of the answer, or the number the answer gives. |
 
 The caps are never passed, whatever the limiter learns. A text cannot call a `2xx`, a `3xx`, a `401`, a `404` or a
 `410` busy or blocked, since dc reads those itself, and `busy when` does not name `429` or `503`, which are busy
 already.
+
+### When a host has a quota
+
+Many APIs allow so many requests, or points, in an hour or a day. A `budget` says so, and dc then counts what every
+task on the host spends, also across restarts. It spends the units evenly over the window, and a request whose units
+are spent waits for them, at most `data.collector.limits.budget-wait` (1 hour). A request that would wait longer
+fails, and the task's work on that host ends. When the source says what is left and when it renews (`left from
+header`, `renews from header`), dc holds to the lower of its own count and the source's. A `429` or `503` whose
+`Retry-After` is longer than `data.collector.http.retry-after.max`, from a host with a budget, holds the budget until
+then instead of failing the request. The [language](../language/api.md#budgets-and-costs) has the details.
 
 ### When a host is busy
 

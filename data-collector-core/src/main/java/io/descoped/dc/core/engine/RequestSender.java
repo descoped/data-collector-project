@@ -7,10 +7,13 @@ import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
@@ -27,6 +30,7 @@ import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.limits.Answer;
+import io.descoped.dc.core.limits.BudgetHeaders;
 import io.descoped.dc.core.limits.HostBlockedException;
 import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
@@ -1380,6 +1384,15 @@ public final class RequestSender {
                         + " for a longer wait than a renewal of " + refreshing.used() + " may"
                         + " wait (" + Renewals.LONGEST_WAIT.toSeconds() + " seconds), so the login fails");
             }
+            if (told != null && told.compareTo(settings.retryAfterMax()) > 0 && limits.budgeted(finalUrl)) {
+                // the source's word that its quota is spent: the host's budget is held until then, and the next
+                // attempt waits for it at the limiter, within data.collector.limits.budget-wait
+                if (LOG.isInfoEnabled()) {
+                    LOG.info("The source answered {} with a Retry-After past the longest pause: its budget is held"
+                            + " until then: {}", status, Masking.url(prepared.shown(request.url())));
+                }
+                return Duration.ZERO;
+            }
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
                 noMoreAttempts = true;
                 RuntimeException refusal = null;
@@ -1710,7 +1723,7 @@ public final class RequestSender {
             }
             RunLimits.Pass pass;
             try {
-                pass = limits.enter(hop.url());
+                pass = limits.enter(hop.url(), hop.method().name());
                 lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1760,6 +1773,7 @@ public final class RequestSender {
                 }
                 Answer answer = outcome(response, sending, hop);
                 pass.answered(answer);
+                readBudgets(pass, response);
                 if (answer.outcome() == Outcome.BLOCKED) {
                     // a block page is not the source's content: the request fails, and is not tried again
                     noMoreAttempts = true;
@@ -1767,6 +1781,65 @@ public final class RequestSender {
                 }
                 return response;
             }
+        }
+
+        // what an answer says of its host's budgets: what its cost line reads of it, and the source's word on each
+        // budget the text declares. A login's answer is never read, and what cannot be read adds nothing: reading a
+        // cost never fails a request
+        private void readBudgets(RunLimits.Pass pass, Response response) {
+            Cost line = pass.cost();
+            boolean reads = line != null && line.reading() != null;
+            if (prepared.ofALogin || statusless || !reads && pass.budgets().isEmpty()) {
+                return;
+            }
+            Map<String, List<String>> headers = response.headers().asMap();
+            long added = 0;
+            if (reads) {
+                try {
+                    added = added(line, response, headers);
+                } catch (RuntimeException e) {
+                    LOG.debug("The cost of an answer could not be read ({}): it adds nothing",
+                            e.getClass().getSimpleName());
+                }
+            }
+            Instant now = Instant.now();
+            List<RunLimits.BudgetWord> words = new ArrayList<>();
+            for (UnitBudget budget : pass.budgets()) {
+                Long left = budget.left() == null ? null : BudgetHeaders.number(headers, budget.left());
+                Instant renews = budget.renews() == null ? null : BudgetHeaders.renews(headers, budget.renews(), now);
+                if (left != null || renews != null) {
+                    words.add(new RunLimits.BudgetWord(budget, left, renews));
+                }
+            }
+            pass.read(added, words);
+        }
+
+        // the units an answer adds to the cost of its attempt: so many for each item, or the whole number it gives,
+        // less the cost spent before it was sent
+        private long added(Cost line, Response response, Map<String, List<String>> headers) {
+            return switch (line.reading()) {
+                case Cost.PerItem(var units, var split) -> (long) units * queries.items(split, document(response),
+                        Map.of()).size();
+                case Cost.Told(Cost.HeaderNumber(var header)) -> {
+                    Long told = BudgetHeaders.number(headers, HeaderRead.of(header));
+                    yield told == null ? 0 : told - line.units();
+                }
+                case Cost.Told(Cost.BodyNumber(var query)) -> {
+                    Doc document = document(response);
+                    Object told = queries.value(query, document, document, Map.of());
+                    long units = switch (told) {
+                        case Number number -> number.longValue();
+                        case String text -> Long.parseLong(text.strip());
+                        case null, default -> line.units();
+                    };
+                    yield units < 0 ? 0 : units - line.units();
+                }
+            };
+        }
+
+        private static Doc document(Response response) {
+            byte[] body = response.body() == null ? new byte[0] : response.body();
+            return Doc.response(body, DocumentKind.of(FetchedResponse.contentType(response), body));
         }
 
         // the address of each hop checked before it is sent, the first included: a host the text names is the

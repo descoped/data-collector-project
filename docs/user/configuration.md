@@ -375,6 +375,7 @@ text of a specification sets the caps of its hosts, and these keys are the opera
 | `data.collector.limits.block-cool-down` | `PT15M` | How long a [block](../glossary.md#block) fails the requests to its host. | `PT1H` |
 | `data.collector.limits.wait-for-block` | `false` | `true` makes an attempt to a blocked host wait until the cool-down ends, in place of failing at once. A run's last block fails it whatever this says. | `true` |
 | `data.collector.limits.blocks-per-run` | `2` | The blocks of a host a run meets that end its work on that host, 1 or more. | `1` |
+| `data.collector.limits.budget-wait` | `PT1H` | The longest a request waits for the units of a host's [budget](../language/api.md#budgets-and-costs) to come free. One that would wait longer fails, and ends the run's work on that host. | `PT6H` |
 | `data.collector.limits.forget` | `P7D` | How long after its last block the ceiling a block left rises again. Above zero. | `P1D` |
 | `data.collector.limits.idle` | `PT10M` | How long a host that no run uses keeps its gate before it is dropped from memory. | `PT30M` |
 

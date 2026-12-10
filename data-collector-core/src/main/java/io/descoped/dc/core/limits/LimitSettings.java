@@ -19,24 +19,37 @@ import java.util.Objects;
  * @param blocksPerRun the blocks of a host a run meets that end its work on the host: from then every attempt of the
  *                     run to the host fails at once, while other runs probe it after the cool-down
  *                     ({@code data.collector.limits.blocks-per-run})
+ * @param budgetWait   the longest an attempt waits for the units of a host's budget to come free: one that would wait
+ *                     longer ends the run's work on the host ({@code data.collector.limits.budget-wait})
  */
-public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlock, int blocksPerRun) {
+public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlock, int blocksPerRun,
+                            Duration budgetWait) {
+
+    /**
+     * The longest wait for a budget's units when the configuration sets none: an hour.
+     */
+    public static final Duration BUDGET_WAIT = Duration.ofHours(1);
 
     /**
      * dc's settings: the standard constants, 10 minutes idle, no wait for a block, and a run's second block of a host
      * ends its work there (the host limiter plan, section 3: a block lasts hours, and pressing on makes it longer).
      */
-    public static final LimitSettings STANDARD = new LimitSettings(Defaults.STANDARD, Duration.ofMinutes(10), false, 2);
+    public static final LimitSettings STANDARD = new LimitSettings(Defaults.STANDARD, Duration.ofMinutes(10), false, 2,
+            BUDGET_WAIT);
 
     /**
      * Checks the settings.
      *
      * @throws NullPointerException     when a part is {@code null}
-     * @throws IllegalArgumentException when the idle time is negative, or the blocks per run under 1
+     * @throws IllegalArgumentException when the idle time or the budget wait is negative, or the blocks per run under 1
      */
     public LimitSettings {
         Objects.requireNonNull(defaults, "defaults");
         Objects.requireNonNull(idle, "idle");
+        Objects.requireNonNull(budgetWait, "budgetWait");
+        if (budgetWait.isNegative()) {
+            throw new IllegalArgumentException("The longest wait for a budget is not negative: " + budgetWait);
+        }
         if (idle.isNegative()) {
             throw new IllegalArgumentException("The idle time of a host is not negative: " + idle);
         }
@@ -69,7 +82,18 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
                         positive(retryAfterMax), cuts.noise()),
                 new Defaults.Blocks(blocks.refusals(), positive(coolDown), forget),
                 standard.baselines(), standard.retries(), standard.jitter());
-        return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun);
+        return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun, BUDGET_WAIT);
+    }
+
+    /**
+     * These settings with another longest wait for a budget's units.
+     *
+     * @param wait the wait, zero or more
+     * @return the settings
+     * @throws IllegalArgumentException when the wait is negative
+     */
+    public LimitSettings withBudgetWait(Duration wait) {
+        return new LimitSettings(defaults, idle, waitForBlock, blocksPerRun, wait);
     }
 
     /**

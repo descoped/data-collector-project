@@ -1,6 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.limits.StoredHost;
+import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.observer.LimitWindow;
 
 import java.time.Duration;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.Condition;
@@ -62,6 +64,8 @@ final class Gate {
     private final Clocks clocks;
     private final Controller controller;
     private final ReentrantLock lock = new ReentrantLock();
+    // the host's budgets, under the lock
+    private final Spending spending = new Spending();
     // held while what the gate learned is written: the writes of one gate are in the order they were taken
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
@@ -160,11 +164,12 @@ final class Gate {
      * @param settings its settings
      * @param tell     what the gate decided, to be told outside its lock
      */
-    void register(Object run, Caps caps, int places, LimitSettings settings, List<Change> tell) {
+    void register(Object run, HostRules rules, int places, LimitSettings settings, List<Change> tell) {
         lock.lock();
         try {
-            runs.put(run, new RunOnHost(caps, Math.max(1, places), settings));
+            runs.put(run, new RunOnHost(rules.caps(), rules.budgets(), Math.max(1, places), settings));
             applyCaps(tell);
+            applyBudgets();
             windows(tell);
         } finally {
             lock.unlock();
@@ -206,6 +211,7 @@ final class Gate {
         try {
             if (runs.remove(run) != null) {
                 applyCaps(tell);
+                applyBudgets();
             }
             windows(tell);
             if (runs.isEmpty() && inFlight == 0) {
@@ -227,6 +233,25 @@ final class Gate {
      *                              attempt does not wait it out
      */
     Admission enter(Object run, List<Change> tell) throws InterruptedException {
+        return enter(run, Spending.Charge.ONE, tell);
+    }
+
+    /**
+     * Waits for a place, a start time and the units of the host's budgets the attempt costs, in the order the attempts
+     * came. The first in line that the budgets hold back waits for its units to come free, or for the answers in
+     * flight to give back what they hold, within the run's {@link LimitSettings#budgetWait()}; when they would come
+     * later, or never (its cost is above a budget), the run's work on the host ends.
+     *
+     * @param run    the run of the attempt, registered
+     * @param charge what the attempt costs
+     * @param tell   what the gate decided while it waited
+     * @return the admission of the attempt, which holds a place until {@link #release}
+     * @throws InterruptedException     when the thread is interrupted while it waits; it holds no place then
+     * @throws HostBlockedException     when the run met its last block of the host, or a block is in force and the
+     *                                  attempt does not wait it out
+     * @throws HostBudgetSpentException when the units would not come free within the run's wait, now or before
+     */
+    Admission enter(Object run, Spending.Charge charge, List<Change> tell) throws InterruptedException {
         lock.lockInterruptibly();
         Waiter me = new Waiter(lock.newCondition());
         waiting.addLast(me);
@@ -239,6 +264,9 @@ final class Gate {
                 windows(tell);
                 if (mine != null && mine.ended()) {
                     throw new HostBlockedException(host, blockWhy, true, null);
+                }
+                if (mine != null && mine.spent != null) {
+                    throw new HostBudgetSpentException(host, mine.spent);
                 }
                 Block block = decision.block();
                 boolean blocked = block != null && block.inForce(now);
@@ -256,6 +284,30 @@ final class Gate {
                     continue;
                 }
                 long at = startAt(now, blocked ? block.untilNanos() : now);
+                if (spending.budgeted()) {
+                    long wall = wall(now);
+                    Spending.Earliest earliest = spending.earliest(wall, charge);
+                    long wait = earliest.at() == Long.MAX_VALUE ? Long.MAX_VALUE : earliest.at() - wall;
+                    Duration most = mine == null ? LimitSettings.BUDGET_WAIT : mine.settings.budgetWait();
+                    if (wait == Long.MAX_VALUE || wait > most.toMillis()) {
+                        String what = spent(earliest.by());
+                        HostBudgetSpentException spent = new HostBudgetSpentException(host, what,
+                                wait == Long.MAX_VALUE ? null : Duration.ofMillis(wait));
+                        if (mine != null) {
+                            mine.spent = spent.getMessage();
+                        }
+                        tell.add(new Change.BudgetEnded(what));
+                        throw spent;
+                    }
+                    if (earliest.answers() && wait <= 0) {
+                        // only the answers in flight hold it back: it waits for one of them to give back its reserve
+                        me.condition.await();
+                        continue;
+                    }
+                    if (wait > 0) {
+                        at = later(at, now + Duration.ofMillis(wait).toNanos());
+                    }
+                }
                 if (at - now > 0) {
                     // it waits for its start time; woken before it (a new decision, a place given back) or when it
                     // came, it looks again, since the decision may have changed while it waited
@@ -267,8 +319,9 @@ final class Gate {
                 peak = Math.max(peak, inFlight);
                 lastStartNanos = now;
                 started = true;
+                Spending.Spend spend = spending.spend(wall(now), charge);
                 signalFirst();
-                return new Admission(now, inFlight, decision.generation());
+                return new Admission(now, inFlight, decision.generation(), spend);
             }
         } catch (InterruptedException | RuntimeException e) {
             if (waiting.remove(me)) {
@@ -305,10 +358,43 @@ final class Gate {
      * @param tell      what the gate decided
      */
     void release(Object run, Admission admission, Answer answer, List<Change> tell) {
+        release(run, admission, answer, null, tell);
+    }
+
+    /**
+     * Gives a place back, tells the controller the answer when there is one, and takes in what the answer says of the
+     * host's budgets: the units it adds to the attempt's cost, and the source's word on what is left and when a budget
+     * renews. On a host with a budget, a {@code Retry-After} longer than the longest pause is the source's word that
+     * its quota is spent: it holds every start until then, and the controller reads the answer as no word on how much
+     * the host takes at once, so it does not cut.
+     *
+     * @param run       the run of the attempt
+     * @param admission the admission of the attempt
+     * @param answer    its answer, or {@code null} when it was given up without one
+     * @param reading   what its answer says of the budgets, or {@code null} for nothing
+     * @param tell      what the gate decided
+     */
+    void release(Object run, Admission admission, Answer answer, Reading reading, List<Change> tell) {
         lock.lock();
         try {
             inFlight--;
             long now = clocks.now();
+            long wall = wall(now);
+            if (answer == null) {
+                spending.givenUp(admission.spend());
+            } else {
+                spending.answered(wall, admission.spend(), reading == null ? 0 : reading.added());
+                if (reading != null) {
+                    for (Word word : reading.words()) {
+                        spending.said(wall, word.key(), word.left(), word.renews());
+                    }
+                }
+            }
+            if (answer != null && spending.budgeted() && answer.outcome() == Outcome.BUSY_TOLD
+                    && answer.retryAfter().isPresent() && answer.retryAfter().get().compareTo(longestPause(run)) > 0) {
+                spending.hold(wall + answer.retryAfter().get().toMillis());
+                answer = Answer.of(Outcome.OTHER, answer.why() + ", the source's quota");
+            }
             if (answer != null) {
                 Block before = decision.block();
                 Sample sample = new Sample(admission.startNanos(), later(admission.startNanos(), now),
@@ -792,8 +878,83 @@ final class Gate {
      * @param startNanos when it started
      * @param inFlight   the attempts in flight then
      * @param generation the generation then
+     * @param spend      what it spent of the host's budgets
      */
-    record Admission(long startNanos, int inFlight, long generation) {
+    record Admission(long startNanos, int inFlight, long generation, Spending.Spend spend) {
+    }
+
+    /**
+     * What an answer says of the host's budgets.
+     *
+     * @param added the units it adds to the attempt's cost, or below zero for units it gives back
+     * @param words the source's word on its budgets
+     */
+    record Reading(long added, List<Word> words) {
+
+        /**
+         * Checks the reading.
+         *
+         * @throws NullPointerException when the words are {@code null}
+         */
+        Reading {
+            words = List.copyOf(words);
+        }
+    }
+
+    /**
+     * The source's word on one budget.
+     *
+     * @param key    the budget's window
+     * @param left   what it says is left, or {@code null}
+     * @param renews when it says the budget renews, in milliseconds since the epoch, or {@code null}
+     */
+    record Word(Spending.Key key, Long left, Long renews) {
+    }
+
+    // the budgets of the runs registered now, combined: of two of one window, the lower
+    private void applyBudgets() {
+        Map<Spending.Key, Long> units = new LinkedHashMap<>();
+        for (RunOnHost run : runs.values()) {
+            for (UnitBudget budget : run.budgets) {
+                units.merge(new Spending.Key(budget.window(), budget.fixed()), (long) budget.units(), Math::min);
+            }
+        }
+        spending.rules(units, wall(clocks.now()));
+        signalFirst();
+    }
+
+    /**
+     * Whether a run declares a budget of the host now.
+     *
+     * @return {@code true} when one does
+     */
+    boolean budgeted() {
+        lock.lock();
+        try {
+            return spending.budgeted();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // a monotonic time on the wall clock, in milliseconds since the epoch
+    private long wall(long now) {
+        return clocks.wallOf(now).toEpochMilli();
+    }
+
+    // the longest pause a Retry-After gives, by the settings of the run, or dc's
+    private Duration longestPause(Object run) {
+        RunOnHost mine = runs.get(run);
+        return (mine == null ? Defaults.STANDARD : mine.settings.defaults()).cuts().retryAfterMax();
+    }
+
+    // what is spent, in words: the budget that holds an attempt back, or the source's quota a Retry-After told
+    private static String spent(Spending.Key by) {
+        if (by == null) {
+            return "its quota, which a Retry-After told,";
+        }
+        return "its budget per " + by.window().toString().substring(2).toLowerCase(java.util.Locale.ROOT)
+                + (by.fixed() ? " fixed" : "");
     }
 
     /**
@@ -838,18 +999,30 @@ final class Gate {
          */
         record Window(LimitWindow window) implements Change {
         }
+
+        /**
+         * The run's work on the host ended: its units of a budget would not come free in time.
+         *
+         * @param what what is spent, in words
+         */
+        record BudgetEnded(String what) implements Change {
+        }
     }
 
     // a run registered on the host: its caps, places and settings, and the blocks of the host that started while it was
     private static final class RunOnHost {
         // under the gate's lock: a crawl's crawl-delay changes them
         private Caps caps;
+        private final List<UnitBudget> budgets;
         private final int places;
         private final LimitSettings settings;
         private int blocks;
+        // why a budget ended the run's work on the host, the message that said so; null while it has not
+        private String spent;
 
-        RunOnHost(Caps caps, int places, LimitSettings settings) {
+        RunOnHost(Caps caps, List<UnitBudget> budgets, int places, LimitSettings settings) {
             this.caps = caps;
+            this.budgets = budgets;
             this.places = places;
             this.settings = settings;
         }

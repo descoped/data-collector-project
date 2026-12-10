@@ -357,7 +357,8 @@ that the source is busy. dc then waits before the next attempt, in place of the 
 - With a `Retry-After` header, in whole seconds or as an HTTP date, the host is paused until then. No request of any
   run starts to the host before that time, and the next attempt waits for it. A wait longer than
   `data.collector.http.retry-after.max` (5 minutes) fails the request at once, with a message that names that key.
-  The host is still paused for that longest wait, since the host asked for one.
+  The host is still paused for that longest wait, since the host asked for one. From a host with a
+  [budget](#budgets-and-costs), such a wait holds the budget instead, and the request waits for it.
 - Without `Retry-After`, the request backs off. The wait after the first attempt is at most
   `data.collector.http.backoff.first` (1 second), and it doubles after each later attempt, up to
   `data.collector.http.backoff.max` (1 minute). Each wait is a random time between none and that most (full jitter),
@@ -1493,6 +1494,7 @@ These keys of the server's configuration change how a specification runs. A text
 | `data.collector.limits.block-cool-down` | how long a block of a host lasts |
 | `data.collector.limits.wait-for-block` | whether a request to a blocked host waits for the cool-down instead of failing at once |
 | `data.collector.limits.blocks-per-run` | the blocks of a host that end a run's work on it |
+| `data.collector.limits.budget-wait` | the longest a request waits for the units of a host's budget |
 | `data.collector.limits.idle` | how long the limiter keeps a host that no run uses in memory |
 | `data.collector.limits.forget` | how long after a host's last block the ceiling it left holds |
 | `data.collector.http.user-agent`, `data.collector.http.contact` | the `User-Agent` dc adds |

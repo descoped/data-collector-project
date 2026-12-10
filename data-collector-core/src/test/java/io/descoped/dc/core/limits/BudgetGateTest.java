@@ -1,0 +1,165 @@
+package io.descoped.dc.core.limits;
+
+import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.UnitBudget;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/*
+ * The budgets of a host as the runs on it meet them through RunLimits, on plain values: the units are the host's,
+ * shared by its runs, the lower budget of one window holds, a cost line gives what an attempt spends, the source's
+ * word lowers what is left, a long Retry-After holds the budget without a cut, and a wait longer than budget-wait ends
+ * the run's work on the host. Each budget-wait is short and each budget long, so nothing here waits.
+ */
+class BudgetGateTest {
+
+    private static final String URL = GateTest.URL;
+    private static final String HOST = GateTest.HOST;
+    private static final LimitSettings SHORT_WAIT = LimitSettings.STANDARD.withBudgetWait(Duration.ofMillis(100));
+
+    private static RunLimits run(HostLimiters registry, List<UnitBudget> budgets, List<Cost> costs,
+                                 LimitSettings settings, HostEvents events) {
+        return RunLimits.of(registry, Map.of(HOST, new HostRules(Caps.NONE, null, Signals.NONE, budgets, costs)), 4,
+                settings, events);
+    }
+
+    private static UnitBudget perMinute(int units) {
+        return new UnitBudget(units, Duration.ofMinutes(1), false, null, null);
+    }
+
+    private static void ok(RunLimits.Pass pass) {
+        pass.answered(Answer.of(Outcome.OK, "status 200"));
+        pass.close();
+    }
+
+    // a budget of 2 a minute spends 1 at once (its burst) and then one every 30 seconds: a second run on the host
+    // spends of the same count, so its attempt would wait past budget-wait, and its work on the host ends; every
+    // later attempt of it fails at once
+    @Test
+    void theUnitsAreTheHostsAndARunWhoseWaitIsTooLongEndsItsWorkThere() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits first = run(registry, List.of(perMinute(2)), List.of(), SHORT_WAIT, HostEvents.NONE);
+             RunLimits second = run(registry, List.of(perMinute(2)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            ok(first.enter(URL));
+            HostBudgetSpentException spent = assertThrows(HostBudgetSpentException.class, () -> second.enter(URL));
+            assertTrue(spent.getMessage().contains("data.collector.limits.budget-wait"), spent::getMessage);
+            assertTrue(spent.getMessage().contains("its budget per 1m"), spent::getMessage);
+            assertEquals(HOST, spent.host());
+            HostBudgetSpentException again = assertThrows(HostBudgetSpentException.class, () -> second.enter(URL));
+            assertEquals(spent.getMessage(), again.getMessage(), "a later request says why the work ended");
+            assertEquals(0, first.openPasses() + second.openPasses());
+        }
+    }
+
+    // a run that declares 600 a minute (a burst of 10) and one that declares 60 (a burst of 1) on one host: the lower
+    // holds, so a second attempt waits a second for its unit, past the short budget-wait
+    @Test
+    void theLowerBudgetOfOneWindowHolds() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits generous = run(registry, List.of(perMinute(600)), List.of(), SHORT_WAIT, HostEvents.NONE);
+             RunLimits strict = run(registry, List.of(perMinute(60)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            ok(strict.enter(URL));
+            assertThrows(HostBudgetSpentException.class, () -> generous.enter(URL));
+        }
+        HostLimiters alone = new HostLimiters();
+        try (RunLimits generous = run(alone, List.of(perMinute(600)), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            for (int i = 0; i < 10; i++) {
+                ok(generous.enter(URL));
+            }
+        }
+    }
+
+    // a cost line of 5 for one path: an attempt there spends 5 of a budget of 300 a minute (a burst of 5), so a second
+    // attempt anywhere waits for the rate clock; one above the budget never starts
+    @Test
+    void aCostLineGivesWhatAnAttemptSpends() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        List<Cost> costs = List.of(new Cost(5, null, "get", "/docs/*"), new Cost(400, null, null, "/huge"));
+        try (RunLimits limits = run(registry, List.of(perMinute(300)), costs, SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass pass = limits.enter(URL, "GET");
+            assertEquals(costs.getFirst(), pass.cost());
+            ok(pass);
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter("https://host.test/other", "GET"));
+        }
+        HostLimiters other = new HostLimiters();
+        try (RunLimits limits = run(other, List.of(perMinute(300)), costs, SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass post = limits.enter(URL, "POST");
+            assertNull(post.cost(), "the line is for get only");
+            ok(post);
+            HostBudgetSpentException huge = assertThrows(HostBudgetSpentException.class,
+                    () -> limits.enter("https://host.test/huge", "GET"));
+            assertTrue(huge.getMessage().contains("costs more units than the budget holds"), huge::getMessage);
+        }
+    }
+
+    // the source says nothing is left until it renews in an hour: the next attempt would wait past budget-wait. Said
+    // in a login's answer or not, the word is the caller's to read; the gate takes what it is told
+    @Test
+    void theSourcesWordLowersWhatIsLeft() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        UnitBudget budget = perMinute(6000);
+        try (RunLimits limits = run(registry, List.of(budget), List.of(), SHORT_WAIT, HostEvents.NONE)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(Answer.of(Outcome.OK, "status 200"));
+            pass.read(0, List.of(new RunLimits.BudgetWord(budget, 0L, Instant.now().plus(Duration.ofHours(1)))));
+            pass.close();
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+        }
+    }
+
+    // a 429 with a Retry-After of an hour, past the longest pause, from a host with a budget: the budget is held
+    // until then, so the next attempt would wait past budget-wait; the controller read no busy answer, so it neither
+    // cut the limit nor paused the host
+    @Test
+    void aLongRetryAfterHoldsTheBudgetWithoutACut() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        GateTest.Recorded events = new GateTest.Recorded();
+        try (RunLimits limits = run(registry, List.of(perMinute(6000)), List.of(), SHORT_WAIT, events)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofHours(1)),
+                    "status 429 with Retry-After"));
+            pass.close();
+            HostBudgetSpentException held = assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
+            assertTrue(held.getMessage().contains("its quota, which a Retry-After told, is spent"),
+                    held::getMessage);
+            assertEquals(List.of(), events.limits, "no cut");
+            assertEquals(List.of(), events.paused, "no pause");
+        }
+        HostLimiters unbudgeted = new HostLimiters();
+        GateTest.Recorded told = new GateTest.Recorded();
+        try (RunLimits limits = GateTest.run(unbudgeted, 4, LimitSettings.STANDARD, told)) {
+            RunLimits.Pass pass = limits.enter(URL);
+            pass.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofHours(1)),
+                    "status 429 with Retry-After"));
+            pass.close();
+            assertFalse(told.paused.isEmpty(), "without a budget the host is paused, as before");
+        }
+    }
+
+    // the paths of cost lines: * within a segment, ** the rest, the query never matched
+    @Test
+    void aCostLineMatchesItsPath() {
+        assertTrue(HostRules.matches("/v1/pages/*", "/v1/pages/7"));
+        assertFalse(HostRules.matches("/v1/pages/*", "/v1/pages/7/x"));
+        assertTrue(HostRules.matches("/v1/**", "/v1/pages/7/x"));
+        assertFalse(HostRules.matches("/v1/**", "/v2/pages"));
+        assertTrue(HostRules.matches("/v1/*/x", "/v1/a/x"));
+        assertTrue(HostRules.matches("/graphql", "/graphql"));
+        assertFalse(HostRules.matches("/graphql", "/graphql/x"));
+        HostRules rules = new HostRules(Caps.NONE, null, Signals.NONE, List.of(perMinute(10)),
+                List.of(new Cost(3, null, null, "/search")));
+        assertEquals(3, rules.cost("GET", "https://host.test/search?q=a").units());
+        assertNull(rules.cost("GET", "https://host.test/search/more"));
+    }
+}

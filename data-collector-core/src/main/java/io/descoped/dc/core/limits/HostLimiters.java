@@ -219,7 +219,7 @@ public final class HostLimiters {
                     gate = made(host, rules, places, settings, kept);
                     gates.put(host, gate);
                 }
-                gate.register(run, rules.caps(), places, settings, tell);
+                gate.register(run, rules, places, settings, tell);
                 dropped = dropIdleIfDue(settings.idle());
                 sweep = sweepDue();
             }
@@ -235,7 +235,7 @@ public final class HostLimiters {
         synchronized (this) {
             Gate gate = gates.get(host);
             if (gate != null) {
-                gate.register(run, rules.caps(), places, settings, tell);
+                gate.register(run, rules, places, settings, tell);
                 return gate;
             }
             awaitReleased(host);
@@ -263,7 +263,7 @@ public final class HostLimiters {
                     gate.renewed(first.share(), kept.orElse(null), 0, told);
                 }
             }
-            gate.register(run, rules.caps(), places, settings, tell);
+            gate.register(run, rules, places, settings, tell);
             dropped = dropIdleIfDue(settings.idle());
             sweep = sweepDue();
         }
@@ -883,8 +883,9 @@ public final class HostLimiters {
                 case Gate.Change.Pause(var lasts, var why) -> LOG.info("The host {} is paused for {} ms: {}", host,
                         lasts.toMillis(), why);
                 case Gate.Change.Blocked(var why, _) -> LOG.info("The host {} blocked dc: {}", host, why);
-                case Gate.Change.Window _ -> {
-                    // never on a renewal: the windows it ends wait in the controller for a run to tell them to
+                case Gate.Change.Window _, Gate.Change.BudgetEnded _ -> {
+                    // never on a renewal: the windows it ends wait in the controller for a run to tell them to, and a
+                    // budget ends a run's work only as an attempt of the run waits
                 }
             }
         }

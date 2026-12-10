@@ -6,9 +6,10 @@ import java.time.temporal.ChronoUnit;
 
 /**
  * A request to a host that has blocked dc: it is not sent while the block holds. The message names the host, why and
- * when the block ends, never a URL with its query, a header or a body.
+ * when the block ends, never a URL with its query, a header or a body. A request whose units of a budget of the host
+ * would not come free in time ends the run's work on the host the same way ({@link HostBudgetSpentException}).
  */
-public final class HostBlockedException extends RuntimeException {
+public sealed class HostBlockedException extends RuntimeException permits HostBudgetSpentException {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -32,6 +33,17 @@ public final class HostBlockedException extends RuntimeException {
         }
         super("The host " + host + " blocked dc (" + why + "): its requests are not sent while the block holds"
                 + holds);
+        this.host = host;
+    }
+
+    /**
+     * A request refused with a message of its own.
+     *
+     * @param host    the host, in lower case
+     * @param message the message, which names no URL with its query, header or body
+     */
+    protected HostBlockedException(String host, String message) {
+        super(message);
         this.host = host;
     }
 

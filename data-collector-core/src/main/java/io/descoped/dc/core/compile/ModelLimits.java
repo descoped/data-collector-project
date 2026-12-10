@@ -6,15 +6,18 @@ import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Multipart;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
@@ -36,7 +39,9 @@ import java.nio.charset.Charset;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -111,7 +116,72 @@ final class ModelLimits {
                 case Journey journey -> limits.journey(journey);
             }
         }
+        if (model.source() != null) {
+            for (Map.Entry<String, Limits> block : blocks(model.source()).entrySet()) {
+                List<Cost> costs = block.getValue().costs();
+                for (int i = 0; i < costs.size(); i++) {
+                    limits.costQuery(costQuery(costs.get(i)), block.getKey() + ".costs[" + i + "]");
+                }
+            }
+        }
         return List.copyOf(limits.diagnostics);
+    }
+
+    /**
+     * The blocks of limits of a source, by their field: {@code source.limits} and each
+     * {@code source.limitsFor[i].limits}.
+     *
+     * @param source the source
+     * @return the blocks, in the order written
+     */
+    static Map<String, Limits> blocks(Source source) {
+        Map<String, Limits> blocks = new LinkedHashMap<>();
+        if (source.limits() != null) {
+            blocks.put("source.limits", source.limits());
+        }
+        for (int i = 0; i < source.limitsFor().size(); i++) {
+            blocks.put("source.limitsFor[" + i + "].limits", source.limitsFor().get(i).limits());
+        }
+        return blocks;
+    }
+
+    /**
+     * The query a cost line reads its answer with.
+     *
+     * @param cost the line
+     * @return the query, or {@code null} when it reads none
+     */
+    static Query costQuery(Cost cost) {
+        return switch (cost.reading()) {
+            case Cost.PerItem perItem -> perItem.query();
+            case Cost.Told(Cost.BodyNumber number) -> number.query();
+            case null, default -> null;
+        };
+    }
+
+    // the query of a cost line: of a language the uses line names, which reads the answer, or the query before it;
+    // it has no address, and is reported at the cost line's field
+    private void costQuery(Query query, String field) {
+        if (!(query instanceof LanguageQuery language)) {
+            return;
+        }
+        QueryLanguage provider = uses.contains(language.language()) ? languages.find(language.language()) : null;
+        if (provider == null) {
+            error(SpecCodes.NOT_IN_USES, null, field, "A query in " + language.language() + ": "
+                    + features.whyNot(language.language(), Feature.Kind.QUERY_LANGUAGE));
+            return;
+        }
+        if (!provider.readsInput() && language.input() != null) {
+            error(LimitCodes.INPUT_NOT_TAKEN, null, field, "A " + language.language()
+                    + " query reads the current document and takes no input");
+        }
+        if (provider.readsInput() && language.input() == null) {
+            error(LimitCodes.INPUT_MISSING, null, field,
+                    "A " + provider.title() + " reads the result of a query before it, and has none");
+        }
+        if (language.input() != null) {
+            costQuery(language.input(), field);
+        }
     }
 
     private void error(String code, StepAddress address, String field, String message) {
