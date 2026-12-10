@@ -13,11 +13,10 @@ import java.util.Objects;
 /**
  * Every {@code secret 'name'} of a specification, with its place in the model: the components of its records by name,
  * a map's entries by key and a list's by index ({@code functions[page].headers[X-Key][0]}). The model is read whole,
- * each record by its components, so that no value a later record adds passes by unseen.
+ * each record by its components, whatever package it is in (a record of the model holds only texts, numbers, durations,
+ * constants, other records, lists and maps), so that no value a later record adds passes by unseen.
  */
 public final class SecretPlaces {
-
-    private static final String MODEL = Specification.class.getPackageName();
 
     private SecretPlaces() {
     }
@@ -67,7 +66,7 @@ public final class SecretPlaces {
                     walk(list.get(i), place + "[" + i + "]", places);
                 }
             }
-            case Record part when inModel(part) -> {
+            case Record part -> {
                 for (RecordComponent component : part.getClass().getRecordComponents()) {
                     walk(read(component, part), place.isEmpty() ? component.getName()
                             : place + "." + component.getName(), places);
@@ -77,12 +76,6 @@ public final class SecretPlaces {
                 // a text, a number, a duration or a constant holds no value
             }
         }
-    }
-
-    // a record of the model: of its root package or of the package of one of its features
-    private static boolean inModel(Record part) {
-        String packageName = part.getClass().getPackageName();
-        return packageName.equals(MODEL) || packageName.startsWith(MODEL + ".");
     }
 
     private static Object read(RecordComponent component, Record owner) {
