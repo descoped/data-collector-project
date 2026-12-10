@@ -124,6 +124,15 @@ public final class ConnectorProviders {
     }
 
     /**
+     * The providers, sorted by name.
+     *
+     * @return the providers
+     */
+    public List<ConnectorProvider> providers() {
+        return byName.values().stream().map(Provider::provider).toList();
+    }
+
+    /**
      * The words of a provider, as it gave them once.
      *
      * @param name the name of the provider

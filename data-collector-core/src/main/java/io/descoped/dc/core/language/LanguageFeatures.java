@@ -90,6 +90,22 @@ public final class LanguageFeatures {
     }
 
     /**
+     * The features of the installed providers, with more connectors beside the installed ones, made anew: a
+     * connector's tests check its words beside dc's with it.
+     *
+     * @param connectors the connectors to add
+     * @return the features
+     * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
+     *                               one language
+     */
+    public static LanguageFeatures installedWith(List<ConnectorProvider> connectors) {
+        List<ConnectorProvider> all = new ArrayList<>(ConnectorProviders.installed().providers());
+        all.addAll(connectors);
+        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed(),
+                FetcherProviders.installed(), ConnectorProviders.of(all));
+    }
+
+    /**
      * Checks that the providers can be the features of the language together, by the rules {@link #installed()} reads
      * them with, and that each feature's document can be written. Nothing is installed: the server checks the
      * providers of a plug-in with dc's own before it installs them.

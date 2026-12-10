@@ -45,6 +45,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   of a broken provider (`connector.unknown-code`, `connector.unknown-line`). dc does not run a connector yet: the
   check refuses each (`connector.not-built`), and a dry run refuses one. The test connector `catalog 1` is in
   data-collector-testutils.
+- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
+  accepted beside dc's, its document, texts that use every word and print back to themselves, its codes, conflicts
+  refused, secrets and settings kept dc's, no value in a message or a log, a minor that only adds, and no other text
+  changed. `SpecificationCheck.language(connectors)` gives the language with more connectors beside the installed
+  ones, so their words are checked before they are installed.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its

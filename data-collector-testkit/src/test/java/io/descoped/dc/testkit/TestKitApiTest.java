@@ -2,6 +2,7 @@ package io.descoped.dc.testkit;
 
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.contract.ConnectorGrammarContract;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class TestKitApiTest {
 
     static final List<Class<?>> API = List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
-            StreamGuarantees.class);
+            StreamGuarantees.class, ConnectorGrammarContract.class);
 
     static final List<String> PACKAGES = List.of("java.", "io.descoped.dc.api.", "io.descoped.dc.core.executor.",
             "io.descoped.dc.testkit.");

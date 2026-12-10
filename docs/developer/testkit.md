@@ -469,7 +469,7 @@ such as shared host limiters and a resolver of its own. [The build](build.md) de
 
 ## What is stable
 
-The package `io.descoped.dc.testkit` is stable: from the first SDK release a minor version only adds to it, and a
+The packages `io.descoped.dc.testkit` and `io.descoped.dc.testkit.contract` are stable: from the first SDK release a minor version only adds to it, and a
 removal or a change needs a major. The types of testutils that a case gives a test are stable in the same way, and
 each says so in its Javadoc:
 
@@ -480,12 +480,15 @@ each says so in its Javadoc:
 | `RefusingContentStore` | `io.descoped.dc.test.content` |
 | `TestServer`, `TestServerExtension`, `TestUriResolver` | `io.descoped.dc.test.server` |
 
-The contracts of the plug-ins (`io.descoped.dc.test.contract`) are described in [writing plug-ins](plugins.md). The
+The contracts of the plug-ins (`io.descoped.dc.test.contract`, and `io.descoped.dc.testkit.contract` for those
+that read, print and check texts with dc, such as `ConnectorGrammarContract`) are described in
+[writing plug-ins](plugins.md). The
 rest of testutils is what dc's own tests need, such as the simulated web site, the scripted OAuth issuer and the
 scripted browsers, and may change in any version. A case for a crawl or a journey that uses them, as the sample's
 `JourneyOAuthTest` does, depends on types that are not stable.
 
-`TestKitApiTest` holds the kit's signatures. Every public or protected method and constructor of the five types has
+`TestKitApiTest` holds the kit's signatures. Every public or protected method and constructor of the five types and
+of `ConnectorGrammarContract` has
 only types of the JDK, of the plug-in API (`io.descoped.dc.api`), of core's embedding API
 (`io.descoped.dc.core.executor`), of the kit, and the three types of testutils it gives (`TestUriResolver`,
 `ScriptedSource` and `ScriptedSource.Answer`). No class of the engine is in a signature, so the kit is held as stable
