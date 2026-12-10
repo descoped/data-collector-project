@@ -116,11 +116,15 @@ public sealed interface Part {
         /**
          * Creates the part; the list is copied.
          *
-         * @param parts     the parts
+         * @param parts     the parts, one at least
          * @param separator the separator
+         * @throws IllegalArgumentException if there is no part
          */
         public Repeat {
             parts = List.copyOf(parts);
+            if (parts.isEmpty()) {
+                throw new IllegalArgumentException("a repeat repeats one part at least");
+            }
             Objects.requireNonNull(separator, "separator");
         }
     }

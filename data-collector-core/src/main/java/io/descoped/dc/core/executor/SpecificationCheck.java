@@ -62,7 +62,8 @@ public final class SpecificationCheck {
      * The language dc reads a text in: the built-in features and every feature of the providers installed, query
      * languages, providers of functions and of signers, and fetchers. An application reads the text of a
      * specification in it ({@code SpecificationReader.read(file, text, SpecificationCheck.language())}), as the server
-     * does, so that it reads a text as dc does.
+     * does, so that it reads a text as dc does. It is made once for the installed providers, and the same language is
+     * given again while they are the same.
      *
      * @return the language
      * @throws IllegalStateException if the installed providers are refused, or cannot be one language with dc's own

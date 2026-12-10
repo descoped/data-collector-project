@@ -192,6 +192,14 @@ if (read.hasErrors()) {
 }
 ```
 
+What an application may rely on in the `Language` (`io.descoped.dc.dsl.language`) it is given is what it reads:
+`features()` and `feature(name)`, each feature's name, version, kind, title and meaning, and its document for tools,
+`FeatureDocument.json(feature)` with `FeatureDocument.fileName(feature)`, as `GET /language` gives them. It passes the
+language on to the reader, the printer and the formatter as it got it. The rest of `Language` is what the parser and
+the printer ask of it (the words of a block, the owner of a word, the words a line starts with), and its constructor
+builds one from tables; neither is part of the embedding API, and both may change before the SDK's first release. A
+`Language` never changes once made: dc makes it once for the installed providers.
+
 A `ReadResult` has a model and its `SourceMap`, or [diagnostics](../glossary.md#diagnostic), never both.
 
 - When the parser finds a mistake, the reading stops there. Each mistake is a diagnostic with a `syntax.*` code, or a

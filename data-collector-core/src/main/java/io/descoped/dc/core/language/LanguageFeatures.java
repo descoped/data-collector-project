@@ -49,15 +49,39 @@ public final class LanguageFeatures {
         }
     }
 
+    // the features of the providers last installed, made once for them: each kind's providers are loaded once, so the
+    // language is not built again for every specification that is read or checked
+    private record Installed(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
+                             FetcherProviders fetchers, LanguageFeatures features) {
+
+        boolean of(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
+                   FetcherProviders fetchers) {
+            return this.languages == languages && this.functions == functions && this.signers == signers
+                    && this.fetchers == fetchers;
+        }
+    }
+
+    private static volatile Installed installed;
+
     /**
-     * The features of the installed providers.
+     * The features of the installed providers, made once for each set of them and given again while the providers
+     * are the same.
      *
      * @return the features
      * @throws IllegalStateException if the providers are refused, or two providers of different kinds give one name
      */
     public static LanguageFeatures installed() {
-        return of(QueryLanguages.installed(), FunctionProviders.installed(), SignerProviders.installed(),
-                FetcherProviders.installed());
+        QueryLanguages languages = QueryLanguages.installed();
+        FunctionProviders functions = FunctionProviders.installed();
+        SignerProviders signers = SignerProviders.installed();
+        FetcherProviders fetchers = FetcherProviders.installed();
+        Installed last = installed;
+        if (last != null && last.of(languages, functions, signers, fetchers)) {
+            return last.features();
+        }
+        LanguageFeatures features = of(languages, functions, signers, fetchers);
+        installed = new Installed(languages, functions, signers, fetchers, features);
+        return features;
     }
 
     /**

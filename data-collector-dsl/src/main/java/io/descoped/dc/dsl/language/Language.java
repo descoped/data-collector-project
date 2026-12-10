@@ -301,7 +301,8 @@ public final class Language {
                                 }
                             }
                             case Part.Slot _ -> bySlot++;
-                            case Part.Repeat(var inner, _) when inner.getFirst() instanceof Part.Slot -> bySlot++;
+                            case Part.Repeat(var inner, _) when !inner.isEmpty()
+                                    && inner.getFirst() instanceof Part.Slot -> bySlot++;
                             default -> throw refused(feature, "starts an alternative of a choice with a keyword, a"
                                     + " slot or a repeat that starts with a slot, in " + word.word());
                         }

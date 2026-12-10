@@ -403,6 +403,15 @@ class LanguageTest {
                 + " core"));
     }
 
+    // an empty repeat is no part: it is refused where it is made, so no rule of the language meets one, an alternative
+    // of a choice that starts with a repeat among them
+    @Test
+    void aRepeatRepeatsOnePartAtLeast() {
+        assertEquals("a repeat repeats one part at least", assertThrows(IllegalArgumentException.class,
+                () -> new Part.Repeat(List.of(), ",")).getMessage());
+        assertThrows(IllegalArgumentException.class, Part::repeat);
+    }
+
     // a connector's own words are scoped to its blocks: two connectors share one, and one may be a word of another
     // feature or a word kept for later
     @Test

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,6 +90,12 @@ class SpecificationCheckTest {
             assertEquals(Feature.Kind.QUERY_LANGUAGE, language.ownerOf(name).kind(), name);
         }
         assertEquals(model(NESTED), SpecificationReader.read("test.dc", NESTED, language).specification());
+    }
+
+    // the language is made once for the installed providers: every read and check after the first is given the same
+    @Test
+    void theLanguageIsMadeOnceForTheInstalledProviders() {
+        assertSame(SpecificationCheck.language(), SpecificationCheck.language());
     }
 
     static List<String> codes(List<Diagnostic> diagnostics) {

@@ -10,6 +10,9 @@ import io.descoped.dc.dsl.language.Feature;
  */
 public final class Connectors {
 
+    // Not a literal, on purpose: a literal would be a constant, which javac copies into BuiltIn.FEATURES, so naming it
+    // there would not load this class, and the static block below, which installs the grammar, would never run. A
+    // value computed when the class loads makes BuiltIn's naming of it load the class, and so install the grammar.
     /**
      * The name the grammar and the printing of the connectors are installed under: their kind, {@code connector}.
      */

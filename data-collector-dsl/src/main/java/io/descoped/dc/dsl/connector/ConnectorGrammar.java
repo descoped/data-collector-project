@@ -38,6 +38,9 @@ import java.util.Map;
  */
 final class ConnectorGrammar implements Grammar {
 
+    // what a slot of the kind value takes, after its role
+    private static final String A_VALUE = " (a string, a whole number, true, false, setting '...', secret '...' or a"
+            + " call)";
     private static final Map<String, Kind> SIGNS = Map.of("=", Kind.EQUALS, "(", Kind.OPEN_PAREN,
             ")", Kind.CLOSE_PAREN);
 
@@ -146,7 +149,7 @@ final class ConnectorGrammar implements Grammar {
                 case "string" -> p.string(expected + " (a string)");
                 case "number" -> p.number(expected + " (a whole number)");
                 case "duration" -> p.expect(Kind.DURATION, expected + " (a duration, such as 15s)").value();
-                case "value" -> p.value(expected + " (" + Parser.A_VALUE.substring("a value (".length()));
+                case "value" -> p.value(expected + A_VALUE);
                 default -> throw new IllegalStateException("a connector's slot of a kind the language refuses: "
                         + slot.kind());
             };
