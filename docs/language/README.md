@@ -35,6 +35,7 @@ document for people, listed below, and a JSON document for tools, written from t
 | a provider of functions | its own | The functions a deployment adds, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | from the server, `GET /language/<name>/<version>` |
 | a provider of signers | its own | The signers a deployment adds, named as `signed by name.signer(...)` ([api](api.md#signers)) | from the server, `GET /language/<name>/<version>` |
 | a fetcher | its own | A way to fetch a request that a deployment adds, named as `fetch with name(...)` ([api](api.md#fetchers)) | from the server, `GET /language/<name>/<version>` |
+| a connector | its own | The words of one product's API that a deployment adds: a function `name id { ... }` whose lines are words of its own ([Connectors](#connectors)). Builds on `api` | from the server, `GET /language/<name>/<version>` |
 
 `core`, `api`, `crawl`, `journey`, `auth`, `jq`, `xpath` and `regex` are built into dc. `css` is a
 [plug-in](../glossary.md#plug-in) that the server image ships, and so is the fetcher `browser 1`. A deployment adds
@@ -53,14 +54,20 @@ next request: `api` reads (the text writes each request and how it pages), `craw
 sitemaps of a web site within a scope) and `journey` prepares (steps in a browser, one after the other, before `api`'s
 steps read the page they end on). `auth` is logging in, which is not a mode: it says how a request is allowed, not how
 it is chosen. Each query language is a feature of its own, and so is each provider of functions, of signers or of a
-fetcher that a deployment adds. A crawl is never part of `api`. `crawl` builds on `api`, whose source, headers and
-limits it uses, and has words of its own.
+fetcher that a deployment adds, and so is each connector. A crawl is never part of `api`. `crawl` builds on `api`,
+whose source, headers and limits it uses, and has words of its own.
 
 ### Every word has one owner
 
 No feature redefines a word of the core or of another feature. One thing has one way to be said, with no second word
 for it and no alias. dc refuses a plug-in whose name is a word of the language or the name of a built-in feature
-([The uses line and conformance](core.md#the-uses-line-and-conformance)).
+([The uses line and conformance](core.md#the-uses-line-and-conformance)). One owner holds across the core, the
+built-in features and the name of every feature, a connector's too.
+
+A connector's other words are the one exception: they stand in its own blocks alone, where no other feature's word
+stands but those it takes, so they are scoped to them. There a word of the connector is its own even when another
+feature has the same word, or keeps it for later, and two connectors may each have one. Outside its blocks a
+connector's word means nothing.
 
 ### Words a feature takes
 
@@ -94,6 +101,45 @@ built-in features stay at their first version (`core 1`, `api 1`, `crawl 1`, `jo
 `xpath 1`, `regex 1` and `css 1`) and change in place. Each change comes with its documents. From the first release
 on, the rules above hold without exception.
 
+### Connectors
+
+A connector is a feature a plug-in brings to read one product's API, in that product's words, which dc reads by the
+connector's tables: one grammar reads every connector, and a connector brings no code that parses. Its name is the
+word of its function, which stands where the other functions do:
+
+```dc
+specification CATALOG "Collect a catalog" {
+  uses api 1, auth 1, catalog 1
+  topic "catalog"
+
+  catalog books {
+    auth library
+    shelves "fiction", "history" {
+      books "Dune"
+    }
+    files up to 100 MB
+  }
+}
+```
+
+Here `catalog` is the connector's function word and `books` the function's id. `shelves`, `books` and `files` are the
+connector's own words, in its own blocks. Its function's block may take the `auth` line of `auth`, which the uses line
+then names too. A text that does not name the connector reads as if the server did not have it: its name is no word
+there, and a line that starts with it is refused (`spec.not-in-uses`). A text that names a connector the server does
+not have is refused at the uses line when dc checks it, and its function is refused at its first line
+(`spec.unknown-feature`); one that names a version of it the server does not read is refused at the uses line
+(`spec.unknown-version`).
+
+What a connector's words may be is held so that one grammar reads them by the next token alone: a keyword, a sign
+(`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration` or `value`, each slot with
+a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
+slot, a repeat with a keyword or a slot and is separated by `,`, and the block a word opens is its last part. Its
+blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
+`<name>.<words>`.
+
+Not finished: dc reads a connector's text into its syntax tree and prints it, but has no model of it yet, and no
+plug-in brings one. That comes next.
+
 ### New features
 
 A new built-in feature, or a new major version of one, is decided by the project's owner. A plug-in brings its own
@@ -121,11 +167,11 @@ against it. The members, in order:
 
 | Member | What it holds |
 |---|---|
-| `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers` or `fetcher`), a title, and one or two sentences of what it is |
+| `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers`, `fetcher` or `connector`), a title, and one or two sentences of what it is |
 | `buildsOn` | Only for a feature that builds on others: their names |
 | `blocks` | Each block it defines: `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of words it has at least one of, or `null`), `entry` (what a line is when its lines are entries) |
 | `slots` | Each kind of slot it defines, what an author writes in a part of a statement: `kind`, `meaning` |
-| `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes`, and `since`, the minor it came in, when it is not the feature's first |
+| `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order; a slot of a connector's word has its `name` too), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes`, and `since`, the minor it came in, when it is not the feature's first |
 | `takes` | Only for a feature whose blocks take words of a feature it builds on: each such word as `words` has it, with its `owner` |
 | `reserved` | The words kept for a later version |
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |

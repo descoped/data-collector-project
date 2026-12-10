@@ -25,6 +25,7 @@ public final class Line {
     private final StringBuilder text = new StringBuilder();
     private int tokens;
     private boolean lineStart = true;
+    private boolean joined;
 
     /** An empty line. */
     public Line() {
@@ -37,7 +38,7 @@ public final class Line {
      * @return this line
      */
     public Line word(String token) {
-        if (!lineStart) {
+        if (!lineStart && !joined) {
             text.append(' ');
         }
         return tight(token);
@@ -52,7 +53,18 @@ public final class Line {
     public Line tight(String token) {
         text.append(token);
         lineStart = false;
+        joined = false;
         tokens++;
+        return this;
+    }
+
+    /**
+     * The next token stands right after the one before it, as after a <code>(</code>, whatever adds it.
+     *
+     * @return this line
+     */
+    public Line join() {
+        joined = true;
         return this;
     }
 

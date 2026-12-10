@@ -58,6 +58,10 @@ public final class TextMateGrammar {
         Set<String> queryLanguages = new LinkedHashSet<>();
         Set<String> featureNames = new LinkedHashSet<>();
         for (Feature feature : features) {
+            if (feature.kind() == Feature.Kind.CONNECTOR) {
+                // a connector's words are coloured as names: the grammar colours the built-in features' words
+                continue;
+            }
             if (feature.kind() != Feature.Kind.CORE) {
                 featureNames.add(feature.name());
             }

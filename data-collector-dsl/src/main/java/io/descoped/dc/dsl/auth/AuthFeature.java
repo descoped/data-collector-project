@@ -225,6 +225,22 @@ public final class AuthFeature {
         }, new AuthPrinting());
     }
 
+    /**
+     * The {@code auth} line where a connector's function block takes it: the login of the connector's requests,
+     * which dc applies.
+     *
+     * @param in    the block of the connector's function, named as the connector
+     * @param order the section of the block it stands in
+     * @return the word as the connector takes it
+     */
+    public static Feature.Taken loginOf(String in, int order) {
+        return new Feature.Taken(NAME, word(AUTH, in, "login", order).once()
+                .follows(slot(NAME_SLOT, "the name of a login"))
+                .means("The login whose session every request of the connector sends, where it goes to the origin of"
+                        + " the source's URL or to one the login lists.")
+                .codes("check.unknown-auth", "check.not-for-host").build());
+    }
+
     private AuthFeature() {
     }
 

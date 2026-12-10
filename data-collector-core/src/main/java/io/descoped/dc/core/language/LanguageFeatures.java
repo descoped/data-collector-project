@@ -227,6 +227,7 @@ public final class LanguageFeatures {
             case FUNCTIONS -> "a provider of functions";
             case SIGNERS -> "a provider of signers";
             case FETCHER -> "a fetcher";
+            case CONNECTOR -> "a connector";
         };
     }
 

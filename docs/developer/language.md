@@ -37,7 +37,8 @@ What a model means, and whether its parts fit together, is the compile's questio
 Two modules hold it. `data-collector-dsl` (JPMS `io.descoped.dc.dsl`) requires nothing but `java.base` and knows
 nothing of the model or the engine. It is split by feature, as the language is: a package for each of `api`,
 `crawl`, `journey` and `auth` (`io.descoped.dc.dsl.api` ...) holds the table of the feature, its grammar, its
-printing and the syntax records of its words; `language` the types the tables are made of and the codes; `syntax` the
+printing and the syntax records of its words; `connector` the one grammar, printing and syntax of every connector;
+`language` the types the tables are made of and the codes; `syntax` the
 nodes of the core and the sealed kinds that span features; `core` (not exported) the lexer, the parser and the
 printer that every feature shares; and the root the entry points and `BuiltIn`, the one place that names every
 feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `io.descoped.dc.dsl.model`) requires
@@ -52,6 +53,7 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `Parser`, `Grammar`, `Grammars` (`core`) | Recursive descent over the tokens. It reads the file, the specification, the `uses` line and the core's words, and gives every other line of a block to the `Grammar` of the feature that owns its word. It holds the conformance to the `uses` line and the recovery after a mistake. A `Grammar` also says where a block ends besides its `}` (`closes`, `continues`) and which words of another feature it reads in its own blocks (`takes`). |
 | `ApiGrammar`, `CrawlGrammar`, `JourneyGrammar`, `AuthGrammar` (in the package of the feature) | The grammar of each domain feature: the statement a word of the feature starts, and the blocks it opens, whose lines go back through `Parser`. `ApiGrammar` also reads queries. A grammar takes types of `core`, which is not exported, so it is package-private and the feature installs it through `core.Features` when its table class loads; only `ApiGrammar` is public, with a package-private constructor and only exported types in its signatures, since the grammars of the features that build on `api` read through it. |
 | `Features` (`core`) | The seam where each feature installs its grammar and its printing (`Features.install`), and `BuiltIn` asks for them by the names of the features. It names no feature. |
+| `Connectors`, with the package-private `ConnectorGrammar` and `ConnectorPrinting` (`io.descoped.dc.dsl.connector`) | The one grammar and printing of every connector ([Connectors](#connectors)), installed through `core.Features` under the name `connector` when `Connectors` loads: they read a connector's words by its tables, the parts of each word, into a `ConnectorFunction` of `WordLine`s whose `Piece`s keep what was written, in order, and print it back. |
 | `Reporter` (`core`) | Collects the diagnostics of one parse, at most 100 and then one that says the rest are not reported. Shows a word, a name, a number or a sign in a message, at most 40 characters of it. |
 | `SyntaxDiagnostic`, `Tokens` (`io.descoped.dc.dsl.syntax`), `SyntaxCodes` (`language`) | A mistake in the text (code, file, `Span`, message), the `syntax.*` codes, and the writing of a text as a token. |
 | `SpecificationFormatter`, `FormatResult` (root), `Printer`, `FeaturePrinting` (`core`), `Line` (`syntax`) | Prints a tree in the one layout of the language. `Printer` prints the core's statements and the layout of lines and blocks; the `FeaturePrinting` of each feature (`ApiPrinting`, `CrawlPrinting`, `JourneyPrinting`, `AuthPrinting`, package-private) prints its own statements, and `ApiLines` (public) writes a query, a signer, a fetcher and a `next` line as a `Line` for the features that build on `api`. |
@@ -211,12 +213,32 @@ always used. Each feature is reported once, at its first use. Without a `uses` l
 once and nothing more about conformance.
 
 The parser also reports a feature named twice (`spec.duplicate-feature`) and the core named (`spec.core-named`). It
-compares versions for the features whose words it reads by their tables, the domains: a domain named in a version
-its language does not read is `spec.unknown-version`, at its entry on the line, and its words are still read. Each
+compares versions for the features whose words it reads by their tables, the domains and the connectors: a domain
+or a connector named in a version its language does not read is `spec.unknown-version`, at its entry on the line; a
+domain's words are still read, a connector's are not. Each
 word has the minor of its feature it came in (`Word.since`); `Parser.conformWord` reports a word of a later minor
 than the line names (`spec.later-word`), at the word. Whether the server has a feature of another kind, and in a
 version that reads the one asked for, is the compile's question
 ([the features of a server](#the-features-of-a-server)).
+
+### Connectors
+
+A connector (`Feature.Kind.CONNECTOR`, made with `Feature.connector`) is a feature whose words the parser reads by its
+tables: `ConnectorGrammar` follows the parts of each word (`Word.follows`), so a plug-in brings words as data and no
+code that parses. `Feature.connector` puts the function word first, the connector's name in the specification's
+`function` group, followed by a slot `name` and the connector's first block. Every other word stands in the
+connector's own blocks, each line read by `Parser.wordLines` as every block of words is, and a word that opens a block
+has it as its last part. A slot is read by its kind (`name`, `data-name`, `string`, `number`, `duration`, `value`) and
+kept as a `Piece.Filled` with the slot's name; a keyword and a sign as themselves, so the printing gives the line back
+as written. An option is read when the next token is its first keyword or sign; a choice takes the alternative whose
+first keyword is the next word, else the one that starts with a slot; a repeat is read again after each `,`.
+
+A connector changes nothing in a text that does not name it. Until the `uses` line names it in a version the language
+reads, its name is no function word (`Parser.narrow`): a line that starts with it is `spec.not-in-uses`, skipped with
+its block. A line of the specification that starts with a feature the line names and the language does not have, and
+a second word, is `spec.unknown-feature`, once, and skipped. A connector's other words stand in its blocks alone, so
+there they are read before a function word that would end the block and before a word kept for later
+(`Parser.scoped`): a connector may have `get` or `if` as a word of its own.
 
 ### Recovery and limits
 
@@ -407,12 +429,12 @@ classDiagram
 ```
 
 - A **`Feature`** has a name, a `Version` and a `Kind`: `CORE`, `DOMAIN` (`api`, `crawl`, `journey`, `auth`),
-  `QUERY_LANGUAGE`, `FUNCTIONS`, `SIGNERS` or `FETCHER`. It has the blocks and the kinds of slot it defines, its words,
-  the words it takes from the features it builds on, its reserved words and the codes it can give. Only a query
+  `QUERY_LANGUAGE`, `FUNCTIONS`, `SIGNERS`, `FETCHER` or `CONNECTOR`. It has the blocks and the kinds of slot it
+  defines, its words, the words it takes from the features it builds on, its reserved words and the codes it can give. Only a query
   language has `Queries` (what a query gives, whether it reads its input, takes bindings and can split). The static
   methods `Feature.queryLanguage`, `functions`, `signers` and `fetcher` build the feature of a provider: one word,
   its name, in the place where it is written (`query`, `value`, the signer after `signed by`, the fetcher after
-  `fetch with`).
+  `fetch with`). `Feature.connector` builds a connector, its function word first.
 - A **`Word`** is a word where it stands. `in` is the block it starts a line of, or `query` for a term of a query,
   or `value` for a word in a value. `group` names its group for people (`header`, `step`, `request line`). `order` is
   the index of its section in its block. `follows` is what comes after it, as `Part`s. `required`, `repeats` and
@@ -425,8 +447,9 @@ classDiagram
   A block whose lines are entries, as the `with` block of a `store`, has an `entry` instead of words.
 - A **`Part`** is one part of what follows a word: a `Keyword`, a `Sign`, a `Slot` of a kind a feature defines (a
   `SlotKind`, such as `name`, `string`, `value`, `query`), an `Option`, a `Choice`, a `Repeat` with its separator, or
-  the block the statement `Opens`. Together the parts of a word are its grammar as an editor reads it. The parser does
-  not read them. A grammar class reads what follows a word, and the parts describe it.
+  the block the statement `Opens`. Together the parts of a word are its grammar as an editor reads it. The parser
+  reads them only for a connector: for the other features a grammar class reads what follows a word, and the parts
+  describe it. A slot of a connector's word has a `name` too, unique among the slots of the word.
 
 ### Building on another feature
 
@@ -457,7 +480,19 @@ of the language, with an `IllegalArgumentException`:
 - a feature that builds on one that is not there;
 - a taken word that is not a word of the owner it names, of a feature the taker builds on, or that stands in a block
   that is not the taker's own;
-- a word that stands twice in one block.
+- a word that stands twice in one block;
+- a connector that breaks a rule of a connector (`Language.connector`): it builds on `api`; its first block is named
+  as it and is its function's, its other blocks `<name>-<block>`, none of entries; its one word in the specification is
+  its function word, and its other words stand in its own blocks; a slot is of a kind the grammar reads and has a name,
+  unique in its word; a sign is `=`, `(` or `)`; an option starts with a keyword or a sign, the alternatives of a
+  choice with different keywords or one with a slot (or a repeat of one), a repeat with a keyword or a slot, separated
+  by `,`, holding no repeat; a block a word opens is its last part, its own, not its function's, and no block opens
+  itself; it takes nothing but `auth`'s login line into its function's block (`AuthFeature.loginOf`); its codes are
+  `<name>.<words>`.
+
+A connector's own words, all but its function word, are scoped to its blocks: they are not words of the language as a
+whole (`ownerOf`, `taken` and `starts` do not have them), so they may be another feature's words or reserved words,
+and two connectors may share one. Its name is a word of the language, as every feature's name is.
 
 `BuiltIn.LANGUAGE` is made when the class loads, so a broken table fails every test of the module at once.
 
@@ -717,6 +752,9 @@ example: its pull request touched each of the places below.
     the examples change, and the pull request shows each difference and says why.
 
 ## Adding a feature
+
+A connector needs no change to the language either: its tables are its grammar. dc does not yet find one in a
+plug-in, and its text is not yet read into the model (`SpecificationReader` refuses a language with a connector).
 
 A feature of a query language, of functions, of signers or of a fetcher is a plug-in. It needs no change to the
 language: its provider says its name, version and meaning, `LanguageFeatures` builds its feature, the parser accepts

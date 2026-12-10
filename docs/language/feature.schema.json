@@ -16,8 +16,8 @@
       "pattern": "^[1-9][0-9]*(\\.[1-9][0-9]*)?$"
     },
     "kind": {
-      "description": "The core, which every text is; a domain of collecting; a query language; the functions of a deployment; its signers of requests; or a fetcher of its own.",
-      "enum": ["core", "domain", "query-language", "functions", "signers", "fetcher"]
+      "description": "The core, which every text is; a domain of collecting; a query language; the functions of a deployment; its signers of requests; a fetcher of its own; or a connector, which reads one product's API with words of its own.",
+      "enum": ["core", "domain", "query-language", "functions", "signers", "fetcher", "connector"]
     },
     "title": {
       "description": "The title, for people.",
@@ -106,6 +106,10 @@
       "if": {"properties": {"kind": {"const": "fetcher"}}},
       "then": {"required": ["options"]},
       "else": {"not": {"required": ["options"]}}
+    },
+    {
+      "if": {"properties": {"kind": {"const": "connector"}}},
+      "then": {"required": ["buildsOn"]}
     }
   ],
   "$defs": {
@@ -266,13 +270,14 @@
           "properties": {"sign": {"enum": ["=", "(", ")", ",", ".", "+", "-", "{", "}"]}}
         },
         {
-          "description": "Something the author writes: its kind, a slot of a feature, and its role in the statement.",
+          "description": "Something the author writes: its kind, a slot of a feature, its role in the statement, and in a word of a connector its name, unique among the slots of the word, which the connector reads it by.",
           "type": "object",
           "additionalProperties": false,
           "required": ["slot", "role"],
           "properties": {
             "slot": {"$ref": "#/$defs/name"},
-            "role": {"$ref": "#/$defs/text"}
+            "role": {"$ref": "#/$defs/text"},
+            "name": {"$ref": "#/$defs/name"}
           }
         },
         {

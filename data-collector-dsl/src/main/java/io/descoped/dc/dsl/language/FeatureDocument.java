@@ -12,7 +12,8 @@ import java.util.Map;
  *
  * <ul>
  *     <li>{@code feature}, {@code version} (as a {@code uses} line writes it: {@code 1}, {@code 1.2}), {@code kind}
- *     ({@code core}, {@code domain}, {@code query-language}, {@code functions}, {@code signers} or {@code fetcher}),
+ *     ({@code core}, {@code domain}, {@code query-language}, {@code functions}, {@code signers}, {@code fetcher} or
+ *     {@code connector}),
  *     {@code title} and {@code meaning};</li>
  *     <li>{@code buildsOn}, only for a feature that builds on others: their names;</li>
  *     <li>{@code blocks}: each block it defines, with {@code name}, {@code noun}, {@code meaning}, {@code sections}
@@ -39,7 +40,8 @@ import java.util.Map;
  * </ul>
  *
  * <p>A part of what follows a word is an object of one member that names its kind: <code>{"keyword": "jwt"}</code>,
- * <code>{"sign": "="}</code>, <code>{"slot": "name", "role": "..."}</code>, <code>{"option": [parts]}</code>,
+ * <code>{"sign": "="}</code>, <code>{"slot": "name", "role": "..."}</code> (with {@code "name"}, the slot's name, in a
+ * word of a connector), <code>{"option": [parts]}</code>,
  * <code>{"choice": [[parts], [parts]]}</code>, <code>{"repeat": [parts], "separator": ","}</code> or
  * <code>{"opens": "feed"}</code>.
  */
@@ -152,9 +154,12 @@ public final class FeatureDocument {
         switch (part) {
             case Part.Keyword(var word) -> object.put("keyword", word);
             case Part.Sign(var sign) -> object.put("sign", sign);
-            case Part.Slot(var kind, var role) -> {
+            case Part.Slot(var kind, var role, var name) -> {
                 object.put("slot", kind);
                 object.put("role", role);
+                if (name != null) {
+                    object.put("name", name);
+                }
             }
             case Part.Option(var parts) -> object.put("option", parts(parts));
             case Part.Choice(var choices) -> object.put("choice", choices.stream().map(FeatureDocument::parts)

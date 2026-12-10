@@ -51,6 +51,9 @@ import io.descoped.dc.dsl.api.Term;
 import io.descoped.dc.dsl.api.XmlItemsTerm;
 import io.descoped.dc.dsl.auth.Audience;
 import io.descoped.dc.dsl.auth.Auth;
+import io.descoped.dc.dsl.connector.ConnectorFunction;
+import io.descoped.dc.dsl.connector.Piece;
+import io.descoped.dc.dsl.connector.WordLine;
 import io.descoped.dc.dsl.auth.AuthFrom;
 import io.descoped.dc.dsl.auth.AuthRequest;
 import io.descoped.dc.dsl.auth.Bind;
@@ -94,8 +97,10 @@ import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
 import io.descoped.dc.dsl.syntax.Comment;
+import io.descoped.dc.dsl.syntax.ConnectorLine;
 import io.descoped.dc.dsl.syntax.CrawlLine;
 import io.descoped.dc.dsl.syntax.FeatureUse;
+import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.Function;
 import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.InnerComment;
@@ -485,6 +490,11 @@ final class TokenWalk {
                 crawl.lines().forEach(this::crawlLine);
                 close(own, crawl.close());
             }
+            case ConnectorFunction connector -> {
+                Own own = new Own(connector.trivia()).name(connector.feature()).name(connector.name()).token("{");
+                connector.lines().forEach(this::connectorLine);
+                close(own, connector.close());
+            }
             case Journey journey -> {
                 Own own = new Own(journey.trivia()).token("journey").name(journey.name());
                 if (journey.url() != null) {
@@ -494,6 +504,32 @@ final class TokenWalk {
                 journey.lines().forEach(this::journeyLine);
                 journey.steps().forEach(this::step);
                 close(own, journey.close());
+            }
+        }
+    }
+
+    private void connectorLine(ConnectorLine line) {
+        switch (line) {
+            case RequestAuth auth -> new Own(auth.trivia()).token("auth").name(auth.name()).end();
+            case WordLine word -> {
+                Own own = new Own(word.trivia()).name(word.word());
+                for (Piece piece : word.pieces()) {
+                    switch (piece) {
+                        case Piece.Keyword keyword -> own.token(keyword.word());
+                        case Piece.Sign sign -> own.token(sign.sign());
+                        case Piece.Filled(_, Name name) -> own.name(name);
+                        case Piece.Filled(_, DurationLiteral duration) -> own.token(duration.written());
+                        case Piece.Filled(_, Value value) -> value(own, value);
+                        case Piece.Filled filled -> throw new IllegalStateException("a slot filled with " + filled);
+                    }
+                }
+                if (word.block() == null) {
+                    own.end();
+                } else {
+                    own.token("{");
+                    word.block().lines().forEach(this::connectorLine);
+                    close(own, word.block().close());
+                }
             }
         }
     }

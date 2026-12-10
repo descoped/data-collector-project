@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The features whose words the parser reads, looked up by where a word stands. The language of the built-in
@@ -14,7 +15,11 @@ import java.util.Set;
  * languages, providers of functions or of signers, fetchers) builds a language of all of them and gives it to the
  * parser.
  * Each word has one owner: no feature defines a word of the core or of another feature, and no feature is named as a
- * word of another, which the constructor checks.
+ * word of another, which the constructor checks. A connector's own words are the exception: they are scoped to its own
+ * blocks, where no other feature's word stands but those it takes, so they are not words of the language as a whole;
+ * two connectors may share one, and one may be a word of another feature or a reserved word. A connector's name, the
+ * word of its function, is a word of the language as every feature's name is. The rules of a connector's tables are
+ * checked here too ({@link #connector(Feature)}).
  * A feature that builds on another ({@link Feature#buildsOn()}) may add lines to that feature's blocks, and its own
  * blocks may take named words of it ({@link Feature#takes()}); such a word keeps its owner, and a text that uses it
  * names that feature.
@@ -39,6 +44,15 @@ public final class Language {
     // where a word stands that starts no line of a block
     private static final Set<String> PLACES = Set.of(CoreFeature.VALUE, QUERY, SIGNER, FETCHER);
 
+    // what a connector's tables may hold: the kinds of slot and the signs one grammar reads, and its words' form
+    private static final Set<String> SLOT_KINDS = new LinkedHashSet<>(List.of("name", "data-name", "string", "number",
+            "duration", "value"));
+    private static final Set<String> SIGNS = Set.of("=", "(", ")");
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
+    // the features a connector builds on and takes from, by name: the language names no feature's class
+    private static final String API = "api";
+    private static final String AUTH = "auth";
+
     private final List<Feature> features;
     private final Set<String> names = new LinkedHashSet<>();
     private final Map<String, Block> blocks = new LinkedHashMap<>();
@@ -57,8 +71,8 @@ public final class Language {
      *                                  feature is named as a word of another, a word
      *                                  stands twice in one block, a word stands in a block no feature defines or in a
      *                                  block of a feature its own does not build on, a feature builds on one that is
-     *                                  not there, or a block takes a word that is not a word of a feature its own
-     *                                  builds on
+     *                                  not there, a block takes a word that is not a word of a feature its own
+     *                                  builds on, or a connector's tables break a rule of a connector
      */
     public Language(List<Feature> features) {
         this.features = List.copyOf(features);
@@ -81,9 +95,16 @@ public final class Language {
                             + " another feature of the language");
                 }
             }
+            if (feature.kind() == Feature.Kind.CONNECTOR) {
+                connector(feature);
+            }
         }
         for (Feature feature : this.features) {
             for (Word word : feature.words()) {
+                if (scoped(feature, word)) {
+                    index(word, feature);
+                    continue;
+                }
                 Feature owner = ownerOfWord.putIfAbsent(word.word(), feature);
                 if (owner != null && owner != feature) {
                     throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
@@ -133,13 +154,198 @@ public final class Language {
         Set<String> starting = new LinkedHashSet<>();
         for (Feature feature : this.features) {
             for (Word word : feature.words()) {
-                if (blocks.get(word.in()) != null && !word.in().equals(CoreFeature.FILE)) {
+                if (blocks.get(word.in()) != null && !word.in().equals(CoreFeature.FILE) && !scoped(feature, word)) {
                     starting.add(word.word());
                 }
             }
         }
         starting.addAll(reserved);
         starts = Set.copyOf(starting);
+    }
+
+    // a word of a connector in a block of its own, which no other feature's word meets
+    private static boolean scoped(Feature feature, Word word) {
+        return feature.kind() == Feature.Kind.CONNECTOR && !word.in().equals(CoreFeature.SPECIFICATION);
+    }
+
+    /**
+     * The rules of a connector's tables, which let one grammar read every connector by its next token alone:
+     * <ul>
+     *     <li>it builds on {@code api}, its name is a name of the language, and it keeps no word for later;</li>
+     *     <li>its first block is named as the connector and is the block of its function; every other is named
+     *     {@code <name>-<block>}, and none is a block of entries;</li>
+     *     <li>its one word in the specification is its name, the word of its function, and its other words stand in
+     *     its own blocks;</li>
+     *     <li>a slot is of the kind {@code name}, {@code data-name}, {@code string}, {@code number}, {@code duration}
+     *     or {@code value}, and has a name of the language, unique among the slots of its word;</li>
+     *     <li>a sign is {@code =}, {@code (} or {@code )};</li>
+     *     <li>an option starts with a keyword or a sign; the alternatives of a choice start with a keyword each, all
+     *     of them different, or with a slot or a repeat that starts with one, at most one alternative;</li>
+     *     <li>a repeat, separated by {@code ,}, starts with a keyword or a slot, and holds no repeat;</li>
+     *     <li>the block a word opens is its last part, outside an option, a choice and a repeat, and is a block of
+     *     the connector other than its function's; no block opens itself, through others or not;</li>
+     *     <li>it takes no word but {@code auth}'s login line, into the block of its function;</li>
+     *     <li>its codes are {@code <name>.<words>}, and a word names its own codes or dc's {@code syntax.*},
+     *     {@code spec.*} and {@code connector.*}.</li>
+     * </ul>
+     *
+     * @param feature the connector
+     * @throws IllegalArgumentException if a rule is broken
+     */
+    private void connector(Feature feature) {
+        String name = feature.name();
+        if (!feature.buildsOn().contains(API) || !NAME.matcher(name).matches() || !feature.reserved().isEmpty()) {
+            throw refused(feature, "builds on api, has a name of the language and keeps no word for later");
+        }
+        if (feature.blocks().isEmpty() || !feature.blocks().getFirst().name().equals(name)) {
+            throw refused(feature, "has the block of its function first, named as the connector");
+        }
+        for (Block block : feature.blocks().subList(1, feature.blocks().size())) {
+            if (!block.name().startsWith(name + "-")) {
+                throw refused(feature, "names every other block " + name + "-<block>, not " + block.name());
+            }
+        }
+        for (Block block : feature.blocks()) {
+            if (!block.entry().isEmpty()) {
+                throw refused(feature, "has no block of entries, as " + block.name() + " is");
+            }
+        }
+        Map<String, Set<String>> opens = new LinkedHashMap<>();
+        Set<String> codes = new LinkedHashSet<>();
+        for (DiagnosticCode code : feature.codes()) {
+            if (!code.code().startsWith(name + ".")) {
+                throw refused(feature, "gives codes of its own, " + name + ".<words>, not " + code.code());
+            }
+            codes.add(code.code());
+        }
+        for (Word word : feature.words()) {
+            if (word.in().equals(CoreFeature.SPECIFICATION)) {
+                if (!word.word().equals(name) || word != feature.words().getFirst()) {
+                    throw refused(feature, "has one word in the specification, its name, which dc makes");
+                }
+                continue;
+            }
+            if (blockOwners.get(word.in()) != feature) {
+                throw refused(feature, "has its words in its own blocks, and " + word.word() + " stands in "
+                        + word.in());
+            }
+            for (String code : word.codes()) {
+                if (!codes.contains(code) && !code.startsWith("syntax.") && !code.startsWith("spec.")
+                        && !code.startsWith("connector.")) {
+                    throw refused(feature, "names its own codes and dc's for its words, and " + word.word()
+                            + " names " + code);
+                }
+            }
+            Set<String> slots = new LinkedHashSet<>();
+            parts(feature, word, word.follows(), slots, false, true);
+            Part last = word.follows().isEmpty() ? null : word.follows().getLast();
+            if (last instanceof Part.Opens(var block)) {
+                opens.computeIfAbsent(word.in(), in -> new LinkedHashSet<>()).add(block);
+            }
+        }
+        for (Feature.Taken taken : feature.takes()) {
+            if (!taken.owner().equals(AUTH) || !taken.word().word().equals(AUTH) || !taken.word().in().equals(name)) {
+                throw refused(feature, "takes no word but auth's login line, into the block of its function");
+            }
+        }
+        for (String block : opens.keySet()) {
+            opensNoCycle(feature, block, opens, new LinkedHashSet<>());
+        }
+    }
+
+    // the parts of a connector's word, by the rules of connector(Feature)
+    private void parts(Feature feature, Word word, List<Part> parts, Set<String> slots, boolean inRepeat,
+                       boolean top) {
+        for (int i = 0; i < parts.size(); i++) {
+            Part part = parts.get(i);
+            switch (part) {
+                case Part.Keyword(var keyword) -> {
+                    if (!NAME.matcher(keyword).matches()) {
+                        throw refused(feature, "writes its keywords as names, not " + keyword);
+                    }
+                }
+                case Part.Sign(var sign) -> {
+                    if (!SIGNS.contains(sign)) {
+                        throw refused(feature, "writes the signs =, ( and ), not " + sign + " in " + word.word());
+                    }
+                }
+                case Part.Slot(var kind, _, var slot) -> {
+                    if (!SLOT_KINDS.contains(kind)) {
+                        throw refused(feature, "has slots of the kinds " + SLOT_KINDS + ", not " + kind + " in "
+                                + word.word());
+                    }
+                    if (slot == null || !NAME.matcher(slot).matches() || !slots.add(slot)) {
+                        throw refused(feature, "names every slot of a word once, and " + word.word() + " has a slot "
+                                + (slot == null ? "without a name" : "named " + slot + " twice or not as a name"));
+                    }
+                }
+                case Part.Option(var inner) -> {
+                    if (inner.isEmpty() || !(inner.getFirst() instanceof Part.Keyword
+                            || inner.getFirst() instanceof Part.Sign)) {
+                        throw refused(feature, "starts an option with a keyword or a sign, in " + word.word());
+                    }
+                    parts(feature, word, inner, slots, inRepeat, false);
+                }
+                case Part.Choice(var choices) -> {
+                    Set<String> first = new LinkedHashSet<>();
+                    int bySlot = 0;
+                    for (List<Part> choice : choices) {
+                        if (choice.isEmpty()) {
+                            throw refused(feature, "has no empty alternative, in " + word.word());
+                        }
+                        switch (choice.getFirst()) {
+                            case Part.Keyword(var keyword) -> {
+                                if (!first.add(keyword)) {
+                                    throw refused(feature, "starts the alternatives of a choice with different"
+                                            + " keywords, in " + word.word());
+                                }
+                            }
+                            case Part.Slot _ -> bySlot++;
+                            case Part.Repeat(var inner, _) when inner.getFirst() instanceof Part.Slot -> bySlot++;
+                            default -> throw refused(feature, "starts an alternative of a choice with a keyword, a"
+                                    + " slot or a repeat that starts with a slot, in " + word.word());
+                        }
+                        parts(feature, word, choice, slots, inRepeat, false);
+                    }
+                    if (bySlot > 1 || choices.size() < 2) {
+                        throw refused(feature, "has two alternatives in a choice at least, at most one that starts"
+                                + " with a slot, in " + word.word());
+                    }
+                }
+                case Part.Repeat(var inner, var separator) -> {
+                    if (inRepeat || inner.isEmpty() || !",".equals(separator)
+                            || !(inner.getFirst() instanceof Part.Keyword || inner.getFirst() instanceof Part.Slot)) {
+                        throw refused(feature, "starts a repeat with a keyword or a slot, separates it by a comma"
+                                + " and holds no repeat in it, in " + word.word());
+                    }
+                    parts(feature, word, inner, slots, true, false);
+                }
+                case Part.Opens(var block) -> {
+                    Feature owner = blockOwners.get(block);
+                    if (!top || i != parts.size() - 1 || owner != feature || block.equals(feature.name())) {
+                        throw refused(feature, "opens a block of its own, but its function's, as the last part of a"
+                                + " word, in " + word.word());
+                    }
+                }
+            }
+        }
+    }
+
+    // no block of a connector opens itself, through others or not
+    private static void opensNoCycle(Feature feature, String block, Map<String, Set<String>> opens,
+                                     Set<String> path) {
+        if (!path.add(block)) {
+            throw refused(feature, "has no block that opens itself, as " + block + " does");
+        }
+        for (String next : opens.getOrDefault(block, Set.of())) {
+            opensNoCycle(feature, next, opens, path);
+        }
+        path.remove(block);
+    }
+
+    private static IllegalArgumentException refused(Feature feature, String rule) {
+        return new IllegalArgumentException("the connector " + feature.name() + " breaks a rule of a connector: it "
+                + rule);
     }
 
     // a word where it stands, and its owner

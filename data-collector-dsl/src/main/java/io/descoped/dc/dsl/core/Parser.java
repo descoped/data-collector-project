@@ -62,8 +62,15 @@ import java.util.stream.Collectors;
  * <p>
  * Conformance: the first line of the specification names the features the text uses; a word, a query language or a
  * provider of functions of a feature it does not name is reported, once for each feature. Without a {@code uses} line
- * that is reported once, and no word is reported for it. A domain named in a version the language does not read, and a
- * word of a later minor of its feature than the line names, are reported.
+ * that is reported once, and no word is reported for it. A domain or a connector named in a version the language does
+ * not read, and a word of a later minor of its feature than the line names, are reported.
+ * <p>
+ * A connector changes nothing in a text that does not name it: until the uses line names a connector in a version the
+ * language reads, its name is no word that starts a function, closes a block or ends a query, and a line that starts
+ * with it is reported ({@code spec.not-in-uses}) and skipped with its block. A line that starts with a feature the
+ * uses line names and the language does not have is reported once ({@code spec.unknown-feature}) and skipped. The
+ * words of a connector stand in its own blocks alone: there, they are read before a function word or a word kept for
+ * later.
  * <p>
  * Recovery: a statement that fails is reported once and skipped to the next statement of its block (a word that
  * starts one, first on its line) or to the block's <code>}</code>; a function word first on its line, and not
@@ -200,6 +207,7 @@ public final class Parser {
             Map<String, List<String>> bySectionAndGroup = new LinkedHashMap<>();
             // a word that stands once and is written is not offered again
             language.words(block.name()).stream().filter(word -> word.order() >= section)
+                    .filter(Parser.this::read)
                     .filter(word -> word.repeats() || !seen.containsKey(word.word()))
                     .sorted((a, b) -> Integer.compare(a.order(), b.order()))
                     .forEach(word -> bySectionAndGroup.computeIfAbsent(word.order() + " " + word.group(),
@@ -240,15 +248,21 @@ public final class Parser {
     private final Deque<Sink> sinks = new ArrayDeque<>();
     private final Map<String, Grammar> grammars = new LinkedHashMap<>();
     private final Language language;
-    /** The words that start a function: first on its line, one closes the blocks open before it. */
-    private final Set<String> functions;
+    /**
+     * The words that start a function: first on its line, one closes the blocks open before it. A connector's name
+     * is one only once the uses line names the connector in a version the language reads.
+     */
+    private Set<String> functions;
     /** The words kept for a later version. */
     private final Set<String> later;
     /**
      * Every word that starts a line of a block, but the specification itself, and the words kept for later: the words
      * a name alone in a query cannot be, so that a query that is missing does not take the word of the next statement.
+     * A connector's name is one only as a function word is.
      */
-    private final Set<String> allStarts;
+    private Set<String> allStarts;
+    /** The connectors the uses line names in a version the language reads: the parser reads their words. */
+    private final Set<String> connectors = new HashSet<>();
     private Token current;
     private Token ahead;
     private Token previous;
@@ -277,13 +291,50 @@ public final class Parser {
         this.reporter = reporter;
         this.length = length;
         this.language = language;
-        this.functions = Set.copyOf(language.group(CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP));
         this.later = Set.copyOf(language.reserved());
-        this.allStarts = language.starts();
+        narrow();
         this.current = lexer.next();
         this.sinks.push(new Sink());
         grammars.put(CoreFeature.NAME, this::coreStatement);
         grammars.putAll(features.of(this));
+    }
+
+    // the function words and the words that start a line, of every feature but the connectors not read
+    private void narrow() {
+        Set<String> unread = new HashSet<>();
+        for (Feature feature : language.features()) {
+            if (feature.kind() == Feature.Kind.CONNECTOR && !connectors.contains(feature.name())) {
+                unread.add(feature.name());
+            }
+        }
+        Set<String> words = new HashSet<>(language.group(CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP));
+        words.removeAll(unread);
+        functions = Set.copyOf(words);
+        Set<String> starts = new HashSet<>(language.starts());
+        starts.removeAll(unread);
+        allStarts = Set.copyOf(starts);
+    }
+
+    /**
+     * Whether the parser reads a word: a word of a connector only when the uses line names the connector in a version
+     * the language reads, and every other word.
+     *
+     * @param word the word, as the language has it where it stands
+     * @return {@code true} when it reads it
+     */
+    boolean read(Word word) {
+        Feature owner = language.owner(word);
+        return owner.kind() != Feature.Kind.CONNECTOR || connectors.contains(owner.name());
+    }
+
+    // whether a word stands in a block of a connector as a word of its own, which no other feature's word meets
+    private boolean scoped(BlockLines block, String text) {
+        if (block == null) {
+            return false;
+        }
+        Feature owner = language.blockOwner(block.block.name());
+        return owner != null && owner.kind() == Feature.Kind.CONNECTOR
+                && language.word(block.block.name(), text) != null;
     }
 
     public static String article(String noun) {
@@ -514,9 +565,16 @@ public final class Parser {
         lines(open, what, startsWith(in), true, block, () -> {
             Word word = is(Kind.WORD) ? language.word(in, peek().text()) : null;
             if (word == null) {
+                unknownFeature(in);
                 throw fail(block.expected());
             }
             Token at = peek();
+            if (!read(word)) {
+                // a connector the uses line does not name, or names in a version the language does not read: its
+                // function is skipped with its block
+                conformWord(word, at.span());
+                throw new Failure();
+            }
             conformWord(word, at.span());
             block.see(word, at);
             Grammar grammar = grammars.values().stream().filter(candidate -> candidate.takes(word)).findFirst()
@@ -526,16 +584,34 @@ public final class Parser {
         block.finish(first);
     }
 
+    // a line of the specification that starts with a feature the uses line names and the language does not have, as a
+    // connector's function does: reported once for each feature, and skipped with its block
+    private void unknownFeature(String in) {
+        Token token = peek();
+        if (!in.equals(CoreFeature.SPECIFICATION) || !token.is(Kind.WORD) || !asked.containsKey(token.text())
+                || language.feature(token.text()) != null || !peekSecond().is(Kind.WORD)) {
+            return;
+        }
+        if (reportedFeatures.add(token.text())) {
+            List<String> has = language.features().stream().filter(f -> f.kind() == Feature.Kind.CONNECTOR)
+                    .map(Feature::use).toList();
+            report(SpecCodes.UNKNOWN_FEATURE, token, "the uses line names the feature " + Reporter.shown(token.text())
+                    + ", which the language does not have, so its lines are not read: it has "
+                    + (has.isEmpty() ? "no connector" : "the connectors " + String.join(", ", has)));
+        }
+        throw new Failure();
+    }
+
     /**
      * The lines of a block, up to its '}', each parsed by line; a line that fails is skipped to the next line that
      * starts with a word of starts, or a function word, first on its line, or to the block's '}'.
      */
     public void lines(Token open, String what, Predicate<Token> starts, boolean statements, BlockLines block, Line line) {
-        while (!blockEnds(open, what)) {
+        while (!blockEnds(open, what, block)) {
             long start = consumed;
             int depth = unclosed;
             try {
-                if (statements && isWordIn(later)) {
+                if (statements && isWordIn(later) && !scoped(block, peek().text())) {
                     report(SyntaxCodes.NOT_YET_SUPPORTED, peek(), "'" + peek().text() + "' is not yet supported:"
                             + " the word is kept for a later version of the language");
                     throw new Failure();
@@ -591,13 +667,13 @@ public final class Parser {
      * entry of a store's state. The grammars of the features say where else a block ends ({@link Grammar#closes},
      * {@link Grammar#continues}).
      */
-    private boolean blockEnds(Token open, String what) {
+    private boolean blockEnds(Token open, String what, BlockLines block) {
         Token token = peek();
         if (token.is(Kind.CLOSE_BRACE)) {
             return true;
         }
         boolean function = token.firstOnLine() && token.is(Kind.WORD) && functions.contains(token.text())
-                && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS)
+                && !THE_SPECIFICATION.equals(what) && !peekSecond().is(Kind.EQUALS) && !scoped(block, token.text())
                 && grammars.values().stream().noneMatch(grammar -> grammar.continues(token, what));
         if (token.is(Kind.END) || function || grammars.values().stream().anyMatch(grammar -> grammar.closes(open,
                 token))) {
@@ -729,18 +805,26 @@ public final class Parser {
                         readsVersion(use);
                     }
                 }
+                narrow();
             }
             return new Uses(span(first), sink.trivia(), features);
         });
     }
 
-    // the version of a feature whose words the parser reads by their tables, a domain: the language's version of it
-    // reads a text written for the version named, or the text is not read as written; the version of a feature of
-    // another kind is checked where the feature is
+    // the version of a feature whose words the parser reads by their tables, a domain or a connector: the language's
+    // version of it reads a text written for the version named, or the text is not read as written, and a connector's
+    // words are not read at all; the version of a feature of another kind is checked where the feature is
     private void readsVersion(FeatureUse use) {
         Feature feature = language.feature(use.feature().text());
         Version version = asked.get(use.feature().text());
-        if (feature != null && feature.kind() == Feature.Kind.DOMAIN && !feature.version().reads(version)) {
+        if (feature == null || (feature.kind() != Feature.Kind.DOMAIN && feature.kind() != Feature.Kind.CONNECTOR)) {
+            return;
+        }
+        if (feature.version().reads(version)) {
+            if (feature.kind() == Feature.Kind.CONNECTOR) {
+                connectors.add(feature.name());
+            }
+        } else {
             report(SpecCodes.UNKNOWN_VERSION, use.span(), "the language has " + feature.use() + ", which does not read "
                     + feature.name() + " " + version.written() + ": a version reads a text of its major, written for its"
                     + " minor or an earlier one");

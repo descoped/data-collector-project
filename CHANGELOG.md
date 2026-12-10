@@ -29,6 +29,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - Each word says the minor version of its feature it came in (`since` in the feature's JSON document). A text that
   names an earlier minor and writes a later word is refused at the word (`spec.later-word`), and a version of `api`,
   `crawl`, `journey` or `auth` that dc does not read is refused at the `uses` line before anything else is checked.
+- A connector is a kind of feature whose words the parser reads by their tables: its name is the word of a function,
+  `name id { ... }`, and its other words stand in its own blocks alone, where they may be words of other features.
+  One grammar reads and prints every connector. A text that does not name a connector reads as without it. No plug-in
+  brings one yet, and the model has none.
 - A `source` gives the base URL, headers, client certificate and limits. `get`, `post`, `put` and `delete` functions
   send a request; a `feed` pages through a source with `start`, `next` and `stop when`; `items`, `each`, `call`,
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its

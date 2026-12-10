@@ -45,6 +45,9 @@ final class FunctionReader {
                     CrawlReader.crawl(reading, crawl, start(crawl.name(), crawl.span()));
             case io.descoped.dc.dsl.journey.Journey journey ->
                     JourneyReader.journey(reading, journey, start(journey.name(), journey.span()));
+            // SpecificationReader refuses a language with a connector, so no text it reads has one
+            case io.descoped.dc.dsl.connector.ConnectorFunction connector ->
+                    throw new IllegalStateException("the model has no connector: " + connector.feature().text());
         };
     }
 

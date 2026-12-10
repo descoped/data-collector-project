@@ -10,10 +10,12 @@ import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
 import io.descoped.dc.dsl.language.Language;
+import io.descoped.dc.dsl.language.Part;
 import io.descoped.dc.dsl.language.SpecCodes;
 import io.descoped.dc.dsl.language.SyntaxCodes;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
+import io.descoped.dc.dsl.language.WordBuilder;
 import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
 import org.junit.jupiter.api.Test;
 
@@ -325,5 +327,101 @@ class LanguageTest {
                 .map(SyntaxDiagnostic::code).toList();
         assertEquals(List.of(SyntaxCodes.REPEATED, SyntaxCodes.OUT_OF_ORDER, SyntaxCodes.MISSING,
                 SyntaxCodes.EXCLUDED), codes);
+    }
+
+    // a connector made of one word in its function's block, to break one rule at a time
+    private static Feature connector(String name, List<String> buildsOn, List<Block> blocks, List<Word> words,
+                                     List<Feature.Taken> takes, List<DiagnosticCode> codes) {
+        return Feature.connector(name, Version.of(1), "A connector", "Reads a made-up API.", buildsOn, blocks, words,
+                takes, codes);
+    }
+
+    private static Block block(String name) {
+        return new Block(name, "the block", "A block.", List.of("the lines"), null, List.of());
+    }
+
+    private static Word line(String in, Part... parts) {
+        return WordBuilder.word("read", in, "line", 0).follows(parts).means("Reads.").build();
+    }
+
+    private static String refused(Feature connector) {
+        List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
+        features.add(connector);
+        return assertThrows(IllegalArgumentException.class, () -> new Language(features)).getMessage();
+    }
+
+    @Test
+    void aConnectorIsHeldToTheRulesThatLetOneGrammarReadIt() {
+        List<Block> one = List.of(block("shop"));
+        Word read = line("shop", Part.named("item", "string", "an item"));
+        assertTrue(refused(connector("shop", List.of(), one, List.of(read), List.of(), List.of()))
+                .endsWith("builds on api, has a name of the language and keeps no word for later"));
+        assertTrue(refused(connector("shop", List.of("api"), List.of(block("store")), List.of(), List.of(),
+                List.of())).endsWith("has the block of its function first, named as the connector"));
+        assertTrue(refused(connector("shop", List.of("api"), List.of(block("shop"), block("aisle")), List.of(read),
+                List.of(), List.of())).contains("names every other block shop-<block>, not aisle"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(read), List.of(),
+                List.of(new DiagnosticCode("other.code", "A code.")))).contains("not other.code"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.slot("string",
+                "an item"))), List.of(), List.of())).contains("has a slot without a name"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop",
+                Part.named("item", "string", "an item"), Part.named("item", "number", "a count"))), List.of(),
+                List.of())).contains("named item twice"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.named("item", "query",
+                "a query"))), List.of(), List.of())).contains("not query"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.sign("+"))),
+                List.of(), List.of())).contains("not +"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop",
+                Part.option(Part.named("item", "string", "an item")))), List.of(), List.of()))
+                .contains("starts an option with a keyword or a sign"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.choice(
+                List.of(Part.named("a", "string", "a")), List.of(Part.named("b", "number", "b"))))), List.of(),
+                List.of())).contains("at most one that starts with a slot"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.choice(
+                List.of(Part.keyword("all")), List.of(Part.keyword("all"), Part.keyword("now"))))), List.of(),
+                List.of())).contains("with different keywords"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.repeat(Part.repeat(
+                Part.named("a", "string", "a"))))), List.of(), List.of())).contains("holds no repeat in it"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.opens("shop"))),
+                List.of(), List.of())).contains("opens a block of its own, but its function's"));
+        List<Block> two = List.of(block("shop"), block("shop-aisle"));
+        assertTrue(refused(connector("shop", List.of("api"), two, List.of(line("shop", Part.opens("shop-aisle"),
+                Part.keyword("now"))), List.of(), List.of())).contains("as the last part of a word"));
+        assertTrue(refused(connector("shop", List.of("api"), two, List.of(line("shop", Part.opens("shop-aisle")),
+                WordBuilder.word("aisle", "shop-aisle", "line", 0).follows(Part.opens("shop-aisle"))
+                        .means("Opens itself.").build()), List.of(), List.of()))
+                .contains("has no block that opens itself, as shop-aisle does"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(WordBuilder.word("pages", "request", "line",
+                0).means("A word in another feature's block.").build()), List.of(), List.of()))
+                .contains("has its words in its own blocks"));
+        assertTrue(refused(connector("shop", List.of("api", "crawl"), one, List.of(read),
+                List.of(new Feature.Taken("crawl", CrawlFeature.FEATURE.words().getFirst())), List.of()))
+                .contains("takes no word but auth's login line"));
+        // a name of a built-in feature, a word of one, or a function word is no connector's name
+        assertTrue(refused(connector("topic", List.of("api"), List.of(block("topic")), List.of(line("topic",
+                Part.named("a", "string", "a"))), List.of(), List.of())).contains("the word topic of topic is a word of"
+                + " core"));
+    }
+
+    // a connector's own words are scoped to its blocks: two connectors share one, and one may be a word of another
+    // feature or a word kept for later
+    @Test
+    void aConnectorsOwnWordsAreItsOwnInItsBlocksAlone() {
+        Feature shop = connector("shop", List.of("api"), List.of(block("shop")), List.of(
+                WordBuilder.word("get", "shop", "line", 0).follows(Part.named("path", "string", "a path"))
+                        .means("A word of api.").build(),
+                WordBuilder.word("if", "shop", "line", 0).means("A word kept for later.").build()),
+                List.of(), List.of());
+        Feature market = connector("market", List.of("api"), List.of(block("market")), List.of(
+                WordBuilder.word("get", "market", "line", 0).means("A word of shop too.").build()),
+                List.of(), List.of());
+        List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
+        features.add(shop);
+        features.add(market);
+        Language language = new Language(features);
+        assertEquals("api", language.ownerOf("get").name());
+        assertEquals("shop", language.owner(language.word("shop", "get")).name());
+        assertEquals("market", language.owner(language.word("market", "get")).name());
+        assertTrue(language.taken("shop"));
     }
 }

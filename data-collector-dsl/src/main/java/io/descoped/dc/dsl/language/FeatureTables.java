@@ -226,7 +226,7 @@ public final class FeatureTables {
         return switch (part) {
             case Part.Keyword(var word) -> "\"" + word + "\"";
             case Part.Sign(var sign) -> "\"" + sign + "\"";
-            case Part.Slot(var kind, _) -> kind;
+            case Part.Slot(var kind, _, _) -> kind;
             case Part.Option(var parts) -> "[ " + written(parts) + " ]";
             case Part.Choice(var alternatives) -> {
                 StringJoiner choices = new StringJoiner(" | ", "( ", " )");

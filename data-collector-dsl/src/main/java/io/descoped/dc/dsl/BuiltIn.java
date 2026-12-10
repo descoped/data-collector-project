@@ -2,6 +2,7 @@ package io.descoped.dc.dsl;
 
 import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.connector.Connectors;
 import io.descoped.dc.dsl.core.FeaturePrinting;
 import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.core.Grammar;
@@ -34,22 +35,25 @@ public final class BuiltIn {
     private BuiltIn() {
     }
 
-    // the names of the features that have a grammar and a printing, those a feature builds on first
+    // the names of the features that have a grammar and a printing, those a feature builds on first, and the one
+    // grammar and printing of every connector
     private static final List<String> FEATURES = List.of(ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME,
-            AuthFeature.NAME);
+            AuthFeature.NAME, Connectors.NAME);
 
     /**
      * The grammars of the built-in features of the parser's language for a parser, each built on the grammars it
-     * builds on.
+     * builds on, and the one grammar of every connector of the language, which reads it by its tables.
      *
      * @param parser the parser they read through
      * @return the grammars by the name of their feature
      */
     static Map<String, Grammar> grammars(Parser parser) {
         Map<String, Grammar> all = Features.grammars(parser, FEATURES);
+        Grammar connectors = all.get(Connectors.NAME);
         Map<String, Grammar> grammars = new LinkedHashMap<>();
         for (Feature feature : parser.language().features()) {
-            Grammar grammar = all.get(feature.name());
+            Grammar grammar = feature.kind() == Feature.Kind.CONNECTOR ? connectors
+                    : all.get(feature.name());
             if (grammar != null) {
                 grammars.put(feature.name(), grammar);
             }
@@ -60,8 +64,8 @@ public final class BuiltIn {
     /**
      * Checks that the parser can read a language: it has the core, and each of its domains is one of the built-in
      * features, since the parser has a grammar for those alone. A domain is read by the grammar of the built-in domain
-     * of its name, so its tables are that domain's, in a version of its own. Its other features, of any kind but a
-     * domain, are read by their kind.
+     * of its name, so its tables are that domain's, in a version of its own. A connector is read by its tables, and
+     * the other features by their kind.
      *
      * @param language the language
      * @return the language
@@ -83,7 +87,7 @@ public final class BuiltIn {
     }
 
     /**
-     * The printing of the statements of the built-in features.
+     * The printing of the statements of the built-in features, and of every connector.
      *
      * @return the printings
      */

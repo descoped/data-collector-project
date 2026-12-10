@@ -15,7 +15,8 @@ import io.descoped.dc.dsl.auth.OAuthLine;
  * A node that an author writes on a line of its own: it keeps the comments and blank lines around it.
  */
 public sealed interface Statement extends SyntaxNode permits Specification, Uses, ItemVariable, StateEntry, Header,
-        SourceLine, LimitLine, BudgetLine, OAuthLine, AuthRequest, AuthStep, Function, RequestLine, FeedLine, CrawlLine, JourneyLine, Step {
+        SourceLine, LimitLine, BudgetLine, OAuthLine, AuthRequest, AuthStep, Function, RequestLine, FeedLine,
+        CrawlLine, JourneyLine, ConnectorLine, Step {
 
     /**
      * The comments and blank lines around the statement.

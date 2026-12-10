@@ -140,6 +140,23 @@ class LanguageDocumentsTest {
         assertEquals(List.of(), undefined(features()));
     }
 
+    // the document of a connector, which a plug-in brings, has the form of every feature's: its kind, what it builds
+    // on, and the names of its slots
+    @Test
+    void theDocumentOfAConnectorFitsTheSchema() {
+        Feature connector = Feature.connector("shop", Version.of(1), "A shop", "Reads a made-up shop.",
+                List.of("api"), List.of(new Block("shop", "the shop", "What a shop's function reads.",
+                        List.of("the lines"), null, List.of())),
+                List.of(io.descoped.dc.dsl.language.WordBuilder.word("aisle", "shop", "line", 0)
+                        .follows(Part.named("name", "string", "the aisle"), Part.option(Part.keyword("every"),
+                                Part.named("period", "duration", "how often")))
+                        .means("An aisle that is read.").codes("shop.no-aisle").build()),
+                List.of(), List.of(new DiagnosticCode("shop.no-aisle", "An aisle the shop does not have.")));
+        String document = FeatureDocument.json(connector);
+        assertEquals(List.of(), LanguageDocuments.schema().errors(document), document);
+        assertTrue(document.contains("\"kind\": \"connector\""), document);
+    }
+
     // a name misspelt in a table is found: each feature below breaks one rule of undefined, and only that one
     @Test
     void aMisspeltNameInATableIsFound() {

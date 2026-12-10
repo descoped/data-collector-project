@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.language;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -8,9 +9,8 @@ import java.util.Objects;
  * the kinds of slot it defines, the functions or the signers it gives or the options its fetcher takes, and the codes
  * of the diagnostics it can give. A text names the features it uses on its {@code uses} line, all but the core, which
  * every text is. The parser reads the words of the core, of {@code api}, of {@code crawl}, of {@code journey} and of
- * {@code auth}; the feature of a query language, of a provider of functions, of a provider of signers or of a fetcher
- * describes what it
- * gives.
+ * {@code auth} by their grammars, and the words of a connector by its tables; the feature of a query language, of a
+ * provider of functions, of a provider of signers or of a fetcher describes what it gives.
  * <p>
  * A feature may build on another ({@code auth} builds on {@code api}): it may add lines to the blocks of the feature it
  * builds on, and its own blocks may take named words of that feature ({@link #takes()}), which keep their owner. A
@@ -42,6 +42,9 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                       List<FeatureFunction> functions, List<FeatureSigner> signers, List<FeatureOption> options,
                       List<DiagnosticCode> codes) {
 
+    // the section of the specification's lines its functions stand in
+    private static final int FUNCTIONS = 2;
+
     /**
      * What kind of feature it is.
      */
@@ -71,7 +74,13 @@ public record Feature(String name, Version version, Kind kind, String title, Str
          * A fetcher a deployment gives: its one word is its name, which a request fetches through after
          * {@code fetch with}, followed by its options in parentheses.
          */
-        FETCHER("fetcher");
+        FETCHER("fetcher"),
+        /**
+         * A connector a deployment gives, which reads one product's API: its name is the word of its function,
+         * {@code name id { ... }}, and its other words stand only in its own blocks, read by their tables. It builds
+         * on {@code api}.
+         */
+        CONNECTOR("connector");
 
         private final String written;
 
@@ -266,6 +275,37 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                 codes.stream().map(DiagnosticCode::code).toList(), 0);
         return new Feature(name, version, Kind.FETCHER, "The fetcher " + name, meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), List.of(), options, codes);
+    }
+
+    /**
+     * The feature of a connector. Its function word is its name, which dc makes and puts first among its words: it
+     * stands in the specification as a function, followed by the function's id and the connector's first block,
+     * {@code name id { ... }}. Its other words stand in its own blocks; they are its own, and no other feature's word
+     * stands there but the ones it takes. The language holds a connector to the rules of its tables ({@link Language}).
+     *
+     * @param name     the name of the connector, which is the word of its function
+     * @param version  its version
+     * @param title    its title, for people
+     * @param meaning  what it reads, in a sentence or two
+     * @param buildsOn the features it builds on: {@code api}, and {@code auth} when it takes its login line
+     * @param blocks   its blocks: the first is the block of its function and is named as the connector, every other
+     *                 is named {@code <name>-<block>}
+     * @param words    its words, each in one of its blocks
+     * @param takes    the words of other features its blocks take: the {@code auth} line in its function's block
+     * @param codes    the codes of the diagnostics it gives, each {@code <name>.<words>}
+     * @return the feature
+     */
+    public static Feature connector(String name, Version version, String title, String meaning,
+                                    List<String> buildsOn, List<Block> blocks, List<Word> words, List<Taken> takes,
+                                    List<DiagnosticCode> codes) {
+        Word function = new Word(name, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, FUNCTIONS,
+                List.of(Part.slot("name", "the id of the function"), Part.opens(name)), false, true, List.of(), null,
+                meaning, List.of(), 0);
+        List<Word> all = new ArrayList<>();
+        all.add(function);
+        all.addAll(words);
+        return new Feature(name, version, Kind.CONNECTOR, title, meaning, buildsOn, null, blocks, List.of(), all,
+                takes, List.of(), List.of(), List.of(), List.of(), codes);
     }
 
     /**
