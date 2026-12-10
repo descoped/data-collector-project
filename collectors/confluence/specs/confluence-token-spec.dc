@@ -1,0 +1,111 @@
+specification CONFLUENCE-TOKEN "Every space, page, blog post, comment and attachment of a Confluence Cloud site, with a scoped API token" {
+  uses api 1, jq 1
+  topic "confluence-${cloudId}-${harvest}"
+  // the site's cloud id, which the task gives: PUT /tasks?cloudId=...
+  parameter cloudId = "00000000-0000-0000-0000-000000000000"
+  // each harvest is a topic of its own: PUT /tasks?cloudId=...&harvest=2026-12-10
+  parameter harvest = "full"
+  // the first change time a listing reads: the whole history, unless the task gives a window by hand
+  parameter since = "1970-01-01T00:00:00.000Z"
+  // the service account's scoped API token, which goes as a Bearer to the gateway only
+  parameter token = secret 'confluence.token'
+
+  source "https://api.atlassian.com/ex/confluence/${cloudId}" {
+    header Authorization = "Bearer ${token}"
+    limits {
+      at most 4 at once
+      start with 2 at once
+    }
+  }
+
+  // proves the login and the cloud id before any listing; its answer is not stored
+  get site "/wiki/api/v2/spaces?limit=1" {
+    call spaces()
+    call pages()
+    call blogposts()
+    call attachments()
+    call footer-comments()
+    call inline-comments()
+  }
+
+  // a space has no change time and no version: the position holds what can change in it
+  feed spaces "${link}" {
+    start link = "/wiki/api/v2/spaces?limit=250&description-format=plain"
+    items jq '.results[]' key jq '"space/" + .id + "/" + .status + "/" + .key' {
+      store space
+    }
+    next link = jq '._links.next'
+  }
+
+  feed pages "${link}" {
+    start link = "/wiki/api/v2/pages?limit=250&sort=-modified-date&body-format=storage&status=current&status=archived&status=trashed&status=deleted"
+    items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"page/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
+      store page
+      call page-detail(
+        id = jq '.id',
+        status = jq '.status'
+      )
+    }
+    next link = jq '._links.next'
+  }
+
+  get page-detail(id, status) "/wiki/api/v2/pages/${id}?status=${status}&body-format=export_view&include-labels=true&include-properties=true" {
+    accept 200, 404
+    store detail
+  }
+
+  feed blogposts "${link}" {
+    start link = "/wiki/api/v2/blogposts?limit=250&sort=-modified-date&body-format=storage&status=current&status=trashed&status=deleted"
+    items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"blogpost/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
+      store blogpost
+      call blogpost-detail(
+        id = jq '.id',
+        status = jq '.status'
+      )
+    }
+    next link = jq '._links.next'
+  }
+
+  get blogpost-detail(id, status) "/wiki/api/v2/blogposts/${id}?status=${status}&body-format=export_view&include-labels=true&include-properties=true" {
+    accept 200, 404
+    store detail
+  }
+
+  feed attachments "${link}" {
+    start link = "/wiki/api/v2/attachments?limit=250&sort=-modified-date&status=current&status=archived&status=trashed"
+    items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"attachment/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
+      store attachment
+      // a file over the most of a body (256 MiB) would fail the run: its entry is stored, its file is not
+      each jq 'select((.fileSize // 268435457) <= 268435456 and (.pageId // .blogPostId // .customContentId) != null)' {
+        call download(
+          container = jq '.pageId // .blogPostId // .customContentId',
+          attachment = jq '.id',
+          version = jq '.version.number',
+          status = jq '.status'
+        )
+      }
+    }
+    next link = jq '._links.next'
+  }
+
+  // answers 302 to the host of the file; dc follows it, and the Bearer stays out at another origin
+  get download(container, attachment, version, status) "/wiki/rest/api/content/${container}/child/attachment/${attachment}/download?version=${version}&status=${status}" {
+    store file
+  }
+
+  feed footer-comments "${link}" {
+    start link = "/wiki/api/v2/footer-comments?limit=250&sort=-modified-date&body-format=storage"
+    items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"footer-comment/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
+      store comment
+    }
+    next link = jq '._links.next'
+  }
+
+  feed inline-comments "${link}" {
+    start link = "/wiki/api/v2/inline-comments?limit=250&sort=-modified-date&body-format=storage"
+    items jq '.results[] | select(.version.createdAt >= $since)' with { since } key jq '"inline-comment/" + .id + "/" + (.version.number | tostring) + "/" + .status' {
+      store comment
+    }
+    next link = jq '._links.next'
+  }
+}

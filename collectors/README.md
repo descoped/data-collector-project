@@ -12,6 +12,7 @@ the real source need access to it, and are disabled.
 | Collector | Source | Status |
 |---|---|---|
 | [`moveit`](moveit/README.md) | MOVEit Transfer, a product with a public REST API | active |
+| [`confluence`](confluence/README.md) | Confluence Cloud, a product with a public REST API | active |
 | [`freg`](freg/README.md) | Skatteetaten, Folkeregisteret (FREG) | deprecated |
 | [`sirius`](sirius/README.md) | Skatteetaten, Sirius tax return sharing | deprecated |
 | [`toll-tvinn`](toll-tvinn/README.md) | Tolletaten, Tvinn clearance feed | deprecated |

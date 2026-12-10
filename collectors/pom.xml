@@ -183,6 +183,7 @@
         <module>toll-tvinn</module>
         <module>altinn3</module>
         <module>moveit</module>
+        <module>confluence</module>
     </modules>
 
     <build>
