@@ -67,7 +67,7 @@ public final class SecretPlaces {
                     walk(list.get(i), place + "[" + i + "]", places);
                 }
             }
-            case Record part when part.getClass().getPackageName().equals(MODEL) -> {
+            case Record part when inModel(part) -> {
                 for (RecordComponent component : part.getClass().getRecordComponents()) {
                     walk(read(component, part), place.isEmpty() ? component.getName()
                             : place + "." + component.getName(), places);
@@ -77,6 +77,12 @@ public final class SecretPlaces {
                 // a text, a number, a duration or a constant holds no value
             }
         }
+    }
+
+    // a record of the model: of its root package or of the package of one of its features
+    private static boolean inModel(Record part) {
+        String packageName = part.getClass().getPackageName();
+        return packageName.equals(MODEL) || packageName.startsWith(MODEL + ".");
     }
 
     private static Object read(RecordComponent component, Record owner) {

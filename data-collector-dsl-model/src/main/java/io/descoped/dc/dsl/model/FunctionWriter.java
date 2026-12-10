@@ -1,13 +1,13 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Comparison;
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.Feed;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Start;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FeedLine;
 import io.descoped.dc.dsl.syntax.Leading;
@@ -122,7 +122,7 @@ final class FunctionWriter {
                 QueryWriter.query(printing, start.query(), at.part(QUERY)));
     }
 
-    static Method method(io.descoped.dc.api.model.Method method) {
+    static Method method(io.descoped.dc.api.model.api.Method method) {
         return switch (method) {
             case GET -> Method.GET;
             case POST -> Method.POST;

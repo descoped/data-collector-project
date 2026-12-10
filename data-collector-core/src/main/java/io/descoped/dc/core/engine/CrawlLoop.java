@@ -2,14 +2,14 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.model.Accept;
 import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.FollowLinks;
-import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.StatusRange;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.StatusRange;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.crawl.FollowLinks;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.crawl.CommitRecord;
 import io.descoped.dc.core.crawl.CrawlEntry;
@@ -420,7 +420,7 @@ final class CrawlLoop {
 
     // the request of a crawl to a URL through a fetcher, or through http with the crawl's login when it goes there; a
     // crawl through another fetcher has no login (fetch.credentials)
-    private Request request(String url, io.descoped.dc.api.model.Fetch fetch) {
+    private Request request(String url, io.descoped.dc.api.model.api.Fetch fetch) {
         String login = fetch == null && plan.crawl().login() != null && loginGoes.test(url) ? plan.crawl().login()
                 : null;
         return new Request(id, List.of(), Method.GET, URL, login, null, fetch, Map.of(), null, null,
@@ -429,7 +429,7 @@ final class CrawlLoop {
 
     // the fetcher of an entry whose HEAD through http was answered: an answer of HTML, or a 405 or a 501 (no HEAD),
     // is fetched through the crawl's fetcher, any other through http
-    private io.descoped.dc.api.model.Fetch fetcher(Fetched head) {
+    private io.descoped.dc.api.model.api.Fetch fetcher(Fetched head) {
         int status = head.response().statusCode();
         if (status == METHOD_NOT_ALLOWED || status == NOT_IMPLEMENTED) {
             return plan.crawl().fetch();
@@ -790,7 +790,7 @@ final class CrawlLoop {
     private Fetch asked(CrawlEntry entry, EarlierCrawl.Entry before, RequestSender.Conditions conditions) {
         Fetch fetch;
         try {
-            io.descoped.dc.api.model.Fetch through = null;
+            io.descoped.dc.api.model.api.Fetch through = null;
             if (plan.crawl().fetch() != null && !rehearsing) {
                 Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL,
                         heads.conditional(conditions), false);

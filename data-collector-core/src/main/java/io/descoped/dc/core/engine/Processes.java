@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.model.ProcessStep;
+import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.core.http.Response;
 
 import java.util.Map;

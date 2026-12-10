@@ -1,8 +1,8 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.model.Accept;
-import io.descoped.dc.api.model.AcceptWhen;
-import io.descoped.dc.api.model.StatusRange;
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.AcceptWhen;
+import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.http.HttpErrorException;
 import io.descoped.dc.core.http.HttpStatus;

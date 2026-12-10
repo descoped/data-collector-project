@@ -1,14 +1,14 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.ClientProof;
-import io.descoped.dc.api.model.Comparison;
 import io.descoped.dc.api.model.Literal;
-import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.OAuthGrant;
-import io.descoped.dc.api.model.OAuthProfile;
-import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.StreamFormat;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.auth.ClientProof;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthProfile;
+import io.descoped.dc.api.model.auth.TokenBinding;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationTargetException;
@@ -153,7 +153,8 @@ class RandomModelsTest {
             Type type = types.pop();
             if (type instanceof ParameterizedType parameterized) {
                 types.addAll(Arrays.asList(parameterized.getActualTypeArguments()));
-            } else if (type instanceof Class<?> clazz && clazz.getPackageName().equals(MODEL_PACKAGE)
+            } else if (type instanceof Class<?> clazz && (clazz.getPackageName().equals(MODEL_PACKAGE)
+                    || clazz.getPackageName().startsWith(MODEL_PACKAGE + "."))
                     && seen.add(clazz)) {
                 if (clazz.isSealed()) {
                     types.addAll(Arrays.asList(clazz.getPermittedSubclasses()));

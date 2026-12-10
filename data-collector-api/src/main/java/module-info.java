@@ -24,7 +24,8 @@ module io.descoped.dc.api {
     uses io.descoped.dc.api.query.QueryLanguage;
     uses io.descoped.dc.api.signing.SignerProvider;
 
-    // not part of the plug-in API: dc's own modules only
+    // not part of the plug-in API: dc's own modules only; the model's shared helpers (io.descoped.dc.api.model.core) are
+    // not exported at all
     exports io.descoped.dc.api.internal to io.descoped.dc.core, io.descoped.dc.server;
 
     // stable: the plug-in API
@@ -37,6 +38,10 @@ module io.descoped.dc.api {
     exports io.descoped.dc.api.ids;
     exports io.descoped.dc.api.limits;
     exports io.descoped.dc.api.model;
+    exports io.descoped.dc.api.model.api;
+    exports io.descoped.dc.api.model.auth;
+    exports io.descoped.dc.api.model.crawl;
+    exports io.descoped.dc.api.model.journey;
     exports io.descoped.dc.api.observer;
     exports io.descoped.dc.api.plan;
     exports io.descoped.dc.api.query;

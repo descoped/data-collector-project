@@ -1,16 +1,16 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Click;
-import io.descoped.dc.api.model.Fetch;
-import io.descoped.dc.api.model.GoTo;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.JourneyStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Secret;
-import io.descoped.dc.api.model.SelectOption;
-import io.descoped.dc.api.model.TypeSecret;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.model.WaitFor;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.SelectOption;
+import io.descoped.dc.api.model.journey.TypeSecret;
+import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FetchWith;
 import io.descoped.dc.dsl.syntax.JourneyLine;

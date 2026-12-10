@@ -1,18 +1,18 @@
 package io.descoped.dc.api.plan;
 
-import io.descoped.dc.api.model.ClientProof;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.JourneyLogin;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.OAuthGrant;
-import io.descoped.dc.api.model.OAuthLogin;
-import io.descoped.dc.api.model.OAuthProfile;
-import io.descoped.dc.api.model.RequestLogin;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.model.TokenBinding;
+import io.descoped.dc.api.model.auth.ClientProof;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.OAuthProfile;
+import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.auth.TokenBinding;
+import io.descoped.dc.api.model.journey.Journey;
 
 import java.net.URI;
 import java.net.URISyntaxException;

@@ -2,7 +2,7 @@ package io.descoped.dc.dsl.model;
 
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Reference;
-import io.descoped.dc.api.model.Signer;
+import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.dsl.syntax.SignedBy;
 import io.descoped.dc.dsl.syntax.SignerArgument;
 import io.descoped.dc.dsl.syntax.Span;

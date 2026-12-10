@@ -1,5 +1,54 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.AcceptWhen;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.LimitsFor;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Part;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Rate;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.ResponseBody;
+import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.api.model.api.Signer;
+import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.api.StatusRange;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Stop;
+import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StreamFormat;
+import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.ClientProof;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.crawl.FollowLinks;
+import io.descoped.dc.api.model.crawl.RobotsSitemaps;
+import io.descoped.dc.api.model.crawl.SitemapUrl;
+import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.SelectOption;
+import io.descoped.dc.api.model.journey.TypeSecret;
+import io.descoped.dc.api.model.journey.WaitFor;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -242,13 +291,14 @@ final class Models {
         return byId;
     }
 
-    // the types of the package, from its compiled classes, by name
+    // the types of the model, the root and the packages of its features, from its compiled classes, by name
     static List<Class<?>> types() {
         Path directory = Path.of("target/classes", Models.class.getPackageName().replace('.', '/'));
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.map(file -> file.getFileName().toString())
-                    .filter(file -> file.endsWith(".class") && !file.contains("$") && !file.startsWith("package-info"))
-                    .map(file -> Models.class.getPackageName() + "." + file.substring(0, file.length() - ".class".length()))
+        try (Stream<Path> files = Files.walk(directory)) {
+            return files.map(file -> directory.relativize(file).toString())
+                    .filter(file -> file.endsWith(".class") && !file.contains("$") && !file.endsWith("package-info.class"))
+                    .map(file -> Models.class.getPackageName() + "."
+                            + file.substring(0, file.length() - ".class".length()).replace('/', '.'))
                     .sorted()
                     .<Class<?>>map(Models::type)
                     .toList();

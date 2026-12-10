@@ -1,11 +1,11 @@
 package io.descoped.dc.core.compile;
 
-import io.descoped.dc.api.model.Crawl;
 import io.descoped.dc.api.model.FeatureVersion;
-import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.Request;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.ApiFeature;

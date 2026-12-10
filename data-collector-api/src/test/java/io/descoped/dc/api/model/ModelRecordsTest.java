@@ -1,5 +1,34 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.api.Accept;
+import io.descoped.dc.api.model.api.AcceptWhen;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Comparison;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Part;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.api.StatusRange;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Stop;
+import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StreamItems;
+import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.ClientProof;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

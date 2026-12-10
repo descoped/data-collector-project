@@ -1,11 +1,11 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Limits;
-import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.LimitsFor;
+import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.dsl.syntax.AtMost;
 import io.descoped.dc.dsl.syntax.BlockedBody;
 import io.descoped.dc.dsl.syntax.BlockedStatus;
@@ -15,10 +15,10 @@ import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.LimitKind;
 import io.descoped.dc.dsl.syntax.LimitLine;
-import io.descoped.dc.dsl.syntax.Topic;
 import io.descoped.dc.dsl.syntax.Parameter;
-import io.descoped.dc.dsl.syntax.StartWith;
 import io.descoped.dc.dsl.syntax.SourceLine;
+import io.descoped.dc.dsl.syntax.StartWith;
+import io.descoped.dc.dsl.syntax.Topic;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;

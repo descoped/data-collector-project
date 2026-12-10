@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.Argument;
 import io.descoped.dc.dsl.syntax.Call;
@@ -43,27 +43,27 @@ final class StepReader {
      *
      * @param parent the address of the function or the step that holds them
      */
-    List<io.descoped.dc.api.model.Step> steps(List<Step> steps, StepAddress parent) {
-        List<io.descoped.dc.api.model.Step> read = new ArrayList<>(steps.size());
+    List<io.descoped.dc.api.model.api.Step> steps(List<Step> steps, StepAddress parent) {
+        List<io.descoped.dc.api.model.api.Step> read = new ArrayList<>(steps.size());
         for (int i = 0; i < steps.size(); i++) {
             read.add(step(steps.get(i), parent.step(SourceMap.STEPS, i)));
         }
         return read;
     }
 
-    private io.descoped.dc.api.model.Step step(Step step, StepAddress at) {
+    private io.descoped.dc.api.model.api.Step step(Step step, StepAddress at) {
         reading.put(at, step.span());
         return switch (step) {
             case Call call -> call(call, at);
             case Items items -> items(items, at);
-            case Each each -> new io.descoped.dc.api.model.Each(QueryReader.query(reading, each.query(),
+            case Each each -> new io.descoped.dc.api.model.api.Each(QueryReader.query(reading, each.query(),
                     at.part(SPLIT)), steps(each.steps(), at));
             case Store store -> store(store, at);
             case Process process -> process(process, at);
         };
     }
 
-    io.descoped.dc.api.model.Call call(Call call, StepAddress at) {
+    io.descoped.dc.api.model.api.Call call(Call call, StepAddress at) {
         reading.put(at.part("target"), call.function().span());
         Map<String, io.descoped.dc.api.model.Query> arguments = new LinkedHashMap<>();
         Map<String, Span> seen = new HashMap<>();
@@ -81,10 +81,10 @@ final class StepReader {
                 arguments.put(name, query);
             }
         }
-        return new io.descoped.dc.api.model.Call(call.function().text(), arguments);
+        return new io.descoped.dc.api.model.api.Call(call.function().text(), arguments);
     }
 
-    private io.descoped.dc.api.model.Items items(Items items, StepAddress at) {
+    private io.descoped.dc.api.model.api.Items items(Items items, StepAddress at) {
         io.descoped.dc.api.model.Query split = QueryReader.query(reading, items.split(), at.part(SPLIT));
         io.descoped.dc.api.model.Query key = QueryReader.query(reading, items.key(), at.part(KEY));
         Map<String, io.descoped.dc.api.model.Query> variables = new LinkedHashMap<>();
@@ -97,11 +97,11 @@ final class StepReader {
                 variables.put(name, query);
             }
         }
-        return new io.descoped.dc.api.model.Items(split, key, variables, steps(items.steps(), at));
+        return new io.descoped.dc.api.model.api.Items(split, key, variables, steps(items.steps(), at));
     }
 
     // store name has the key Template(name); store "..." or store ${...} has that value
-    private io.descoped.dc.api.model.Store store(Store store, StepAddress at) {
+    private io.descoped.dc.api.model.api.Store store(Store store, StepAddress at) {
         Value key;
         if (store.name() != null) {
             key = new Template(store.name().text());
@@ -122,7 +122,7 @@ final class StepReader {
                 }
             }
         }
-        return new io.descoped.dc.api.model.Store(key, state);
+        return new io.descoped.dc.api.model.api.Store(key, state);
     }
 
     private ProcessStep process(Process process, StepAddress at) {

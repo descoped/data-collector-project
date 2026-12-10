@@ -1,27 +1,27 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Each;
 import io.descoped.dc.api.model.FeatureVersion;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.Limits;
-import io.descoped.dc.api.model.LimitsFor;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.Part;
-import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.RequestLogin;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Retry;
 import io.descoped.dc.api.model.Setting;
-import io.descoped.dc.api.model.Source;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Store;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.LimitsFor;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Part;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.RequestBody;
+import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.api.model.api.Source;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.Tokens;
@@ -228,7 +228,7 @@ class PrintDiagnosticsTest {
     private static Specification notNames() {
         List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
                 new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
-                new io.descoped.dc.api.model.Call("f\ng", Map.of()));
+                new io.descoped.dc.api.model.api.Call("f\ng", Map.of()));
         return Models.specification(new Request("a b", List.of(), Method.POST, Models.URL, null,
                 null, null, Map.of("Content\tType", List.of(VALUE)), new Multipart(List.of(new Part("\u0000", null, VALUE,
                 null))), null, List.of(), steps));

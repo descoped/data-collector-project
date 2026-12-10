@@ -1,42 +1,42 @@
 package io.descoped.dc.core.compile;
 
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Click;
-import io.descoped.dc.api.model.Crawl;
-import io.descoped.dc.api.model.GoTo;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.JourneyLogin;
-import io.descoped.dc.api.model.SelectOption;
-import io.descoped.dc.api.model.TypeSecret;
-import io.descoped.dc.api.model.WaitFor;
-import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Feed;
-import io.descoped.dc.api.model.Fetch;
-import io.descoped.dc.api.model.Form;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.LanguageQuery;
 import io.descoped.dc.api.model.Login;
-import io.descoped.dc.api.model.LoginRequest;
-import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Next;
-import io.descoped.dc.api.model.OAuthLogin;
-import io.descoped.dc.api.model.Part;
-import io.descoped.dc.api.model.ProcessStep;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.Reference;
-import io.descoped.dc.api.model.Request;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.RequestLogin;
-import io.descoped.dc.api.model.Signer;
-import io.descoped.dc.api.model.SitemapUrl;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.Start;
-import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Store;
-import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.model.Within;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Part;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.RequestBody;
+import io.descoped.dc.api.model.api.Signer;
+import io.descoped.dc.api.model.api.Start;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.Text;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.crawl.SitemapUrl;
+import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.SelectOption;
+import io.descoped.dc.api.model.journey.TypeSecret;
+import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.value.Values;
@@ -280,7 +280,7 @@ final class ModelVariables {
 
     // what a request sends, and the when queries of its accepts
     private void sending(Value url, Map<String, List<Value>> headers, RequestBody body,
-                         List<io.descoped.dc.api.model.Accept> accept, StepAddress at, Scope scope, String request) {
+                         List<io.descoped.dc.api.model.api.Accept> accept, StepAddress at, Scope scope, String request) {
         template(url, at, "url", scope, "the URL of " + request);
         headers.forEach((name, values) -> {
             for (int i = 0; i < values.size(); i++) {

@@ -1,16 +1,16 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.fetch.FetchInfo;
-import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchFailedException;
+import io.descoped.dc.api.fetch.FetchInfo;
+import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetcher;
-import io.descoped.dc.api.model.Fetch;
-import io.descoped.dc.api.model.Method;
-import io.descoped.dc.api.model.Retry;
-import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Fetch;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
@@ -314,7 +314,7 @@ final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, for an item stream
      * @return the answer, accepted
      */
-    Fetched send(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables, Retry retry,
+    Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
         return send(function, accept, variables, retry, toFile, null);
     }
@@ -330,7 +330,7 @@ final class RequestSender {
      * @param cookies   the cookies of the login, so far
      * @return the answer, accepted
      */
-    Fetched sendForLogin(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+    Fetched sendForLogin(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                          Retry retry, LoginCookies cookies) {
         return send(function, accept, variables, retry, false, cookies);
     }
@@ -348,7 +348,7 @@ final class RequestSender {
      * @return the answer, accepted
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
-    Fetched sendForOAuth(io.descoped.dc.api.model.Request function, Supplier<OAuthAttempt> attempts,
+    Fetched sendForOAuth(io.descoped.dc.api.model.api.Request function, Supplier<OAuthAttempt> attempts,
                          Client via, Refreshing refreshing) {
         OAuthAttempt attempt = attempts.get();
         Prepared prepared = prepare(function, AcceptDefaults.JSON, attempt.variables(), true, attempt.form());
@@ -471,7 +471,7 @@ final class RequestSender {
      * @param toFile    whether the body goes to a temporary file
      * @return the answer
      */
-    Fetched sendForCrawl(io.descoped.dc.api.model.Request function, Map<String, Object> variables, String accept,
+    Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, String accept,
                          Crawling crawling, boolean toFile) {
         Prepared prepared = null;
         try {
@@ -562,7 +562,7 @@ final class RequestSender {
     }
 
     // ofALogin: the cookies of the login a request of a login is of, or null for a request of a function
-    private Fetched send(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+    private Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                          Retry retry, boolean toFile, LoginCookies ofALogin) {
         Prepared prepared = null;
         try {
@@ -593,7 +593,7 @@ final class RequestSender {
      * @param function the function
      * @return the kind
      */
-    static String kind(io.descoped.dc.api.model.Request function) {
+    static String kind(io.descoped.dc.api.model.api.Request function) {
         String method = function.method().name();
         return method.charAt(0) + method.substring(1).toLowerCase(Locale.ROOT);
     }
@@ -607,7 +607,7 @@ final class RequestSender {
      * @param variables its variables
      * @return the request
      */
-    Request request(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables) {
+    Request request(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables) {
         Prepared prepared = prepare(function, accept, variables, false);
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }
@@ -633,13 +633,13 @@ final class RequestSender {
     // the body, the headers and the URL filled in, in that order, and where the credentials may go: a request with a
     // login to an origin the login is not for, with a signer of its own to another origin than the source's, or that
     // reads a secret not bound to its origin, fails before it is sent; a request of a login has its own lines alone
-    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+    private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin) {
         return prepare(function, accept, variables, ofALogin, null);
     }
 
     // form: the body of a token request of an oauth login, which dc made itself, else null
-    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+    private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin, byte[] form) {
         Read read = new Read();
         RequestBodies.Body body = switch (function.method()) {
@@ -665,7 +665,7 @@ final class RequestSender {
         }
     }
 
-    private Prepared prepare(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+    private Prepared prepare(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                              boolean ofALogin, Read read, RequestBodies.Body body) {
         List<Line> own = new ArrayList<>();
         function.headers().forEach((name, written) -> written.forEach(value -> {
@@ -769,7 +769,7 @@ final class RequestSender {
     // the fetch of a request through another fetcher than http, with the values of its options; none in a dry run,
     // which answers with the saved response. A request that a signer would sign, or with a login, fails: a fetcher
     // may make requests of its own, which dc cannot sign
-    private Fetching fetchWith(io.descoped.dc.api.model.Request function, Signer signer, List<Line> own,
+    private Fetching fetchWith(io.descoped.dc.api.model.api.Request function, Signer signer, List<Line> own,
                                Map<String, Object> variables, Consumer<String> read) {
         Fetch fetch = function.fetch();
         if (fetch == null || fetchers == null) {
@@ -868,7 +868,7 @@ final class RequestSender {
 
     private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
                           FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
-        io.descoped.dc.api.model.Request function = prepared.function;
+        io.descoped.dc.api.model.api.Request function = prepared.function;
         Attempts attempts = null;
         long started = System.nanoTime();
         Response response;
@@ -977,7 +977,7 @@ final class RequestSender {
      * origin), its own headers, its URL and its signer. A login's headers and a signature are added as it is built.
      */
     private final class Prepared {
-        private final io.descoped.dc.api.model.Request function;
+        private final io.descoped.dc.api.model.api.Request function;
         // the Accept dc sends when the text sets none
         private final String accept;
         private final Map<String, Object> variables;
@@ -1005,7 +1005,7 @@ final class RequestSender {
         // its URL as it is shown and stored (shown), made once
         private String shownUrl;
 
-        Prepared(io.descoped.dc.api.model.Request function, String accept, Map<String, Object> variables,
+        Prepared(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
                  RequestBodies.Body body, List<Map.Entry<String, String>> shared, List<Line> own, String url,
                  String storedUrl, Signer signer, Fetching fetching, boolean ofALogin, Read read) {
             this.function = function;
@@ -1211,7 +1211,7 @@ final class RequestSender {
     // the attempts of one request
     private final class Attempts {
         private Prepared prepared;
-        private final io.descoped.dc.api.model.Request function;
+        private final io.descoped.dc.api.model.api.Request function;
         private final Acceptance acceptance;
         private Map<String, Object> variables;
         private final Retry retry;

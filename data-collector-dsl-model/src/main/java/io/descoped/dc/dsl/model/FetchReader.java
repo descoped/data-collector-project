@@ -1,8 +1,8 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Fetch;
 import io.descoped.dc.api.model.FunctionArgument;
 import io.descoped.dc.api.model.Reference;
+import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.syntax.FetchOption;
 import io.descoped.dc.dsl.syntax.FetchWith;

@@ -1,12 +1,12 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.ClientProof.Kind;
-import io.descoped.dc.api.model.OAuthGrant;
-import io.descoped.dc.api.model.OAuthLogin;
-import io.descoped.dc.api.model.OAuthProfile;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.api.model.TokenBinding;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.auth.ClientProof.Kind;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.OAuthProfile;
+import io.descoped.dc.api.model.auth.TokenBinding;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.language.AuthFeature;
@@ -63,7 +63,7 @@ final class OAuthReader {
     private final List<Value> origins = new ArrayList<>();
     private Value issuer;
     private Value clientId;
-    private io.descoped.dc.api.model.ClientProof proof;
+    private io.descoped.dc.api.model.auth.ClientProof proof;
     private OAuthGrant grant = OAuthGrant.JWT_BEARER;
     private Value scope;
     private String refreshToken;
@@ -177,7 +177,7 @@ final class OAuthReader {
         }
         // the parser refuses a login without its issuer or its grant
         return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
-                ? new io.descoped.dc.api.model.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
+                ? new io.descoped.dc.api.model.auth.ClientProof(Kind.CERTIFICATE, STAND_IN) : proof, grant,
                 grant == OAuthGrant.REFRESH_TOKEN ? orStandIn(refreshToken) : null,
                 code ? orStandIn(journey) : null, code ? orStandIn(redirect) : null, scope, code ? level : null,
                 resources, claims, binding, profile, origins);
@@ -208,7 +208,7 @@ final class OAuthReader {
             case SECRET -> Kind.SECRET;
             case TLS -> Kind.TLS;
         };
-        proof = new io.descoped.dc.api.model.ClientProof(kind, ValueReader.name(reading, line.name(), "the client "
+        proof = new io.descoped.dc.api.model.auth.ClientProof(kind, ValueReader.name(reading, line.name(), "the client "
                 + kind.written() + " of " + Reading.block("oauth login", oauth.name())));
     }
 

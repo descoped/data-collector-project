@@ -2,12 +2,12 @@ package io.descoped.dc.core.engine;
 
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
 import io.descoped.dc.api.error.ExecutionException;
-import io.descoped.dc.api.model.Form;
-import io.descoped.dc.api.model.Multipart;
-import io.descoped.dc.api.model.Part;
-import io.descoped.dc.api.model.RequestBody;
-import io.descoped.dc.api.model.Text;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Form;
+import io.descoped.dc.api.model.api.Multipart;
+import io.descoped.dc.api.model.api.Part;
+import io.descoped.dc.api.model.api.RequestBody;
+import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.core.value.Values;
 
 import java.io.ByteArrayOutputStream;

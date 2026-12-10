@@ -2,8 +2,8 @@ package io.descoped.dc.core.signing;
 
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FunctionArgument;
-import io.descoped.dc.api.model.Signer;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.api.signing.SigningKey;

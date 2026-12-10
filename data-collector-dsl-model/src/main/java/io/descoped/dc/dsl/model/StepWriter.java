@@ -1,15 +1,15 @@
 package io.descoped.dc.dsl.model;
 
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Each;
-import io.descoped.dc.api.model.Items;
-import io.descoped.dc.api.model.ProcessStep;
-import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.Step;
-import io.descoped.dc.api.model.Store;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.Each;
+import io.descoped.dc.api.model.api.Items;
+import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.SpecificationParser;
 import io.descoped.dc.dsl.Tokens;

@@ -1,5 +1,8 @@
 package io.descoped.dc.api.model;
 
+import io.descoped.dc.api.model.core.ModelCollections;
+import io.descoped.dc.api.model.core.TemplateText;
+
 import java.util.List;
 import java.util.stream.Collectors;
 

@@ -1,20 +1,20 @@
 package io.descoped.dc.core.compile;
 
-import io.descoped.dc.api.model.Call;
-import io.descoped.dc.api.model.Click;
 import io.descoped.dc.api.model.Function;
-import io.descoped.dc.api.model.GoTo;
-import io.descoped.dc.api.model.Journey;
-import io.descoped.dc.api.model.JourneyStep;
-import io.descoped.dc.api.model.LanguageQuery;
-import io.descoped.dc.api.model.OAuthGrant;
-import io.descoped.dc.api.model.OAuthLogin;
 import io.descoped.dc.api.model.Query;
-import io.descoped.dc.api.model.SelectOption;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.TypeSecret;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.model.WaitFor;
+import io.descoped.dc.api.model.api.Call;
+import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.SelectOption;
+import io.descoped.dc.api.model.journey.TypeSecret;
+import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 
