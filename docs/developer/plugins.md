@@ -28,7 +28,7 @@ by a name a specification gives.
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
-| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `catalog` (data-collector-testutils) |
+| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint), `catalog` (data-collector-testutils) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |

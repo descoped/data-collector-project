@@ -64,6 +64,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
   `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of
   it, each stopped, resumed and started over at random, are held to a reference.
+- The connector `sharepoint 1` (`data-collector-connector-sharepoint`, a plug-in the image does not ship) reads
+  SharePoint Online through Microsoft Graph: every site the app can read (`sites all`, `except personal`) or the sites
+  a text lists, with their subsites; each site's document libraries (`drives`); and each file with its content
+  (`files up to n MB`, or every file, one larger than a message stored in parts), by each drive's delta link, so a
+  later run writes only what changed. A forgotten delta link is asked from a time, then the drive is listed again
+  (`sharepoint.resync`). A download goes through Graph's redirect, without the login, and is kept by its origin
+  alone. `specs/sharepoint.dc` is the example, with Graph's budgets and costs; `docs/user/sharepoint.md` the guide.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
