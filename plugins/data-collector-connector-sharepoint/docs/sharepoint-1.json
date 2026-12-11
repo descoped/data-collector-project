@@ -206,6 +206,57 @@
       "default": "latest",
       "meaning": "Whether each file's previous versions are stored beside its content: the list of its versions, and the bytes of each previous version new to the pass.",
       "codes": []
+    },
+    {
+      "word": "permissions",
+      "in": "sharepoint",
+      "group": "permissions",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {"keyword": "libraries"}
+            ],
+            [
+              {"keyword": "files"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "none",
+      "meaning": "Whether who has access is stored: the permissions of each document library, or of each library and each folder and file in it, as Graph lists them, less the URL of a sharing link that needs no sign-in, which is a credential (see links).",
+      "codes": []
+    },
+    {
+      "word": "links",
+      "in": "sharepoint",
+      "group": "links",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "drop-anonymous-urls"}
+            ],
+            [
+              {"keyword": "keep-urls"}
+            ]
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "drop-anonymous-urls",
+      "meaning": "Whether the URL of a sharing link that needs no sign-in (scope anonymous, or none) is stored with the permissions: it is a credential, so it is left out unless the text keeps it; the URL of a link that needs a sign-in is kept.",
+      "codes": ["sharepoint.links-unused"]
     }
   ],
   "takes": [
@@ -230,10 +281,12 @@
   "codes": [
     {"code": "sharepoint.not-a-site", "meaning": "A listed site is not an https URL with a host and no query or fragment."},
     {"code": "sharepoint.site-twice", "meaning": "A site listed twice."},
+    {"code": "sharepoint.links-unused", "meaning": "The line links is given and the text does not read permissions."},
     {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes of the line files that is 0 or above 8192."},
     {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time, or a list's delta link: the drive or the list is listed again from its start."},
     {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists."},
     {"code": "sharepoint.site-not-found", "meaning": "Graph answered a listed site with 404."},
+    {"code": "sharepoint.reread", "meaning": "A drive's delta link was made for fewer permissions than the text asks for now: the drive is listed again from its start."},
     {"code": "sharepoint.no-link", "meaning": "A page of a drive's or a list's delta has neither a next link nor a delta link."},
     {"code": "sharepoint.refused", "meaning": "Graph answered what the walk cannot go on from."},
     {"code": "sharepoint.not-json", "meaning": "Graph answered with what is not JSON."}

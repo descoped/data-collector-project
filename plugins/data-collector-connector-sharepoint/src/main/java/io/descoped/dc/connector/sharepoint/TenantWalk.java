@@ -9,6 +9,7 @@ import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.connector.Connector;
+import io.descoped.dc.connector.sharepoint.drives.Access;
 import io.descoped.dc.connector.sharepoint.drives.DriveWalk;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.graph.Commits;
@@ -42,6 +43,7 @@ import java.util.TreeSet;
  * lists. Either way its parts, its pages' among them, are removed.</li>
  * <li>A site's pages the text no longer reads ({@code site-pages none}) get a record
  * {@code pages:{siteId}:unread:{pass}}, and their parts are removed.</li>
+ * <li>With {@code permissions}, a drive's delta also gives who has access ({@link DriveWalk}).</li>
  * </ol>
  */
 final class TenantWalk implements Walk {
@@ -59,7 +61,7 @@ final class TenantWalk implements Walk {
 
     // what the text says
     private record Wanted(Discovery.Wanted sites, SiteBatch.Named drives, SiteBatch.Named lists, boolean pages,
-                          long most, boolean versions) {
+                          long most, boolean versions, Access.Wanted permissions) {
     }
 
     @Override
@@ -74,7 +76,7 @@ final class TenantWalk implements Walk {
             ids.add(site.id());
             SiteBatch.Contents contents = SiteBatch.write(graph, site, pass, wanted.drives(), wanted.lists(), held);
             for (String drive : contents.drives()) {
-                DriveWalk.walk(graph, drive, pass, wanted.most(), wanted.versions());
+                DriveWalk.walk(graph, drive, pass, wanted.most(), wanted.versions(), wanted.permissions());
             }
             for (String list : contents.lists()) {
                 ListWalk.walk(graph, site.id(), list, pass);
@@ -105,6 +107,7 @@ final class TenantWalk implements Walk {
             SiteBatch.left(context, part, pass, "site", id, exists);
             for (String drive : held.drives(id)) {
                 commits.remove(SiteBatch.left(context, Parts.drive(drive), pass, "drive", drive, exists));
+                SiteBatch.dropSweep(context, commits, "drive", drive);
             }
             for (String list : held.lists(id)) {
                 commits.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
@@ -149,6 +152,8 @@ final class TenantWalk implements Walk {
         boolean pages = true;
         long most = Long.MAX_VALUE;
         boolean versions = false;
+        Access.Level permissions = Access.Level.NONE;
+        boolean keepUrls = false;
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> {
@@ -163,12 +168,16 @@ final class TenantWalk implements Walk {
                 case "site-pages" -> pages = line.has("all");
                 case "files" -> most = line.has("none") ? 0 : line.number("most") * MB;
                 case "versions" -> versions = line.has("all");
+                case "permissions" -> permissions = line.has("files") ? Access.Level.FILES
+                        : line.has("libraries") ? Access.Level.LIBRARIES : Access.Level.NONE;
+                case "links" -> keepUrls = line.has("keep-urls");
                 default -> {
                     // auth: the login is dc's
                 }
             }
         }
-        return new Wanted(new Discovery.Wanted(all, exceptPersonal, urls), drives, lists, pages, most, versions);
+        return new Wanted(new Discovery.Wanted(all, exceptPersonal, urls), drives, lists, pages, most, versions,
+                new Access.Wanted(permissions, keepUrls));
     }
 
     private static SiteBatch.Named named(Line line, String slot) {

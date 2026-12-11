@@ -29,6 +29,8 @@ import static io.descoped.dc.api.grammar.Part.slot;
  *   site-pages all                         (or: site-pages none)
  *   files up to 200 MB                     (or: files none)
  *   versions latest                        (or: versions all)
+ *   permissions none                       (or: permissions libraries, permissions files)
+ *   links drop-anonymous-urls              (or: links keep-urls)
  * }
  * </pre>
  */
@@ -77,10 +79,23 @@ final class SharePointWords {
                                 + " its content: the list of its versions, and the bytes of each previous version"
                                 + " new to the pass.",
                         choice(List.of(List.of(keyword("latest")), List.of(keyword("all"))))).once()
-                        .withDefault("latest"));
+                        .withDefault("latest"),
+                Word.of("permissions", NAME, "permissions", 2, "Whether who has access is stored: the permissions of"
+                                + " each document library, or of each library and each folder and file in it, as"
+                                + " Graph lists them, less the URL of a sharing link that needs no sign-in, which is"
+                                + " a credential (see links).",
+                        choice(List.of(List.of(keyword("none")), List.of(keyword("libraries")),
+                                List.of(keyword("files"))))).once().withDefault("none"),
+                Word.of("links", NAME, "links", 2, "Whether the URL of a sharing link that needs no sign-in (scope"
+                                + " anonymous, or none) is stored with the permissions: it is a credential, so it is"
+                                + " left out unless the text keeps it; the URL of a link that needs a sign-in is"
+                                + " kept.",
+                        choice(List.of(List.of(keyword("drop-anonymous-urls")), List.of(keyword("keep-urls")))))
+                        .once().withDefault("drop-anonymous-urls").withCodes(Codes.LINKS_UNUSED));
         List<Code> codes = List.of(
                 new Code(Codes.NOT_A_SITE, "A listed site is not an https URL with a host and no query or fragment."),
                 new Code(Codes.SITE_TWICE, "A site listed twice."),
+                new Code(Codes.LINKS_UNUSED, "The line links is given and the text does not read permissions."),
                 new Code(Codes.OUT_OF_RANGE, "A number of megabytes of the line files that is 0 or above "
                         + MOST_MB + "."),
                 new Code(Codes.RESYNC, "Graph refused a drive's delta link and the changes since a time, or a"
@@ -88,6 +103,8 @@ final class SharePointWords {
                 new Code(Codes.SITES_ALL_REFUSED, "Graph refused the listing of every site (403): the app may read"
                         + " only the sites it was granted, which the text lists."),
                 new Code(Codes.SITE_NOT_FOUND, "Graph answered a listed site with 404."),
+                new Code(Codes.REREAD, "A drive's delta link was made for fewer permissions than the text asks for now:"
+                        + " the drive is listed again from its start."),
                 new Code(Codes.NO_LINK, "A page of a drive's or a list's delta has neither a next link nor a delta"
                         + " link."),
                 new Code(Codes.REFUSED, "Graph answered what the walk cannot go on from."),

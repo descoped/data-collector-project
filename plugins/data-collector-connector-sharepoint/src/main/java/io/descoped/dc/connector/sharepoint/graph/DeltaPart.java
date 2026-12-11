@@ -3,6 +3,7 @@ package io.descoped.dc.connector.sharepoint.graph;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.connector.Answer;
+import io.descoped.dc.api.connector.Ask;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.connector.WalkFailedException;
@@ -12,7 +13,9 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -31,11 +34,16 @@ import java.util.Optional;
  * delta takes a time (a drive's: "only supported on OneDrive for Business and SharePoint"); when that is refused too,
  * or the delta takes no time (a list's), the part is listed again from its start ({@code sharepoint.resync}). A second
  * in a run fails the walk. Graph's {@code Location} is never followed.</li>
+ * <li>A drive's delta read for permissions ({@link #mode}, {@link #header}) keeps the level in its state: a delta link
+ * made for fewer permissions than the text asks for now is not used, and the part is listed again from its start
+ * ({@code sharepoint.reread}).</li>
  * </ul>
  */
 public final class DeltaPart {
 
-    private static final List<String> KEPT = List.of("hash", "site");
+    private static final List<String> KEPT = List.of("hash", "site", "perm", "sweep");
+    // the levels of permissions a delta link was made for, from the least: a level above the link's lists the part again
+    private static final List<String> LEVELS = List.of("libraries", "files");
     private static final Duration BEFORE_SINCE = Duration.ofMinutes(10);
 
     /**
@@ -62,6 +70,10 @@ public final class DeltaPart {
     private final String what;
     // what the site's batch wrote in the part, which every state the delta writes keeps
     private final ObjectNode kept = Graph.object();
+    // the headers of every request of the delta, and of those that read changes only
+    private final Map<String, String> headers = new LinkedHashMap<>();
+    private final Map<String, String> changeHeaders = new LinkedHashMap<>();
+    private String mode;
     private boolean whole;
     private Instant changedAfter;
 
@@ -83,6 +95,53 @@ public final class DeltaPart {
         this.pass = pass;
         this.times = times;
         this.what = what;
+    }
+
+    /**
+     * A header every request of the delta carries, its first and each next link.
+     *
+     * @param name  the name
+     * @param value the value
+     * @return this part
+     */
+    public DeltaPart header(String name, String value) {
+        headers.put(name, value);
+        return this;
+    }
+
+    /**
+     * A header the requests of a delta that reads changes carry, and those that list the part from its start do not.
+     *
+     * @param name  the name
+     * @param value the value
+     * @return this part
+     */
+    public DeltaPart headerForChanges(String name, String value) {
+        changeHeaders.put(name, value);
+        return this;
+    }
+
+    /**
+     * The level of permissions the delta is read for: kept in the part's state, so that a delta link made for less is
+     * not used for more ({@code sharepoint.reread}: the part is listed again from its start).
+     *
+     * @param level {@code libraries} or {@code files}; {@code null} for none, which the state keeps nothing of
+     * @return this part
+     */
+    public DeltaPart mode(String level) {
+        this.mode = level;
+        return this;
+    }
+
+    /**
+     * Keeps a field in the part's state with each commit, from the next one: what the walk learns of the part while it
+     * reads its pages and a pass that goes on needs.
+     *
+     * @param field the field
+     * @param value its value
+     */
+    public void keep(String field, long value) {
+        kept.put(field, value);
     }
 
     /**
@@ -120,6 +179,16 @@ public final class DeltaPart {
         }
         // a part with no link has no delta state yet
         JsonNode state = held != null && held.has("link") ? held : null;
+        if (mode == null) {
+            kept.remove("perm");
+        } else {
+            // a delta link made for fewer permissions says nothing of the sharing it was not asked for
+            if (state != null && rank(mode) > rank(Graph.text(state, "perm"))) {
+                context.restarted(part, Codes.REREAD);
+                state = null;
+            }
+            kept.put("perm", mode);
+        }
         boolean inPass = state != null && state.path("pass").asLong() == pass;
         if (inPass && state.path("ended").asBoolean()) {
             return;
@@ -131,7 +200,7 @@ public final class DeltaPart {
         whole = state == null || inPass && state.path("whole").asBoolean();
         changedAfter = whole ? null : instant(inPass ? Graph.text(state, "after") : sinceBefore);
         while (true) {
-            Answer page = graph.get(course.url);
+            Answer page = graph.send(ask(course.url));
             if (page.status() == 410) {
                 course.resync(page, sinceBefore);
                 continue;
@@ -156,6 +225,23 @@ public final class DeltaPart {
             }
             course.url = next;
         }
+    }
+
+    private static int rank(String level) {
+        return level == null ? -1 : LEVELS.indexOf(level);
+    }
+
+    private Ask ask(String url) {
+        Ask ask = Ask.get(url);
+        for (Map.Entry<String, String> header : headers.entrySet()) {
+            ask = ask.header(header.getKey(), header.getValue());
+        }
+        if (!whole) {
+            for (Map.Entry<String, String> header : changeHeaders.entrySet()) {
+                ask = ask.header(header.getKey(), header.getValue());
+            }
+        }
+        return ask;
     }
 
     // where the part stands after a page: its link, whether it ended, and what a pass that goes on needs to read

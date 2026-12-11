@@ -39,6 +39,15 @@ import java.util.List;
  * parts, the first under the item, each next one at a place of its own ({@code {position}/part/{n}},
  * {@code {position}/version/{id}/part/{n}}); one gone before its download gets a record ({@code content-gone},
  * {@code version-gone/{id}}).</li>
+ * <li>With {@code permissions}, who has access ({@link Access}): at {@code files} each folder's and file's, at
+ * {@code libraries} the drive's root's, as a document at the position after the item's, {@code {position}/permissions},
+ * and a record {@code permissions-gone} there for an item deleted, or one Graph does not give when asked. The delta is
+ * asked with Graph's preferences for the changes of sharing: a pass that lists the drive from its start reads the
+ * permissions of every item it gives, and a pass that reads changes those of every item the delta gives
+ * (Graph documents that an item appears with {@code @microsoft.graph.sharedChanged} when its sharing changed, and
+ * leaves open whether an item new or moved below a folder is marked, so none is left out); the root only when Graph
+ * marks it. A folder Graph marks owes the drive a {@link Sweep}, since it does not say whether the items below it
+ * are marked.</li>
  * <li>The documents of a file are downloaded at once with the other files' of the page, unless one of them is stored
  * in parts: then here, on the walk's thread, so that its parts follow the item. With {@code versions all} the list of
  * a file's versions is read here too, since the sizes in it decide.</li>
@@ -54,17 +63,28 @@ public final class DriveWalk {
     private final long pass;
     private final long most;
     private final boolean versions;
+    private final Access.Level level;
+    private final boolean urls;
     private final DeltaPart delta;
 
-    private DriveWalk(Graph graph, String driveId, long pass, long most, boolean versions) {
+    private DriveWalk(Graph graph, String driveId, long pass, long most, boolean versions, Access.Wanted access) {
         this.graph = graph;
         this.context = graph.context();
         this.driveId = driveId;
         this.pass = pass;
         this.most = most;
         this.versions = versions;
+        this.level = access.level();
+        this.urls = access.urls();
         this.delta = new DeltaPart(graph, Parts.drive(driveId), "/drives/" + driveId + "/root/delta", pass, true,
-                "a drive's delta");
+                "a drive's delta").mode(level.mode());
+        if (level != Access.Level.NONE) {
+            delta.header("Prefer", Access.PREFER);
+        }
+        if (level == Access.Level.FILES) {
+            // the changed items alone, not the folders above them: each would have its permissions read for nothing
+            delta.headerForChanges("deltaExcludeParent", "true");
+        }
     }
 
     /**
@@ -76,11 +96,13 @@ public final class DriveWalk {
      * @param most     the most bytes of a file whose content is stored, {@link Long#MAX_VALUE} for every file, 0 for
      *                 none
      * @param versions whether each file's previous versions are stored
+     * @param access   whose permissions are stored, and whether the URLs of anonymous links are
      * @throws InterruptedException when the run was stopped
      */
-    public static void walk(Graph graph, String driveId, long pass, long most, boolean versions)
+    public static void walk(Graph graph, String driveId, long pass, long most, boolean versions,
+            Access.Wanted access)
             throws InterruptedException {
-        DriveWalk walk = new DriveWalk(graph, driveId, pass, most, versions);
+        DriveWalk walk = new DriveWalk(graph, driveId, pass, most, versions, access);
         walk.delta.walk((page, json) -> {
             try (WalkTasks tasks = walk.context.tasks()) {
                 for (JsonNode item : json.path(VALUE)) {
@@ -89,6 +111,9 @@ public final class DriveWalk {
                 tasks.join();
             }
         });
+        if (walk.level == Access.Level.FILES) {
+            Sweep.run(graph, driveId, pass, walk.urls);
+        }
     }
 
     // a document of a file: its key, the records of its parts and its fate, and where its next parts are
@@ -117,6 +142,7 @@ public final class DriveWalk {
         stored.remove(Graph.DOWNLOAD_URL);
         StreamSlot slot = context.expect(position);
         slot.entry("item", Graph.bytes(stored), page);
+        access(tasks, item, id, position, deleted);
         // repeated: asked for before in this run. A position a run before wrote in the pass is a place as it was
         // then, not repeated: a resumed run downloads the file again and asks for its parts again, which dc does not
         // write twice
@@ -149,6 +175,29 @@ public final class DriveWalk {
             }
             slot.done();
         });
+    }
+
+    // who has access to an item, at the place after its own: at files every item a delta gives (a deleted one gets a
+    // record), at libraries the root, when the drive is listed from its start or Graph marks its sharing changed
+    private void access(WalkTasks tasks, JsonNode item, String id, String position, boolean deleted)
+            throws InterruptedException {
+        if (level == Access.Level.NONE || level == Access.Level.LIBRARIES && !item.has("root")) {
+            return;
+        }
+        if (deleted) {
+            Access.gone(context, position);
+            return;
+        }
+        boolean marked = Access.changed(item);
+        if (level == Access.Level.LIBRARIES && !delta.whole() && !marked) {
+            return;
+        }
+        if (marked && !delta.whole() && item.has("folder")) {
+            // Graph does not say whether the items below a folder whose sharing changed are marked: the drive's
+            // permissions are read again for each of them, after the delta
+            delta.keep(Sweep.OWED, pass);
+        }
+        Access.store(context, tasks, graph, "/drives/" + driveId + "/items/" + id, position, urls);
     }
 
     // files none: no document, but versions all still stores the list of versions, which needs no download

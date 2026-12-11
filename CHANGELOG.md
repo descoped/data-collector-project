@@ -98,6 +98,16 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `specs/sharepoint.dc` is the example, with Graph's budgets and costs; `docs/sharepoint.md` of the module its guide
   and reference. Made-up walks of a simulated tenant, each pass held to what the tenant says it must write and each
   stopped pass resumed to the same stream, test it.
+- `sharepoint 1` stores who has access, when the text asks: `permissions libraries` the permissions of each document
+  library, `permissions files` also those of each folder and file in it, as Graph lists them
+  (`GET /drives/{d}/items/{i}/permissions`), each at `{item position}/permissions`; a deleted item has `permissions-gone`
+  there. The URL and `shareId` of a sharing link that needs no sign-in (scope not `organization`, `users` or
+  `existingAccess`) are left out, with `@sharepoint.withheld` saying so; `links keep-urls` stores them. A drive's delta
+  asks for Graph's sharing changes (`Prefer: ... deltashowsharingchanges`); a later pass reads the permissions of the
+  items it gives, and of the whole drive after a folder's sharing changed (`sweep:` part). A text without `permissions`
+  asks for none of it, and its stream is unchanged. Sites, lists and list items are not read: the block of a connector
+  has one login, and SharePoint's REST API, which lists them, needs a token for another resource. `docs/sharepoint.md`
+  has the cost, the open questions and what is missing.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.

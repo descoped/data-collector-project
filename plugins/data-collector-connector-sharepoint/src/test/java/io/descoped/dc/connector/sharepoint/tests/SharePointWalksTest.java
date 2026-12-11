@@ -29,8 +29,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * after changes (files added, changed and deleted, list items added, changed and deleted, pages added, changed and
  * removed, lists and sites added and removed, an item given again on a later page), perhaps after Graph forgot every
  * delta link, and each perhaps stopped by a publish its store refuses; read with {@code versions latest} or
- * {@code versions all}. Each case is made from a
- * {@link SplittableRandom} of the seed and its number.
+ * {@code versions all}, and with {@code permissions none}, {@code libraries} or {@code files}: with the last two,
+ * the layout and the changes also give items permissions of their own, a sharing link, an invitation, and take them
+ * away, a folder's and the library's too, which Graph's delta marks as {@code sharedChanged}. Each case is made from a
+ * {@link SplittableRandom} of the seed and its number; what the permissions add is made from a second one of its own,
+ * so a walk without them is the walk it was.
  * <p>
  * Each pass of a run nothing disturbed is held to what the tenant alone says it must write
  * ({@link GraphTenant#expected}), and each run that was stopped and resumed to that run
@@ -70,8 +73,8 @@ class SharePointWalksTest {
     private record Pass(List<Op> changes, boolean resync, double stop) {
     }
 
-    private record WalkCase(long seed, int number, int pageSize, boolean versions, List<Op> layout,
-                            List<Pass> passes) {
+    private record WalkCase(long seed, int number, int pageSize, boolean versions, String permissions,
+                            List<Op> layout, List<Pass> passes) {
 
         // whether a site of the case has many drives and lists
         boolean big() {
@@ -79,12 +82,14 @@ class SharePointWalksTest {
         }
 
         String text() {
-            return versions ? TEXT.replace("files up to 1 MB", "files up to 1 MB\n    versions all") : TEXT;
+            String more = (versions ? "\n    versions all" : "")
+                    + (permissions.equals("none") ? "" : "\n    permissions " + permissions);
+            return TEXT.replace("files up to 1 MB", "files up to 1 MB" + more);
         }
 
         String describe() {
             StringBuilder text = new StringBuilder("seed " + seed + " walk " + number + ", page size " + pageSize
-                    + (versions ? ", versions all" : "") + "\n  layout: " + layout);
+                    + (versions ? ", versions all" : "") + ", permissions " + permissions + "\n  layout: " + layout);
             for (int n = 0; n < passes.size(); n++) {
                 Pass pass = passes.get(n);
                 text.append("\n  pass ").append(n + 1).append(": ").append(pass.changes())
@@ -104,12 +109,15 @@ class SharePointWalksTest {
         int versions;
         int bigSites;
         int goneDrives;
+        int accesses;
+        int gonePermissions;
 
         @Override
         public String toString() {
             return "stops " + stops + ", resyncs " + resyncs + ", later passes " + laterPasses + ", gone sites "
                     + goneSites + ", gone drives " + goneDrives + ", big sites " + bigSites
-                    + ", previous versions stored " + versions;
+                    + ", previous versions stored " + versions + ", permissions stored " + accesses
+                    + ", permissions gone with their item " + gonePermissions;
         }
     }
 
@@ -124,11 +132,44 @@ class SharePointWalksTest {
         final List<String> spare = new ArrayList<>();
         final List<String> items = new ArrayList<>();
         final List<String> pages = new ArrayList<>();
+        // what the permissions of the case add: its own random, so the rest of the case is the same without them
+        final SplittableRandom sharing;
+        final boolean shared;
+        final List<String> libraries = new ArrayList<>();
+        final List<String> folders = new ArrayList<>();
         int made;
         boolean bigMade;
 
-        Model(SplittableRandom random) {
+        Model(SplittableRandom random, SplittableRandom sharing, boolean shared) {
             this.random = random;
+            this.sharing = sharing;
+            this.shared = shared;
+        }
+
+        // something given to or taken from an item's access: a user, a link or an invitation, on a file, a folder or
+        // the library
+        void share() {
+            if (!shared || libraries.isEmpty()) {
+                return;
+            }
+            String drive = libraries.get(sharing.nextInt(libraries.size()));
+            List<String> own = new ArrayList<>(List.of("root"));
+            folders.stream().filter(folder -> folder.startsWith(drive + "/"))
+                    .map(folder -> folder.substring(drive.length() + 1)).forEach(own::add);
+            files.stream().filter(file -> file.startsWith(drive + "/")).map(file -> file.substring(drive.length() + 1))
+                    .forEach(own::add);
+            String key = own.get(sharing.nextInt(own.size()));
+            int n = made++;
+            switch (sharing.nextInt(6)) {
+                case 0, 1 -> op("grant " + drive + "/" + key + " user" + n, tenant -> tenant.grant(drive, key,
+                        "User " + n, "read"));
+                case 2 -> op("link " + drive + "/" + key, tenant -> tenant.shareLink(drive, key, "view",
+                        "organization"));
+                case 3 -> op("invite " + drive + "/" + key, tenant -> tenant.invite(drive, key, "u" + n
+                        + "@contoso.com", "write"));
+                case 4 -> op("revoke " + drive + "/" + key, tenant -> tenant.revoke(drive, key));
+                default -> op("inherit " + drive + "/" + key, tenant -> tenant.inherit(drive, key));
+            }
         }
 
         void op(String text, Consumer<GraphTenant> apply) {
@@ -154,11 +195,18 @@ class SharePointWalksTest {
                 // the 64 KiB
                 String drive = d == 0 ? site + "-d0" : (site + "-d" + d + "-").concat("x".repeat(49)).substring(0, 49);
                 op("drive " + drive, tenant -> tenant.drive(site, drive, "Documents " + drive));
+                libraries.add(drive);
                 if (d > 0) {
                     spare.add(drive);
                 }
                 if (random.nextInt(3) == 0) {
                     op("folder " + drive + "/folder", tenant -> tenant.folder(drive, "folder"));
+                    folders.add(drive + "/folder");
+                    if (shared && sharing.nextBoolean()) {
+                        int inside = made++;
+                        op("file " + drive + "/folder/in" + inside, tenant -> tenant.fileIn(drive, "folder",
+                                "in" + inside, "inside " + inside));
+                    }
                 }
                 int count = big && d > 1 ? 0 : random.nextInt(5);
                 for (int f = 0; f < count; f++) {
@@ -168,6 +216,9 @@ class SharePointWalksTest {
                         // a file edited before the first pass: its first version is a previous one
                         file(file);
                     }
+                }
+                if (!big && sharing.nextBoolean()) {
+                    share();
                 }
             }
             if (big) {
@@ -282,6 +333,8 @@ class SharePointWalksTest {
                         String site = any(sites);
                         sites.remove(site);
                         files.removeIf(file -> file.startsWith(site + "-"));
+                        libraries.removeIf(drive -> drive.startsWith(site + "-"));
+                        folders.removeIf(folder -> folder.startsWith(site + "-"));
                         spare.removeIf(drive -> drive.startsWith(site + "-"));
                         lists.removeIf(list -> list.startsWith(site + "-"));
                         items.removeIf(item -> item.startsWith(site + "-"));
@@ -298,6 +351,8 @@ class SharePointWalksTest {
                     if (!spare.isEmpty()) {
                         String drive = any(spare);
                         spare.remove(drive);
+                        libraries.remove(drive);
+                        folders.removeIf(folder -> folder.startsWith(drive + "/"));
                         files.removeIf(file -> file.startsWith(drive + "/"));
                         op("remove drive " + drive, tenant -> tenant.removeDrive(drive));
                     }
@@ -331,7 +386,9 @@ class SharePointWalksTest {
 
     private static WalkCase generate(long seed, int number) {
         SplittableRandom random = new SplittableRandom(seed * 1_000_003L + number);
-        Model model = new Model(random);
+        SplittableRandom sharing = new SplittableRandom(seed * 7_000_001L + number);
+        String permissions = List.of("none", "libraries", "files").get(sharing.nextInt(3));
+        Model model = new Model(random, sharing, !permissions.equals("none"));
         int sites = 1 + random.nextInt(3);
         for (int n = 0; n < sites; n++) {
             model.site();
@@ -351,11 +408,20 @@ class SharePointWalksTest {
                     model.change();
                 }
             }
+            if (n > 0) {
+                int shares = sharing.nextInt(3);
+                for (int c = 0; c < shares; c++) {
+                    model.share();
+                }
+            }
             boolean resync = n > 0 && random.nextInt(4) == 0;
             double stop = random.nextBoolean() ? random.nextDouble() : -1;
             passes.add(new Pass(model.take(), resync, stop));
         }
-        return new WalkCase(seed, number, 1 + random.nextInt(3), random.nextBoolean(), layout, passes);
+        // a site of 500 libraries would ask for the permissions of each, which the walks' minute has no room for
+        boolean big = layout.size() > 600;
+        return new WalkCase(seed, number, 1 + random.nextInt(3), random.nextBoolean(), big ? "none" : permissions,
+                layout, passes);
     }
 
     private SpecificationCase engineCase(GraphTenant tenant) {
@@ -391,7 +457,7 @@ class SharePointWalksTest {
             for (int n = 0; n < walkCase.passes().size(); n++) {
                 Pass pass = walkCase.passes().get(n);
                 change(tenant, pass);
-                List<String> expected = tenant.expected(mark, n + 1L);
+                List<String> expected = tenant.expected(mark, n + 1L, walkCase.permissions());
                 Ending ending = engineCase.run(walkCase.text());
                 if (!ending.isCompleted()) {
                     wrong.add("pass " + (n + 1) + " ended " + ending);
@@ -420,6 +486,9 @@ class SharePointWalksTest {
                         && position.contains(":gone:")).count();
                 coverage.goneDrives += (int) written.stream().filter(position -> position.startsWith("drive:")
                         && position.contains(":gone:")).count();
+                coverage.accesses += (int) written.stream().filter(position -> position.endsWith("/permissions")).count();
+                coverage.gonePermissions += (int) after.subList(before.size(), after.size()).stream()
+                        .filter(message -> message.contents().containsKey("permissions-gone")).count();
                 coverage.versions += (int) after.subList(before.size(), after.size()).stream()
                         .flatMap(message -> message.contents().keySet().stream())
                         .filter(key -> key.startsWith("version/")).count();
@@ -517,7 +586,8 @@ class SharePointWalksTest {
         if (numbers().size() == WALKS) {
             assertTrue(coverage.stops > 40 && coverage.resyncs > 8 && coverage.laterPasses > 70
                     && coverage.goneSites > 5 && coverage.versions > 25 && coverage.bigSites > 0
-                    && coverage.goneDrives > 10, coverage.toString());
+                    && coverage.goneDrives > 10 && coverage.accesses > 500 && coverage.gonePermissions > 0,
+                    coverage.toString());
         }
     }
 }
