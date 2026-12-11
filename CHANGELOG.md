@@ -319,6 +319,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while
+  an entry of the list still runs: the page's record is kept in its place once the list's entries before it are done.
 - The stream no longer loses or repeats entries when a run is stopped or fails and is resumed: a page is kept only when
   all of it is published, nothing is published after a refused publish, and a resumed run writes no committed position
   again.

@@ -33,7 +33,8 @@ import java.util.function.Function;
  * ({@link #record()}), and a crawl the record of a batch when it cuts the batch after it: so no entry of a page is
  * published before the record of the page before it, the stream is never more than one page past the last record,
  * and the resume of a stopped run finds the topic's last position in the first page it reads ({@link TopicState}).
- * The record is written when it is known ({@link #write}), and the slots after it are released once its writer has
+ * The record is written when it is known ({@link #write}), or, when a slot before it is not done yet (an entry of
+ * the list that called the feed), once that slot is, and the slots after it are released once its writer has
  * told what follows from it ({@link #done}); a record known when nothing waits for it is written at once
  * ({@link #record(PageRecord)}). Only the page boundary waits: the entries of a page are published as they are done,
  * and the pages after it are still read ahead. The page topic numbers each record and gives it the state, under the
@@ -174,12 +175,15 @@ final class StreamWriter {
     }
 
     /**
-     * Writes the record of a slot whose slots before it are all done, with them: the slot still holds back the slots
-     * after it until it is done ({@link #done}), and is then passed over.
+     * Gives a slot its record, and writes it with the slots before it when they are all done: the slot still holds
+     * back the slots after it until it is done ({@link #done}), and is then passed over. A slot before it that is not
+     * done, such as an entry of the list that called the feed, which may still run when a page of the feed is
+     * complete, holds the record back: it is written in its place once that slot and the record's are done, before any
+     * slot after it.
      *
      * @param slot   the record's slot
      * @param record the record
-     * @throws IllegalStateException if a publish was refused before, or a slot before the record is not done
+     * @throws IllegalStateException if a publish was refused before, or the slot is not in the stream
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
@@ -191,19 +195,21 @@ final class StreamWriter {
                 throw new IllegalStateException("Nothing more is released: an earlier release failed", failure);
             }
             int before = 0;
+            boolean waits = false;
             for (Slot waiting : slots) {
                 if (waiting == slot) {
                     break;
                 }
-                if (!waiting.isDone()) {
-                    throw new IllegalStateException("A record is written only once every slot before it is done");
-                }
+                waits |= !waiting.isDone();
                 before++;
             }
             if (before == slots.size()) {
                 throw new IllegalStateException("A record is written only in its place in the stream");
             }
             slot.record(record);
+            if (waits) {
+                return;
+            }
             List<Slot> head = new ArrayList<>();
             for (int i = 0; i < before; i++) {
                 head.add(slots.pollFirst());
