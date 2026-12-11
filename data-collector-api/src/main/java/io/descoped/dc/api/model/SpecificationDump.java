@@ -385,7 +385,10 @@ public final class SpecificationDump {
                 node(field, FETCH, fetch, this::fetch);
                 list(field, STEPS, steps, this::browserStep);
             }
-            case ByRequests(var requests) -> list(field, "requests", requests, this::journeyRequest);
+            case ByRequests(var requests, var restart) -> {
+                list(field, "requests", requests, this::journeyRequest);
+                node(field, "restart", restart, this::restart);
+            }
         }
     }
 

@@ -448,14 +448,16 @@ public final class ModelEngine {
         // the operator's, and the topic of one that gives a login its session is encrypted. A journey by requests
         // sends them as a request function's. A dry run refuses a journey before
         StartRun journey = null;
+        EntryLimit limit = new EntryLimit(setup.limit(), setup.entryCount());
         if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Journey start) {
-            if (start.walk() instanceof ByRequests(var requests)) {
+            if (start.walk() instanceof ByRequests(var requests, _)) {
                 AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
                 List<String> accepts = new ArrayList<>();
                 for (int i = 0; i < requests.size(); i++) {
                     accepts.add(defaults.of(requests.get(i), i == requests.size() - 1 ? start.steps() : List.of()));
                 }
-                journey = ApiJourneyRun.of(start, accepts, queries, setup.parameters(), control);
+                journey = ApiJourneyRun.of(start, accepts, queries, setup.parameters(), control, writer,
+                        setup.committed(), limit, secrets.in(start.id()));
             } else {
                 journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values,
                         setup.parameters(), settings, fetchers, logins, origins, setup.credentials(), control,
@@ -475,7 +477,6 @@ public final class ModelEngine {
         RequestSender sender = new RequestSender(setup.client(), settings, source, setup.model().sourceHeaders(),
                 setup.parameters(), setup.workerHeaders(), values, bodies, queries, logins, credentials, events, shown,
                 limits, fetchers, setup.guard(), secrets);
-        EntryLimit limit = new EntryLimit(setup.limit(), setup.entryCount());
         ItemFanOut items = new ItemFanOut(queries, writer, setup.committed(), limit, new Places(settings.places()),
                 events, settings.batch());
         CrawlLoop crawling = null;

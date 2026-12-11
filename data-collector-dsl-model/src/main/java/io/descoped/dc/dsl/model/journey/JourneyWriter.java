@@ -20,6 +20,7 @@ import io.descoped.dc.dsl.model.PrintCodes;
 import io.descoped.dc.dsl.model.api.ApiWriter;
 import io.descoped.dc.dsl.model.api.QueryWriter;
 import io.descoped.dc.dsl.model.api.RequestLineWriter;
+import io.descoped.dc.dsl.model.api.RequestWriter;
 import io.descoped.dc.dsl.model.api.StepWriter;
 import io.descoped.dc.dsl.model.core.Printing;
 import io.descoped.dc.dsl.model.core.ValueWriter;
@@ -36,7 +37,8 @@ import java.util.Set;
 /**
  * A journey, the mirror of {@link JourneyReader}: in a browser, its URL, its <code>fetch with</code> line and its steps
  * in the browser in order; by requests, its requests in order, each with its lines ({@link RequestLineWriter}), its
- * <code>next</code> lines and its <code>wait for</code>, in that order; then its steps on the page or the answer. A
+ * <code>next</code> lines and its <code>wait for</code>, in that order, then its <code>restart</code> line
+ * ({@link RequestWriter}); then its steps on the page or the answer. A
  * journey uses the feature {@code journey}, and in a browser its fetcher's. The names of the <code>next</code> lines of
  * one journey are its own, as the reader takes them.
  */
@@ -70,6 +72,9 @@ public final class JourneyWriter {
                 for (int i = 0; i < requests.requests().size(); i++) {
                     lines.add(request(printing, requests.requests().get(i), at.part("requests").index(i), i, named,
                             nextNames));
+                }
+                if (requests.restart() != null) {
+                    lines.add(RequestWriter.restart(requests.restart()));
                 }
             }
         }

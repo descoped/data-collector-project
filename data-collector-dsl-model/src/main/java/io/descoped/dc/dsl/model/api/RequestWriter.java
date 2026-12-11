@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.api.CarryQuery;
 import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.FeedLine;
@@ -105,14 +106,24 @@ public final class RequestWriter {
             });
         }
         if (feed.restart() != null) {
-            paging.add(new io.descoped.dc.dsl.api.Restart(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                    feed.restart().statuses().stream().map(Printing::integer).toList()));
+            paging.add(restart(feed.restart()));
         }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)
                         .lines(feed.login(), feed.signer(), feed.fetch(), feed.headers(), null, feed.retry(),
                                 feed.accept()),
                 paging, new StepWriter(printing).steps(feed.steps(), at, 0), Leading.NONE);
+    }
+
+    /**
+     * Writes a restart line, of a feed or a journey.
+     *
+     * @param restart the restart of the model
+     * @return the written line
+     */
+    public static io.descoped.dc.dsl.api.Restart restart(Restart restart) {
+        return new io.descoped.dc.dsl.api.Restart(Printing.NO_SPAN, Printing.NO_TRIVIA,
+                restart.statuses().stream().map(Printing::integer).toList());
     }
 
     private io.descoped.dc.dsl.api.Start start(Start start, StepAddress at, String named) {

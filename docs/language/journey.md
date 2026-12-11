@@ -257,6 +257,8 @@ specification EXTRACT "An extract of the customer register" {
   (`journey.wait-method`), as only a `get` has `retry while`: a `post`, `put` or `delete` sent again would do again
   what it does, such as make another job, so the job is made by its own request and waited for on a `get` of it. The
   wait between two looks is no longer than the longest wait (`journey.wait-every`).
+- **`restart when status n, ...`.** Once in the journey, after its requests: the statuses with which the source
+  refuses what an earlier run left, such as a job that expired ([what a later run does](#a-later-run)).
 - **The hand-over.** The steps after the requests run on the answer to the last request, as a request function's steps
   run on its response, and see the journey's values beside the specification's parameters. A `call` hands the values
   over to the functions that read what the job made.
@@ -265,9 +267,34 @@ A journey by requests writes nothing to the stream; its steps store what they st
 None of the rules of a browser hold: it opens no browser, needs no origin of the operator's list and no encrypted
 topic. A login from or through a journey needs a journey in a browser (`auth.not-a-journey`).
 
-A later run of the specification sends the journey's requests again from the first: dc keeps no mark of where a
-journey by requests got to yet. The functions it hands over to resume by their own marks, as a function called from
-any other start does.
+### A later run
+
+A journey by requests keeps what it has done in the page topic, `<topic>-pages`, as `journey` records under one key,
+the hash of `journey` and its name ([pages and resume](../user/concepts.md#pages-page-marks-and-resume)). Each record
+holds a hash of the parameters its requests read (a secret name left out), the last request done (`step`), the
+values read so far (`journeyValues`), how the run came to the pass (`from`: `start`, `resumed` or `restart`, with the
+`status`) and where the pass is:
+
+- after each request's answer is read, and before the next request is sent, a record of that request;
+- the last request's record is the hand-over (`handedOver`), written before the steps start, with the answer to the
+  last request beside it;
+- once the steps are done and every listing they reached has its `end`, the record that ends the pass (`ended`). A run
+  that the task's `limit` stops writes none.
+
+A later run with the same values of the parameters goes on from the last record:
+
+| The last record | What the run does |
+|---|---|
+| none, or `ended` | a new pass, from the first request |
+| a request done | the requests after it, with the values read: a request whose record was not written is sent again |
+| `handedOver` | no request: the steps run on the answer the hand-over kept, and each listing goes on by its own records |
+
+Other values of the parameters start a new pass from the first request, and the listings of the steps replace the
+passes they did not end, as other values make them. So a job is made once, even when a run stops after it.
+
+With `restart when status n`, the first request a run sends after a request an earlier run did is also taken with
+those statuses: such an answer starts the journey over at its first request, in a new pass (`from` `restart`). A
+second refusal in the run fails it.
 
 ## The fetcher of a journey
 
@@ -519,7 +546,7 @@ Content-Type: application/json
 <!-- generated blocks -->
 | Block | What it is | Its lines, in order | Has one at least of |
 |---|---|---|---|
-| `journey` | In a browser: the fetcher of the session, then the steps that run in the browser in the order written; by requests: the requests in the order written; then the steps of api that run on the page or the answer the journey ends on. | the fetcher, then the steps of the browser, or the requests, then the steps on the page or the answer |  |
+| `journey` | In a browser: the fetcher of the session, then the steps that run in the browser in the order written; by requests: the requests in the order written; then the steps of api that run on the page or the answer the journey ends on. | the fetcher, then the steps of the browser, or the requests, then the restart line of a journey by requests, then the steps on the page or the answer |  |
 | `journey-request` | The lines of a request of a journey, the login it uses among them, then the values it reads and what its answer is waited for. | the request lines, then the next and wait lines |  |
 <!-- end generated blocks -->
 
@@ -554,6 +581,7 @@ Content-Type: application/json
 | `retry` | `api` | `journey-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
 | `accept` | `api` | `journey-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
 | `next` | `api` | `journey-request`, the next and wait lines | `"next" name "=" query` |  | A value of the journey, read from the answer of its request once its wait, if any, holds; the requests after it and the steps of the journey see it. It is kept with what the journey has done, so it reads the answer only, never a secret, a setting or a call. |
+| `restart` | `api` | `journey`, the restart line of a journey by requests | `"restart" "when" "status" number "," number { "," "," number }` | once | The statuses with which the source refuses the first request a journey by requests sends after what an earlier run of it left, such as a job that expired. Such an answer starts the journey over at its first request, in a new pass. A second refusal in a run fails it. |
 | `call` | `api` | `journey`, the steps on the page or the answer | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `api` | `journey`, the steps on the page or the answer | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |
 | `each` | `api` | `journey`, the steps on the page or the answer | `"each" query "{" each-block "}"` |  | Runs the block's steps for each element of the document, one after the other. |

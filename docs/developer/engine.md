@@ -726,10 +726,22 @@ request with a `wait for` is sent again, sleeping its `every` between looks, unt
 the sign says (`Stops.compare`, as a feed's `stop when`); when the next look would start past `up to`, the run fails
 with `journey.timeout`. Each look is a request of its own, so each passes the limiter. The answer to the last request
 is the journey's response, and `StartRun.values()` gives `Functions` the journey's values, which the steps on the
-answer see beside the parameters. Nothing of the browser applies, and the journey writes no record: a later run sends
-its requests again from the first.
+answer see beside the parameters. Nothing of the browser applies, and the journey writes nothing to the stream.
+
+Its records go to the page topic through the run's `StreamWriter.writeRecord`, of the kind `journey`
+(`RecordPosition.JOURNEY`) under the key `MarkValues.key("journey", id)`, in layout 1: one after each request's answer
+is read and before the next is sent (`step`, `journeyValues`, `values`, `from`); the last request's is the hand-over
+(`handedOver`), with its answer beside it under the content key `answer` and what `Fetched` needs to give the steps
+the same response again (`answered`); `Functions` calls `StartRun.ended()` once the steps are done, and the journey
+writes `ended`, unless the task's limit was reached. `PageTopic.summary` keeps, for a `journey` record with a document,
+where that record is (`recordAt`, as `passAt` says a place), and `TopicState.document` reads the document back from
+there. A run reads the key's summary (`TopicState.summary`): with the same `values` and not `ended`, it goes on after
+the last `step`, or, `handedOver`, sends nothing and gives the kept answer; else it starts a new pass. A `restart when
+status` adds its statuses to the `accept` of the first request a resumed run sends; such an answer writes a record of
+`from` `restart` and `step` -1 and sends the requests again from the first, which takes no restart status.
 
 Tests: `compile/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
+`ApiJourneyResumeTest` (a stop at each request and after the hand-over, a new pass, other values, a restart);
 `JourneyRunTest` in data-collector-samples (`engine`), against the scripted Chromium of the test harness;
 `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 

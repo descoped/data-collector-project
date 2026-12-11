@@ -167,7 +167,7 @@ class ModelSecretsTest {
                 Duration.ofMinutes(1));
         JourneyRequest step = new JourneyRequest(Method.POST, TEMPLATE, "signer", Map.of("x-key", List.of(TEMPLATE)),
                 SIGNER, new Text(TEMPLATE), null, List.of(), List.of(new Next("job", QUERY)), until);
-        ByRequests requests = new ByRequests(List.of(step));
+        ByRequests requests = new ByRequests(List.of(step), null);
         records.addAll(List.of(new Journey("job", requests, List.of()), requests, step, until));
         // a wait shows what it waits for, whose text holds no secret either
         records.addAll(waits);

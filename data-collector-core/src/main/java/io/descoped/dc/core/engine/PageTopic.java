@@ -58,6 +58,12 @@ final class PageTopic {
     static final String CHECKPOINT = "checkpoint";
 
     /**
+     * The field of a journey's summary that says where its record with a document beside it is in the page topic: as
+     * {@value #PASS_AT} says it, so the document is read back from there.
+     */
+    static final String RECORD_AT = "recordAt";
+
+    /**
      * What the page topic's name has after the topic's: the name of the topic that holds the stream's records.
      */
     static final String SUFFIX = "-pages";
@@ -150,6 +156,11 @@ final class PageTopic {
                     summary.set(place, before.get(place).deepCopy());
                 }
             }
+        }
+        if (RecordPosition.JOURNEY.equals(pageRecord.kind()) && pageRecord.document() != null) {
+            ObjectNode recordAt = summary.putObject(RECORD_AT);
+            recordAt.put(AFTER, pagesAfter == null ? null : pagesAfter.toString());
+            recordAt.put(COUNT, last - first);
         }
         if (pageRecord.checkpoint().closes() && opening != null) {
             summary.set(CHECKPOINT, opening.deepCopy());

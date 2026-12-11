@@ -13,6 +13,7 @@ import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
@@ -198,6 +199,9 @@ final class FunctionShape {
                 query(wait.right(), false, requestAt.part("until"), "right");
             }
         }
+        if (walk.restart() != null) {
+            restart("The journey " + id + " starts over ", walk.restart(), at.part("restart"));
+        }
     }
 
     // a crawl: its login, and its URL and prefixes, which start with / only with a source; its own checks are dc's
@@ -319,19 +323,18 @@ final class FunctionShape {
         }
         carry(feed, at);
         if (feed.restart() != null) {
-            restart(feed, at.part("restart"));
+            restart("The feed " + feed.id() + " starts a pass over ", feed.restart(), at.part("restart"));
         }
     }
 
-    // the statuses of a feed's restart: at least one, each once, each a refusal (a 4xx or a 5xx) that dc does not
-    // answer itself: a 401 runs the login again, and a 429 or a 503 is the host limiter's to wait on
-    private void restart(Feed feed, StepAddress at) {
-        String of = "The feed " + feed.id() + " starts a pass over ";
-        if (feed.restart().statuses().isEmpty()) {
+    // the statuses of a feed's or a journey's restart: at least one, each once, each a refusal (a 4xx or a 5xx) that dc
+    // does not answer itself: a 401 runs the login again, and a 429 or a 503 is the host limiter's to wait on
+    private void restart(String of, Restart restart, StepAddress at) {
+        if (restart.statuses().isEmpty()) {
             findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "on no status");
         }
         Set<Integer> seen = new HashSet<>();
-        for (int status : feed.restart().statuses()) {
+        for (int status : restart.statuses()) {
             if (status < 400 || status > 599) {
                 findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
                         + ", which is not a refusal: a source refuses with a 4xx or a 5xx");

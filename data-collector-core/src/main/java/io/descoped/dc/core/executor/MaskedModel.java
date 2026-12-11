@@ -109,8 +109,8 @@ final class MaskedModel {
             case Journey(var id, InBrowser(var url, var fetch, var browserSteps), var steps) ->
                     new Journey(id, new InBrowser(url == null ? null : url(url), fetch,
                             browserSteps.stream().map(this::browserStep).toList()), steps(steps));
-            case Journey(var id, ByRequests(var requests), var steps) ->
-                    new Journey(id, new ByRequests(requests.stream().map(this::journeyRequest).toList()),
+            case Journey(var id, ByRequests(var requests, var restart), var steps) ->
+                    new Journey(id, new ByRequests(requests.stream().map(this::journeyRequest).toList(), restart),
                             steps(steps));
             // a connector's values are printed as written: one that reads a setting or a call, which only a slot it
             // keeps hidden holds (connector.hidden-value), shows the setting's name or the call only, and none reads a

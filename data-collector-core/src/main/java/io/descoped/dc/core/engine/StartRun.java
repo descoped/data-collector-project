@@ -37,4 +37,12 @@ public interface StartRun {
     default Map<String, Object> values() {
         return Map.of();
     }
+
+    /**
+     * Tells the run that the steps of its function on its page are done, and every listing they reached has written
+     * what ends it: a journey by requests then ends its pass. Nothing by default.
+     */
+    default void ended() {
+        // a run ends nothing of its own after its steps by default
+    }
 }

@@ -10,7 +10,7 @@
       "name": "journey",
       "noun": "the journey",
       "meaning": "In a browser: the fetcher of the session, then the steps that run in the browser in the order written; by requests: the requests in the order written; then the steps of api that run on the page or the answer the journey ends on.",
-      "sections": ["the fetcher", "the steps of the browser, or the requests", "the steps on the page or the answer"],
+      "sections": ["the fetcher", "the steps of the browser, or the requests", "the restart line of a journey by requests", "the steps on the page or the answer"],
       "atLeastOne": null,
       "entry": []
     },
@@ -448,10 +448,35 @@
     },
     {
       "owner": "api",
+      "word": "restart",
+      "in": "journey",
+      "group": "restart line",
+      "order": 2,
+      "follows": [
+        {"keyword": "when"},
+        {"keyword": "status"},
+        {"slot": "number", "role": "a status, a 4xx or a 5xx"},
+        {
+          "repeat": [
+            {"sign": ","},
+            {"slot": "number", "role": "another status"}
+          ],
+          "separator": ","
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The statuses with which the source refuses the first request a journey by requests sends after what an earlier run of it left, such as a job that expired. Such an answer starts the journey over at its first request, in a new pass. A second refusal in a run fails it.",
+      "codes": ["check.restart-status"]
+    },
+    {
+      "owner": "api",
       "word": "call",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "name", "role": "the id of the function"},
         {"sign": "("},
@@ -479,7 +504,7 @@
       "word": "items",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "query", "role": "the split, which gives the items"},
         {"keyword": "key"},
@@ -498,7 +523,7 @@
       "word": "each",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "query", "role": "the split"},
         {"opens": "each"}
@@ -515,7 +540,7 @@
       "word": "store",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {
           "choice": [
@@ -546,7 +571,7 @@
       "word": "process",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "string", "role": "the name of a processor; plain text"},
         {

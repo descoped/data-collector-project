@@ -414,8 +414,8 @@ of the source or of the text is in it:
 |---|---|
 | `layout` | 1, the form of the page topic. A run on a page topic of another form fails before it sends anything: give the run a new topic. |
 | `n` | The record's number, from 1, one more than the record before it. |
-| `kind` | `pass`, the start of a listing's pass; `page`, a feed's page; `end`, the end of a listing's pass; `commit`, a crawl's commit. |
-| `key` | Whose record it is: a hash of the listing's kind and its call path from the start function, or of the crawl and its values. |
+| `kind` | `pass`, the start of a listing's pass; `page`, a feed's page; `end`, the end of a listing's pass; `commit`, a crawl's commit; `journey`, what a journey by requests has done ([a later run](../language/journey.md#a-later-run)). |
+| `key` | Whose record it is: a hash of the listing's kind and its call path from the start function, of the crawl and its values, or of `journey` and the journey's name. |
 
 The mark holds the rest:
 
@@ -496,7 +496,7 @@ host, the queries, the values, the signers, the processors and the content store
 | Order of the stream | The source's: pages in order, the entries of a page in the page's order, calls in the order of the steps. | The frontier's, which depends on the text and the site alone. | None of its own: its steps write nothing, and `api`'s steps on its page write in their order. |
 | Position | The `key` of an `items` step. | The first 128 bits of the SHA-256 of the canonical URL. | `api`'s, in the steps on its page. |
 | What it gives | One message per entry: the documents its steps store, and a manifest. | One message per URL: dc's record of it, and the document when it is kept. | A page or an answer for `api`'s steps, with the values its requests read, or a login's session. |
-| What a later run reads | The last record of the topic's page topic, whose state holds each feed's last page ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | Nothing: it runs again from its first step. |
+| What a later run reads | The last record of the topic's page topic, whose state holds each feed's last page ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | In a browser, nothing: it runs again from its first step. By requests, its `journey` records: it goes on after the last request done ([a later run](../language/journey.md#a-later-run)). |
 | Rules of its own | `retry while`, `accept`. A request through a plug-in fetcher has no login and no signer. | `robots.txt`; the scope on every redirect; no secret in any value; a login only on its origins. | In a browser: the origins the operator allows, the egress proxy, an encrypted topic for a session or a typed secret, a person's login never run again in a run. By requests: `api`'s rules for each request, a wait's bound, and no secret in a value it reads. |
 
 A run passes from one mode to another at one place only: the end of a journey's steps. There `api`'s steps take over
@@ -576,8 +576,10 @@ login that needed a person never runs again in the same run, and a dry run refus
 A journey by requests needs no browser. It sends its requests in order, as `api` sends a request: to start a job, say,
 then to ask for it every few seconds until it is done. Each request reads values from its answer (`next jobId = ...`)
 that the requests after it and the steps of the journey see, and the steps then hand them over to the functions that
-read what the job made (`call batches(jobId = jobId)`). It writes nothing to the stream itself, and a later run sends
-its requests again from the first. [journey](../language/journey.md#a-journey-by-requests) has its words.
+read what the job made (`call batches(jobId = jobId)`). It writes nothing to the stream itself; it keeps what it has
+done in the page topic, so a later run goes on after the last request done and never makes a job twice
+([a later run](../language/journey.md#a-later-run)). [journey](../language/journey.md#a-journey-by-requests) has its
+words.
 
 ## Logins
 

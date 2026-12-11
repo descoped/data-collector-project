@@ -14,6 +14,7 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.journey.AnswerWait;
 import io.descoped.dc.api.model.journey.ByRequests;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.InBrowser;
@@ -247,6 +248,7 @@ class JourneyTextTest {
                   next parts = jq '.parts'
                   wait for jq '.status' = jq '"done"' every 5s up to 30m
                 }
+                restart when status 404, 410
                 call batches(jobId)
               }
 
@@ -276,6 +278,7 @@ class JourneyTextTest {
         assertEquals(new AnswerWait(jq(".status"), Comparison.EQUAL, jq("\"done\""), Duration.ofSeconds(5),
                 Duration.ofMinutes(30)), status.until());
         assertEquals(List.of(new Next("parts", jq(".parts"))), status.next());
+        assertEquals(new Restart(List.of(404, 410)), walk.restart());
         assertEquals(1, journey.steps().size());
         assertEquals(List.of(), ModelChecks.check(model), "the journey fits the model's checks");
     }
@@ -301,6 +304,8 @@ class JourneyTextTest {
                 at(EXTRACT, map.find(requests.index(1).part("until"))));
         assertEquals("5s", at(EXTRACT, map.find(requests.index(1).part("until").part("every"))));
         assertEquals("30m", at(EXTRACT, map.find(requests.index(1).part("until").part("upTo"))));
+        assertEquals("restart when status 404, 410", at(EXTRACT, map.find(StepAddress.of("extract")
+                .part("restart"))));
     }
 
     // a journey walks in a browser or by requests: a request beside a fetch with or a step in the browser is

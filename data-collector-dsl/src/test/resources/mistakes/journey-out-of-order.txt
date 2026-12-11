@@ -1,2 +1,2 @@
 8:5 [193-198] syntax.out-of-order: 'fetch' belongs before the steps of the browser, or the requests of the journey
-12:5 [305-309] syntax.out-of-order: 'wait' belongs before the steps on the page or the answer of the journey
+12:5 [305-309] syntax.out-of-order: 'wait' belongs before the restart line of a journey by requests of the journey

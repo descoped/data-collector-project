@@ -233,6 +233,40 @@ public final class TopicState {
     }
 
     /**
+     * The document a record of a key kept beside it, read back from the page topic: the record at a place, as the
+     * summary of its key says it ({@link PageTopic#RECORD_AT}): the first record of the key after the message
+     * {@code after} (the first of the page topic, when it is {@code null}), less the first {@code count} messages.
+     *
+     * @param at          the place
+     * @param key         the key
+     * @param documentKey the content key of the document
+     * @return the document, or {@code null} when the page topic does not hold it
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    byte[] document(JsonNode at, String key, String documentKey) throws InterruptedException {
+        Read now = read.get();
+        if (now.lastRecordId() == null || at == null || !at.isObject()) {
+            return null;
+        }
+        UUID after = at.path(PageTopic.AFTER).isTextual() ? UUID.fromString(at.get(PageTopic.AFTER).asText()) : null;
+        if (now.lastRecordId().equals(after)) {
+            return null;
+        }
+        AtomicLong skip = new AtomicLong(at.path(PageTopic.COUNT).asLong());
+        byte[][] found = new byte[1][];
+        now.contentStore().read(now.topic() + PageTopic.SUFFIX, after, now.lastRecordId(), message -> {
+            if (skip.getAndDecrement() > 0 || found[0] != null) {
+                return;
+            }
+            RecordPosition written = RecordPosition.parse(message.position());
+            if (written != null && key.equals(written.key())) {
+                found[0] = message.content(documentKey);
+            }
+        });
+        return found[0];
+    }
+
+    /**
      * The mark of the page topic's last record, as the worker read it.
      *
      * @return the mark, or {@code null} when the page topic has none

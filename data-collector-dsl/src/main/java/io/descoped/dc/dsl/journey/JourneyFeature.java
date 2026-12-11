@@ -17,6 +17,7 @@ import static io.descoped.dc.dsl.language.Part.choice;
 import static io.descoped.dc.dsl.language.Part.keyword;
 import static io.descoped.dc.dsl.language.Part.opens;
 import static io.descoped.dc.dsl.language.Part.option;
+import static io.descoped.dc.dsl.language.Part.repeat;
 import static io.descoped.dc.dsl.language.Part.sign;
 import static io.descoped.dc.dsl.language.Part.slot;
 import static io.descoped.dc.dsl.language.WordBuilder.word;
@@ -256,7 +257,15 @@ public final class JourneyFeature {
                         + " the requests after it and the steps of the journey see it. It is kept with what the"
                         + " journey has done, so it reads the answer only, never a secret, a setting or a call.")
                 .codes("model.duplicate-next", "check.name-taken", "check.reserved-name", SECRET).build()));
-        for (Word step : ApiFeature.steps(JOURNEY, 2)) {
+        taken.add(new Feature.Taken(ApiFeature.NAME, word("restart", JOURNEY, "restart line", 2).once()
+                .follows(keyword("when"), keyword("status"), slot("number", "a status, a 4xx or a 5xx"),
+                        repeat(sign(","), slot("number", "another status")))
+                .means("The statuses with which the source refuses the first request a journey by requests sends"
+                        + " after what an earlier run of it left, such as a job that expired. Such an answer starts"
+                        + " the journey over at its first request, in a new pass. A second refusal in a run fails"
+                        + " it.")
+                .codes("check.restart-status").build()));
+        for (Word step : ApiFeature.steps(JOURNEY, 3)) {
             taken.add(new Feature.Taken(ApiFeature.NAME, step));
         }
         return List.copyOf(taken);
@@ -266,8 +275,8 @@ public final class JourneyFeature {
         return List.of(new Block(JOURNEY, "the journey", "In a browser: the fetcher of the session, then the steps that"
                         + " run in the browser in the order written; by requests: the requests in the order written;"
                         + " then the steps of api that run on the page or the answer the journey ends on.",
-                        List.of("the fetcher", "the steps of the browser, or the requests", "the steps on the page or"
-                                + " the answer"), null, List.of()),
+                        List.of("the fetcher", "the steps of the browser, or the requests", "the restart line of a"
+                                + " journey by requests", "the steps on the page or the answer"), null, List.of()),
                 new Block(JOURNEY_REQUEST, "the request of the journey", "The lines of a request of a journey, the"
                         + " login it uses among them, then the values it reads and what its answer is waited for.",
                         List.of("the request lines", "the next and wait lines"), null, List.of()));

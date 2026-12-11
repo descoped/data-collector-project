@@ -5,6 +5,7 @@ import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.Next;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.journey.AnswerWait;
 import io.descoped.dc.api.model.journey.BrowserStep;
 import io.descoped.dc.api.model.journey.ByRequests;
@@ -24,6 +25,7 @@ import io.descoped.dc.dsl.model.api.ApiReader;
 import io.descoped.dc.dsl.model.api.FetchReader;
 import io.descoped.dc.dsl.model.api.QueryReader;
 import io.descoped.dc.dsl.model.api.RequestLineReader;
+import io.descoped.dc.dsl.model.api.RequestReader;
 import io.descoped.dc.dsl.model.api.StepReader;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
@@ -48,11 +50,13 @@ import java.util.Map;
  * the option of a <code>select</code> {@code .part("option")}, what a <code>wait for</code> waits for
  * {@code .part("until")} and its longest wait {@code .part("upTo")} under it; each request
  * {@code .part("requests").index(i)}, its lines as a request's, each <code>next</code> {@code .part("next").index(j)}
- * and its <code>wait for</code> {@code .part("until")} under it; and its steps on the page or the answer under the
- * journey, as a request's are. A longest wait of zero, below or too long is reported ({@link ModelCodes#OUT_OF_RANGE}).
- * A journey with requests and a URL, a <code>fetch with</code> or a step in the browser is reported
- * ({@link ModelCodes#JOURNEY_MIXED}), and one with neither a <code>fetch with</code> nor a request
- * ({@link SyntaxCodes#MISSING}).
+ * and its <code>wait for</code> {@code .part("until")} under it; the <code>restart</code> line
+ * {@code .part("restart")}, as a feed's is read ({@link RequestReader}); and its steps on the page or the answer under
+ * the journey, as a request's are. A longest wait of zero, below or too long is reported
+ * ({@link ModelCodes#OUT_OF_RANGE}). A journey with requests and a URL, a <code>fetch with</code> or a step in the
+ * browser, and one in a browser with a <code>restart</code> line, is reported ({@link ModelCodes#JOURNEY_MIXED}), and
+ * one with neither a
+ * <code>fetch with</code> nor a request ({@link SyntaxCodes#MISSING}).
  */
 public final class JourneyReader {
 
@@ -77,6 +81,8 @@ public final class JourneyReader {
         List<BrowserStep> browserSteps = new ArrayList<>();
         List<JourneyRequest> requests = new ArrayList<>();
         Span firstRequest = null;
+        Span restartLine = null;
+        Restart restart = null;
         Map<String, Span> seen = new HashMap<>();
         Map<String, Span> nextNames = new HashMap<>();
         for (JourneyLine line : journey.lines()) {
@@ -90,6 +96,12 @@ public final class JourneyReader {
                 case io.descoped.dc.dsl.journey.JourneyRequest request -> {
                     firstRequest = firstRequest == null ? request.span() : firstRequest;
                     requests.add(request(reading, request, at.part("requests").index(requests.size()), nextNames));
+                }
+                case io.descoped.dc.dsl.api.Restart written -> {
+                    restartLine = restartLine == null ? written.span() : restartLine;
+                    if (reading.once(seen, "restart", written.span())) {
+                        restart = new RequestReader(reading).restart(written, at.part("restart"));
+                    }
                 }
                 default -> {
                     browser = browser == null ? line.span() : browser;
@@ -106,7 +118,11 @@ public final class JourneyReader {
                         + " requests, and a URL, a fetch with or a step in the browser: a journey walks in a browser"
                         + " or by requests, never both");
             }
-            return new Journey(id, new ByRequests(requests), steps);
+            return new Journey(id, new ByRequests(requests, restart), steps);
+        }
+        if (restartLine != null) {
+            reading.report(ModelCodes.JOURNEY_MIXED, restartLine, "the journey '" + Reading.shown(id) + "' has a"
+                    + " restart line, which a journey by requests has: a journey in a browser starts each run anew");
         }
         if (fetch == null) {
             reading.report(SyntaxCodes.MISSING, journey.name().span(), "the journey '" + Reading.shown(id) + "' has"
@@ -182,6 +198,8 @@ public final class JourneyReader {
             }
             case io.descoped.dc.dsl.journey.WaitFor wait -> waitFor(reading, wait, at);
             case FetchWith _ -> throw new IllegalStateException("a fetch with is not a step in the browser");
+            case io.descoped.dc.dsl.api.Restart _ -> throw new IllegalStateException("a restart line is not a step"
+                    + " in the browser");
             case io.descoped.dc.dsl.journey.JourneyRequest _ -> throw new IllegalStateException("a request is not a"
                     + " step in the browser");
         };

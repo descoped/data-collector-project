@@ -376,7 +376,7 @@ final class RandomModels {
                         optional(this::loginName), headers(), optional(this::signer), optional(this::body),
                         optional(this::retry), accept, next, until));
             }
-            return new Journey(id, new ByRequests(requests), steps(0));
+            return new Journey(id, new ByRequests(requests, optional(this::restart)), steps(0));
         }
         List<BrowserStep> browserSteps = new ArrayList<>();
         for (int i = random.nextInt(6); i > 0; i--) {

@@ -283,7 +283,7 @@ final class Models {
                         List.of(new Next("jobId", jq(".id"))), null),
                 new JourneyRequest(Method.GET, new Template("/jobs/${jobId}"), null, Map.of(), null, null, null,
                         List.of(), List.of(), new AnswerWait(jq(".status"), Comparison.EQUAL,
-                        jq("\"done\""), Duration.ofSeconds(5), Duration.ofMinutes(30))))),
+                        jq("\"done\""), Duration.ofSeconds(5), Duration.ofMinutes(30)))), new Restart(List.of(410))),
                 List.of(new Call("books", Map.of())));
     }
 

@@ -753,6 +753,9 @@ Specification
                       bindings {}
                   every PT5S
                   upTo PT30M
+          restart
+            Restart
+              statuses [410]
       steps
         Call
           target "books"

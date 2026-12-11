@@ -252,8 +252,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`journey.wait-method`), and its wait between two looks is no longer than its bound (`journey.wait-every`). The
   steps after the requests run on the
   last answer. A journey that mixes requests with a browser is refused (`model.journey-mixed`), and a `next` that reads
-  a secret, a setting or a call through a parameter is `journey.secret`. A later run sends the requests again from the
-  first; a dry run refuses a journey by requests.
+  a secret, a setting or a call through a parameter is `journey.secret`. A dry run refuses a journey by requests.
+- A journey by requests keeps what it has done in the page topic (`journey` records, layout 1): a record after each
+  request's answer, the hand-over with the last answer beside it, and `ended` once every listing of its steps has
+  ended. A later run with the same values goes on after the last request done, or, after the hand-over, sends no
+  request and runs the steps on the kept answer; so a job is made once. `restart when status n` in the journey starts
+  it over once when the source refuses the first request a run goes on with, such as a job that expired.
 
 **Logins that need a browser** ([journey])
 

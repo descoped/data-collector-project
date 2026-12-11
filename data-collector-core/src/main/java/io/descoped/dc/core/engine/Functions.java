@@ -281,6 +281,7 @@ final class Functions {
         } finally {
             page.deleteFile();
         }
+        start.ended();
         // a crawl beside the journey, whose login the journey gave its session, runs once the journey has ended
         for (Function other : functions.values()) {
             if (other instanceof Crawl crawl) {

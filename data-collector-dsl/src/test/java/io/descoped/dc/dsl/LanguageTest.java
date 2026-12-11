@@ -258,15 +258,16 @@ class LanguageTest {
                 noCrawl.get(1).message());
     }
 
-    // journey builds on api and takes its fetch line, its request words and its steps, which stay api's; auth adds a
-    // login from a journey and the auth line of a request of a journey; a journey, and a login from one, need their
-    // features on the uses line
+    // journey builds on api and takes its fetch line, its request words, its restart line and its steps, which stay
+    // api's; auth adds a login from a journey and the auth line of a request of a journey; a journey, and a login from
+    // one, need their features on the uses line
     @Test
     void aJourneyIsAWordOfJourneyWhoseBlockTakesTheFetchAndTheStepsOfApi() {
         Language language = BuiltIn.LANGUAGE;
         assertEquals(List.of(ApiFeature.NAME), JourneyFeature.FEATURE.buildsOn());
         assertEquals(List.of(ApiFeature.FETCH, "get", "post", "put", "delete", "header", "signed", "body", "part",
-                        "retry", "accept", "next", "call", ApiFeature.ITEMS, ApiFeature.EACH, "store", "process"),
+                        "retry", "accept", "next", "restart", "call", ApiFeature.ITEMS, ApiFeature.EACH, "store",
+                        "process"),
                 JourneyFeature.FEATURE.takes().stream().map(taken -> taken.word().word()).toList());
         assertEquals(JourneyFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "journey")).name());
         assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH)).name());
@@ -279,7 +280,7 @@ class LanguageTest {
                 "a journey by requests has no fetcher: the reader asks one of a journey in a browser");
         // in the order of the tables: journey's words, then the words taken
         assertEquals(List.of("go", "type", "click", "select", "wait", "fetch", "get", "post", "put", "delete",
-                "call", "items", "each", "store", "process"), language.words(JourneyFeature.JOURNEY).stream()
+                "restart", "call", "items", "each", "store", "process"), language.words(JourneyFeature.JOURNEY).stream()
                 .map(Word::word).toList());
         assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.FROM_JOURNEY, AuthFeature.FOR))
                 .name());

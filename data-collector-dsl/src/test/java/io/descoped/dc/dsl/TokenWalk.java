@@ -542,6 +542,7 @@ final class TokenWalk {
     private void journeyLine(JourneyLine line) {
         switch (line) {
             case FetchWith fetch -> fetchWith(fetch);
+            case Restart restart -> feedLine(restart);
             case GoTo go -> valueLine(go.trivia(), "go", go.url(), "to");
             case TypeSecret type -> {
                 Own own = new Own(type.trivia()).token("type");
