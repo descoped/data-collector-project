@@ -249,6 +249,8 @@ final class PostgresHostStateStore implements HostStateStore {
         });
     }
 
+    // for display: refused at once while the store is in its fast-fail period, like every call, and a failure of its own
+    // never starts that period (only an update, a load or another call that fails does)
     @Override
     public Budget read(String key) {
         return transaction(connection -> {
@@ -266,7 +268,7 @@ final class PostgresHostStateStore implements HostStateStore {
             }
             StoredHost state = form == null ? null : HostStateForm.read(key, form).orElse(null);
             return new Budget(state, leases(connection, key));
-        });
+        }, false);
     }
 
     @Override
@@ -459,6 +461,14 @@ final class PostgresHostStateStore implements HostStateStore {
     // tried again; a failure of the database is an IllegalStateException that says what failed, never a value; an
     // exception the work throws itself (a change) rolls back and reaches the caller as it is
     private <T> T transaction(Work<T> work) {
+        return transaction(work, true);
+    }
+
+    // starts: whether a failure to reach the database starts the refusal of calls for a lease period (the renewer's
+    // updates and every other call are then refused at once); a read for display (read) never does, so a blip seen by
+    // an operator's GET cannot make the instance hold the safe share. A read is refused while that period of another
+    // call runs, as every call is, so it never waits a connection's timeout on an outage already known
+    private <T> T transaction(Work<T> work, boolean starts) {
         refuseWhileUnreachable();
         lock.lock();
         try {
@@ -468,7 +478,7 @@ final class PostgresHostStateStore implements HostStateStore {
             // another call may have found it unreachable while this one waited for the connection
             refuseWhileUnreachable();
             for (int tried = 1; ; tried++) {
-                Connection on = connection();
+                Connection on = connection(starts);
                 try {
                     T done = work.on(on);
                     on.commit();
@@ -480,7 +490,9 @@ final class PostgresHostStateStore implements HostStateStore {
                     if (!again || tried >= TRIES) {
                         if (state == null || state.startsWith("08")) {
                             disconnect();
-                            unreachable();
+                            if (starts) {
+                                unreachable();
+                            }
                         }
                         // the driver's message may name a setting: only its SQL state is said
                         throw new IllegalStateException("The store of host state postgres failed (SQL state "
@@ -496,7 +508,7 @@ final class PostgresHostStateStore implements HostStateStore {
         }
     }
 
-    private Connection connection() {
+    private Connection connection(boolean starts) {
         try {
             if (connection != null && !connection.isClosed()) {
                 return connection;
@@ -521,7 +533,9 @@ final class PostgresHostStateStore implements HostStateStore {
             return connection;
         } catch (SQLException | Unreachable e) {
             disconnect();
-            unreachable();
+            if (starts) {
+                unreachable();
+            }
             SQLException cause = e instanceof Unreachable unreachable ? unreachable.cause() : (SQLException) e;
             // the driver's message names the host and the user: only its SQL state is said
             throw new IllegalStateException("The store of host state postgres cannot connect (SQL state "

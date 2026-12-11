@@ -30,6 +30,7 @@ import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -245,6 +246,49 @@ class PostgresHostStateStoreTest extends HostStateStoreContract {
                 proxy.restore();
                 Thread.sleep(2_100);
                 assertEquals(2, store.load("a.test").orElseThrow().limit(), "back once it can be reached");
+            }
+        }
+    }
+
+    // a read for display (an operator's GET /limits) that cannot reach the database fails alone: it does not start the
+    // refusal of calls for a lease period, so the renewer's next update is tried at once and works when the database is
+    // back; while the store is in that refusal (an update or a load found the database away), a read is refused at once
+    // as every call is
+    @Test
+    void thatAReadNeverStartsTheRefusalButIsRefusedWhileItHolds() throws Exception {
+        try (Proxy proxy = new Proxy(HOST, Integer.parseInt(env("DC_LIMITS_POSTGRES_PORT", "5432")))) {
+            Map<String, String> configuration = configuration(10);
+            configuration.put("data.collector.limits.postgres.host", "127.0.0.1");
+            configuration.put("data.collector.limits.postgres.port", Integer.toString(proxy.port()));
+            configuration.put("data.collector.limits.postgres.timeout", "PT1S");
+            configuration.put("data.collector.limits.lease", "PT2S");
+            try (HostStateStore store = open(configuration)) {
+                store.save("a.test", new StoredHost(2, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
+
+                // a blip seen by a read: the connection is lost, and the read after it tries to connect and fails; neither
+                // is refused for a lease period, so both really tried
+                proxy.cut();
+                assertThrows(IllegalStateException.class, () -> store.read("a.test"), "the connection is lost");
+                IllegalStateException tried = assertThrows(IllegalStateException.class, () -> store.read("a.test"));
+                assertFalse(tried.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                        "a read tried: " + tried.getMessage());
+                proxy.restore();
+                assertEquals(2, store.update("a.test", UnaryOperator.identity()).state().limit(),
+                        "an update is tried at once, not refused for a lease period by what a read met");
+                assertEquals(2, store.read("a.test").state().limit());
+
+                // the store is in its refusal once an update or a load found the database away: a read is refused at once
+                proxy.cut();
+                assertThrows(IllegalStateException.class, () -> store.load("a.test"), "the connection is lost");
+                long start = System.nanoTime();
+                IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store.read("a.test"));
+                assertTrue(refused.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                        refused.getMessage());
+                assertTrue(System.nanoTime() - start < Duration.ofMillis(200).toNanos(), "refused at once");
+
+                proxy.restore();
+                Thread.sleep(2_100);
+                assertEquals(2, store.read("a.test").state().limit(), "read again once the period has passed");
             }
         }
     }

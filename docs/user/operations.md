@@ -656,10 +656,11 @@ Read it in this order:
 
 1. **`allotment.left` is above 0:** the instance is not waiting for units. Look at `waiting`, `limit` and `share`
    for the requests at once, and at `block` and `pauseMillis`.
-2. **`allotment.left` is 0 and `expiresInMillis` is 0 or `null`:** the lease ended or was never granted. If
-   `storeRead` is `false` the store cannot be reached: the instance spends only what is left of its allotment and
-   `fallback` is `true`. Look at the store, `/health` section `host-state-store`, and the `WARN` of
-   `HostLimiters`.
+2. **`allotment.left` is 0 and `expiresInMillis` is 0 or `null`:** the lease ended or was never granted. Two signals
+   say why, and they differ. `storeRead` is `false` when the store could not be read for this answer. If `fallback`
+   is also `true`, the instance cannot renew its lease and spends only what is left of its allotment. A `false`
+   `storeRead` with `fallback` `false` is a read that failed alone (the renewals still work). Look at the store,
+   `/health` section `host-state-store`, and the `WARN` of `HostLimiters`.
 3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. A
    waiting request asks for a renewal about a second after the last. `store.unallotted` says what a renewal may grant:
    when it is 0, the units are held. `store.counted` is what every instance has spent in the window, and

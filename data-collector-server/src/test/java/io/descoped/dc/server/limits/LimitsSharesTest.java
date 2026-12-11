@@ -354,7 +354,17 @@ class LimitsSharesTest {
         assertEquals(0, budget.get("left").intValue(), "the next request waits for the window");
         assertTrue(budget.get("allotment").isNull(), "this instance holds the whole budget");
         assertTrue(budget.get("store").isNull());
+        // the unit is spent as the request starts, before the source has it: the source's count is awaited, not read
+        // at once. Only the first request is sent: the next waits for the window
+        awaitRequests(1);
         assertEquals(1, source.requests().size());
+    }
+
+    private void awaitRequests(int count) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (source.requests().size() < count && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
     }
 
     private static List<String> names(JsonNode node) {

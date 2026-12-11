@@ -1304,7 +1304,7 @@ On a shared store dc also keeps the units of a host's budgets under the key `uni
 keeps a host: `update` changes it, `read` reads it and everything under it without changing anything, `hosts()` lists it
 and `deleteStale` forgets it when stale. Its leases carry the allotments of the instances. `read` is how the server's
 `GET /limits` shows how the instances share a host's units: one call for a host's state and all its leases, never a
-write, a renewal or a lock past the read.
+write, a renewal or a lock past the read. A store that refuses calls at once for a while after its storage could not be reached (as `postgres` does, for a lease period) refuses a `read` too while that lasts, and a `read` that fails never starts that period: only a call the limiter's leases depend on does.
 
 ### How dc calls it
 

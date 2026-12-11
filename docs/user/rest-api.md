@@ -1136,7 +1136,7 @@ block and the hold are ended in memory and in the store of host state, and the s
 
 | Status | Body | When |
 |---|---|---|
-| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block or a hold was in force and is ended. |
+| 200 OK | the host's state, as `GET /limits/{host}` gives it, the [shares of a shared store](#a-budget-on-a-shared-store) (`shared`, `egress`, `storeRead`, and each budget's `allotment` and `store`) too | A block or a hold was in force and is ended. |
 | 404 Not Found | `{"message": "The host limiter holds nothing for that host"}` | The limiter and its store hold nothing for the host. |
 | 409 Conflict | `{"message": "The host has no block or hold in force"}` | The host has no block, and no hold of its budgets, in force. |
 
