@@ -6,7 +6,6 @@ import io.descoped.dc.api.grammar.Block;
 import io.descoped.dc.api.grammar.Code;
 import io.descoped.dc.api.grammar.FeatureGrammar;
 import io.descoped.dc.api.grammar.Line;
-import io.descoped.dc.api.grammar.Part;
 import io.descoped.dc.api.grammar.Problem;
 import io.descoped.dc.api.grammar.SlotKind;
 import io.descoped.dc.api.grammar.Taken;

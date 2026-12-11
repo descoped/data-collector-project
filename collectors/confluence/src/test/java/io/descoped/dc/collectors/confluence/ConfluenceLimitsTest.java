@@ -65,7 +65,7 @@ class ConfluenceLimitsTest {
     }
 
     // the points a whole harvest takes, from a run that is never refused, on a topic of its own
-    long costOfAHarvest(Map<String, String> configuration) throws Exception {
+    long costOfAHarvest(Map<String, String> configuration) {
         try (ContentStore contentStore = Harvest.store(configuration)) {
             Harvest.run(Harvest.OAUTH, configuration, contentStore, Map.of(), null);
         }

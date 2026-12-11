@@ -330,7 +330,7 @@ class ConnectorRunTest {
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.configure("data.collector.http.max-stream-bytes", "2000");
             ProbeConnector.walk(context -> {
-                try (Download _ = context.download(Ask.get("/big"))) {
+                try (var _ = context.download(Ask.get("/big"))) {
                     throw new AssertionError("a body over the most of a stream's file is not given");
                 }
             });
@@ -349,8 +349,8 @@ class ConnectorRunTest {
             assertRefused(context -> context.send(Ask.get("/a").header(header, "x")), "connector.header");
         }
         // a post's content type is the one its ask gives with the body
-        assertThrows(IllegalArgumentException.class, () -> Ask.post("/a", new byte[1], "application/json")
-                .header("content-type", "text/plain"));
+        Ask post = Ask.post("/a", new byte[1], "application/json");
+        assertThrows(IllegalArgumentException.class, () -> post.header("content-type", "text/plain"));
     }
 
     @Test
@@ -393,7 +393,7 @@ class ConnectorRunTest {
                 } catch (RuntimeException _) {
                     // the walk goes on, as a broken walk would
                 }
-                for (Runnable call : List.<Runnable>of(() -> record(context.expect("b"), "b"),
+                for (Runnable call : List.<Runnable>of(() -> note(context.expect("b"), "b"),
                         () -> context.commit(PartChanges.none()), () -> context.tasks().close())) {
                     try {
                         call.run();
@@ -429,7 +429,7 @@ class ConnectorRunTest {
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             engineCase.limit(1);
             Ending ending = probe(engineCase, context -> {
-                record(context.expect("a"), "a");
+                note(context.expect("a"), "a");
                 try {
                     context.expect("b");
                 } catch (RuntimeException _) {
@@ -489,13 +489,13 @@ class ConnectorRunTest {
                 for (String position : List.of("a", "a")) {
                     StreamSlot slot = context.expect(position);
                     repeated.add(slot.repeated());
-                    record(slot, repeated.size() == 1 ? "first" : "again in the batch");
+                    note(slot, repeated.size() == 1 ? "first" : "again in the batch");
                 }
                 context.commit(PartChanges.none());
                 for (String position : List.of("b", "a")) {
                     StreamSlot slot = context.expect(position);
                     repeated.add(slot.repeated());
-                    record(slot, position);
+                    note(slot, position);
                 }
                 context.commit(PartChanges.none());
             }).assertCompleted();
@@ -506,7 +506,7 @@ class ConnectorRunTest {
         }
     }
 
-    private static void record(StreamSlot slot, String note) {
+    private static void note(StreamSlot slot, String note) {
         slot.record("note", ("\"" + note + "\"").getBytes(StandardCharsets.UTF_8));
         slot.done();
     }
@@ -578,7 +578,8 @@ class ConnectorRunTest {
                 };
                 refused.set(assertThrows(IllegalArgumentException.class, () -> slot.document("doc", forged)));
                 assertThrows(IllegalArgumentException.class, () -> slot.record("manifest.json", new byte[1]));
-                assertThrows(IllegalArgumentException.class, () -> context.fill(new Template("${x}")));
+                Template notInTheBlock = new Template("${x}");
+                assertThrows(IllegalArgumentException.class, () -> context.fill(notInTheBlock));
                 assertThrows(IllegalArgumentException.class, () -> context.configuration(" "));
                 slot.record("record", "{}".getBytes(StandardCharsets.UTF_8));
                 slot.done();
@@ -602,13 +603,10 @@ class ConnectorRunTest {
             AtomicReference<String> note = new AtomicReference<>();
             AtomicReference<Optional<String>> pageSize = new AtomicReference<>();
             AtomicReference<Optional<String>> other = new AtomicReference<>();
-            Walk walk = new Walk() {
-                @Override
-                public void run(WalkContext context) {
-                    note.set(context.fill(ProbeConnector.note()));
-                    pageSize.set(context.configuration("page-size"));
-                    other.set(context.configuration("timeout"));
-                }
+            Walk walk = context -> {
+                note.set(context.fill(ProbeConnector.note()));
+                pageSize.set(context.configuration("page-size"));
+                other.set(context.configuration("timeout"));
             };
             probe(engineCase, walk).assertCompleted();
             assertEquals("first", note.get());

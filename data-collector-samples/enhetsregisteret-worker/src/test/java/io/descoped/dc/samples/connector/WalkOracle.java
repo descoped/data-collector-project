@@ -11,7 +11,6 @@ import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.engine.CaseEngine;
 
 import java.nio.charset.StandardCharsets;
@@ -358,8 +357,8 @@ final class WalkOracle {
                     // a limit of n lets the walk ask for n places, and one of 0 is none: a stop by the limit is after
                     // the first place, and one the pass has but one place for is a refused publish
                     if (stop.kind() == StopKind.LIMIT && cut == 0) {
-                        stop = whole.asked.size() > 1 ? new Stop(StopKind.LIMIT, stop.at(), stop.expire())
-                                : new Stop(StopKind.REFUSED, stop.at(), stop.expire());
+                        stop = new Stop(whole.asked.size() > 1 ? StopKind.LIMIT : StopKind.REFUSED, stop.at(),
+                                stop.expire());
                         cut = stop.kind() == StopKind.LIMIT ? 1 : 0;
                     }
                     Run stopped = new Run(walkCase, catalog, pass, parts, Set.of(), List.of(), cut).run();

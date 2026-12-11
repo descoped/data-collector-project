@@ -265,7 +265,7 @@ public final class ConfluenceSimulator implements SimulatedSource {
                 List<String> statuses = parts[2].isEmpty() ? List.of() : List.of(parts[2].split(","));
                 return new Cursor(parts[1], statuses, parts[3].isEmpty() ? null : parts[3], parts[4].isEmpty() ? null : parts[4],
                         Integer.parseInt(parts[5]), parts[6], parts[7]);
-            } catch (IllegalArgumentException e) {
+            } catch (IllegalArgumentException _) {
                 return null;
             }
         }
@@ -294,7 +294,7 @@ public final class ConfluenceSimulator implements SimulatedSource {
                 return Answer.empty(400);
             }
         } else {
-            cursor = start(kind, rules, parameters);
+            cursor = start(rules, parameters);
             if (cursor == null) {
                 return Answer.empty(400);
             }
@@ -356,7 +356,7 @@ public final class ConfluenceSimulator implements SimulatedSource {
     }
 
     // the first cursor of a listing, from its parameters; null for one Atlassian's file refuses
-    private static Cursor start(Kind kind, Rules rules, Map<String, List<String>> parameters) {
+    private static Cursor start(Rules rules, Map<String, List<String>> parameters) {
         int limit = rules.defaultLimit();
         String limitText = Documents.first(parameters, "limit");
         if (limitText != null) {

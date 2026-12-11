@@ -144,7 +144,7 @@ class ConfluenceDownloadTest {
     // refuses, the item fails and the run ends; no token ever went to that host, and none is in the failure
     @Test
     @Timeout(120)
-    void aFileHostThatWantsTheBearerFailsTheRunAndGetsNoToken() throws Exception {
+    void aFileHostThatWantsTheBearerFailsTheRunAndGetsNoToken() {
         ConfluenceSources.files().wantsBearer(true);
         Map<String, String> configuration = Harvest.configuration(testServer, secretsDir, Map.of());
         try (ContentStore contentStore = Harvest.store(configuration)) {
