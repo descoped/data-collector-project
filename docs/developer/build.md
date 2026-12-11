@@ -125,13 +125,13 @@ plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar sca
 
 ### The BOM
 
-`data-collector-bom` manages the 8 artifacts of the SDK, all at
+`data-collector-bom` manages the 9 artifacts of the SDK, all at
 `${project.version}`: the API, the DSL, the DSL model, core, the content store `rawdata`, the server base,
-the test utilities and the test kit. Of the libraries of other projects it manages one, safe-buffers, at
+the test utilities, the test kit and its base. Of the libraries of other projects it manages one, safe-buffers, at
 `${safe-buffers.version}`: the guarded memory (`io.descoped.safe`) that secrets-client and encryption-util share, whose
 released versions name an older one, so an application and a plug-in's tests get the version dc runs with. It manages
-none of the modules that are in the image only or built from the tag. A module added to the SDK is the owner's decision, and goes into `<modules>` of
-the root POM and the BOM in one pull request.
+none of the modules that are in the image only or built from the tag. A module added to the SDK is the owner's
+decision, and goes into `<modules>` of the root POM and the BOM in one pull request.
 How a plug-in or an application uses the BOM is in [the SDK](sdk.md#the-artifacts).
 
 ### Where the build reads from

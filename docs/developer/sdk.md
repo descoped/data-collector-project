@@ -59,7 +59,8 @@ a plug-in or an application is built against one version of dc, and all the arti
 
 The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
 repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
-decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
+decided yet. The SDK is the BOM and the dc artifacts it manages (it also pins safe-buffers, which is not part of the SDK):
+`data-collector-api`, `data-collector-dsl`,
 `data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`, and what
 their POMs need: the parent POM `data-collector-project` and `data-collector-content-store-rawdata` (the test kit's
 content store). The server and the plug-ins it
