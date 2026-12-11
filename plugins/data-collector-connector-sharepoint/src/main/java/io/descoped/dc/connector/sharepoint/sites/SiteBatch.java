@@ -2,16 +2,16 @@ package io.descoped.dc.connector.sharepoint.sites;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.WalkContext;
+import io.descoped.dc.connector.sharepoint.graph.Commits;
+import io.descoped.dc.connector.sharepoint.graph.DeltaPart;
 import io.descoped.dc.connector.sharepoint.graph.Graph;
 import io.descoped.dc.connector.sharepoint.graph.Parts;
 
-import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -22,9 +22,14 @@ import java.util.function.UnaryOperator;
  * JSON changed since a pass wrote it ({@code site:{siteId}:{hash}}, {@code drive:{driveId}:{hash}},
  * {@code list:{siteId}/{listId}:{hash}}); for each drive or list its state had and the pass does not read, a record
  * {@code gone} when Graph no longer lists it, or {@code unread} when Graph still does and the text no longer reads it
- * (a narrower {@code drives} or {@code lists}), so a consumer is never told something is gone that is not; and a
- * commit of the site's part, which holds the hash of its record and its drives and lists with theirs. A site whose part this pass committed already is not listed again: its drives and lists are those of its
- * part.
+ * (a narrower {@code drives} or {@code lists}), so a consumer is never told something is gone that is not.
+ * <p>
+ * The hash of a drive's or a list's record is kept in the part of that drive or list, with its site ({@link Held}),
+ * so a site of any number of drives and lists keeps a state of its own for each; the site's part holds the hash of
+ * its own record and the pass that listed its drives and lists. The batch is committed in steps of
+ * {@value Commits#MOST} parts: a run stopped among them lists the site again and goes on, each record whose hash its
+ * part has already written once. A site whose part this pass committed already is not listed again: its drives and
+ * lists are the parts it has.
  * <p>
  * A list is read as a list when it is neither a document library ({@code documentLibrary}), which is read as a drive,
  * nor the library of the site's pages ({@code webPageLibrary}), which are read as pages. Lists with the {@code system}
@@ -32,8 +37,6 @@ import java.util.function.UnaryOperator;
  */
 public final class SiteBatch {
 
-    private static final String DRIVES = "drives";
-    private static final String LISTS = "lists";
     private static final Set<String> NOT_LISTS = Set.of("documentLibrary", "webPageLibrary");
 
     private SiteBatch() {
@@ -96,39 +99,37 @@ public final class SiteBatch {
      * @param pass   the pass
      * @param drives which drives
      * @param lists  which lists
+     * @param held   the drives and lists the state had when the run began
      * @return the ids of the site's drives and lists, sorted
      * @throws InterruptedException when the run was stopped
      */
-    public static Contents write(Graph graph, Discovery.Site site, long pass, Named drives, Named lists)
+    public static Contents write(Graph graph, Discovery.Site site, long pass, Named drives, Named lists, Held held)
             throws InterruptedException {
         WalkContext context = graph.context();
         String part = Parts.site(site.id());
         JsonNode state = context.state().part(part).map(Graph::json).orElse(null);
+        Set<String> beforeDrives = held.drives(site.id());
+        Set<String> beforeLists = held.lists(site.id());
         if (state != null && state.path("pass").asLong() == pass) {
-            return new Contents(ids(state.path(DRIVES)), ids(state.path(LISTS)));
+            return new Contents(List.copyOf(beforeDrives), List.copyOf(beforeLists));
         }
-        JsonNode beforeDrives = state == null ? Graph.object() : state.path(DRIVES);
-        JsonNode beforeLists = state == null ? Graph.object() : state.path(LISTS);
         // what Graph lists, also what the text no longer reads when the state has any: so a record tells gone apart
         // from unread
-        Found foundDrives = foundDrives(graph, site.id(), drives, beforeDrives);
-        Found foundLists = foundLists(graph, site.id(), lists, beforeLists);
+        Found foundDrives = foundDrives(graph, site.id(), drives, !beforeDrives.isEmpty());
+        Found foundLists = foundLists(graph, site.id(), lists, !beforeLists.isEmpty());
         String hash = Graph.hash(site.json());
+        Commits commits = new Commits(context);
         if (state == null || !hash.equals(state.path("hash").asText())) {
             StreamSlot siteRecord = context.expect(Parts.site(site.id()) + ":" + hash);
             siteRecord.entry("site", Graph.bytes(site.json()), site.from());
             siteRecord.done();
         }
-        ObjectNode now = Graph.object();
-        now.put("pass", pass);
-        now.put("hash", hash);
-        records(context, foundDrives.listed(), beforeDrives, now.putObject(DRIVES), "drive", Parts::drive);
-        records(context, foundLists.listed(), beforeLists, now.putObject(LISTS), "list", id -> Parts.list(site.id(), id));
-        PartChanges changes = leftBehind(context, beforeDrives, foundDrives, pass, "drive", Parts::drive,
-                PartChanges.none());
-        changes = leftBehind(context, beforeLists, foundLists, pass, "list", id -> Parts.list(site.id(), id),
-                changes);
-        context.commit(changes.put(part, now.toString()));
+        records(context, commits, foundDrives.listed(), site.id(), "drive", Parts::drive);
+        records(context, commits, foundLists.listed(), site.id(), "list", id -> Parts.list(site.id(), id));
+        leftBehind(context, commits, beforeDrives, foundDrives, pass, "drive", Parts::drive);
+        leftBehind(context, commits, beforeLists, foundLists, pass, "list", id -> Parts.list(site.id(), id));
+        commits.put(part, Graph.object().put("pass", pass).put("hash", hash).toString());
+        commits.flush();
         return new Contents(List.copyOf(foundDrives.listed().keySet()), List.copyOf(foundLists.listed().keySet()));
     }
 
@@ -137,11 +138,11 @@ public final class SiteBatch {
     }
 
     // the drives of a site: asked for when the text reads some or the state has some
-    private static Found foundDrives(Graph graph, String siteId, Named drives, JsonNode before)
+    private static Found foundDrives(Graph graph, String siteId, Named drives, boolean had)
             throws InterruptedException {
         TreeMap<String, Graph.Listed> listed = new TreeMap<>();
         Set<String> inGraph = new TreeSet<>();
-        if (!drives.none() || !before.isEmpty()) {
+        if (!drives.none() || had) {
             for (Graph.Listed drive : graph.list("/sites/" + siteId + "/drives", "the drives of a site")) {
                 String id = drive.resource().path("id").asText();
                 inGraph.add(id);
@@ -155,11 +156,11 @@ public final class SiteBatch {
 
     // the lists of a site, but the libraries, which are drives: asked for when the text reads some or the state has
     // some
-    private static Found foundLists(Graph graph, String siteId, Named lists, JsonNode before)
+    private static Found foundLists(Graph graph, String siteId, Named lists, boolean had)
             throws InterruptedException {
         TreeMap<String, Graph.Listed> listed = new TreeMap<>();
         Set<String> inGraph = new TreeSet<>();
-        if (!lists.none() || !before.isEmpty()) {
+        if (!lists.none() || had) {
             for (Graph.Listed list : graph.list("/sites/" + siteId + "/lists", "the lists of a site")) {
                 JsonNode resource = list.resource();
                 if (!NOT_LISTS.contains(resource.path("list").path("template").asText())) {
@@ -174,36 +175,29 @@ public final class SiteBatch {
     }
 
     // the parts of a kind the state had and the pass no longer reads: the record of each, and its removal
-    private static PartChanges leftBehind(WalkContext context, JsonNode before, Found found, long pass, String kind,
-                                          UnaryOperator<String> part, PartChanges changes) {
-        PartChanges removed = changes;
-        for (Iterator<String> ids = before.fieldNames(); ids.hasNext(); ) {
-            String id = ids.next();
+    private static void leftBehind(WalkContext context, Commits commits, Set<String> before, Found found, long pass,
+                                   String kind, UnaryOperator<String> part) {
+        for (String id : before) {
             if (!found.listed().containsKey(id)) {
-                removed = removed.remove(left(context, part.apply(id), pass, kind, id, found.inGraph().contains(id)));
+                commits.remove(left(context, part.apply(id), pass, kind, id, found.inGraph().contains(id)));
             }
         }
-        return removed;
     }
 
-    // the record of each drive or list whose JSON changed, and the hash of each in the site's part
-    private static void records(WalkContext context, Map<String, Graph.Listed> listed, JsonNode before,
-                                ObjectNode hashes, String kind, UnaryOperator<String> part) {
+    // the record of each drive or list whose JSON changed, with the part that keeps its hash and its site
+    private static void records(WalkContext context, Commits commits, Map<String, Graph.Listed> listed,
+                                String siteId, String kind, UnaryOperator<String> part) {
         for (Map.Entry<String, Graph.Listed> each : listed.entrySet()) {
+            String key = part.apply(each.getKey());
+            Optional<String> kept = context.state().part(key);
             String hash = Graph.hash(each.getValue().resource());
-            if (!hash.equals(before.path(each.getKey()).asText())) {
-                StreamSlot written = context.expect(part.apply(each.getKey()) + ":" + hash);
+            if (!hash.equals(DeltaPart.hashOf(kept))) {
+                StreamSlot written = context.expect(key + ":" + hash);
                 written.entry(kind, Graph.bytes(each.getValue().resource()), each.getValue().from());
                 written.done();
+                commits.put(key, DeltaPart.described(kept, hash, siteId));
             }
-            hashes.put(each.getKey(), hash);
         }
-    }
-
-    private static List<String> ids(JsonNode hashes) {
-        List<String> ids = new ArrayList<>();
-        hashes.fieldNames().forEachRemaining(ids::add);
-        return ids;
     }
 
     /**

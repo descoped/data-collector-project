@@ -1,11 +1,11 @@
 package io.descoped.dc.connector.sharepoint.graph;
 
 /**
- * The parts of the walk, each with a state of its own: a site ({@code site:{siteId}}: its record's hash, its drives and
- * its lists with theirs), a drive ({@code drive:{driveId}}) and a list ({@code list:{siteId}/{listId}}), each with the
- * link of its delta, a site's pages ({@code pages:{siteId}}: the pass that read them last) and each page
- * ({@code page:{siteId}/{pageId}}: its eTag), so a site of any number of pages keeps a state of its own for each. A
- * part's key holds ids only.
+ * The parts of the walk, each with a state of its own: a site ({@code site:{siteId}}: its record's hash and the pass
+ * that listed its drives and lists), a drive ({@code drive:{driveId}}) and a list ({@code list:{siteId}/{listId}}),
+ * each with the hash of its record, its site and the link of its delta, a site's pages ({@code pages:{siteId}}: the
+ * pass that read them last) and each page ({@code page:{siteId}/{pageId}}: its eTag), so a site of any number of
+ * drives, lists and pages keeps a state of its own for each. A part's key holds ids only.
  */
 public final class Parts {
 

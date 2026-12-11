@@ -1,6 +1,5 @@
 package io.descoped.dc.connector.sharepoint;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.connector.Answer;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.Walk;
@@ -10,15 +9,16 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.connector.sharepoint.drives.DriveWalk;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
+import io.descoped.dc.connector.sharepoint.graph.Commits;
 import io.descoped.dc.connector.sharepoint.graph.Graph;
 import io.descoped.dc.connector.sharepoint.graph.Parts;
 import io.descoped.dc.connector.sharepoint.lists.ListWalk;
 import io.descoped.dc.connector.sharepoint.pages.SitePages;
 import io.descoped.dc.connector.sharepoint.sites.Discovery;
+import io.descoped.dc.connector.sharepoint.sites.Held;
 import io.descoped.dc.connector.sharepoint.sites.SiteBatch;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +29,7 @@ import java.util.TreeSet;
  * <ol>
  * <li>The sites are found ({@link Discovery}) and sorted by id.</li>
  * <li>For each site, in that order: its batch ({@link SiteBatch}: its record, its drives' and its lists' when they
- * changed), then each of its drives, sorted by id, one at a time ({@link DriveWalk}: the drive's delta, page by page),
+ * changed; the hash of each is kept in the part of the drive or list, so a site has any number), then each of its drives, sorted by id, one at a time ({@link DriveWalk}: the drive's delta, page by page),
  * then each of its lists the same way ({@link ListWalk}), then its pages ({@link SitePages}).</li>
  * <li>A site the state had and the pass did not find is asked for by its id: when Graph answers {@code 404} or
  * {@code 410} it is gone, a record at {@code site:{siteId}:gone:{pass}} and one for each of its drives and lists;
@@ -60,10 +60,11 @@ final class TenantWalk implements Walk {
         Graph graph = new Graph(context);
         long pass = context.state().pass();
         List<Discovery.Site> sites = Discovery.sites(graph, wanted.sites());
+        Held held = Held.of(context.state());
         Set<String> ids = new TreeSet<>();
         for (Discovery.Site site : sites) {
             ids.add(site.id());
-            SiteBatch.Contents contents = SiteBatch.write(graph, site, pass, wanted.drives(), wanted.lists());
+            SiteBatch.Contents contents = SiteBatch.write(graph, site, pass, wanted.drives(), wanted.lists(), held);
             for (String drive : contents.drives()) {
                 DriveWalk.walk(graph, drive, pass, wanted.most(), wanted.versions());
             }
@@ -76,11 +77,11 @@ final class TenantWalk implements Walk {
                 SitePages.unread(context, site.id(), pass);
             }
         }
-        leftSites(context, graph, ids, pass);
+        leftSites(context, graph, held, ids, pass);
     }
 
     // the sites the state has and the pass did not find: each is read as gone, or as no longer read
-    private static void leftSites(WalkContext context, Graph graph, Set<String> ids, long pass)
+    private static void leftSites(WalkContext context, Graph graph, Held held, Set<String> ids, long pass)
             throws InterruptedException {
         for (String part : new TreeSet<>(context.state().parts())) {
             String id = part.startsWith(Parts.SITE) ? part.substring(Parts.SITE.length()) : null;
@@ -91,17 +92,17 @@ final class TenantWalk implements Walk {
             // first the parts of its pages, any number, in commits of a bounded size: a run stopped among them
             // finds the site's part still there, and goes on
             SitePages.remove(context, SitePages.parts(context, id), PartChanges.none());
-            JsonNode state = context.state().part(part).map(Graph::json).orElse(Graph.object());
-            PartChanges changes = PartChanges.none().remove(SiteBatch.left(context, part, pass, "site", id, exists));
-            for (Iterator<String> drives = state.path("drives").fieldNames(); drives.hasNext(); ) {
-                String drive = drives.next();
-                changes = changes.remove(SiteBatch.left(context, Parts.drive(drive), pass, "drive", drive, exists));
+            // then its drives and lists, the same way, and last the site's part
+            Commits commits = new Commits(context);
+            SiteBatch.left(context, part, pass, "site", id, exists);
+            for (String drive : held.drives(id)) {
+                commits.remove(SiteBatch.left(context, Parts.drive(drive), pass, "drive", drive, exists));
             }
-            for (Iterator<String> lists = state.path("lists").fieldNames(); lists.hasNext(); ) {
-                String list = lists.next();
-                changes = changes.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
+            for (String list : held.lists(id)) {
+                commits.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
             }
-            context.commit(changes);
+            commits.remove(part);
+            commits.flush();
         }
     }
 

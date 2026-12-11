@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * A part of the walk read by a delta of Graph's, a drive's ({@code driveItem: delta}) or a list's
@@ -21,7 +23,10 @@ import java.time.format.DateTimeParseException;
  * <li>The state of the part: {@code pass}, {@code link}, {@code ended} (whether the link is a delta link) and
  * {@code since}, when the pass of the link began, by Graph's clock (the {@code Date} of its first answer). A part this
  * pass ended is passed over; one in this pass goes on at its link; one of an earlier pass asks for the changes since
- * its delta link; one with no state lists from its start.</li>
+ * its delta link; one with no link lists from its start.</li>
+ * <li>Beside them the state keeps what the site's batch wrote of the drive or list ({@link #described}): the
+ * {@code hash} of its record and its {@code site}, which each commit of the delta carries on. A part with these and
+ * no link is a drive or a list whose record was written and whose delta was not begun.</li>
  * <li>A delta link Graph answers {@code 410} is asked again from a time, ten minutes before {@code since}, when the
  * delta takes a time (a drive's: "only supported on OneDrive for Business and SharePoint"); when that is refused too,
  * or the delta takes no time (a list's), the part is listed again from its start ({@code sharepoint.resync}). A second
@@ -30,6 +35,7 @@ import java.time.format.DateTimeParseException;
  */
 public final class DeltaPart {
 
+    private static final List<String> KEPT = List.of("hash", "site");
     private static final Duration BEFORE_SINCE = Duration.ofMinutes(10);
 
     /**
@@ -54,6 +60,8 @@ public final class DeltaPart {
     private final long pass;
     private final boolean times;
     private final String what;
+    // what the site's batch wrote in the part, which every state the delta writes keeps
+    private final ObjectNode kept = Graph.object();
     private boolean whole;
     private Instant changedAfter;
 
@@ -104,7 +112,14 @@ public final class DeltaPart {
      * @throws InterruptedException when the run was stopped
      */
     public void walk(Pages pages) throws InterruptedException {
-        JsonNode state = context.state().part(part).map(Graph::json).orElse(null);
+        JsonNode held = context.state().part(part).map(Graph::json).orElse(null);
+        for (String field : KEPT) {
+            if (held != null && held.has(field)) {
+                kept.set(field, held.get(field));
+            }
+        }
+        // a part with no link has no delta state yet
+        JsonNode state = held != null && held.has("link") ? held : null;
         boolean inPass = state != null && state.path("pass").asLong() == pass;
         if (inPass && state.path("ended").asBoolean()) {
             return;
@@ -145,7 +160,7 @@ public final class DeltaPart {
 
     // where the part stands after a page: its link, whether it ended, and what a pass that goes on needs to read
     private ObjectNode progress(String next, String delta, String since) {
-        ObjectNode now = Graph.object();
+        ObjectNode now = kept.deepCopy();
         now.put("pass", pass);
         now.put("link", next != null ? next : delta);
         now.put("ended", next == null);
@@ -207,6 +222,43 @@ public final class DeltaPart {
         } catch (DateTimeParseException _) {
             return null;
         }
+    }
+
+    /**
+     * The state of a drive's or a list's part with the hash of its record and its site, as the site's batch writes it:
+     * the delta's own fields, when it has any, are kept.
+     *
+     * @param state the part's state, when it has one
+     * @param hash  the hash of the record
+     * @param site  the site's id
+     * @return the new state, JSON
+     */
+    public static String described(Optional<String> state, String hash, String site) {
+        JsonNode before = state.map(Graph::json).orElse(null);
+        ObjectNode now = before instanceof ObjectNode object ? object.deepCopy() : Graph.object();
+        now.put("hash", hash);
+        now.put("site", site);
+        return now.toString();
+    }
+
+    /**
+     * The hash of the record a part's state keeps.
+     *
+     * @param state the part's state, when it has one
+     * @return the hash, or {@code null} when it has none
+     */
+    public static String hashOf(Optional<String> state) {
+        return state.map(Graph::json).map(json -> Graph.text(json, "hash")).orElse(null);
+    }
+
+    /**
+     * The site a part's state keeps.
+     *
+     * @param state the part's state
+     * @return the site's id, or {@code null} when it has none
+     */
+    public static String siteOf(JsonNode state) {
+        return Graph.text(state, "site");
     }
 
     /**
