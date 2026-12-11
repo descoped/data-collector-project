@@ -35,6 +35,8 @@ public abstract class BufferingContentStore implements ContentStore {
 
     private static final String PAGES_SUFFIX = "-pages";
     private static final String POSITION = "position";
+    private static final String CONTENT_KEY = "contentKey";
+    private static final String CONTENT = "content";
     // how long a read of a topic waits for each message
     private static final int READ_WAIT_SECONDS = 60;
 
@@ -116,21 +118,21 @@ public abstract class BufferingContentStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String recordKey, byte[] record,
+    public void addPaginationDocument(String topic, String position, String recordKey, byte[] recordContent,
                                       String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
         requireOpen();
         String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
         Objects.requireNonNull(position, POSITION);
-        if (recordKey == null && record == null) {
-            Objects.requireNonNull(contentKey, "contentKey");
-            Objects.requireNonNull(content, "content");
+        if (recordKey == null && recordContent == null) {
+            Objects.requireNonNull(contentKey, CONTENT_KEY);
+            Objects.requireNonNull(content, CONTENT);
         } else {
             Objects.requireNonNull(recordKey, "recordKey");
-            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(recordContent, "recordContent");
             if (contentKey != null || content != null) {
-                Objects.requireNonNull(contentKey, "contentKey");
-                Objects.requireNonNull(content, "content");
+                Objects.requireNonNull(contentKey, CONTENT_KEY);
+                Objects.requireNonNull(content, CONTENT);
                 if (recordKey.equals(contentKey)) {
                     throw new IllegalArgumentException("A record and a document of one message have one key: "
                             + recordKey);
@@ -142,9 +144,9 @@ public abstract class BufferingContentStore implements ContentStore {
         bufferBuilder.position(position);
         int size = 0;
         if (recordKey != null) {
-            byte[] storedRecord = stored(paginationDocumentTopic, position, recordKey, record);
-            bufferBuilder.buffer(recordKey, storedRecord, metadata(paginationDocumentTopic, position, recordKey, record,
-                    MetadataContent.ResourceType.RECORD, null, new LinkedHashMap<>()));
+            byte[] storedRecord = stored(paginationDocumentTopic, position, recordKey, recordContent);
+            bufferBuilder.buffer(recordKey, storedRecord, metadata(paginationDocumentTopic, position, recordKey,
+                    recordContent, MetadataContent.ResourceType.RECORD, null, new LinkedHashMap<>()));
             size += storedRecord.length;
         }
         if (contentKey != null) {
@@ -202,8 +204,8 @@ public abstract class BufferingContentStore implements ContentStore {
 
     private static void requireDocument(String position, String contentKey, byte[] content) {
         Objects.requireNonNull(position, POSITION);
-        Objects.requireNonNull(contentKey, "contentKey");
-        Objects.requireNonNull(content, "content");
+        Objects.requireNonNull(contentKey, CONTENT_KEY);
+        Objects.requireNonNull(content, CONTENT);
     }
 
     // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a

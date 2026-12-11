@@ -105,6 +105,7 @@ public final class SpecificationDump {
     private static final String SIGNER = "signer";
     private static final String FETCH = "fetch";
     private static final String METHOD = "method";
+    private static final String UNITS = "units";
     private static final String URL = "url";
     private static final String BODY = "body";
     private static final String RETRY = "retry";
@@ -176,7 +177,7 @@ public final class SpecificationDump {
     private void budget(UnitBudget budget, int depth) {
         line(depth, "UnitBudget");
         int field = depth + 1;
-        property(field, "units", budget.units());
+        property(field, UNITS, budget.units());
         property(field, "window", budget.window());
         property(field, "fixed", budget.fixed());
         node(field, "left", budget.left(), this::headerRead);
@@ -199,31 +200,31 @@ public final class SpecificationDump {
     private void cost(Cost cost, int depth) {
         line(depth, "Cost");
         int field = depth + 1;
-        property(field, "units", cost.units());
+        property(field, UNITS, cost.units());
         node(field, "reading", cost.reading(), this::costReading);
-        property(field, "method", cost.method());
+        property(field, METHOD, cost.method());
         property(field, "path", cost.path());
     }
 
     private void costReading(Cost.CostReading reading, int depth) {
         switch (reading) {
-            case Cost.PerItem perItem -> {
+            case Cost.PerItem(int units, Query query) -> {
                 line(depth, "PerItem");
-                property(depth + 1, "units", perItem.units());
-                node(depth + 1, "query", perItem.query(), this::query);
+                property(depth + 1, UNITS, units);
+                node(depth + 1, QUERY, query, this::query);
             }
-            case Cost.Told told -> {
+            case Cost.Told(Cost.NumberRead read) -> {
                 line(depth, "Told");
-                switch (told.read()) {
-                    case Cost.HeaderNumber number -> {
+                switch (read) {
+                    case Cost.HeaderNumber(String header) -> {
                         line(depth + 1, "read");
                         line(depth + 2, "HeaderNumber");
-                        property(depth + 3, "header", number.header());
+                        property(depth + 3, "header", header);
                     }
-                    case Cost.BodyNumber number -> {
+                    case Cost.BodyNumber(Query query) -> {
                         line(depth + 1, "read");
                         line(depth + 2, "BodyNumber");
-                        node(depth + 3, "query", number.query(), this::query);
+                        node(depth + 3, QUERY, query, this::query);
                     }
                 }
             }
