@@ -170,7 +170,7 @@ class HostLimiterTest {
     }
 
     // The band of a limit below a host's capacity, read from the limits a run told, each with the limit it replaced,
-    // for a run that starts at {@code start}. Each fact is about one event, never about the order of two: a gate tells
+    // for a run that starts at start. Each fact is about one event, never about the order of two: a gate tells
     // what it decided after it leaves its lock, so two answers handled at once, on a loaded machine, may be told in
     // the other order. The limit is cut; every cut but the one that leaves the start lands in 1..capacity; the limit
     // grows by one a window and passes the capacity only by a probe, which the host's 503s cut. A window ends after its
@@ -185,7 +185,7 @@ class HostLimiterTest {
         assertFalse(cuts.isEmpty(), "the limit was cut: " + told);
         for (int cut : cuts) {
             assertTrue(from.get(cut) == start || to.get(cut) >= 1 && to.get(cut) <= capacity, "every cut but the "
-                    + "first is to a band below the capacity: " + told);
+                    + "one from the start is to a band below the capacity: " + told);
         }
         for (int i = 0; i < to.size(); i++) {
             assertTrue(to.get(i) - from.get(i) <= 1, "a clean window adds one: " + told);
