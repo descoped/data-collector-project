@@ -474,13 +474,13 @@ in how the run decides its next request. One test tells them apart. Ask, in this
 
 1. Does the run find what to fetch in the links and sitemaps of what it fetched, within a scope? Then it is a
    **crawl**. A crawl discovers.
-2. Must steps happen in order, each on what the step before left (a session, a page), before there is anything to
-   read? Then it is a **journey**. A journey prepares.
+2. Must steps happen in order, each on what the step before left (a session, a page, a job's id), before there is
+   anything to read? Then it is a **journey**. A journey prepares.
 3. Otherwise it is **api**: the text says what to read and how to page. api reads.
 
 The verb of a request is not the test. `examples/specs/extract-job-spec.dc` creates an export job with a `get`: that
-request prepares, and reading the job's batches reads. A journey runs in a browser only, so such a text writes both
-with `api`'s words.
+request prepares, and reading the job's batches reads. A journey walks in a browser or by requests, so such a text can
+create the job in a journey by requests, wait for it there, and hand its id over to the functions that read it.
 
 Each mode is the feature of the same name: [`api 1`](../language/api.md), [`crawl 1`](../language/crawl.md) and
 [`journey 1`](../language/journey.md). A login ([`auth 1`](../language/auth.md)) is not a mode. It says how a request is
@@ -489,19 +489,20 @@ host, the queries, the values, the signers, the processors and the content store
 
 | | api: reads | crawl: discovers | journey: prepares |
 |---|---|---|---|
-| What decides the next request | The text: each request, its paging (`next`, `stop when`) and its calls. | dc: the [frontier](../glossary.md#frontier), from the start URL, the sitemaps and the links followed, within the scope, `robots.txt`, a page's `noindex` and `nofollow`, and the bound. | The next step of the text, once the browser has done the step before (a page, a wait). |
+| What decides the next request | The text: each request, its paging (`next`, `stop when`) and its calls. | dc: the [frontier](../glossary.md#frontier), from the start URL, the sitemaps and the links followed, within the scope, `robots.txt`, a page's `noindex` and `nofollow`, and the bound. | The next step of the text, once the step before is done: the browser's (a page, a wait), or a request's answer and its wait. |
 | What the text decides | Everything. | The start, the scope, the sitemaps, the depth, the kinds kept, the bound and the override. | The steps, and what each waits for. |
-| Ways to collect | A request (`get`, `post`, `put`, `delete`); a feed, paged by a number, a token or a link; a large file split as it is read (`json-items`, `xml-items`); a call for each entry (`call`, `each`); a wait on a status (`retry while`); processors. | The start URL and the sitemaps, from `robots.txt` or named; links followed to a depth, in a part of the page; the scope; the robots rules and their override; `keep`; `pages at most`; pages rendered in a browser (`fetch with browser()`); a recrawl (`previous`, `revisit after`). | Steps in a browser: `go to`, `type ... from secret`, `click`, `select`, `wait for` a URL, a text, a selector or a redirect. It ends on a page for `api`'s steps, or gives a login its cookies or its code. |
+| Ways to collect | A request (`get`, `post`, `put`, `delete`); a feed, paged by a number, a token or a link; a large file split as it is read (`json-items`, `xml-items`); a call for each entry (`call`, `each`); a wait on a status (`retry while`); processors. | The start URL and the sitemaps, from `robots.txt` or named; links followed to a depth, in a part of the page; the scope; the robots rules and their override; `keep`; `pages at most`; pages rendered in a browser (`fetch with browser()`); a recrawl (`previous`, `revisit after`). | Steps in a browser: `go to`, `type ... from secret`, `click`, `select`, `wait for` a URL, a text, a selector or a redirect. It ends on a page for `api`'s steps, or gives a login its cookies or its code. Or requests in order, each reading values from its answer (`next`) and perhaps sent again until the answer is ready (`wait for ... every ... up to ...`); `api`'s steps run on the last answer and see the values. |
 | How many in a specification | Many, which call each other. | One, alone. | One, the start. |
 | Order of the stream | The source's: pages in order, the entries of a page in the page's order, calls in the order of the steps. | The frontier's, which depends on the text and the site alone. | None of its own: its steps write nothing, and `api`'s steps on its page write in their order. |
 | Position | The `key` of an `items` step. | The first 128 bits of the SHA-256 of the canonical URL. | `api`'s, in the steps on its page. |
-| What it gives | One message per entry: the documents its steps store, and a manifest. | One message per URL: dc's record of it, and the document when it is kept. | A page for `api`'s steps, or a login's session. |
+| What it gives | One message per entry: the documents its steps store, and a manifest. | One message per URL: dc's record of it, and the document when it is kept. | A page or an answer for `api`'s steps, with the values its requests read, or a login's session. |
 | What a later run reads | The last record of the topic's page topic, whose state holds each feed's last page ([resume](#pages-page-marks-and-resume)). | The commit records of its batches, under its fingerprint. | Nothing: it runs again from its first step. |
-| Rules of its own | `retry while`, `accept`. A request through a plug-in fetcher has no login and no signer. | `robots.txt`; the scope on every redirect; no secret in any value; a login only on its origins. | The origins the operator allows, the egress proxy, an encrypted topic for a session or a typed secret, a person's login never run again in a run. |
+| Rules of its own | `retry while`, `accept`. A request through a plug-in fetcher has no login and no signer. | `robots.txt`; the scope on every redirect; no secret in any value; a login only on its origins. | In a browser: the origins the operator allows, the egress proxy, an encrypted topic for a session or a typed secret, a person's login never run again in a run. By requests: `api`'s rules for each request, a wait's bound, and no secret in a value it reads. |
 
 A run passes from one mode to another at one place only: the end of a journey's steps. There `api`'s steps take over
-on the page the browser ends on, and a login from the journey gives the requests after it its cookies. Every other mix
-is refused when the text is checked: a crawl is the only function of its specification, and a journey is its start.
+on the page the browser ends on, or on the answer to the journey's last request, and a login from the journey gives
+the requests after it its cookies. Every other mix is refused when the text is checked: a crawl is the only function of
+its specification, and a journey is its start.
 
 ### api
 
@@ -571,6 +572,12 @@ The cookies the browser holds at the end can be a login's session for the reques
 `data.collector.journey.allowed-origins`, and a journey that gives a login its session only to an encrypted topic. A
 login that needed a person never runs again in the same run, and a dry run refuses a journey.
 [Logins](logins.md) tells how to write one, and [operations](operations.md) how to run the browser.
+
+A journey by requests needs no browser. It sends its requests in order, as `api` sends a request: to start a job, say,
+then to ask for it every few seconds until it is done. Each request reads values from its answer (`next jobId = ...`)
+that the requests after it and the steps of the journey see, and the steps then hand them over to the functions that
+read what the job made (`call batches(jobId = jobId)`). It writes nothing to the stream itself, and a later run sends
+its requests again from the first. [journey](../language/journey.md#a-journey-by-requests) has its words.
 
 ## Logins
 

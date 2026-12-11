@@ -1,6 +1,9 @@
 package io.descoped.dc.dsl.journey;
 
+import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.api.ApiGrammar;
+import io.descoped.dc.dsl.api.Comparison;
+import io.descoped.dc.dsl.api.Method;
 import io.descoped.dc.dsl.api.Query;
 import io.descoped.dc.dsl.api.Step;
 import io.descoped.dc.dsl.core.Grammar;
@@ -12,28 +15,38 @@ import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Word;
 import io.descoped.dc.dsl.syntax.DurationLiteral;
 import io.descoped.dc.dsl.syntax.JourneyLine;
+import io.descoped.dc.dsl.syntax.JourneyStep;
 import io.descoped.dc.dsl.syntax.Leading;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.RawLiteral;
+import io.descoped.dc.dsl.syntax.RequestLine;
 import io.descoped.dc.dsl.syntax.SecretValue;
 import io.descoped.dc.dsl.syntax.Statement;
 import io.descoped.dc.dsl.syntax.Value;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The grammar of the feature {@code journey}: the parser of the core gives it each line whose word {@code journey}
- * owns ({@link JourneyFeature}): a journey, and the steps of its block that run in the browser. The {@code fetch} line
- * and the steps on the page of a journey are {@code api}'s, and go to its grammar.
+ * owns ({@link JourneyFeature}): a journey, the steps of its block that run in the browser, and the wait of a request
+ * of a journey by requests; and it reads a request of a journey, a method word of {@code api} that its block takes. The
+ * {@code fetch} line, the lines of a request of a journey and the steps on the page or the answer are {@code api}'s,
+ * and go to its grammar.
  */
 final class JourneyGrammar implements Grammar {
+
+    /** How a message names the block of a request of a journey. */
+    static final String THE_JOURNEY_REQUEST = "the request of the journey";
 
     // what a value may be, after what it says it is: "the URL (a string, ...)"
     private static final String KINDS_OF_VALUE = " (" + Parser.A_VALUE.substring("a value (".length());
 
     private final Parser p;
     private final ApiGrammar api;
+    // the blocks of journeys open around the parser: in one, a method word that a URL follows starts a request
+    private int journeys;
 
     /**
      * The grammar of journey for a parser.
@@ -46,11 +59,34 @@ final class JourneyGrammar implements Grammar {
         this.api = api;
     }
 
-    /** The statement a word of journey starts, where it stands. */
+    /** A method word of api in a journey: a request of the journey, which this grammar reads as its own. */
+    @Override
+    public boolean takes(Word word) {
+        return JourneyFeature.JOURNEY.equals(word.in()) && ApiFeature.METHODS.contains(word.word());
+    }
+
+    /** In a journey, a method word that a value follows starts a request of the journey, and closes the one before. */
+    @Override
+    public boolean continues(Token token, String what) {
+        if (journeys == 0 || THE_JOURNEY_REQUEST.equals(what) || !ApiFeature.METHODS.contains(token.text())) {
+            return false;
+        }
+        Token second = p.peekSecond();
+        return second.is(Kind.STRING) || second.is(Kind.NUMBER) || second.isWord(Parser.TRUE)
+                || second.isWord(Parser.FALSE) || second.isWord(Parser.SETTING) || second.isWord(Parser.SECRET);
+    }
+
+    /** The statement a word of journey starts, where it stands, or a request of a journey. */
     @Override
     public Statement statement(Word word) {
         if (word.in().equals(CoreFeature.SPECIFICATION)) {
             return journey();
+        }
+        if (takes(word)) {
+            return journeyRequest();
+        }
+        if (JourneyFeature.JOURNEY_REQUEST.equals(word.in())) {
+            return answerWait();
         }
         return switch (word.word()) {
             case JourneyFeature.GO -> goTo();
@@ -79,15 +115,70 @@ final class JourneyGrammar implements Grammar {
             }
             List<JourneyLine> lines = new ArrayList<>();
             List<Step> steps = new ArrayList<>();
-            p.wordLines(open, first, JourneyFeature.JOURNEY, Parser.named(JourneyFeature.JOURNEY, name), line -> {
+            journeys++;
+            try {
+                p.wordLines(open, first, JourneyFeature.JOURNEY, Parser.named(JourneyFeature.JOURNEY, name),
+                        line -> {
+                            switch (line) {
+                                case JourneyLine journeyLine -> lines.add(journeyLine);
+                                case Step step -> steps.add(step);
+                                default -> throw new IllegalStateException("not a line of a journey: " + line);
+                            }
+                        });
+            } finally {
+                journeys--;
+            }
+            Leading close = p.closeBlock(sink);
+            return new Journey(p.span(first), sink.trivia(), name, url, lines, steps, close);
+        });
+    }
+
+    // a request of a journey by requests: a method word that a URL follows, and the lines of a request
+    private JourneyRequest journeyRequest() {
+        return p.statement((sink, first) -> {
+            Method method = Method.valueOf(first.text().toUpperCase(Locale.ROOT));
+            Value url = null;
+            Token open;
+            try {
+                url = p.value(ApiGrammar.A_URL + " after '" + first.text() + "'");
+                open = p.openBlock(Parser.TO_OPEN + "request");
+            } catch (Failure failure) {
+                open = p.skipToOpen(failure);
+            }
+            List<RequestLine> lines = new ArrayList<>();
+            List<JourneyStep> steps = new ArrayList<>();
+            p.wordLines(open, first, JourneyFeature.JOURNEY_REQUEST, THE_JOURNEY_REQUEST, line -> {
                 switch (line) {
-                    case JourneyLine journeyLine -> lines.add(journeyLine);
-                    case Step step -> steps.add(step);
-                    default -> throw new IllegalStateException("not a line of a journey: " + line);
+                    case RequestLine requestLine -> lines.add(requestLine);
+                    case JourneyStep step -> steps.add(step);
+                    default -> throw new IllegalStateException("not a line of a request of a journey: " + line);
                 }
             });
             Leading close = p.closeBlock(sink);
-            return new Journey(p.span(first), sink.trivia(), name, url, lines, steps, close);
+            return new JourneyRequest(p.span(first), sink.trivia(), method, url, lines, steps, close);
+        });
+    }
+
+    // wait for query comparison query every duration up to duration: what the answer of a request is waited for
+    private AnswerWait answerWait() {
+        return p.statement((sink, first) -> {
+            p.expectWord("for", "after 'wait'");
+            Query left = api.query("'for'");
+            Comparison comparison = (p.is(Kind.EQUALS) || p.is(Kind.COMPARISON)) ? Comparison.of(p.peek().text())
+                    : null;
+            if (comparison == null) {
+                throw p.fail("a comparison (=, !=, <, <=, >, >=) after the query");
+            }
+            p.advance();
+            Query right = api.query("'" + comparison.sign() + "'");
+            p.expectWord(JourneyFeature.EVERY, "after the comparison of 'wait for'");
+            Token every = p.expect(Kind.DURATION, "the wait between two sendings, a duration such as 5s, after"
+                    + " 'every'");
+            p.expectWord("up", "after the wait of 'every'");
+            p.expectWord("to", "after 'up'");
+            Token upTo = p.expect(Kind.DURATION, "the longest wait, a duration such as 30m, after 'to'");
+            return new AnswerWait(p.span(first), sink.trivia(), left, comparison, right,
+                    (DurationLiteral) every.value(), (DurationLiteral) upTo.value());
         });
     }
 

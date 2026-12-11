@@ -232,6 +232,86 @@ class JourneyChecksTest {
         assertTrue(refused.getMessage().contains("journey"), refused.getMessage());
     }
 
+    // a journey by requests: the requests to the source, their next values, a wait, and the hand-over to a feed
+    static final String JOB = """
+            specification JOB "An extract job" {
+              uses api 1, journey 1, jq 1
+              topic "extract"
+              parameter apiKey = secret 'job.key'
+              parameter since = 0
+              source "https://api.example.no" {
+                header x-key = "${apiKey}"
+              }
+
+              journey extract {
+                post "/jobs?since=${since}" {
+                  next jobId = jq '.id'
+                }
+                get "/jobs/${jobId}" {
+                  next parts = jq '.parts'
+                  wait for jq '.status' = jq '"done"' every 5s up to 30m
+                }
+                call batches(jobId = jobId)
+              }
+
+              feed batches(jobId) "/jobs/${jobId}/batches/${batch}" {
+                start batch = 0
+                items jq '.items[]' key jq '.id' {
+                  store entry
+                }
+                next batch = batch + 1
+              }
+            }
+            """;
+
+    // the rules of a browser do not hold: no fetch with, no css, no origin of the operator's; the check of the whole
+    // text is clean, with no fetcher installed
+    @Test
+    void aJourneyByRequestsChecksCleanWithoutABrowser() {
+        assertEquals(List.of(), found(JOB));
+        assertEquals(List.of(), SpecificationCheck.of(TextModels.read(JOB)).diagnostics());
+    }
+
+    // a journey by requests is the start, as one in a browser is
+    @Test
+    void aJourneyByRequestsIsTheStart() {
+        String text = JOB.replace("""
+                  journey extract {""", """
+                  get first "/first" {
+                    store first
+                  }
+
+                  journey extract {""");
+        assertEquals(List.of(JourneyCodes.NOT_START + " extract null"), found(text));
+    }
+
+    // a next reads the answer, never a name that reads a secret, a setting or a call: the values of a journey are kept
+    @Test
+    void aNextOfAJourneyReadsNoSecret() {
+        assertEquals(List.of(JourneyCodes.SECRET + " extract:requests[0]:next[0] query"),
+                found(JOB.replace("next jobId = jq '.id'", "next jobId = apiKey")));
+    }
+
+    // a request sees the values of the requests before it, and the hand-over sees them all; a request does not see
+    // the next values of its own or of those after it
+    @Test
+    void aRequestSeesTheValuesBeforeIt() {
+        List<String> codes = SpecificationCheck.of(TextModels.read(JOB.replace("post \"/jobs?since=${since}\"",
+                "post \"/jobs?since=${parts}\""))).diagnostics().stream().map(Diagnostic::code).toList();
+        assertEquals(List.of(VariableCodes.UNSET), codes);
+    }
+
+    // a dry run refuses a journey by requests too: each request reads the one before
+    @Test
+    void aDryRunRefusesAJourneyByRequests() {
+        Specification model = TextModels.read(JOB);
+        DryRun.SavedResponse page = new DryRun.SavedResponse(200, Map.of(), "{}".getBytes(StandardCharsets.UTF_8));
+        Map<String, String> none = Map.of();
+        DryRunRefusedException refused = assertThrows(DryRunRefusedException.class, () -> DryRun.run(
+                model, "extract", page, none, none, none));
+        assertTrue(refused.getMessage().contains("journey"), refused.getMessage());
+    }
+
     private record Provider(String name, boolean sessions) implements FetcherProvider {
 
         @Override

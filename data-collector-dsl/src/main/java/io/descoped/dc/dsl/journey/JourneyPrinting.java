@@ -6,15 +6,18 @@ import io.descoped.dc.dsl.core.Printer;
 import io.descoped.dc.dsl.syntax.JourneyLine;
 import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Statement;
+import io.descoped.dc.dsl.syntax.Value;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
+import static io.descoped.dc.dsl.core.Printer.required;
 import static io.descoped.dc.dsl.syntax.Line.OPEN;
 
 /**
- * The printing of the statements of {@code journey}: the journey and the steps in the browser. Its fetcher is
- * printed by {@code api}.
+ * The printing of the statements of {@code journey}: the journey, the steps in the browser, the requests of a journey
+ * by requests and their waits. Its fetcher, the lines of its requests and their values are printed by {@code api}.
  */
 final class JourneyPrinting implements FeaturePrinting {
 
@@ -40,6 +43,10 @@ final class JourneyPrinting implements FeaturePrinting {
             case JourneyLine line -> {
                 return journeyLine(line, printer);
             }
+            case AnswerWait wait -> printer.line(wait.trivia(), ApiLines.query(ApiLines.query(new Line()
+                    .word("wait").word("for"), wait.left()).word(wait.comparison().sign()), wait.right())
+                    .word(JourneyFeature.EVERY).word(wait.every().written()).word("up").word("to")
+                    .word(wait.upTo().written()));
             default -> {
                 return false;
             }
@@ -50,6 +57,14 @@ final class JourneyPrinting implements FeaturePrinting {
     // the lines of a journey that are its own; false for the others
     private static boolean journeyLine(JourneyLine line, Printer printer) {
         switch (line) {
+            case JourneyRequest request -> {
+                Value url = required(request.url(), "the URL of a request");
+                printer.open(request.trivia(), new Line().word(request.method().name().toLowerCase(Locale.ROOT))
+                        .value(url).word(OPEN));
+                List<Statement> statements = new ArrayList<>(request.lines());
+                statements.addAll(request.steps());
+                printer.block(request.trivia(), statements, request.close());
+            }
             case GoTo go -> printer.line(go.trivia(), new Line().word("go").word("to").value(go.url()));
             case TypeSecret type -> printer.line(type.trivia(), ApiLines.query(new Line().word("type"),
                     type.target()).word("from").value(type.secret()));

@@ -2,6 +2,8 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.Function;
 
+import java.util.Map;
+
 /**
  * The run of the start function of a specification when it is not api's own: the crawl, the journey or the
  * connector's walk of the specification, which each feature runs in its own code. {@link Functions} calls it and holds no class of a feature.
@@ -25,4 +27,14 @@ public interface StartRun {
      * @throws InterruptedException when the thread is interrupted while the run waits
      */
     Fetched run(RequestSender sender) throws InterruptedException;
+
+    /**
+     * The values the run read, once it has run, which the steps of the function on its page see beside the
+     * specification's parameters: the {@code next} values of a journey by requests.
+     *
+     * @return the values, by name; none by default
+     */
+    default Map<String, Object> values() {
+        return Map.of();
+    }
 }

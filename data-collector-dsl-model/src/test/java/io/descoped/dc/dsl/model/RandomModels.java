@@ -69,8 +69,12 @@ import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.BrowserStep;
+import io.descoped.dc.api.model.journey.ByRequests;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -345,11 +349,36 @@ final class RandomModels {
                 optional(() -> 1L + random.nextInt(10_000)), optional(() -> 1L + random.nextInt(400)), robotsAllow);
     }
 
-    // a journey: its fetcher, any number of steps in the browser of every kind, and its steps on the page; a journey
-    // that is not the start is for the checks of dc, not for the text
+    // a journey: in a browser, its fetcher and any number of steps in the browser of every kind; or by requests, one to
+    // three requests, the names of its next values its own, and a wait now and then; then its steps on the page or the
+    // answer; a journey that is not the start is for the checks of dc, not for the text
     private Journey journey(String id) {
         used.add("journey");
-        List<JourneyStep> browserSteps = new ArrayList<>();
+        if (random.nextBoolean()) {
+            nextNames = new HashSet<>();
+            List<JourneyRequest> requests = new ArrayList<>();
+            for (int i = 1 + random.nextInt(3); i > 0; i--) {
+                List<Accept> accept = new ArrayList<>();
+                for (int j = random.nextInt(2); j > 0; j--) {
+                    accept.add(accept());
+                }
+                List<Next> next = new ArrayList<>();
+                for (int j = random.nextInt(3); j > 0; j--) {
+                    Next value = next();
+                    if (value != null) {
+                        next.add(value);
+                    }
+                }
+                AnswerWait until = random.nextBoolean() ? null : new AnswerWait(query(),
+                        Comparison.values()[random.nextInt(Comparison.values().length)], query(), duration(),
+                        duration());
+                requests.add(new JourneyRequest(Method.values()[random.nextInt(Method.values().length)], loginUrl(),
+                        optional(this::loginName), headers(), optional(this::signer), optional(this::body),
+                        optional(this::retry), accept, next, until));
+            }
+            return new Journey(id, new ByRequests(requests), steps(0));
+        }
+        List<BrowserStep> browserSteps = new ArrayList<>();
         for (int i = random.nextInt(6); i > 0; i--) {
             browserSteps.add(switch (random.nextInt(5)) {
                 case 0 -> new GoTo(value());
@@ -365,7 +394,7 @@ final class RandomModels {
             });
         }
         // a journey a login of the authorization code grant goes through has no URL
-        return new Journey(id, optional(this::value), fetch(), browserSteps, steps(0));
+        return new Journey(id, new InBrowser(optional(this::value), fetch(), browserSteps), steps(0));
     }
 
     // a duration longer than zero, in milliseconds, seconds, minutes or hours

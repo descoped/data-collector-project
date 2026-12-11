@@ -5,11 +5,12 @@ import io.descoped.dc.api.model.Value;
 import java.util.Objects;
 
 /**
- * A step of a {@link Journey} that opens a URL in its browser session, and waits until the page has loaded.
+ * A step of a journey in a browser ({@link InBrowser}) that opens a URL in its browser session, and waits until
+ * the page has loaded.
  *
  * @param url the URL; one that starts with {@code /} is the source's URL followed by it
  */
-public record GoTo(Value url) implements JourneyStep {
+public record GoTo(Value url) implements BrowserStep {
 
     /**
      * Creates the step.

@@ -74,9 +74,11 @@ import io.descoped.dc.dsl.crawl.SitemapSource;
 import io.descoped.dc.dsl.crawl.SitemapUrl;
 import io.descoped.dc.dsl.crawl.Sitemaps;
 import io.descoped.dc.dsl.crawl.Within;
+import io.descoped.dc.dsl.journey.AnswerWait;
 import io.descoped.dc.dsl.journey.Click;
 import io.descoped.dc.dsl.journey.GoTo;
 import io.descoped.dc.dsl.journey.Journey;
+import io.descoped.dc.dsl.journey.JourneyRequest;
 import io.descoped.dc.dsl.journey.SelectOption;
 import io.descoped.dc.dsl.journey.TypeSecret;
 import io.descoped.dc.dsl.journey.WaitFor;
@@ -154,6 +156,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>cost-method</td><td>{@link #costMethod()}</td><td></td><td></td></tr>
  *     <tr><td>crawl-line</td><td>{@link #crawlLine()}</td><td>sitemap</td><td>{@link #sitemap()}</td></tr>
  *     <tr><td>journey</td><td>{@link #journey()}</td><td>journey-step</td><td>{@link #journeyStep()}</td></tr>
+ *     <tr><td>journey-request</td><td>{@link #journeyRequest()}</td><td></td><td></td></tr>
  * </table>
  */
 class GrammarTest {
@@ -1463,16 +1466,69 @@ class GrammarTest {
         assertNull(element.value());
         assertNotNull(element.element());
 
-        // a journey types a secret only, never a literal; it has its fetcher; its steps in the browser come before
-        // its steps on the page
+        // a journey types a secret only, never a literal; its steps in the browser come before its steps on the page;
+        // whether it has its fetcher is the reader's to say, since a journey by requests has none
         assertEquals(List.of("7:26 " + SyntaxCodes.EXPECTED), mistakes(journeyText("""
                 fetch with browser()
                 type css '#ssn' from "12345678901\"""")));
-        assertEquals(List.of("5:3 " + SyntaxCodes.MISSING), mistakes(journeyText("click css 'button'")));
+        assertEquals(List.of(), mistakes(journeyText("click css 'button'")));
         assertEquals(List.of("8:5 " + SyntaxCodes.OUT_OF_ORDER), mistakes(journeyText("""
                 fetch with browser()
                 items css '.a' key css '.b' {}
                 click css 'button'""")));
+    }
+
+    @Test
+    void journeyRequest() {
+        String text = """
+                specification S "s" {
+                  uses api 1, journey 1, auth 1, jq 1
+                  topic "t"
+                  source "https://www.example.org"
+                  journey job {
+                    delete "/old" {}
+                    post "/jobs?from=${from}" {
+                      auth token
+                      header accept = "application/json"
+                      body text "{}"
+                      accept 201
+                      next jobId = jq '.id'
+                    }
+                    get "/jobs/${jobId}" {
+                      next parts = jq '.parts' + 1
+                      wait for jq '.status' = jq '"done"' every 5s up to 30m
+                    }
+                    call batches(jobId = jobId)
+                  }
+                }
+                """;
+        Journey journey = (Journey) specification(text).functions().getFirst();
+        assertNull(journey.url());
+        List<?> lines = journey.lines();
+        assertEquals(List.of(JourneyRequest.class, JourneyRequest.class, JourneyRequest.class), lines.stream()
+                .map(Object::getClass).toList());
+        JourneyRequest smallest = assertInstanceOf(JourneyRequest.class, lines.getFirst());
+        assertEquals(Method.DELETE, smallest.method());
+        assertEquals(List.of(), smallest.lines());
+        assertEquals(List.of(), smallest.steps());
+        JourneyRequest create = assertInstanceOf(JourneyRequest.class, lines.get(1));
+        assertEquals(Method.POST, create.method());
+        assertEquals(4, create.lines().size());
+        assertEquals("token", assertInstanceOf(RequestAuth.class, create.lines().getFirst()).name().text());
+        assertEquals("jobId", assertInstanceOf(Next.class, create.steps().getFirst()).name().text());
+        JourneyRequest status = assertInstanceOf(JourneyRequest.class, lines.get(2));
+        assertEquals(2, status.steps().size());
+        AnswerWait wait = assertInstanceOf(AnswerWait.class, status.steps().get(1));
+        assertEquals("5s", wait.every().written());
+        assertEquals("30m", wait.upTo().written());
+        assertEquals(List.of(Call.class), journey.steps().stream().map(Object::getClass).toList());
+
+        // the request lines come before the next and wait lines, a request has one wait at most, and a journey by
+        // requests ends its requests before its steps
+        assertEquals(List.of("12:7 " + SyntaxCodes.OUT_OF_ORDER), mistakes(text.replace(
+                "accept 201\n      next jobId = jq '.id'", "next jobId = jq '.id'\n      accept 201")));
+        assertEquals(List.of("19:5 " + SyntaxCodes.OUT_OF_ORDER), mistakes(text.replace(
+                "call batches(jobId = jobId)\n", "call batches(jobId = jobId)\n    get \"/more\" {}\n")));
     }
 
     private static Journey journey(String lines) {
@@ -1505,7 +1561,7 @@ class GrammarTest {
                 }
             }
         }
-        assertEquals(52, productions.size(), productions::toString);
+        assertEquals(53, productions.size(), productions::toString);
         Set<String> tests = Arrays.stream(GrammarTest.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Test.class) && !Modifier.isStatic(method.getModifiers()))
                 .map(java.lang.reflect.Method::getName)

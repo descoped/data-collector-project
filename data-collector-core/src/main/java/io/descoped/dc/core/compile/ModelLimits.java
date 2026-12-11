@@ -24,8 +24,11 @@ import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -221,19 +224,39 @@ final class ModelLimits {
         retry(feed.retry(), at);
     }
 
-    // a journey: the selector of each step in the browser, of a language the uses line names (JourneyChecks says it
-    // is css), and its steps on the page, as a request's
+    // a journey: in a browser, the selector of each step in the browser, of a language the uses line names
+    // (JourneyChecks says it is css); by requests, each request as a request of a login: its accepts, its next lines,
+    // its wait, what it sends; then its steps on the page or the answer, as a request's
     private void journey(Journey journey) {
         StepAddress at = StepAddress.of(journey.id());
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
-            StepAddress step = at.part("browserSteps").index(i);
-            switch (journey.browserSteps().get(i)) {
-                case TypeSecret(var target, _) -> query(target, step.part("target"));
-                case Click(var target) -> query(target, step.part("target"));
-                case SelectOption(var target, _) -> query(target, step.part("target"));
-                case WaitFor(WaitFor.Element(var selector), _) -> query(selector, step.part("until"));
-                default -> {
-                    // a go to and a wait for a URL or a text have no query
+        switch (journey.walk()) {
+            case InBrowser browser -> {
+                for (int i = 0; i < browser.steps().size(); i++) {
+                    StepAddress step = at.part("browserSteps").index(i);
+                    switch (browser.steps().get(i)) {
+                        case TypeSecret(var target, _) -> query(target, step.part("target"));
+                        case Click(var target) -> query(target, step.part("target"));
+                        case SelectOption(var target, _) -> query(target, step.part("target"));
+                        case WaitFor(WaitFor.Element(var selector), _) -> query(selector, step.part("until"));
+                        default -> {
+                            // a go to and a wait for a URL or a text have no query
+                        }
+                    }
+                }
+            }
+            case ByRequests requests -> {
+                for (int i = 0; i < requests.requests().size(); i++) {
+                    JourneyRequest request = requests.requests().get(i);
+                    StepAddress requestAt = at.part("requests").index(i);
+                    accepts(request.accept(), requestAt);
+                    for (int j = 0; j < request.next().size(); j++) {
+                        query(request.next().get(j).query(), requestAt.part("next").index(j).part("query"));
+                    }
+                    if (request.until() != null) {
+                        query(request.until().left(), requestAt.part("until").part("left"));
+                        query(request.until().right(), requestAt.part("until").part("right"));
+                    }
+                    sending(request.method(), request.body(), request.retry(), requestAt);
                 }
             }
         }

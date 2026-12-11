@@ -715,8 +715,23 @@ run again: when its session ends, the request fails with `login.expired`, and so
 A dry run refuses a journey. How an operator runs one is in [logins](../user/logins.md), and its words in
 [journey](../language/journey.md).
 
-Tests: `compile/JourneyChecksTest`; `JourneyRunTest` in data-collector-samples (`engine`), against the scripted
-Chromium of the test harness; `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
+**A journey by requests** (`ByRequests`) runs as `ApiJourneyRun`, also made in `ModelEngine.parts`, with the `Accept`
+of each request (`AcceptDefaults`: its `next` lines, its wait and its `accept` lines, and for the last request the
+steps it hands over to). It runs on the run's thread, the requests one at a time in order, each made a model `Request`
+of the journey's id (`JourneyRequest.asRequest`) and sent by `RequestSender.sendForJourney` as a request function's
+is: the source's headers and signer to the source's origin, the login it names, the host's gate and budget, the
+address guard, the redirects one hop at a time, the decoding and the most of a body. Its variables are the
+specification's parameters and the `next` values of the requests before it (`QueryRunner.next` on its answer). A
+request with a `wait for` is sent again, sleeping its `every` between looks, until its answer's two values compare as
+the sign says (`Stops.compare`, as a feed's `stop when`); when the next look would start past `up to`, the run fails
+with `journey.timeout`. Each look is a request of its own, so each passes the limiter. The answer to the last request
+is the journey's response, and `StartRun.values()` gives `Functions` the journey's values, which the steps on the
+answer see beside the parameters. Nothing of the browser applies, and the journey writes no record: a later run sends
+its requests again from the first.
+
+Tests: `compile/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
+`JourneyRunTest` in data-collector-samples (`engine`), against the scripted Chromium of the test harness;
+`ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 
 ## A connector's walk
 

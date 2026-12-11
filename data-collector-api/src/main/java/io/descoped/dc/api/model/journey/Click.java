@@ -5,11 +5,11 @@ import io.descoped.dc.api.model.Query;
 import java.util.Objects;
 
 /**
- * A step of a {@link Journey} that clicks the first element its selector matches.
+ * A step of a journey in a browser ({@link InBrowser}) that clicks the first element its selector matches.
  *
  * @param target the selector of the element
  */
-public record Click(Query target) implements JourneyStep {
+public record Click(Query target) implements BrowserStep {
 
     /**
      * Creates the step.

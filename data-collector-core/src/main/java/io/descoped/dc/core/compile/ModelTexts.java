@@ -38,6 +38,9 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
+import io.descoped.dc.api.model.journey.ByRequests;
+import io.descoped.dc.api.model.journey.InBrowser;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.connector.ConnectorValues;
@@ -178,15 +181,38 @@ final class ModelTexts {
         }
     }
 
-    // a journey's values: its URL, the URLs of its go to and wait for url, the option of a select and the text of a
-    // wait for; the selector of each step in the browser, evaluated without the run's names; its fetcher, which must
-    // offer sessions; and its steps on the page, as a request's
+    // a journey in a browser: its values, its URL, the URLs of its go to and wait for url, the option of a select and
+    // the text of a wait for; the selector of each step in the browser, evaluated without the run's names; its fetcher,
+    // which must offer sessions. A journey by requests: each request as a request function's (its URL, its headers,
+    // its body, its accepts and its signer), the query of each next and the queries of its wait; a login a request of
+    // it uses is compiled as well. Then its steps on the page or the answer, as a request's
     private void journey(Journey journey, StepAddress at) {
-        table.session(at, journey.fetch(), toSigningSource(journey.url()));
-        table.value(at, "url", journey.url());
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
+        if (journey.walk() instanceof ByRequests requests) {
+            for (int i = 0; i < requests.requests().size(); i++) {
+                JourneyRequest request = requests.requests().get(i);
+                StepAddress requestAt = at.part("requests").index(i);
+                if (request.login() != null) {
+                    logins.add(request.login());
+                }
+                sending(request.url(), request.headers(), request.body(), request.accept(), requestAt);
+                table.signer(requestAt, SIGNER, request.signer());
+                for (int j = 0; j < request.next().size(); j++) {
+                    query(request.next().get(j).query(), requestAt.part("next").index(j).part("query"), false);
+                }
+                if (request.until() != null) {
+                    query(request.until().left(), requestAt.part("until").part("left"), false);
+                    query(request.until().right(), requestAt.part("until").part("right"), false);
+                }
+            }
+            steps(journey.steps(), at);
+            return;
+        }
+        InBrowser browser = journey.inBrowser();
+        table.session(at, browser.fetch(), toSigningSource(browser.url()));
+        table.value(at, "url", browser.url());
+        for (int i = 0; i < browser.steps().size(); i++) {
             StepAddress step = at.part("browserSteps").index(i);
-            switch (journey.browserSteps().get(i)) {
+            switch (browser.steps().get(i)) {
                 case GoTo(var url) -> table.value(step, "url", url);
                 case TypeSecret(var target, var secret) -> {
                     query(target, step.part("target"), true);

@@ -358,7 +358,8 @@ public final class DryRun {
         }
         if (model.functions().get(function) instanceof Journey) {
             throw new DryRunRefusedException("The function '" + function + "' is a journey, whose page is the one a"
-                    + " browser ends on: a dry run opens no browser, and tries no journey");
+                    + " browser ends on, or the answer to the last of its requests, each of which reads the one before:"
+                    + " a dry run opens no browser and tries one page, so it tries no journey");
         }
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {

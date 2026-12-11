@@ -11,6 +11,7 @@ import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.StreamFormat;
@@ -21,8 +22,12 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.WaitFor;
 
 import java.time.DateTimeException;
@@ -51,7 +56,7 @@ import java.util.Set;
  * {@code key} or that the function already sees, a URL that starts with {@code /} without a source, and a URL that goes to an
  * origin the request's login or signer is not for ({@link HostBinding}). Its addresses start at the function: they do
  * not depend on the call path. The same checks are made on every login by requests, its addresses starting at the
- * login.
+ * login, and on every request of a journey by requests, whose values are named as a function's parameters are.
  */
 final class FunctionShape {
 
@@ -142,23 +147,57 @@ final class FunctionShape {
         }
     }
 
-    // a journey: its URLs, which start with / only with a source, and its steps on the page, as a request's; its own
-    // checks are dc's
+    // a journey: in a browser, its URLs, which start with / only with a source; by requests, each request as a
+    // request is checked, and the names of the values it reads; then its steps on the page or the answer, as a
+    // request's; its own checks are dc's
     private void journey(Journey journey, StepAddress at, Set<String> seen) {
-        if (journey.url() != null) {
-            url(journey.url(), at, URL);
-        }
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
-            StepAddress step = at.part("browserSteps").index(i);
-            switch (journey.browserSteps().get(i)) {
-                case GoTo(var url) -> url(url, step, URL);
-                case WaitFor(WaitFor.Url(var url), _) -> url(url, step, "until");
-                default -> {
-                    // a selector, a secret or a text is not a URL
+        switch (journey.walk()) {
+            case InBrowser browser -> {
+                if (browser.url() != null) {
+                    url(browser.url(), at, URL);
+                }
+                for (int i = 0; i < browser.steps().size(); i++) {
+                    StepAddress step = at.part("browserSteps").index(i);
+                    switch (browser.steps().get(i)) {
+                        case GoTo(var url) -> url(url, step, URL);
+                        case WaitFor(WaitFor.Url(var url), _) -> url(url, step, "until");
+                        default -> {
+                            // a selector, a secret or a text is not a URL
+                        }
+                    }
                 }
             }
+            case ByRequests requests -> requests(journey.id(), requests, at, seen);
         }
         steps(journey.steps(), at, seen);
+    }
+
+    // the requests of a journey: each as a request is checked, its login and its signer among them; the queries of its
+    // values and of its wait; and the name of each value, which the steps of the journey see beside the parameters of
+    // the specification: not key, and not a parameter's
+    private void requests(String id, ByRequests walk, StepAddress at, Set<String> seen) {
+        String of = " of the journey " + id;
+        for (int i = 0; i < walk.requests().size(); i++) {
+            JourneyRequest request = walk.requests().get(i);
+            StepAddress requestAt = at.part("requests").index(i);
+            String what = "the request " + (i + 1) + of;
+            login(request.login(), requestAt, "request " + (i + 1) + of);
+            url(request.url(), requestAt, URL);
+            hosts.check(requestAt, URL, request.url(), request.login(), request.signer(), what);
+            headers(request.headers(), requestAt, what);
+            accepts(request.accept(), requestAt);
+            for (int j = 0; j < request.next().size(); j++) {
+                Next next = request.next().get(j);
+                StepAddress field = requestAt.part("next").index(j);
+                query(next.query(), false, field, "query");
+                name(next.name(), "the value " + next.name() + of, seen, field, NAME);
+            }
+            AnswerWait wait = request.until();
+            if (wait != null) {
+                query(wait.left(), false, requestAt.part("until"), "left");
+                query(wait.right(), false, requestAt.part("until"), "right");
+            }
+        }
     }
 
     // a crawl: its login, and its URL and prefixes, which start with / only with a source; its own checks are dc's

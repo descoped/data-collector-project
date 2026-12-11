@@ -11,7 +11,8 @@ public final class JourneyCodes {
 
     /**
      * A journey that is not the start of its specification, its first function: a run opens one browser, at its
-     * start, so a specification has one journey at most, and it is where the run starts.
+     * start, and what a journey by requests does is where a run starts from, so a specification has one journey at
+     * most, and it is where the run starts.
      */
     public static final String NOT_START = "journey.not-start";
 
@@ -22,9 +23,10 @@ public final class JourneyCodes {
     public static final String SELECTOR_NOT_CSS = "journey.selector-not-css";
 
     /**
-     * A URL of a journey, the option of a {@code select} or the text of a {@code wait for} that reads a secret, a
-     * setting or a call: directly, through a parameter, or, when it starts with {@code /}, through the source's URL.
-     * Only a {@code type} types a secret.
+     * A URL of a journey in a browser, the option of a {@code select} or the text of a {@code wait for} that reads a
+     * secret, a setting or a call: directly, through a parameter, or, when it starts with {@code /}, through the
+     * source's URL. Only a {@code type} types a secret. And a {@code next} of a journey by requests that reads a name
+     * that reads one: the values of a journey are kept with what it has done.
      */
     public static final String SECRET = "journey.secret";
 

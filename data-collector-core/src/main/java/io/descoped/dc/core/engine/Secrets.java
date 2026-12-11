@@ -17,7 +17,9 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.SignerProviders;
@@ -111,6 +113,9 @@ public final class Secrets {
                 headers(request.headers(), everywhere::isSecret, names);
             }
         }
+        for (JourneyRequest request : journeyRequests(model)) {
+            headers(request.headers(), everywhere::isSecret, names);
+        }
         Masking masking = base.withSecretHeaders(names);
         Map<String, Masking> functions = new LinkedHashMap<>();
         held.forEach((id, own) -> functions.put(id, masking.withSecretHeaders(own)));
@@ -159,7 +164,8 @@ public final class Secrets {
     }
 
     /**
-     * Every signer of a specification: the source's, each function's and each of a login's requests.
+     * Every signer of a specification: the source's, each function's, each of a journey's requests and each of a
+     * login's requests.
      *
      * @param model the model of the specification
      * @return the signers, in the order of the model
@@ -181,7 +187,17 @@ public final class Secrets {
         }
         model.logins().forEach(login -> Logins.requests(login).stream().map(LoginRequest::signer)
                 .filter(Objects::nonNull).forEach(signers::add));
+        journeyRequests(model).stream().map(JourneyRequest::signer).filter(Objects::nonNull).forEach(signers::add);
         return signers;
+    }
+
+    // the requests of the journeys by requests of a specification, in the order of the model
+    private static List<JourneyRequest> journeyRequests(Specification model) {
+        return model.functions().values().stream()
+                .flatMap(function -> function instanceof Journey journey
+                        && journey.walk() instanceof ByRequests requests ? requests.requests().stream()
+                        : java.util.stream.Stream.empty())
+                .toList();
     }
 
     private static List<Step> steps(Function function) {

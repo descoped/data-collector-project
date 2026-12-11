@@ -10,7 +10,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The {@code stop when} of a feed: two values of a page compared, by one rule whatever query gave them.
+ * The {@code stop when} of a feed, and the {@code wait for} of a request of a journey: two values of an answer
+ * compared, by one rule whatever query gave them.
  * <ul>
  *   <li>A number is read as {@link Values#number} reads it: a number of any type ({@code 2} and {@code 2.0} are
  *       equal), and a text that reads as one; XPath, regex and CSS give text, and their {@code "10"} is the number
@@ -40,20 +41,20 @@ final class Stops {
     static boolean holds(Feed feed, QueryRunner queries, Doc document, Doc response, Map<String, Object> variables) {
         Object left = queries.value(feed.stop().left(), document, response, variables);
         Object right = queries.value(feed.stop().right(), document, response, variables);
-        return compare(feed.id(), left, feed.stop().comparison(), right);
+        return compare("The stop of the feed '" + feed.id() + "'", left, feed.stop().comparison(), right);
     }
 
     /**
      * Compares two values.
      *
-     * @param feed       the id of the feed, for the message of a failure
+     * @param what       what compares them, for the message of a failure: "The stop of the feed 'events'"
      * @param left       the left value
      * @param comparison the sign
      * @param right      the right value
      * @return whether the comparison holds
      * @throws ExecutionException when the sign orders the values and one of them is not a number
      */
-    static boolean compare(String feed, Object left, Comparison comparison, Object right) {
+    static boolean compare(String what, Object left, Comparison comparison, Object right) {
         BigDecimal a = Values.number(left);
         BigDecimal b = Values.number(right);
         if (a != null && b != null) {
@@ -62,7 +63,7 @@ final class Stops {
         return switch (comparison) {
             case EQUAL -> Objects.equals(left, right);
             case NOT_EQUAL -> !Objects.equals(left, right);
-            default -> throw new ExecutionException("The stop of the feed '" + feed + "' orders "
+            default -> throw new ExecutionException(what + " orders "
                     + notNumbers(a, b) + ": " + comparison.sign() + " compares numbers only");
         };
     }

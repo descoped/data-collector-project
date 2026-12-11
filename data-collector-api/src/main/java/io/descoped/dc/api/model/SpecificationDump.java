@@ -52,10 +52,14 @@ import io.descoped.dc.api.model.crawl.RobotsSitemaps;
 import io.descoped.dc.api.model.crawl.SitemapSource;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.BrowserStep;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -368,13 +372,48 @@ public final class SpecificationDump {
         line(depth, "Journey");
         int field = depth + 1;
         property(field, ID, journey.id());
-        node(field, URL, journey.url(), this::value);
-        node(field, FETCH, journey.fetch(), this::fetch);
-        list(field, "browserSteps", journey.browserSteps(), this::browserStep);
+        node(field, "walk", journey.walk(), this::walk);
         list(field, STEPS, journey.steps(), this::step);
     }
 
-    private void browserStep(JourneyStep step, int depth) {
+    private void walk(Journey.Walk walk, int depth) {
+        line(depth, walk.kind());
+        int field = depth + 1;
+        switch (walk) {
+            case InBrowser(var url, var fetch, var steps) -> {
+                node(field, URL, url, this::value);
+                node(field, FETCH, fetch, this::fetch);
+                list(field, STEPS, steps, this::browserStep);
+            }
+            case ByRequests(var requests) -> list(field, "requests", requests, this::journeyRequest);
+        }
+    }
+
+    private void journeyRequest(JourneyRequest request, int depth) {
+        line(depth, "JourneyRequest");
+        int field = depth + 1;
+        property(field, METHOD, request.method());
+        node(field, URL, request.url(), this::value);
+        property(field, LOGIN, request.login());
+        valueLists(field, HEADERS, request.headers());
+        node(field, SIGNER, request.signer(), this::signer);
+        node(field, BODY, request.body(), this::body);
+        node(field, RETRY, request.retry(), this::retry);
+        list(field, ACCEPT, request.accept(), this::accept);
+        list(field, "next", request.next(), this::next);
+        node(field, "until", request.until(), this::answerWait);
+    }
+
+    private void answerWait(AnswerWait wait, int depth) {
+        line(depth, "AnswerWait");
+        node(depth + 1, "left", wait.left(), this::query);
+        property(depth + 1, "comparison", wait.comparison());
+        node(depth + 1, "right", wait.right(), this::query);
+        property(depth + 1, "every", wait.every());
+        property(depth + 1, "upTo", wait.upTo());
+    }
+
+    private void browserStep(BrowserStep step, int depth) {
         line(depth, step.kind());
         int field = depth + 1;
         switch (step) {

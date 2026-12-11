@@ -14,7 +14,9 @@ import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.Values;
@@ -117,7 +119,8 @@ public final class Origins {
 
     /**
      * The hosts the URLs of a specification's requests write in full, in lower case: of each request function, each
-     * feed and its start, and each request of a login, the host of a URL whose scheme and host come before its first
+     * feed and its start, each request of a journey by requests and each request of a login, the host of a URL whose
+     * scheme and host come before its first
      * placeholder. A URL that starts with {@code /} goes to the source, whose host is named apart; a URL whose host a
      * value, a setting or a call gives names none.
      *
@@ -139,8 +142,12 @@ public final class Origins {
                     urls.add(crawl.url());
                     crawl.within().forEach(within -> urls.add(within.prefix()));
                 }
-                case Journey _ -> {
-                    // dc sends no request to a journey's URLs: the browser opens them, where the operator allows
+                // dc sends no request to the URLs of a journey in a browser: the browser opens them, where the
+                // operator allows; a journey by requests sends each of its requests
+                case Journey journey -> {
+                    if (journey.walk() instanceof ByRequests requests) {
+                        requests.requests().stream().map(JourneyRequest::url).forEach(urls::add);
+                    }
                 }
                 case Connector _ -> {
                     // a host in a connector's value is not a host the text writes: it never opens the address guard

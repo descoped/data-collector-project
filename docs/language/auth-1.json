@@ -4,7 +4,7 @@
   "kind": "domain",
   "title": "Logins",
   "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes, by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the line of a request, a feed or a crawl that uses one.",
-  "buildsOn": ["api", "crawl"],
+  "buildsOn": ["api", "crawl", "journey"],
   "blocks": [
     {
       "name": "auth",
@@ -106,6 +106,21 @@
       "excludes": [],
       "default": null,
       "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "codes": ["check.unknown-auth", "check.not-for-host"]
+    },
+    {
+      "word": "auth",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "name", "role": "the name of a login"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The login whose session this request of a journey sends; the request goes to the origin of the source's URL or to one the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
@@ -708,7 +723,7 @@
     {"code": "auth.audience-unsigned", "meaning": "audience token endpoint in a login that signs nothing: its client proves itself with client secret or client tls."},
     {"code": "auth.audience-fapi", "meaning": "audience token endpoint in a login under profile fapi 2: FAPI 2.0 takes the issuer as the audience of what a client signs."},
     {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."},
-    {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a journey of the specification."},
+    {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a journey in a browser of the specification."},
     {"code": "auth.not-for-grant", "meaning": "A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect."},
     {"code": "auth.not-a-redirect", "meaning": "A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment."},
     {"code": "auth.redirect-query", "meaning": "A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's."},

@@ -241,6 +241,18 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   rotated refresh token is written back to the secrets provider, which therefore must be one dc can write to, and one
   task at a time uses it.
 
+**Journeys by requests** ([journey])
+
+- A journey may walk by requests instead of in a browser: `journey extract { post "/jobs" { next jobId = jq '.id' }
+  get "/jobs/${jobId}" { wait for jq '.status' = jq '"done"' every 5s up to 30m } call batches(jobId = jobId) }`. Its
+  requests are sent in order, each as a request of `api` is (limits, address guard, redirects, credentials, the most
+  of a body), with the lines of a login's request and `auth`. Each `next` reads a value of the journey from its answer,
+  which the requests after it and the journey's steps see. A `wait for` sends the request again every so often until
+  its answer matches, and fails the run with `journey.timeout` past its bound. The steps after the requests run on the
+  last answer. A journey that mixes requests with a browser is refused (`model.journey-mixed`), and a `next` that reads
+  a secret, a setting or a call through a parameter is `journey.secret`. A later run sends the requests again from the
+  first; a dry run refuses a journey by requests.
+
 **Logins that need a browser** ([journey])
 
 - A `journey` opens a Chromium of its own behind the operator's egress proxy, goes to pages, types secrets, clicks and

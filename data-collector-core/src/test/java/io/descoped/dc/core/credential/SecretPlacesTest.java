@@ -125,7 +125,7 @@ class SecretPlacesTest {
     private static final Map<String, Case> CASES = Map.of(
             MODEL + ".api", new Case("api", API, "functions[page].headers[X-Key][0]", "api.key"),
             MODEL + ".auth", new Case("auth", AUTH, "logins[0].requests[0].headers[X-Key][0]", "auth.key"),
-            MODEL + ".journey", new Case("journey", JOURNEY, "functions[login].browserSteps[0].secret", "journey.ssn"),
+            MODEL + ".journey", new Case("journey", JOURNEY, "functions[login].walk.steps[0].secret", "journey.ssn"),
             MODEL + ".crawl", new Case("crawl", CRAWL, "functions[site].sitemaps[1].url", "crawl.sitemap"),
             MODEL + ".connector", new Case("connector", SecretPlacesTest::connector,
                     "functions[books].lines[0].fields[shelf][0].value", "connector.key"));

@@ -33,7 +33,10 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
+import io.descoped.dc.api.model.journey.InBrowser;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.SelectOption;
@@ -72,6 +75,9 @@ import java.util.Set;
  *   <li>the specification: its topic, the URL of its source and the source's headers read its parameters, and only
  *       them, as the engine fills them in; the default of a parameter reads the parameters written before it; one a
  *       task gives is a value and is not read;</li>
+ *   <li>a journey by requests: a request sees the parameters of the specification and the {@code next} values of the
+ *       requests before it, and so do its {@code next} lines and its {@code wait for}; its steps on the answer see
+ *       every {@code next} value of its requests too, as a function's steps see its parameters;</li>
  *   <li>a login, which runs apart from the request that uses it: the specification's parameters; a request of a login
  *       by requests sees the {@code next} values of the requests before it, a {@code next} and an {@code expires} of
  *       a request those of its request before it too, and the login's headers all of them; the lines of an
@@ -389,15 +395,44 @@ final class ModelVariables {
         }
     }
 
-    // a journey's values and selectors, which see the specification's parameters only, and its steps on the page
+    // a journey in a browser: its values and selectors, which see the specification's parameters only; by requests:
+    // each request sees the next values of the requests before it, and its next and its wait those too; then its steps
+    // on the page or the answer, which see every next value of its requests beside the parameters
     private void journey(Journey journey, StepAddress at, Scope scope) {
         String of = " of the journey " + journey.id();
-        fetch(journey.fetch(), at, scope, "the fetcher" + of);
-        template(journey.url(), at, "url", scope, "the URL" + of);
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
+        if (journey.walk() instanceof ByRequests requests) {
+            Scope seen = scope;
+            for (int i = 0; i < requests.requests().size(); i++) {
+                JourneyRequest request = requests.requests().get(i);
+                StepAddress requestAt = at.part("requests").index(i);
+                if (request.login() != null) {
+                    logins.add(request.login());
+                }
+                sending(request.url(), request.headers(), request.body(), request.accept(), requestAt, seen,
+                        "the request " + (i + 1) + of);
+                signer(request.signer(), requestAt, SIGNER, seen, "the signer of the request " + (i + 1) + of);
+                if (request.until() != null) {
+                    query(request.until().left(), requestAt.part("until").part("left"), seen, "the wait" + of);
+                    query(request.until().right(), requestAt.part("until").part("right"), seen, "the wait" + of);
+                }
+                Scope before = seen;
+                for (int j = 0; j < request.next().size(); j++) {
+                    Next next = request.next().get(j);
+                    query(next.query(), requestAt.part("next").index(j).part("query"), before, "the next "
+                            + next.name() + of);
+                    seen = seen.with(List.of(next.name()));
+                }
+            }
+            steps(journey.steps(), at, seen);
+            return;
+        }
+        InBrowser browser = journey.inBrowser();
+        fetch(browser.fetch(), at, scope, "the fetcher" + of);
+        template(browser.url(), at, "url", scope, "the URL" + of);
+        for (int i = 0; i < browser.steps().size(); i++) {
             StepAddress step = at.part("browserSteps").index(i);
             String what = " of the step " + (i + 1) + of;
-            switch (journey.browserSteps().get(i)) {
+            switch (browser.steps().get(i)) {
                 case GoTo(var url) -> template(url, step, "url", scope, "the URL" + what);
                 case TypeSecret(var target, _) -> query(target, step.part("target"), scope, "the selector" + what);
                 case Click(var target) -> query(target, step.part("target"), scope, "the selector" + what);

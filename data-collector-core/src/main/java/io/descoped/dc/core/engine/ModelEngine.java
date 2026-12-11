@@ -13,6 +13,7 @@ import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.api.plan.Origin;
@@ -45,6 +46,7 @@ import io.descoped.dc.core.value.Values;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -442,12 +444,23 @@ public final class ModelEngine {
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings,
                 url -> reachable(setup.guard(), origins, url)) : null;
-        // a journey, filled in and checked before anything is sent: the origins its browser opens are the operator's,
-        // and the topic of one that gives a login its session is encrypted. A dry run refuses a journey before
-        JourneyRun journey = null;
+        // a journey in a browser, filled in and checked before anything is sent: the origins its browser opens are
+        // the operator's, and the topic of one that gives a login its session is encrypted. A journey by requests
+        // sends them as a request function's. A dry run refuses a journey before
+        StartRun journey = null;
         if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Journey start) {
-            journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values, setup.parameters(),
-                    settings, fetchers, logins, origins, setup.credentials(), control, setup.guard()::checkName);
+            if (start.walk() instanceof ByRequests(var requests)) {
+                AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
+                List<String> accepts = new ArrayList<>();
+                for (int i = 0; i < requests.size(); i++) {
+                    accepts.add(defaults.of(requests.get(i), i == requests.size() - 1 ? start.steps() : List.of()));
+                }
+                journey = ApiJourneyRun.of(start, accepts, queries, setup.parameters(), control);
+            } else {
+                journey = JourneyRun.of(setup.model(), start, source, setup.configuration(), values,
+                        setup.parameters(), settings, fetchers, logins, origins, setup.credentials(), control,
+                        setup.guard()::checkName);
+            }
         }
         // every attempt of the run passes the limiter of its host, with what the text says of the host. A dry run sends
         // nothing, and waits for nothing: it is given the rules, or why they cannot be had, to show. Made last, after

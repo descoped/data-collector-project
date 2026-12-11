@@ -17,7 +17,7 @@ import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.BrowserStep;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -142,7 +142,7 @@ public final class JourneyRun implements StartRun {
     private final Consumer<String> reach;
 
     // a step in the browser, filled in: what it does, and its deadline
-    private record Step(String kind, JourneyStep step, URI url, String selector, String value, SessionWait until,
+    private record Step(String kind, BrowserStep step, URI url, String selector, String value, SessionWait until,
                         Duration upTo, String secret) {
         @Override
         public String toString() {
@@ -197,12 +197,12 @@ public final class JourneyRun implements StartRun {
         requireEncrypted(model, journey, configuration);
         Set<Origin> allowed = allowed(configuration);
         // a journey a login of the authorization code grant goes through opens where the issuer says, at the run
-        URI start = journey.url() == null ? null : url(journey, journey.url(), source, values, parameters, "url",
+        URI start = journey.inBrowser().url() == null ? null : url(journey, journey.inBrowser().url(), source, values, parameters, "url",
                 "its URL", allowed);
         List<Step> steps = new ArrayList<>();
         Duration step = settings.requestTimeout();
-        for (int i = 0; i < journey.browserSteps().size(); i++) {
-            JourneyStep written = journey.browserSteps().get(i);
+        for (int i = 0; i < journey.inBrowser().steps().size(); i++) {
+            BrowserStep written = journey.inBrowser().steps().get(i);
             String field = "browserSteps[" + i + "]";
             String what = "the step " + (i + 1);
             steps.add(switch (written) {
@@ -260,7 +260,7 @@ public final class JourneyRun implements StartRun {
     public Fetched run(RequestSender sender) {
         control.check();
         long started = System.nanoTime();
-        Fetcher fetcher = fetchers.fetcher(journey.fetch().fetcher());
+        Fetcher fetcher = fetchers.fetcher(journey.inBrowser().fetch().fetcher());
         String through = logins.throughJourney(journey.id());
         // the issuer's authorization endpoint is checked before the login's request is pushed to it
         Logins.Authorization authorization = null;
@@ -287,7 +287,7 @@ public final class JourneyRun implements StartRun {
             Session opened = call(thread, () -> {
                 Session made = fetcher.session(request);
                 if (made == null) {
-                    throw new ExecutionException("The fetcher " + journey.fetch().fetcher() + " gave no session");
+                    throw new ExecutionException("The fetcher " + journey.inBrowser().fetch().fetcher() + " gave no session");
                 }
                 held.session(made);
                 return made;
@@ -423,8 +423,8 @@ public final class JourneyRun implements StartRun {
     private Map<String, Object> options(URI opens) {
         Map<String, Object> options = new LinkedHashMap<>();
         Set<String> read = new LinkedHashSet<>();
-        journey.fetch().options().forEach((name, option) -> options.put(name, values.argument(option, parameters,
-                "the fetcher " + journey.fetch().fetcher(), read::add)));
+        journey.inBrowser().fetch().options().forEach((name, option) -> options.put(name, values.argument(option, parameters,
+                "the fetcher " + journey.inBrowser().fetch().fetcher(), read::add)));
         credentials.requireBound(read, opens.toString());
         return options;
     }
@@ -511,7 +511,7 @@ public final class JourneyRun implements StartRun {
         FetchedResponse response = new FetchedResponse(at, headers, java.util.OptionalInt.empty(), body, null,
                 TEXT_HTML);
         DocumentKind kind = DocumentKind.of(TEXT_HTML, body);
-        FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), at, at, 0,
+        FetchInfo info = new FetchInfo(journey.inBrowser().fetch().fetcher(), List.of(), at, at, 0,
                 java.util.OptionalInt.empty(), Map.of(), Map.of(), TEXT_HTML, nanos, Map.of(), kind.label());
         // a journey's URLs read no secret, setting or call, so they are shown as they are
         return new Fetched(response, info, info.finalUrl(), new Fetched.Shown(info.url(), info.finalUrl()), null,
@@ -530,7 +530,7 @@ public final class JourneyRun implements StartRun {
         // on at another origin than the journey's (where a redirect led it) is stored and shown by its origin alone
         String at = page.finalUrl().toString();
         String ended = Origins.sameOrigin(at, url.toString()) ? at : Origins.originAlone(at);
-        FetchInfo info = new FetchInfo(journey.fetch().fetcher(), List.of(), url.toString(), ended, 0, page.status(),
+        FetchInfo info = new FetchInfo(journey.inBrowser().fetch().fetcher(), List.of(), url.toString(), ended, 0, page.status(),
                 Map.of(), settings.masking().headers(headers).asMap(), contentType, nanos, page.details(),
                 kind.label());
         return new Fetched(response, info, at, new Fetched.Shown(info.url(), ended), null, Doc.response(body, kind));
@@ -559,7 +559,7 @@ public final class JourneyRun implements StartRun {
         boolean login = model.logins().stream().anyMatch(each -> each instanceof JourneyLogin from
                 && from.journey().equals(journey.id()) || each instanceof OAuthLogin oauth
                 && journey.id().equals(oauth.journey()));
-        boolean types = journey.browserSteps().stream().anyMatch(TypeSecret.class::isInstance);
+        boolean types = journey.inBrowser().steps().stream().anyMatch(TypeSecret.class::isInstance);
         if ((login || types) && !named(configuration, ENCRYPTION_KEYS)) {
             throw new ExecutionException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
                     + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "

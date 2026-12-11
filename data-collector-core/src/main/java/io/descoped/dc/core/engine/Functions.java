@@ -166,7 +166,7 @@ final class Functions {
                     // a crawl sends its own requests (its StartRun)
                 }
                 case Journey _ -> {
-                    // a journey's browser opens its pages (its StartRun)
+                    // a journey's browser opens its pages, or its requests are sent, by its StartRun
                 }
                 case Connector _ -> {
                     // a connector's walk sends its own requests (its StartRun)
@@ -252,7 +252,8 @@ final class Functions {
     }
 
     // a journey, the start function of its specification: its steps in the browser, then its steps on the page the
-    // browser ended on, as a request function's on its response
+    // browser ended on, as a request function's on its response; or its requests, then its steps on the last answer,
+    // which see the values its requests read
     private void journey(Journey function, Map<String, Object> variables, Frame caller) {
         StartRun start = startRun(function);
         if (start == null) {
@@ -270,8 +271,11 @@ final class Functions {
             // only a crawl and a walk read no page, and neither is a journey
             throw new IllegalStateException("The journey " + function.id() + " ended on no page");
         }
+        // the hand-over: the steps of a journey by requests see the values its requests read
+        Map<String, Object> seen = new LinkedHashMap<>(variables);
+        seen.putAll(start.values());
         try {
-            Frame frame = caller.function(variables, page, null);
+            Frame frame = caller.function(seen, page, null);
             debug(function.id(), frame);
             steps(function.id(), function.steps(), frame, null, null, false);
         } finally {

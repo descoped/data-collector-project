@@ -13,7 +13,7 @@ order: 5
 | Version | 1 |
 | Kind | domain |
 | Uses line | `uses auth 1` |
-| Builds on | `api`, `crawl` |
+| Builds on | `api`, `crawl`, `journey` |
 | JSON document | [`auth-1.json`](auth-1.json) |
 <!-- end generated about -->
 
@@ -34,9 +34,10 @@ with the line `auth name`. There are three kinds of login.
 | OAuth 2.0 | `auth name oauth { ... }` | dc itself, by the standard requests to an [issuer](../glossary.md#issuer). The session is `Authorization: Bearer` or `Authorization: DPoP`. |
 | From a journey | `auth name from journey` | The cookies a journey's browser holds when its steps in the browser end ([journey 1](journey.md)). |
 
-`auth` builds on `api` and `crawl`. The block of a login by requests takes `api`'s request words (`get`, `post`,
-`put`, `delete`, `header`, `signed by`, `body`, `part`, `retry`, `accept`, `next`), which stay `api`'s, so a text with
-such a login names `api` too. `auth` adds its line `auth name` to the block of a request, a feed and a crawl. A text
+`auth` builds on `api`, `crawl` and `journey`. The block of a login by requests takes `api`'s request words (`get`,
+`post`, `put`, `delete`, `header`, `signed by`, `body`, `part`, `retry`, `accept`, `next`), which stay `api`'s, so a
+text with such a login names `api` too. `auth` adds its line `auth name` to the block of a request, a feed, a crawl and
+a request of a journey by requests. A text
 with a login names the feature on its [`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
 
 ## An example
@@ -906,6 +907,7 @@ Besides [the core's](core.md#slots) and [api's](api.md#slots):
 | `auth` | `specification`, the headers | `"auth" name ( "{" auth-block "}" \| "oauth" "{" oauth-block "}" \| "from" name [ "{" auth-from-block "}" ] )` |  | A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request, by a grant dc makes alone or by a person's login in a journey's browser; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists. |
 | `auth` | `request`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `auth` | `feed`, the request lines | `"auth" name` | once | The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists. |
+| `auth` | `journey-request`, the request lines | `"auth" name` | once | The login whose session this request of a journey sends; the request goes to the origin of the source's URL or to one the login lists. |
 | `auth` | `crawl`, the login | `"auth" name` | once | The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it goes to the origin of the source's URL or to one the login lists. |
 | `for` | `auth`, the origins | `"for" value` |  | An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent. |
 | `auth` | `auth-request`, the request lines | `"auth" name` | once | The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists. |
@@ -969,7 +971,7 @@ The codes dc gives when it checks a text:
 | `auth.audience-unsigned` | audience token endpoint in a login that signs nothing: its client proves itself with client secret or client tls. |
 | `auth.audience-fapi` | audience token endpoint in a login under profile fapi 2: FAPI 2.0 takes the issuer as the audience of what a client signs. |
 | `auth.cycle` | Logins that use each other in a ring. |
-| `auth.not-a-journey` | A login from or through a name that is not a journey of the specification. |
+| `auth.not-a-journey` | A login from or through a name that is not a journey in a browser of the specification. |
 | `auth.not-for-grant` | A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect. |
 | `auth.not-a-redirect` | A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment. |
 | `auth.redirect-query` | A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's. |

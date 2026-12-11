@@ -176,6 +176,45 @@ class FormatterTest {
         assertTrue(alone.contains("\n  auth bank from login\n"), alone);
     }
 
+    // a journey by requests: each request opens a block of its lines, its next values and its wait, one per line, and
+    // the steps that follow its requests stand one per line too
+    @Test
+    void aJourneyByRequestsFormatsOneStatementPerLine() {
+        String text = """
+                specification JOB "Job" { uses api 1, journey 1, jq 1 topic "job" source "https://api.example.no"
+                  journey extract { post "/jobs" { accept 201 next jobId = jq '.id' } get "/jobs/${jobId}" {
+                  next parts = jq '.parts' wait for jq '.status' = jq '"done"' every 5s up to 30m }
+                  call batches(jobId = jobId) }
+                  get batches(jobId) "/jobs/${jobId}/batches" { store batch } }
+                """;
+        String formatted = format(text);
+        assertEquals("""
+                specification JOB "Job" {
+                  uses api 1, journey 1, jq 1
+                  topic "job"
+                  source "https://api.example.no"
+
+                  journey extract {
+                    post "/jobs" {
+                      accept 201
+                      next jobId = jq '.id'
+                    }
+                    get "/jobs/${jobId}" {
+                      next parts = jq '.parts'
+                      wait for jq '.status' = jq '"done"' every 5s up to 30m
+                    }
+                    call batches(jobId = jobId)
+                  }
+
+                  get batches(jobId) "/jobs/${jobId}/batches" {
+                    store batch
+                  }
+                }
+                """, formatted);
+        assertEquals(formatted, FormatCheck.assertFormats(text, Texts.valid(text).tree()));
+        assertEquals(formatted, format(formatted));
+    }
+
     @Test
     void theRulesInTheDocumentEachHaveTheirGoldenFiles() {
         Matcher matcher = Pattern.compile("(?m)^(\\d+)\\. \\*\\*([^*]+)\\.\\*\\*").matcher(formattingSection());
