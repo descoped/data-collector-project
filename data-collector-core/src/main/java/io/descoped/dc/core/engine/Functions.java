@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -97,6 +98,9 @@ final class Functions {
     private final Map<String, Request> pages = new LinkedHashMap<>();
     // the page request of a feed with a restart line, which accepts its restart statuses too
     private final Map<String, Request> restarting = new LinkedHashMap<>();
+    // in a run that goes on after the hand-over of a journey by requests, the statuses of its restart, which the first
+    // request its steps send takes once; null when none waits
+    private final AtomicReference<Restart> handOverRestart = new AtomicReference<>();
     private final Map<String, Request> starts = new LinkedHashMap<>();
     // the Accept dc sends with a function's request when its text sets none, by the function's id, and with the
     // request that finds a feed's start
@@ -230,9 +234,11 @@ final class Functions {
             return values.value(start.value(), variables, "start");
         }
         control.check();
-        Request request = starts.get(feed.id());
+        Restart journey = handOverRestart.getAndSet(null);
+        Request request = journey == null ? starts.get(feed.id()) : restarting(starts.get(feed.id()), journey);
         Retry retry = request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, startAccepts.get(feed.id()), variables, retry, false);
+        refusedAfterHandOver(journey, fetched);
         try {
             debug(feed.id(), caller.function(variables, fetched, retry));
             return queries.value(start.query(), fetched.document(), fetched.document(), variables);
@@ -271,7 +277,39 @@ final class Functions {
             // only a crawl and a walk read no page, and neither is a journey
             throw new IllegalStateException("The journey " + function.id() + " ended on no page");
         }
-        // the hand-over: the steps of a journey by requests see the values its requests read
+        // a run that goes on after the hand-over: the job the hand-over left may have expired, which the first
+        // request of the steps tells with a restart status; the journey then starts over, once
+        handOverRestart.set(start.afterHandOver());
+        try {
+            handOver(function, variables, caller, start, page);
+        } catch (RuntimeException e) {
+            JourneyRestarted refused = JourneyRestarted.in(e);
+            if (refused == null) {
+                throw e;
+            }
+            Fetched again;
+            try {
+                again = start.restart(sender, refused.status());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new ExecutionException(interrupted);
+            }
+            handOver(function, variables, caller, start, again);
+        } finally {
+            handOverRestart.set(null);
+        }
+        start.ended();
+        // a crawl beside the journey, whose login the journey gave its session, runs once the journey has ended
+        for (Function other : functions.values()) {
+            if (other instanceof Crawl crawl) {
+                crawl(crawl);
+            }
+        }
+    }
+
+    // the hand-over: the steps of a journey on its page or its answer, which see the values its requests read
+    private void handOver(Journey function, Map<String, Object> variables, Frame caller, StartRun start,
+                          Fetched page) {
         Map<String, Object> seen = new LinkedHashMap<>(variables);
         seen.putAll(start.values());
         try {
@@ -281,12 +319,14 @@ final class Functions {
         } finally {
             page.deleteFile();
         }
-        start.ended();
-        // a crawl beside the journey, whose login the journey gave its session, runs once the journey has ended
-        for (Function other : functions.values()) {
-            if (other instanceof Crawl crawl) {
-                crawl(crawl);
-            }
+    }
+
+    // the first request of the steps after a journey's hand-over in a run that goes on from it, answered with a status
+    // of the journey's restart: the journey starts over
+    private static void refusedAfterHandOver(Restart journey, Fetched fetched) {
+        if (journey != null && journey.statuses().contains(fetched.response().statusCode())) {
+            fetched.deleteFile();
+            throw new JourneyRestarted(fetched.response().statusCode());
         }
     }
 
@@ -354,7 +394,10 @@ final class Functions {
     private void request(Request request, Map<String, Object> variables, Frame caller, Page page, Feed feed,
                          Restart restart) {
         Retry retry = request.method() == Method.GET && request.retry() != null ? request.retry() : caller.retry();
-        Fetched fetched = sender.send(request, accepts.get(request.id()), variables, retry, streamsItems(request));
+        Restart journey = handOverRestart.getAndSet(null);
+        Request sent = journey == null ? request : restarting(request, journey);
+        Fetched fetched = sender.send(sent, accepts.get(request.id()), variables, retry, streamsItems(request));
+        refusedAfterHandOver(journey, fetched);
         if (restart != null && restart.statuses().contains(fetched.response().statusCode())) {
             fetched.deleteFile();
             throw new Restarted(fetched.response().statusCode());
@@ -368,8 +411,9 @@ final class Functions {
         }
     }
 
-    // a feed's page request that also accepts its restart statuses, so that the answer is read, not refused
-    private static Request restarting(Request page, Restart restart) {
+    // a request that also accepts the statuses of a restart, a feed's or a journey's, so that such an answer is read,
+    // not refused
+    static Request restarting(Request page, Restart restart) {
         // a page without accept accepts a 200 only, which it keeps beside the restart statuses
         List<Accept> accept = new ArrayList<>(page.accept().isEmpty()
                 ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : page.accept());

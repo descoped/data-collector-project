@@ -1,20 +1,20 @@
 package io.descoped.dc.core.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.error.ExecutionException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.api.model.api.Accept;
 import io.descoped.dc.api.model.api.Form;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Multipart;
 import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Retry;
-import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.journey.AnswerWait;
 import io.descoped.dc.api.model.journey.ByRequests;
@@ -26,6 +26,7 @@ import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -64,7 +65,9 @@ import java.util.Set;
  *   <li>after each request's answer is read and its values known, and before the next request is sent, a record of
  *       that request; the last request's is the hand-over, {@code handedOver}, written before the steps start, so
  *       before the {@code pass} of any listing they reach, with the answer beside it, under {@value #ANSWER}, which
- *       a run that goes on from it gives the steps again (its body, status, type and URLs; not its headers);</li>
+ *       a run that goes on from it gives the steps again ({@link #answer}): its body, and in the manifest of the
+ *       page topic its URLs as the stream keeps them, its status, type, duration and validators, never the
+ *       headers sent or any other header of the answer;</li>
  *   <li>once the steps are done ({@link #ended}), after every listing they reached has its {@code end}, the record
  *       that ends the pass, {@code ended}. A run the task's limit cut writes none: a listing may not have ended.</li>
  * </ul>
@@ -84,8 +87,9 @@ import java.util.Set;
  * <tr><td>ended</td><td>a new pass from its first request</td></tr>
  * </table>
  * A journey with a {@code restart when status} line takes those statuses from the first request it sends after a
- * request done in an earlier run: such an answer starts the journey over at its first request, in a new pass
- * ({@code from} {@code restart}). A second refusal in the run fails it.
+ * request done in an earlier run, and, in a run that goes on after the hand-over, the first request its steps send
+ * takes them ({@link #afterHandOver}, {@code Functions}): such an answer starts the journey over at its first
+ * request, in a new pass ({@code from} {@code restart}). A second refusal in the run fails it.
  * <p>
  * Nothing of a browser holds: there is none, no origin the operator lists and no encryption is asked for. The run
  * writes nothing to the stream; what its steps store is written by them, as a request function's steps write.
@@ -113,14 +117,11 @@ final class ApiJourneyRun implements StartRun {
     private static final String HANDED_OVER = "handedOver";
     private static final String ENDED = "ended";
     private static final String ANSWERED = "answered";
-    private static final String CONTENT_TYPE = "contentType";
-    private static final String URL = "url";
-    private static final String FINAL_URL = "finalUrl";
-    private static final String REDIRECTS = "redirects";
-    private static final String FETCHER = "fetcher";
-    private static final String ASKED = "asked";
     private static final String SHOWN_URL = "shownUrl";
     private static final String SHOWN_FINAL_URL = "shownFinalUrl";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    // the headers of an answer the hand-over keeps: the validators and the coding its manifest records
+    private static final Set<String> KEPT_HEADERS = Set.of("etag", "last-modified", "content-encoding");
 
     // how a run comes to the pass of its journey
     private enum From {
@@ -149,6 +150,8 @@ final class ApiJourneyRun implements StartRun {
     // the values read so far, and the answer the steps run on
     private final Map<String, Object> journeyValues = new LinkedHashMap<>();
     private Fetched last;
+    // whether this run goes on after the hand-over of an earlier one, and sent none of the journey's requests
+    private boolean afterHandOver;
 
     private ApiJourneyRun(Journey journey, ByRequests walk, List<String> accepts, QueryRunner queries,
                           Map<String, Object> parameters, RunControl control, StreamWriter writer,
@@ -232,7 +235,7 @@ final class ApiJourneyRun implements StartRun {
         boolean restartable = walk.restart() != null && from == From.RESUMED;
         try {
             requests(sender, first, restartable);
-        } catch (Restarted restarted) {
+        } catch (JourneyRestarted restarted) {
             restart(restarted.status());
             requests(sender, 0, false);
         }
@@ -264,6 +267,35 @@ final class ApiJourneyRun implements StartRun {
         writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), null, null, null));
     }
 
+    /**
+     * The statuses of its {@code restart when status} line, when this run goes on after the hand-over of an earlier
+     * one: the job the hand-over left may have expired since, which the first request of its steps tells.
+     *
+     * @return the statuses, or {@code null} when the run sent the journey's requests, or the journey has none
+     */
+    @Override
+    public Restart afterHandOver() {
+        return afterHandOver ? walk.restart() : null;
+    }
+
+    /**
+     * Starts the journey over at its first request, in a new pass, once the source refused the first request of the
+     * steps after the hand-over with a status of {@link #afterHandOver}: its record says so before the request is
+     * sent, and the answer to the last request is the new hand-over.
+     *
+     * @param sender what sends the requests
+     * @param status the status the source refused with
+     * @return the answer to the last request, which the journey's steps read
+     * @throws InterruptedException when the thread is interrupted while a wait waits
+     */
+    @Override
+    public Fetched restart(RequestSender sender, int status) throws InterruptedException {
+        afterHandOver = false;
+        restart(status);
+        requests(sender, 0, false);
+        return last;
+    }
+
     // how the run comes to the journey, by the summary of its key: the index of the first request it sends, all of
     // them when the journey handed over
     private int resume() throws InterruptedException {
@@ -280,6 +312,7 @@ final class ApiJourneyRun implements StartRun {
         }
         if (summary.path(HANDED_OVER).asBoolean()) {
             last = answer(summary);
+            afterHandOver = true;
             return walk.requests().size();
         }
         return summary.path(STEP).asInt(-1) + 1;
@@ -295,7 +328,7 @@ final class ApiJourneyRun implements StartRun {
             boolean restarts = restartable && i == first;
             Request function = request.asRequest(journey.id());
             if (restarts) {
-                function = restarting(function);
+                function = Functions.restarting(function, walk.restart());
             }
             Retry retry = request.method() == Method.GET ? request.retry() : null;
             Map<String, Object> variables = variables();
@@ -304,7 +337,7 @@ final class ApiJourneyRun implements StartRun {
                     : waitFor(sender, function, i, request.until(), variables, retry, restarts);
             int answered = fetched.response().statusCode();
             if (restarts && walk.restart().statuses().contains(answered)) {
-                throw new Restarted(answered);
+                throw new JourneyRestarted(answered);
             }
             Doc document = fetched.document();
             for (Next next : request.next()) {
@@ -324,7 +357,7 @@ final class ApiJourneyRun implements StartRun {
                 fields.put(HANDED_OVER, true);
                 fields.set(ANSWERED, answered(fetched));
                 writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), ANSWER,
-                        fetched.body(), fetched.info()));
+                        fetched.body(), kept(fetched.info())));
             }
         }
     }
@@ -336,17 +369,6 @@ final class ApiJourneyRun implements StartRun {
         journeyValues.clear();
         ObjectNode fields = fields(-1);
         writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), null, null, null));
-    }
-
-    // a request that also accepts the restart statuses, so that such an answer is read, not refused
-    private Request restarting(Request request) {
-        List<Accept> accept = new ArrayList<>(request.accept().isEmpty()
-                ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : request.accept());
-        accept.add(new Accept(walk.restart().statuses().stream().map(code -> new StatusRange(code, code)).toList(),
-                null));
-        return new Request(request.id(), request.parameters(), request.method(), request.url(), request.login(),
-                request.signer(), request.fetch(), request.headers(), request.body(), request.retry(), accept,
-                request.steps());
     }
 
     // the variables of a request: the specification's parameters and the values read so far
@@ -437,59 +459,84 @@ final class ApiJourneyRun implements StartRun {
         return summary;
     }
 
-    // what the hand-over keeps of the last answer beside its body, so a run that goes on from it gives its steps the
-    // same response: its URLs as the stream keeps them and as they are shown, its status and its type. Not its
-    // headers, which may hold what a source sets for the session (a cookie) and which no step reads
+    // what the hand-over's mark keeps of the last answer: its URLs as a log shows them. All else of it is in the
+    // manifest of the record, as the stream keeps it, never the URL it asked for with what a secret, a setting or a
+    // call wrote in it, nor a hop to another origin whole
     private static ObjectNode answered(Fetched fetched) {
-        FetchInfo info = fetched.info();
         ObjectNode answered = JsonNodeFactory.instance.objectNode();
-        answered.put(FETCHER, info.fetcher());
-        answered.put(URL, info.url());
-        answered.put(FINAL_URL, info.finalUrl());
-        answered.put(REDIRECTS, info.redirects());
-        answered.put(STATUS, fetched.response().statusCode());
-        answered.put(CONTENT_TYPE, info.contentType());
-        answered.put(ASKED, fetched.finalUrl());
         answered.put(SHOWN_URL, fetched.shown().url());
         answered.put(SHOWN_FINAL_URL, fetched.shown().finalUrl());
         return answered;
     }
 
-    // the answer the hand-over kept, read back from its record, as the response the steps run on
+    // what the page topic keeps of the fetch of the last answer: no header sent, and of the answer's headers only the
+    // validators and the coding, which its manifest records
+    private static FetchInfo kept(FetchInfo info) {
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        info.responseHeaders().forEach((name, written) -> {
+            if (KEPT_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
+                headers.put(name.toLowerCase(Locale.ROOT), written);
+            }
+        });
+        return new FetchInfo(info.fetcher(), info.correlationIds(), info.url(), info.finalUrl(), info.redirects(),
+                info.status(), Map.of(), headers, info.contentType(), info.durationNanoSeconds(), info.details(),
+                info.kind());
+    }
+
+    // the answer the hand-over kept, read back from its record, as the response the steps run on: its body, and from
+    // the record's manifest its URLs as the stream keeps them (masked, a hop to another origin by its origin alone),
+    // its status, type, duration and validators, so that a store of it writes the manifest an undisturbed run writes,
+    // but the headers the page topic does not keep
     private Fetched answer(ObjectNode summary) throws InterruptedException {
-        byte[] body = committed.document(summary.get(PageTopic.RECORD_AT), key, ANSWER);
+        TopicState.Kept kept = committed.document(summary.get(PageTopic.RECORD_AT), key, ANSWER);
         JsonNode answered = summary.get(ANSWERED);
-        if (body == null || answered == null) {
+        JsonNode metadata = kept == null ? null : metadata(kept.manifest());
+        if (kept == null || kept.content() == null || answered == null || metadata == null) {
             throw new ExecutionException("The journey " + journey.id() + " handed over, and the answer its hand-over"
                     + " kept cannot be read back from the page topic");
         }
-        Map<String, List<String>> headers = Map.of();
-        String contentType = answered.path(CONTENT_TYPE).asText(null);
+        byte[] body = kept.content();
+        JsonNode meta = metadata.path("metadata");
+        String url = text(meta, "url");
+        String finalUrl = meta.has("final-url") ? text(meta, "final-url") : url;
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        for (String name : KEPT_HEADERS.stream().sorted().toList()) {
+            String value = text(meta, name);
+            if (value != null) {
+                headers.put(name, List.of(value));
+            }
+        }
+        String contentType = text(meta, "content-type");
         DocumentKind kind = DocumentKind.of(contentType, body);
-        OptionalInt answeredStatus = OptionalInt.of(answered.path(STATUS).asInt());
-        String asked = answered.path(ASKED).asText(null);
-        FetchedResponse response = new FetchedResponse(asked, new Headers(headers), answeredStatus, body, null,
+        OptionalInt answeredStatus = OptionalInt.of(metadata.path("http-info").path("statusCode").asInt());
+        FetchedResponse response = new FetchedResponse(finalUrl, new Headers(headers), answeredStatus, body, null,
                 contentType);
-        FetchInfo info = new FetchInfo(answered.path(FETCHER).asText(FetchInfo.HTTP), List.of(),
-                answered.path(URL).asText(null), answered.path(FINAL_URL).asText(null),
-                answered.path(REDIRECTS).asInt(), answeredStatus, Map.of(), headers, contentType, 0, Map.of(),
-                kind.label());
-        return new Fetched(response, info, asked, new Fetched.Shown(answered.path(SHOWN_URL).asText(null),
+        FetchInfo info = new FetchInfo(FetchInfo.HTTP, List.of(), url, finalUrl, meta.path("redirects").asInt(),
+                answeredStatus, Map.of(), headers, contentType, meta.path("request-duration-nano-time").asLong(),
+                Map.of(), kind.label());
+        return new Fetched(response, info, finalUrl, new Fetched.Shown(answered.path(SHOWN_URL).asText(null),
                 answered.path(SHOWN_FINAL_URL).asText(null)), null, Doc.response(body, kind));
     }
 
-    // the first request a run went on with, which the source refused with a restart status
-    private static final class Restarted extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-        private final int status;
-
-        Restarted(int status) {
-            super(null, null, false, false);
-            this.status = status;
+    // the manifest's entry of the answer, or null when it has none
+    private static JsonNode metadata(byte[] manifest) {
+        if (manifest == null) {
+            return null;
         }
-
-        int status() {
-            return status;
+        try {
+            for (JsonNode content : JSON.readTree(manifest)) {
+                if (ANSWER.equals(content.path("metadata").path("content-key").asText(null))) {
+                    return content;
+                }
+            }
+            return null;
+        } catch (IOException e) {
+            return null;
         }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
     }
 }

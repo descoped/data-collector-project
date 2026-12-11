@@ -277,7 +277,9 @@ values read so far (`journeyValues`), how the run came to the pass (`from`: `sta
 
 - after each request's answer is read, and before the next request is sent, a record of that request;
 - the last request's record is the hand-over (`handedOver`), written before the steps start, with the answer to the
-  last request beside it (its body, status, type and URLs, never its headers);
+  last request beside it: its body, and in its manifest its URLs as the stream keeps them (a secret, a setting or a
+  call masked, a hop to another origin by its origin alone), its status, type, duration and validators (`ETag`,
+  `Last-Modified`, `Content-Encoding`); no header sent and no other header of the answer;
 - once the steps are done and every listing they reached has its `end`, the record that ends the pass (`ended`). A run
   that the task's `limit` stops writes none.
 
@@ -287,14 +289,16 @@ A later run with the same values of the parameters goes on from the last record:
 |---|---|
 | none, or `ended` | a new pass, from the first request |
 | a request done | the requests after it, with the values read: a request whose record was not written is sent again |
-| `handedOver` | no request: the steps run on the answer the hand-over kept, and each listing goes on by its own records |
+| `handedOver` | no request: the steps run on the answer the hand-over kept, and each listing goes on by its own records; a `store` of that answer writes the manifest an undisturbed run writes, but the headers the hand-over does not keep |
 
 Other values of the parameters start a new pass from the first request, and the listings of the steps replace the
 passes they did not end, as other values make them. So a job is made once, even when a run stops after it.
 
 With `restart when status n`, the first request a run sends after a request an earlier run did is also taken with
-those statuses: such an answer starts the journey over at its first request, in a new pass (`from` `restart`). A
-second refusal in the run fails it.
+those statuses, and so is, in a run that goes on after the hand-over, the first request the steps send: a job the
+hand-over left may have expired since. Such an answer starts the journey over at its first request, in a new pass
+(`from` `restart`), whose hand-over the steps then run on; each listing they reach replaces the pass it did not end,
+as other values make it. A second refusal in the run fails it.
 
 ## The fetcher of a journey
 

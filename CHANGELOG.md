@@ -257,8 +257,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   request's answer, the hand-over with the last answer beside it, and `ended` once every listing of its steps has
   ended. A later run with the same values goes on after the last request done, or, after the hand-over, sends no
   request and runs the steps on the kept answer; so a job is made once. `restart when status n` in the journey starts
-  it over once when the source refuses the first request a run goes on with, such as a job that expired. The kept
-  answer is its body, status, type and URLs, never its headers.
+  it over once when the source refuses the first request a run goes on with, or, after the hand-over, the first
+  request of its steps, such as a job that expired. The kept answer is its body and its manifest: its URLs as the
+  stream keeps them (masked, a hop to another origin by its origin alone), status, type, duration and validators, no
+  header sent and no other header of the answer; a `store` of it writes the manifest an undisturbed run writes.
 - `examples/specs/extract-job-spec.dc` makes its extract job in a journey by requests (`next jobId`) and hands the id
   over to its feed, so a run stopped after the job was made goes on without making it again; its golden runs hold the
   journey's records, and a resumed run that sends one create.

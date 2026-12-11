@@ -1,27 +1,37 @@
 package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.inject.Inject;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -82,6 +92,14 @@ class ApiJourneyResumeTest {
         final AtomicInteger jobs = new AtomicInteger();
         final Set<String> refused = ConcurrentHashMap.newKeySet();
         final Set<String> gone = ConcurrentHashMap.newKeySet();
+
+        // the answer of a job's ready gives a validator and a header a session would set
+        void headers(EngineCase engineCase) {
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("ETag", "\"v1\"");
+            headers.put("x-session", "cookie-123");
+            engineCase.source().answerHeaders(request -> request.path().endsWith("/ready") ? headers : Map.of());
+        }
 
         Answer answer(Received request) {
             String path = request.path();
@@ -256,6 +274,219 @@ class ApiJourneyResumeTest {
             source.gone.add("/jobs/j2/ready");
             Ending twice = engineCase.run(text);
             assertEquals(RunStatus.FAILED, twice.status());
+            assertEquals(2, source.jobs.get(), "the journey starts over once");
+        }
+    }
+
+    static final ObjectMapper JSON = new ObjectMapper();
+    static final String KEY = "k3y-in-the-url";
+    static final String SIGNED = "PRESIGNED-signature";
+    static final String OTHER = "https://other.test";
+
+    @TempDir
+    Path directory;
+
+    // every message of the stream and of its page topic, as text, contents and manifests alike
+    static List<String> everything(EngineCase engineCase) throws InterruptedException {
+        List<String> texts = new ArrayList<>();
+        for (String topic : List.of(TOPIC, TOPIC + "-pages")) {
+            for (Message message : engineCase.messages(topic)) {
+                texts.add(message.position());
+                message.contents().keySet().forEach(key -> texts.add(message.text(key)));
+            }
+        }
+        return texts;
+    }
+
+    // the manifest's entry of a content key of the message at a position, of a topic
+    static ObjectNode manifest(EngineCase engineCase, String topic, String position, String key) throws Exception {
+        for (Message message : engineCase.messages(topic)) {
+            if (message.position().contains(position)) {
+                for (JsonNode content : JSON.readTree(message.text("manifest.json"))) {
+                    if (key.equals(content.path("metadata").path("content-key").asText())) {
+                        return (ObjectNode) content;
+                    }
+                }
+            }
+        }
+        throw new AssertionError("no " + key + " at " + position + " in " + topic);
+    }
+
+    // a job whose request reads a secret in its URL and is sent on to another origin with a pre-signed URL
+    static final String KEYED = """
+            specification KEYED "a job with a key in its URL" {
+              uses api 1, journey 1, jq 1
+              topic "jobs"
+              parameter apiKey = secret 'k'
+              source "https://source.test"
+
+              journey job {
+                post "/jobs" {
+                  accept 201
+                  next jobId = jq '.id'
+                }
+                get "/jobs/${jobId}/ready?key=${apiKey}" {
+                  next ready = jq '.ready'
+                }
+                items jq '.summary[]' key jq '.id' {
+                  store summary
+                }
+              }
+            }
+            """;
+
+    // the hand-over's answer, which came from a URL with a secret in it and through a pre-signed URL at another
+    // origin, is kept and given back to a run that goes on from it with neither: no message of the stream or of its
+    // page topic holds the secret, the pre-signed URL or its path
+    @Test
+    @Timeout(60)
+    void theKeptAnswerHoldsNoSecretAndNoUrlOfAnotherOriginWhole() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://source.test")
+                    .mapping(OTHER + "=" + Simulator.baseURL(testServer, ScriptedSource.NAME) + "/other");
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/jobs" -> Answer.json(201, "{\"id\": \"j1\"}");
+                case "/jobs/j1/ready" -> Answer.text(302, "");
+                default -> Answer.json("{\"ready\": true, \"summary\": [{\"id\": \"s-j1\"}]}");
+            });
+            engineCase.source().answerHeaders(request -> "/jobs/j1/ready".equals(request.path())
+                    ? Map.of("Location", OTHER + "/download/j1?sig=" + SIGNED) : Map.of());
+            Ending stopped = engineCase.run(KEYED, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    "s-j1"));
+            assertEquals(RunStatus.FAILED, stopped.status());
+            int sent = engineCase.source().lines().size();
+
+            Ending resumed = engineCase.run(KEYED);
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(List.of(), since(engineCase, sent), "a run after the hand-over sends nothing");
+            assertEquals("s-j1", positions(engineCase));
+            for (String text : everything(engineCase)) {
+                assertFalse(text.contains(KEY), text);
+                assertFalse(text.contains(SIGNED), text);
+                assertFalse(text.contains("/download/j1"), text);
+            }
+        }
+    }
+
+    // the answer the hand-over keeps holds no header sent and of the answer's headers only its validators; a run that
+    // goes on from it gives its steps the fetch as an undisturbed run does, but those headers: a store of it writes
+    // the manifest an undisturbed run writes, its duration the kept one's
+    @Test
+    @Timeout(60)
+    void theKeptAnswerHasNoHeaderButItsValidatorsAndGivesTheStepsItsFetch() throws Exception {
+        ObjectNode undisturbed;
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Source source = scripted(engineCase);
+            source.headers(engineCase);
+            engineCase.run(JOB.formatted("")).assertCompleted();
+            undisturbed = manifest(engineCase, TOPIC, "s-j1", "summary");
+        }
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Source source = scripted(engineCase);
+            source.headers(engineCase);
+            Ending stopped = engineCase.run(JOB.formatted(""), RefusingContentStore.refusingFrom(engineCase.store(),
+                    TOPIC, "s-j1"));
+            assertEquals(RunStatus.FAILED, stopped.status());
+            engineCase.run(JOB.formatted("")).assertCompleted();
+            assertEquals(1, source.jobs.get());
+
+            ObjectNode kept = manifest(engineCase, TOPIC + "-pages", "journey", "answer");
+            assertEquals(List.of(), names(kept.path("http-info").path("request-headers")), kept::toString);
+            assertEquals(List.of("etag"), names(kept.path("http-info").path("response-headers")), kept::toString);
+            assertEquals("\"v1\"", kept.path("metadata").path("etag").asText(), kept::toString);
+            for (String text : everything(engineCase)) {
+                assertFalse(text.contains("cookie-123"), text);
+            }
+
+            ObjectNode resumed = manifest(engineCase, TOPIC, "s-j1", "summary");
+            assertTrue(resumed.path("metadata").path("request-duration-nano-time").asLong() > 0, resumed::toString);
+            assertEquals(kept.path("metadata").path("request-duration-nano-time"),
+                    resumed.path("metadata").path("request-duration-nano-time"));
+            assertEquals(List.of("etag"), names(resumed.path("http-info").path("response-headers")));
+            assertEquals(withoutHeadersAndDuration(undisturbed), withoutHeadersAndDuration(resumed));
+        }
+    }
+
+    static List<String> names(JsonNode headers) {
+        List<String> names = new ArrayList<>();
+        headers.fieldNames().forEachRemaining(names::add);
+        return names;
+    }
+
+    static ObjectNode withoutHeadersAndDuration(ObjectNode manifest) {
+        ObjectNode copy = manifest.deepCopy();
+        ((ObjectNode) copy.get("metadata")).remove("request-duration-nano-time");
+        ((ObjectNode) copy.get("http-info")).remove(List.of("request-headers", "response-headers"));
+        return copy;
+    }
+
+    // an extract job: made in the journey, read by a feed of its batches; a job the source no longer has answers 410
+    static final String EXPIRING = """
+            specification EXPIRING "a job that expires" {
+              uses api 1, journey 1, jq 1
+              topic "jobs"
+              source "https://source.test"
+
+              journey job {
+                post "/jobs" {
+                  accept 201
+                  next jobId = jq '.id'
+                }
+                restart when status 410
+                call batches(jobId)
+              }
+
+              feed batches(jobId) "/jobs/${jobId}/batches/${batch}" {
+                start batch = 0
+                items jq '.items[]' key jq '.id' {
+                  store entry
+                }
+                next batch = jq '.next'
+              }
+            }
+            """;
+
+    // a run stopped in the feed after the hand-over, whose job then expires: the run that goes on from the hand-over
+    // sends none of the journey's requests, and the first request of its steps, answered 410, starts the journey
+    // over once, in a new pass: a new job, whose feed writes what the stopped one did not
+    @Test
+    @Timeout(60)
+    void aJobThatExpiredAfterTheHandOverStartsTheJourneyOver() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Source source = scripted(engineCase);
+            Ending stopped = engineCase.run(EXPIRING, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    "b"));
+            assertEquals(RunStatus.FAILED, stopped.status());
+            assertEquals("a", positions(engineCase));
+            source.gone.addAll(List.of("/jobs/j1/batches/0", "/jobs/j1/batches/1"));
+            int sent = engineCase.source().lines().size();
+
+            Ending resumed = engineCase.run(EXPIRING);
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(List.of("GET /jobs/j1/batches/0", "POST /jobs", "GET /jobs/j2/batches/0",
+                    "GET /jobs/j2/batches/1"), since(engineCase, sent));
+            assertEquals(2, source.jobs.get());
+            assertEquals("a b c", positions(engineCase));
+            List<String> records = journeyRecords(engineCase);
+            assertEquals(List.of("start 0 handedOver", "restart -1", "restart 0 handedOver",
+                    "restart 0 handedOver ended"), records);
+        }
+    }
+
+    // a job that expires again after the journey started over fails the run: it starts over once
+    @Test
+    @Timeout(60)
+    void aJobThatExpiresAgainFailsTheRun() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            Source source = scripted(engineCase);
+            Ending stopped = engineCase.run(EXPIRING, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    "b"));
+            assertEquals(RunStatus.FAILED, stopped.status());
+            source.gone.addAll(List.of("/jobs/j1/batches/0", "/jobs/j1/batches/1"));
+            source.gone.addAll(List.of("/jobs/j2/batches/0", "/jobs/j2/batches/1"));
+
+            Ending resumed = engineCase.run(EXPIRING);
+            assertEquals(RunStatus.FAILED, resumed.status());
             assertEquals(2, source.jobs.get(), "the journey starts over once");
         }
     }
