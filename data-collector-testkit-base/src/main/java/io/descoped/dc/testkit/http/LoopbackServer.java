@@ -1,5 +1,6 @@
 package io.descoped.dc.testkit.http;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -58,6 +59,8 @@ public final class LoopbackServer implements AutoCloseable {
     private static final byte[] CRLF = {'\r', '\n'};
     // how long a look at a connection waits for a byte when the client may have closed it
     private static final int LOOK_MILLIS = 1;
+    // an answer's head and the start of its body, written at once
+    private static final int BUFFER_BYTES = 64 * 1024;
 
     private final ServerSocket socket;
     private final Handler handler;
@@ -134,8 +137,11 @@ public final class LoopbackServer implements AutoCloseable {
 
     private void serve(Socket connection) {
         try (connection) {
+            // an answer goes out at its flush, whole: a head and a body written apart, with Nagle's algorithm on, wait
+            // for the client's delayed ACK of the head (40 ms on Linux) before the body leaves
+            connection.setTcpNoDelay(true);
             Input in = new Input(connection);
-            OutputStream out = connection.getOutputStream();
+            OutputStream out = new BufferedOutputStream(connection.getOutputStream(), BUFFER_BYTES);
             boolean open = true;
             while (open && !closed) {
                 Exchange exchange = Exchange.read(in, out);
