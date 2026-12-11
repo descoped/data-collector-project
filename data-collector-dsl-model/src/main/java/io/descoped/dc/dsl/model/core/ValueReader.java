@@ -133,17 +133,16 @@ public final class ValueReader {
         for (StringPart part : string.parts()) {
             switch (part) {
                 case TextPart textPart -> text.append(textPart.text());
-                // only the first placeholder is reported
-                case Placeholder placeholder -> reported = reported || notPlain(reading, placeholder, what);
+                case Placeholder placeholder -> {
+                    if (!reported) {
+                        reading.report(ModelCodes.NOT_PLAIN_TEXT, placeholder.span(), what
+                                + " is plain text and cannot hold a ${...}");
+                        reported = true;
+                    }
+                }
             }
         }
         return text.toString();
-    }
-
-    // reports a placeholder where the text is plain; true
-    private static boolean notPlain(Reading reading, Placeholder placeholder, String what) {
-        reading.report(ModelCodes.NOT_PLAIN_TEXT, placeholder.span(), what + " is plain text and cannot hold a ${...}");
-        return true;
     }
 
     /**

@@ -76,33 +76,49 @@ public final class CrawlReader {
         Map<String, Span> seen = new HashMap<>();
         for (CrawlLine line : crawl.lines()) {
             switch (line) {
-                case RequestAuth auth when reading.once(seen, "auth", auth.span()) -> {
-                    reading.put(at.part("login"), auth.name().span());
-                    login = auth.name().text();
+                case RequestAuth auth -> {
+                    if (reading.once(seen, "auth", auth.span())) {
+                        reading.put(at.part("login"), auth.name().span());
+                        login = auth.name().text();
+                    }
                 }
-                case FetchWith written when reading.once(seen, "fetch", written.span()) ->
+                case FetchWith written -> {
+                    if (reading.once(seen, "fetch", written.span())) {
                         fetch = FetchReader.read(reading, written, at.part("fetch"));
+                    }
+                }
                 case io.descoped.dc.dsl.crawl.Within written -> within.add(within(reading, written,
                         at.part(WITHIN).index(within.size())));
-                case Sitemaps written when reading.once(seen, SITEMAPS, written.span()) ->
+                case Sitemaps written -> {
+                    if (reading.once(seen, SITEMAPS, written.span())) {
                         sitemaps(reading, written, at.part(SITEMAPS), sitemaps);
-                case io.descoped.dc.dsl.crawl.FollowLinks written when reading.once(seen, "follow", written.span()) -> {
-                    follows = true;
-                    follow = follow(reading, written, at.part("follow"));
+                    }
                 }
-                case Keep written when reading.once(seen, KEEP, written.span()) ->
+                case io.descoped.dc.dsl.crawl.FollowLinks written -> {
+                    if (reading.once(seen, "follow", written.span())) {
+                        follows = true;
+                        follow = follow(reading, written, at.part("follow"));
+                    }
+                }
+                case Keep written -> {
+                    if (reading.once(seen, KEEP, written.span())) {
                         keep(reading, written, at.part(KEEP), keep);
-                case Pages written when reading.once(seen, "pages", written.span()) ->
+                    }
+                }
+                case Pages written -> {
+                    if (reading.once(seen, "pages", written.span())) {
                         pages = pages(reading, written, at.part("pages"));
-                case Revisit written when reading.once(seen, "revisit", written.span()) ->
+                    }
+                }
+                case Revisit written -> {
+                    if (reading.once(seen, "revisit", written.span())) {
                         revisit = revisit(reading, written, at.part("revisit"));
+                    }
+                }
                 case RobotsAllow written -> {
                     reading.put(at.part("robotsAllow").index(robotsAllow.size()), written.prefix().span());
                     robotsAllow.add(ValueReader.value(reading, written.prefix()));
                 }
-                // the guards of the cases above report a second one of their line
-                case RequestAuth _, FetchWith _, Sitemaps _, io.descoped.dc.dsl.crawl.FollowLinks _, Keep _, Pages _,
-                        Revisit _ -> { }
             }
         }
         // the parser refuses a crawl without a within or a source of URLs; a follow whose depth is reported is read

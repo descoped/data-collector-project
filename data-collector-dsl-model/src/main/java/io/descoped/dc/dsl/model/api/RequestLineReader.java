@@ -83,13 +83,17 @@ public final class RequestLineReader {
             switch (line) {
                 case HeaderLine header -> header(header);
                 case RequestAuth auth -> auth(auth);
-                case SignedBy signed when reading.once(seen, "signed", signed.span()) ->
+                case SignedBy signed -> {
+                    if (reading.once(seen, "signed", signed.span())) {
                         signer = SignerReader.read(reading, signed, at.part(SIGNER),
                                 name -> at.part(SIGNER).part("arguments").key(name));
-                case FetchWith written when reading.once(seen, "fetch", written.span()) ->
+                    }
+                }
+                case FetchWith written -> {
+                    if (reading.once(seen, "fetch", written.span())) {
                         fetch = FetchReader.read(reading, written, at.part("fetch"));
-                // the guards of the cases above report a second one of their line
-                case SignedBy _, FetchWith _ -> { }
+                    }
+                }
                 case Body written -> body(written);
                 case Part part -> part(part);
                 case Retry written -> retry(written);

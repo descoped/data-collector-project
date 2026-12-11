@@ -104,10 +104,11 @@ public final class LoginReader {
                     next.add(new Next(line.name().text(), QueryReader.query(reading, line.query(),
                             field.part("query")), ApiReader.add(reading, line, field)));
                 }
-                case Expires line when reading.once(seen, "expires", line.span()) ->
+                case Expires line -> {
+                    if (reading.once(seen, "expires", line.span())) {
                         expires = QueryReader.query(reading, line.seconds(), at.part("expires"));
-                // the guard of the case above reports a second expires
-                case Expires _ -> { }
+                    }
+                }
             }
         }
         return new LoginRequest(ApiReader.method(request.method()), url, lines.login(), lines.headers(),

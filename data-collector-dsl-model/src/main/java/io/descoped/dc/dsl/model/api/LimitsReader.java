@@ -82,16 +82,20 @@ public final class LimitsReader {
                         }
                     }
                 }
-                case StartWith start when reading.once(seen, "start", start.span()) ->
+                case StartWith start -> {
+                    if (reading.once(seen, "start", start.span())) {
                         startWith = count(reading, start.count(), Integer.MAX_VALUE, "the start of a limit");
+                    }
+                }
                 case BusyStatus status -> status(reading, busy, status.status(), status.span(), "busy when status");
                 case BlockedStatus status -> status(reading, blocked, status.status(), status.span(),
                         "blocked when status");
-                case BlockedBody body when first(reading, seen, "body", body.span(),
-                        "a second blocked when body under") -> under = count(reading, body.kilobytes(),
-                        Limits.MOST_KILOBYTES, "the size in KB of blocked when body under");
-                // the guards of the cases above report a second one of their line
-                case StartWith _, BlockedBody _ -> { }
+                case BlockedBody body -> {
+                    if (first(reading, seen, "body", body.span(), "a second blocked when body under")) {
+                        under = count(reading, body.kilobytes(), Limits.MOST_KILOBYTES, "the size in KB of blocked"
+                                + " when body under");
+                    }
+                }
                 case Budget budget -> budgets.add(budget(reading, budget));
                 case io.descoped.dc.dsl.api.Cost cost -> costs.add(cost(reading, cost));
             }
