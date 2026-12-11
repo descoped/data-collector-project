@@ -864,12 +864,12 @@ $ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9990/check-integrit
   "status" : "CLOSED",
   "started" : "2026-12-08T22:51:07.773Z",
   "ended" : "2026-12-08T22:51:07.781Z",
-  "since" : "0 days, 0 hours, 0 minutes, 6 seconds, 81 millis",
+  "since" : "0 days, 0 hours, 0 minutes, 0 seconds, 8 millis",
   "firstPosition" : "916627939",
   "lastPosition" : "989061593",
   "currentPosition" : "989061593",
   "checkedPositions" : 5,
-  "averageCheckedPositionsPerSecond" : 0.84,
+  "averageCheckedPositionsPerSecond" : 625.0,
   "duplicatePositions" : 0,
   "affectedPositions" : 0
 }

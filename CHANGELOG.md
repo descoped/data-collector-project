@@ -500,6 +500,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   restart; a failed recovery says `FAILED`.
 - Before the first integrity check, `GET /check-integrity` and `GET /recovery` list nothing (they answered `500` and
   `400`).
+- An integrity check's `since` and `averageCheckedPositionsPerSecond` are measured to its end once it ended. They
+  were measured to the moment the summary was read, so a check's rate fell each time it was read, and a check shorter
+  than a second had none.
 - The `content-stream` section of a task in `/health` counts what that task wrote. It showed the content store's own
   counts, which add up every task since the server started, so three tasks of 2858 entries each said 2858, 5716 and
   9526. What only the store knows, how much it holds unpublished, the buffers of a publish and how long buffering

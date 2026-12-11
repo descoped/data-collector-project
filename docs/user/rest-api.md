@@ -1365,12 +1365,12 @@ Content-Type: application/json
   "status": "CLOSED",
   "started": "2026-12-08T22:49:21.979Z",
   "ended": "2026-12-08T22:49:22.451Z",
-  "since": "0 days, 0 hours, 0 minutes, 3 seconds, 980 millis",
+  "since": "0 days, 0 hours, 0 minutes, 0 seconds, 472 millis",
   "firstPosition": "916627939",
   "lastPosition": "937623917",
   "currentPosition": "937623917",
   "checkedPositions": 3810,
-  "averageCheckedPositionsPerSecond": 1270.0,
+  "averageCheckedPositionsPerSecond": 8072.04,
   "duplicatePositions": 2,
   "affectedPositions": 1
 }
@@ -1380,9 +1380,9 @@ Content-Type: application/json
 |---|---|
 | `topic`, `status` | The topic, and `RUNNING` or `CLOSED`. |
 | `started`, `ended` | When the check started and ended. |
-| `since` | The time from its start to now. |
+| `since` | The time it ran: from its start to its end, or to now while it runs. |
 | `firstPosition`, `lastPosition`, `currentPosition` | The first position of the topic, its last, and the one the check has reached. A field without a value is left out. |
-| `checkedPositions`, `averageCheckedPositionsPerSecond` | The messages checked, and how many a second. |
+| `checkedPositions`, `averageCheckedPositionsPerSecond` | The messages checked, and how many a second over the time it ran. |
 | `duplicatePositions` | The messages whose position the topic holds more than once. |
 | `affectedPositions` | The positions the topic holds more than once. |
 
@@ -1414,9 +1414,8 @@ Content-Type: application/json
 }
 ```
 
-Not finished: while a check runs, its summary gives `ended` as `1970-01-01T00:00:00Z`, and `since` keeps growing after
-the check has ended. The full summary is written as a file and sent as it is, so its JSON is not indented as the other
-answers are.
+Not finished: while a check runs, its summary gives `ended` as `1970-01-01T00:00:00Z`. The full summary is written as
+a file and sent as it is, so its JSON is not indented as the other answers are.
 
 ## Recovery
 

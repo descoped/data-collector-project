@@ -8,6 +8,7 @@ import io.descoped.dc.api.health.HealthResourceUtils;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -181,7 +182,7 @@ public class IntegrityCheckJobSummary {
         @JsonProperty
         public String ended;
         /**
-         * How long the check has run.
+         * How long the check ran: from its start to its end, or to now while it runs.
          */
         @JsonProperty
         public String since;
@@ -206,7 +207,7 @@ public class IntegrityCheckJobSummary {
         @JsonProperty
         public long checkedPositions;
         /**
-         * The positions checked per second.
+         * The positions checked per second, over the time it ran.
          */
         @JsonProperty
         public float averageCheckedPositionsPerSecond;
@@ -260,7 +261,8 @@ public class IntegrityCheckJobSummary {
             this.status = running ? "RUNNING" : "CLOSED";
             this.started = Instant.ofEpochMilli(started).toString();
             this.ended = Instant.ofEpochMilli(ended).toString();
-            this.since = HealthResourceUtils.durationAsString(started);
+            long ran = (running ? System.currentTimeMillis() : ended) - started;
+            this.since = duration(ran);
             this.firstPosition = firstPosition;
             this.lastPosition = lastPosition;
             this.currentPosition = currentPosition;
@@ -270,11 +272,18 @@ public class IntegrityCheckJobSummary {
             this.reportPath = reportPath;
             this.reportId = reportId;
 
-            long now = System.currentTimeMillis();
-            Float averageRequestPerSecond = HealthResourceUtils.divide(checkedPositions, (now - started) / 1000);
             DecimalFormat df = new DecimalFormat("#.##");
             df.setRoundingMode(RoundingMode.UP);
-            this.averageCheckedPositionsPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
+            this.averageCheckedPositionsPerSecond = Float.parseFloat(df.format(
+                    HealthResourceUtils.divide(checkedPositions * 1000, ran)));
+        }
+
+        // a time as the health resources write one: days, hours, minutes, seconds and milliseconds
+        static String duration(long millis) {
+            Duration duration = Duration.ofMillis(Math.max(0, millis));
+            return String.format("%d days, %d hours, %d minutes, %d seconds, %d millis", duration.toDays(),
+                    duration.toHoursPart(), duration.toMinutesPart(), duration.toSecondsPart(),
+                    duration.toMillisPart());
         }
     }
 
