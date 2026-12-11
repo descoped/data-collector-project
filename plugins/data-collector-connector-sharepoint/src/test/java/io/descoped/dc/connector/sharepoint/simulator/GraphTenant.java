@@ -68,6 +68,25 @@ import java.util.regex.Pattern;
  * {@code $skiptoken}; {@code GET /v1.0/sites/{s}/pages/{p}/microsoft.graph.sitePage}, a page, with its
  * {@code canvasLayout} when asked by {@code $expand=canvasLayout}.</li>
  * </ul>
+ * And, at the tenant's host, SharePoint's own REST API as Microsoft's documentation of the REST service shows it
+ * (JSON without metadata), for who has access to a web, a list and a list item (its securable objects):
+ * <ul>
+ * <li>{@code GET {site}/_api/web?$select=HasUniqueRoleAssignments}, and the same for
+ * {@code {site}/_api/web/lists(guid'{id}')} and {@code .../items({n})}: whether the object has role assignments of its
+ * own ({@link #siteAccess}, {@link #listAccess}, {@link #itemAccess}) or inherits those of its parent
+ * ({@link #inheritSite}, {@link #inheritList}, {@link #inheritItem}); a top-level site always has its own, a subsite
+ * inherits until a test gives it its own;</li>
+ * <li>{@code GET .../roleassignments?$expand=Member,RoleDefinitionBindings}: the object's effective role assignments
+ * ({@code PrincipalId}, {@code Member}, {@code RoleDefinitionBindings}), those of its parent when it inherits; paged
+ * by {@code odata.nextLink} at {@link #restPageSize};</li>
+ * <li>{@code GET {site}/_api/web/lists(guid'{id}')/items?$select=Id,HasUniqueRoleAssignments&$top={n}}: a list's
+ * items that are not deleted, by id, paged by {@code odata.nextLink} whose {@code $skiptoken} is
+ * {@code Paged=TRUE&p_ID={last id}}; {@code 404} for a list that is gone, a {@code 403} for a host that refuses
+ * ({@link #restRefuses}).</li>
+ * </ul>
+ * Which token each host takes is the test's ({@link #graphTokens}, {@link #restTokens}): another gets {@code 401}.
+ * Only the REST service's own errors are written from what Microsoft's documentation shows least: its code and message
+ * are as the service is reported to give them ({@code odata.error}).
  * The tenant keeps its own clock ({@link #clock}), so the same changes give the same answers, byte for byte. What the
  * documentation leaves open, the tenant takes from the shapes the documentation shows: the ids (a site's
  * {@code hostname,siteCollectionId,webId}, a drive's {@code b!...}, a list item's a number), the order of an
@@ -92,6 +111,10 @@ public final class GraphTenant {
     private static final Pattern PAGE = Pattern.compile(
             "/v1\\.0/sites/([^/]+)/pages/([^/]+)/microsoft\\.graph\\.sitePage");
 
+    // SharePoint's REST API: the site's path, the list, items or an item, and roleassignments
+    private static final Pattern REST = Pattern.compile("(.*?)/_api/web(?:/lists\\(guid'([^']+)'\\))?"
+            + "(?:/(items)(?:\\((\\d+)\\))?)?(/roleassignments)?");
+
     /**
      * The path of a file's pre-authenticated download at the file host.
      */
@@ -103,6 +126,12 @@ public final class GraphTenant {
     private final Map<String, Drive> drives = new LinkedHashMap<>();
     private final Map<String, SiteList> lists = new LinkedHashMap<>();
     private int pageSize = 3;
+    private int restPageSize = 3;
+    private Predicate<String> graphTokens = token -> true;
+    private Predicate<String> restTokens = token -> true;
+    private boolean restRefuses;
+    // the lists the REST service answers 404 for, though Graph still lists them
+    private final Set<String> restHidden = new HashSet<>();
     // the tenant's clock: minutes after EPOCH, one more for each change, so two runs over the same changes see the
     // same times
     private long minutes;
@@ -130,6 +159,7 @@ public final class GraphTenant {
         final List<String> driveKeys = new ArrayList<>();
         final List<String> listKeys = new ArrayList<>();
         final Map<String, Page> pages = new LinkedHashMap<>();
+        final Securable access = new Securable();
         long pageChanges;
 
         Site(String key, String hostname, String path, boolean personal, String parent) {
@@ -139,6 +169,12 @@ public final class GraphTenant {
             this.personal = personal;
             this.parent = parent;
             this.id = hostname + "," + uuid("collection:" + (parent == null ? key : parent)) + "," + uuid("web:" + key);
+            if (parent == null) {
+                // a top-level site has role assignments of its own: its three groups
+                String title = key.toUpperCase(java.util.Locale.ROOT);
+                access.give(Grant.group(title + " Owners", "Full Control"), Grant.group(title + " Members", "Edit"),
+                        Grant.group(title + " Visitors", "Read"));
+            }
         }
 
         ObjectNode json() {
@@ -178,6 +214,63 @@ public final class GraphTenant {
             facet.put("hidden", false);
             facet.put("template", template);
             return list;
+        }
+    }
+
+    /**
+     * Who has a role on a web, a list or a list item: a user of the tenant, or a group.
+     *
+     * @param login the principal's {@code LoginName}
+     * @param title its {@code Title}
+     * @param email its e-mail address, or {@code null} for a group
+     * @param group whether it is a group ({@code PrincipalType} 8) and not a user (1)
+     * @param role  the name of the role definition it is bound to: {@code Full Control}, {@code Design}, {@code Edit},
+     *              {@code Contribute} or {@code Read}
+     */
+    public record Grant(String login, String title, String email, boolean group, String role) {
+
+        /**
+         * A user of the tenant.
+         *
+         * @param name the user's name, which makes the e-mail address and the login name
+         * @param role the role
+         * @return the grant
+         */
+        public static Grant user(String name, String role) {
+            return new Grant("i:0#.f|membership|" + name + "@contoso.com", name, name + "@contoso.com", false, role);
+        }
+
+        /**
+         * A SharePoint group.
+         *
+         * @param title the group's title, which is its login name
+         * @param role  the role
+         * @return the grant
+         */
+        public static Grant group(String title, String role) {
+            return new Grant(title, title, null, true, role);
+        }
+    }
+
+    // the role assignments of a web, a list or a list item: its own, or those of its parent
+    private static final class Securable {
+        boolean unique;
+        final List<Grant> grants = new ArrayList<>();
+
+        void give(Grant... given) {
+            unique = true;
+            grants.clear();
+            grants.addAll(List.of(given));
+        }
+
+        void inherit() {
+            unique = false;
+            grants.clear();
+        }
+
+        // what a change of the role assignments is: their own, in no order, or none
+        String signature() {
+            return unique ? grants.stream().map(Grant::toString).sorted().toList().toString() : null;
         }
     }
 
@@ -336,6 +429,7 @@ public final class GraphTenant {
         final String site;
         final Map<String, ListItem> items = new LinkedHashMap<>();
         final Changes changes = new Changes();
+        final Securable access = new Securable();
 
         SiteList(String key, String name, String site) {
             this.key = key;
@@ -373,6 +467,7 @@ public final class GraphTenant {
         long changed;
         long created;
         boolean deleted;
+        final Securable access = new Securable();
 
         ListItem(String key, String id, String title) {
             this.key = key;
@@ -864,7 +959,133 @@ public final class GraphTenant {
         SiteList the = lists.get(list);
         ListItem item = the.items.get(key);
         item.deleted = true;
+        item.access.inherit();
         item.changed = the.changes.next();
+        return this;
+    }
+
+    /**
+     * Gives a site role assignments of its own, in place of any it had.
+     *
+     * @param site   the site
+     * @param grants who has which role
+     * @return this tenant
+     */
+    public synchronized GraphTenant siteAccess(String site, Grant... grants) {
+        sites.get(site).access.give(grants);
+        return this;
+    }
+
+    /**
+     * Makes a site inherit the role assignments of its parent, which a subsite does until it is given its own.
+     *
+     * @param site the site
+     * @return this tenant
+     */
+    public synchronized GraphTenant inheritSite(String site) {
+        sites.get(site).access.inherit();
+        return this;
+    }
+
+    /**
+     * Gives a list role assignments of its own, in place of any it had.
+     *
+     * @param list   the list
+     * @param grants who has which role
+     * @return this tenant
+     */
+    public synchronized GraphTenant listAccess(String list, Grant... grants) {
+        lists.get(list).access.give(grants);
+        return this;
+    }
+
+    /**
+     * Makes a list inherit its site's role assignments, as a list does until it is given its own.
+     *
+     * @param list the list
+     * @return this tenant
+     */
+    public synchronized GraphTenant inheritList(String list) {
+        lists.get(list).access.inherit();
+        return this;
+    }
+
+    /**
+     * Gives a list item role assignments of its own, in place of any it had.
+     *
+     * @param list   the list
+     * @param item   the item
+     * @param grants who has which role
+     * @return this tenant
+     */
+    public synchronized GraphTenant itemAccess(String list, String item, Grant... grants) {
+        lists.get(list).items.get(item).access.give(grants);
+        return this;
+    }
+
+    /**
+     * Makes a list item inherit its list's role assignments, as an item does until it is given its own.
+     *
+     * @param list the list
+     * @param item the item
+     * @return this tenant
+     */
+    public synchronized GraphTenant inheritItem(String list, String item) {
+        lists.get(list).items.get(item).access.inherit();
+        return this;
+    }
+
+    /**
+     * Sets how many entries a page of the REST service holds.
+     *
+     * @param size the most entries on a page
+     * @return this tenant
+     */
+    public synchronized GraphTenant restPageSize(int size) {
+        this.restPageSize = size;
+        return this;
+    }
+
+    /**
+     * Sets which tokens Microsoft Graph takes: a request of another gets {@code 401}. All are taken by default.
+     *
+     * @param takes whether a token is Graph's
+     * @return this tenant
+     */
+    public synchronized GraphTenant graphTokens(Predicate<String> takes) {
+        this.graphTokens = takes;
+        return this;
+    }
+
+    /**
+     * Sets which tokens SharePoint's REST API takes: a request of another gets {@code 401}. All are taken by default.
+     *
+     * @param takes whether a token is SharePoint's
+     * @return this tenant
+     */
+    public synchronized GraphTenant restTokens(Predicate<String> takes) {
+        this.restTokens = takes;
+        return this;
+    }
+
+    /**
+     * Makes the REST service answer {@code 404} for a list that Graph still lists, as a list just deleted may be.
+     *
+     * @param list the list
+     * @return this tenant
+     */
+    public synchronized GraphTenant restHides(String list) {
+        restHidden.add(list);
+        return this;
+    }
+
+    /**
+     * Makes the REST service refuse every request with {@code 403}, as it does an app that has no right to the site.
+     *
+     * @return this tenant
+     */
+    public synchronized GraphTenant restRefuses() {
+        this.restRefuses = true;
         return this;
     }
 
@@ -1067,6 +1288,8 @@ public final class GraphTenant {
         private final Map<String, Long> lists = new LinkedHashMap<>();
         private final Map<String, Map<String, Long>> pages = new LinkedHashMap<>();
         private final Map<String, List<String>> sites = new LinkedHashMap<>();
+        // the role assignments of each web, list and list item that has its own, by the base of its positions
+        private final Map<String, String> access = new LinkedHashMap<>();
 
         private Mark() {
         }
@@ -1087,10 +1310,23 @@ public final class GraphTenant {
             Map<String, Long> versions = new LinkedHashMap<>();
             site.pages.values().forEach(page -> versions.put(page.id, page.version));
             mark.pages.put(site.id, versions);
+            keep(mark, "site:" + site.id, site.access);
+            for (String key : site.listKeys) {
+                SiteList list = lists.get(key);
+                keep(mark, "list:" + site.id + "/" + list.id, list.access);
+                list.items.values().stream().filter(item -> !item.deleted).forEach(item -> keep(mark,
+                        "listitem:" + site.id + "/" + list.id + "/" + item.id, item.access));
+            }
         }
         drives.values().forEach(drive -> mark.drives.put(drive.id, drive.changes.seq));
         lists.values().forEach(list -> mark.lists.put(list.id, list.changes.seq));
         return mark;
+    }
+
+    private static void keep(Mark mark, String base, Securable object) {
+        if (object.unique) {
+            mark.access.put(base, object.signature());
+        }
     }
 
     /**
@@ -1122,6 +1358,24 @@ public final class GraphTenant {
      * @return the positions, sorted
      */
     public synchronized List<String> expected(Mark before, long pass, String permissions) {
+        return expected(before, pass, permissions, "none");
+    }
+
+    /**
+     * The positions of a pass as {@link #expected(Mark, long, String)} gives them, with the role assignments of
+     * {@code site-permissions none|sites|lists|items}: a document at {@code .../permissions:*} (its hash left out) for
+     * each web, list and list item that has role assignments of its own that the mark did not have as they are, and a
+     * record at {@code .../permissions:gone:{pass}} for each that had them and has none of its own now, is not there
+     * any more, or whose list or site is gone. A personal site has none of these here: the tenants of the walks have
+     * none.
+     *
+     * @param before      the mark of the pass before, or {@code null} for the first
+     * @param pass        the pass
+     * @param permissions {@code none}, {@code libraries} or {@code files}
+     * @param rest        {@code none}, {@code sites}, {@code lists} or {@code items}
+     * @return the positions, sorted
+     */
+    public synchronized List<String> expected(Mark before, long pass, String permissions, String rest) {
         Mark mark = before == null ? new Mark() : before;
         List<String> positions = new ArrayList<>();
         for (Site site : sites.values()) {
@@ -1196,11 +1450,20 @@ public final class GraphTenant {
                     }
                 }
             }
+            access(site, mark, rest, pass, positions);
         }
         for (Map.Entry<String, List<String>> site : mark.sites.entrySet()) {
             if (byId(site.getKey()) == null) {
                 positions.add("site:" + site.getKey() + ":gone:" + pass);
                 site.getValue().forEach(part -> positions.add(part + ":gone:" + pass));
+                // what the site had of role assignments, with the level the text asks for
+                for (String base : mark.access.keySet()) {
+                    if (base.equals("site:" + site.getKey()) && !rest.equals("none")
+                            || base.startsWith("list:" + site.getKey() + "/") && lists(rest)
+                            || base.startsWith("listitem:" + site.getKey() + "/") && rest.equals("items")) {
+                        positions.add(base + "/permissions:gone:" + pass);
+                    }
+                }
             }
         }
         return positions.stream().sorted().toList();
@@ -1220,6 +1483,12 @@ public final class GraphTenant {
         }
         if (!request.method().equals("GET")) {
             return error(405, "invalidRequest");
+        }
+        if (path.contains("/_api/")) {
+            return rest(request);
+        }
+        if (!graphTokens.test(bearer(request))) {
+            return error(401, "InvalidAuthenticationToken");
         }
         if (path.equals("/v1.0/sites/getAllSites")) {
             if (selected) {
@@ -1337,6 +1606,217 @@ public final class GraphTenant {
                     .findFirst().map(s -> json(200, s.json())).orElseGet(() -> error(404, "itemNotFound"));
         }
         return error(400, "invalidRequest");
+    }
+
+    // the token of a request's Authorization header, or null
+    private static String bearer(Received request) {
+        String header = request.header("Authorization");
+        return header != null && header.startsWith("Bearer ") ? header.substring("Bearer ".length()) : null;
+    }
+
+    // SharePoint's REST API, as the walk reads who has access
+    private Answer rest(Received request) {
+        if (!restTokens.test(bearer(request))) {
+            return restError(401, null, "Unsupported app only token.");
+        }
+        if (restRefuses) {
+            return restError(403, "-2147024891, System.UnauthorizedAccessException",
+                    "Access denied. You do not have permission to perform this action or access this resource.");
+        }
+        Matcher matcher = REST.matcher(java.net.URLDecoder.decode(request.path(), StandardCharsets.UTF_8));
+        if (!matcher.matches()) {
+            return restError(404, "-1, System.IO.FileNotFoundException", "The requested resource is not here.");
+        }
+        Site site = sites.values().stream().filter(each -> each.path.equals(matcher.group(1))).findFirst().orElse(null);
+        if (site == null) {
+            return restError(404, "-1, System.IO.FileNotFoundException", "The site is not here.");
+        }
+        SiteList list = null;
+        if (matcher.group(2) != null) {
+            list = site.listKeys.stream().map(lists::get).filter(each -> each.id.equals(matcher.group(2)))
+                    .findFirst().orElse(null);
+            if (list == null || restHidden.contains(list.key)) {
+                return restError(404, "-2147024809, System.ArgumentException", "The list does not exist.");
+            }
+        }
+        ListItem item = null;
+        if (matcher.group(4) != null) {
+            item = list == null ? null : list.items.values().stream()
+                    .filter(each -> each.id.equals(matcher.group(4)) && !each.deleted).findFirst().orElse(null);
+            if (item == null) {
+                return restError(404, "-2147024809, System.ArgumentException", "The item does not exist.");
+            }
+        }
+        if ("items".equals(matcher.group(3)) && item == null) {
+            return restItems(request, site, list);
+        }
+        Securable object = item != null ? item.access : list != null ? list.access : site.access;
+        if (matcher.group(5) != null) {
+            List<ObjectNode> assigned = assignments(site, list, item);
+            return restPage(request, assigned);
+        }
+        ObjectNode json = JSON.createObjectNode();
+        json.put("HasUniqueRoleAssignments", object.unique);
+        return restJson(200, json);
+    }
+
+    // the role assignments that count for a web, a list or an item: its own, or its parent's
+    private List<ObjectNode> assignments(Site site, SiteList list, ListItem item) {
+        Securable object = item != null ? item.access : list != null ? list.access : site.access;
+        if (!object.unique && item != null) {
+            return assignments(site, list, null);
+        }
+        if (!object.unique && list != null) {
+            return assignments(site, null, null);
+        }
+        if (!object.unique) {
+            // a subsite that inherits: its parent's
+            return site.parent == null ? List.of() : assignments(sites.get(site.parent), null, null);
+        }
+        return object.grants.stream().map(GraphTenant::assignment).toList();
+    }
+
+    // a role assignment as the service gives it, with its member and the role definition it binds
+    private static ObjectNode assignment(Grant grant) {
+        int principal = 6 + Math.floorMod(grant.login().hashCode(), 90_000);
+        ObjectNode assignment = JSON.createObjectNode();
+        assignment.put("PrincipalId", principal);
+        ObjectNode member = assignment.putObject("Member");
+        member.put("Id", principal);
+        member.put("IsHiddenInUI", false);
+        member.put("LoginName", grant.login());
+        member.put("Title", grant.title());
+        member.put("PrincipalType", grant.group() ? 8 : 1);
+        if (grant.group()) {
+            member.put("AllowMembersEditMembership", false);
+            member.put("OwnerTitle", "Site owners");
+        } else {
+            member.put("Email", grant.email());
+            member.put("IsSiteAdmin", false);
+        }
+        long[] role = switch (grant.role()) {
+            case "Full Control" -> new long[]{1073741829L, 1, 5, 2147483647L, 4294967295L};
+            case "Design" -> new long[]{1073741828L, 32, 4, 2147483647L, 4294967295L};
+            case "Edit" -> new long[]{1073741830L, 48, 6, 432, 1012866047L};
+            case "Contribute" -> new long[]{1073741827L, 64, 3, 432, 1011028719L};
+            default -> new long[]{1073741826L, 128, 2, 176, 138612833L};
+        };
+        ObjectNode definition = assignment.putArray("RoleDefinitionBindings").addObject();
+        ObjectNode permissions = definition.putObject("BasePermissions");
+        permissions.put("High", String.valueOf(role[3]));
+        permissions.put("Low", String.valueOf(role[4]));
+        definition.put("Description", "Can " + grant.role().toLowerCase(java.util.Locale.ROOT));
+        definition.put("Hidden", false);
+        definition.put("Id", role[0]);
+        definition.put("Name", grant.role());
+        definition.put("Order", role[1]);
+        definition.put("RoleTypeKind", role[2]);
+        return assignment;
+    }
+
+    // a collection of the service, paged by $skiptoken at restPageSize, whose next link is odata.nextLink
+    private Answer restPage(Received request, List<ObjectNode> all) {
+        String skip = request.query("$skiptoken");
+        int offset = skip == null ? 0 : Integer.parseInt(skip);
+        ObjectNode json = JSON.createObjectNode();
+        ArrayNode value = json.putArray("value");
+        int end = Math.min(all.size(), offset + restPageSize);
+        all.subList(Math.min(offset, all.size()), end).forEach(value::add);
+        if (end < all.size()) {
+            json.put("odata.nextLink", files + request.path() + "?$expand=Member,RoleDefinitionBindings&$skiptoken="
+                    + end);
+        }
+        return restJson(200, json);
+    }
+
+    // the items of a list that are not deleted, by id, with whether each has role assignments of its own
+    private Answer restItems(Received request, Site site, SiteList list) {
+        if (list == null) {
+            return restError(404, "-2147024809, System.ArgumentException", "The list does not exist.");
+        }
+        String skip = request.query("$skiptoken");
+        long after = skip == null ? 0 : Long.parseLong(skip.replaceAll(".*p_ID=(\\d+).*", "$1"));
+        String top = request.query("$top");
+        int most = Math.min(restPageSize, top == null ? Integer.MAX_VALUE : Integer.parseInt(top));
+        List<ListItem> all = list.items.values().stream().filter(item -> !item.deleted)
+                .filter(item -> Long.parseLong(item.id) > after)
+                .sorted(Comparator.comparingLong(item -> Long.parseLong(item.id))).toList();
+        ObjectNode json = JSON.createObjectNode();
+        ArrayNode value = json.putArray("value");
+        all.stream().limit(most).forEach(item -> value.addObject().put("Id", Long.parseLong(item.id))
+                .put("HasUniqueRoleAssignments", item.access.unique));
+        if (all.size() > most) {
+            String last = all.get(most - 1).id;
+            json.put("odata.nextLink", files + request.path() + "?%24skiptoken=Paged%3dTRUE%26p_ID%3d" + last
+                    + "&%24select=Id%2cHasUniqueRoleAssignments&%24top=" + (top == null ? most : top));
+        }
+        return restJson(200, json);
+    }
+
+    private static Answer restJson(int status, ObjectNode json) {
+        return new Answer(status, "application/json;odata=nometadata;streaming=true;charset=utf-8",
+                json.toString().getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+    }
+
+    // the service's error: odata.error with a code that ends in the exception's class, and a message with its language
+    private static Answer restError(int status, String code, String message) {
+        ObjectNode json = JSON.createObjectNode();
+        if (code == null) {
+            json.put("error", "invalid_request");
+            json.put("error_description", message);
+        } else {
+            ObjectNode error = json.putObject("odata.error");
+            error.put("code", code);
+            error.putObject("message").put("lang", "en-US").put("value", message);
+        }
+        return restJson(status, json);
+    }
+
+    private static boolean lists(String rest) {
+        return rest.equals("lists") || rest.equals("items");
+    }
+
+    // what a pass writes of a site's role assignments, those of its lists and of their items: a document when what
+    // the mark had of one is not what it is now, a record when it had them and has no more
+    private void access(Site site, Mark mark, String rest, long pass, List<String> positions) {
+        if (rest.equals("none") || site.personal) {
+            return;
+        }
+        change("site:" + site.id, site.access, mark, pass, positions);
+        if (!lists(rest)) {
+            return;
+        }
+        Set<String> bases = new HashSet<>();
+        for (String key : site.listKeys) {
+            SiteList list = lists.get(key);
+            String base = "list:" + site.id + "/" + list.id;
+            bases.add(base);
+            change(base, list.access, mark, pass, positions);
+            if (rest.equals("items")) {
+                for (ListItem item : list.items.values()) {
+                    change("listitem:" + site.id + "/" + list.id + "/" + item.id,
+                            item.deleted ? null : item.access, mark, pass, positions);
+                }
+            }
+        }
+        for (String had : mark.access.keySet()) {
+            String list = had.startsWith("listitem:") ? "list:" + had.substring("listitem:".length(),
+                    had.lastIndexOf('/')) : had;
+            if (list.startsWith("list:" + site.id + "/") && !bases.contains(list)
+                    && (had.equals(list) || rest.equals("items"))) {
+                positions.add(had + "/permissions:gone:" + pass);
+            }
+        }
+    }
+
+    private static void change(String base, Securable object, Mark mark, long pass, List<String> positions) {
+        String now = object == null ? null : object.signature();
+        String had = mark.access.get(base);
+        if (now != null && !now.equals(had)) {
+            positions.add(base + "/permissions:*");
+        } else if (now == null && had != null) {
+            positions.add(base + "/permissions:gone:" + pass);
+        }
     }
 
     /**

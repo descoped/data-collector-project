@@ -1032,8 +1032,9 @@ A source may need more than one credential: Microsoft Graph takes a token for Gr
 on the tenant's host, takes only a token whose audience is that host. The block's `auth` line names the login of
 every request; a word of the connector may name another, for what the word says it is for, in a slot of the kind
 `login` (`SlotKind.LOGIN`). Its value is the name of a login the specification declares, read with `line.login(slot)`.
-A connector of SharePoint could read the permissions of the sites with a word of its own, with a second login whose
-issuer gives a token for the tenant's host and which lists that host with `for` (`sharepoint 1` has no such word yet):
+`sharepoint 1` reads the role assignments of the sites, lists and list items with a word of its own,
+`site-permissions`, with a second login whose issuer gives a token for the tenant's host and which lists that host with
+`for`:
 
 ```dc
 auth sharepoint-rest oauth {
@@ -1046,8 +1047,8 @@ auth sharepoint-rest oauth {
 
 sharepoint contoso {
   auth graph
-  permissions all with auth sharepoint-rest
   sites all
+  site-permissions items with auth sharepoint-rest
 }
 ```
 

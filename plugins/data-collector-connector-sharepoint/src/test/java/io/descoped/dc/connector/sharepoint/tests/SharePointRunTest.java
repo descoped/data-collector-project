@@ -9,6 +9,7 @@ import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
 import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,10 +53,14 @@ class SharePointRunTest {
 
     private GraphTenant tenant;
     private EntraIssuer entra;
+    private final TestKey restKey = TestKey.ec();
 
+    // the example, with the key of a test where it names a certificate bundle: the test kit makes keys, not certificates,
+    // and dc signs the assertion the same way, which the simulated Entra takes as the proof Microsoft requires
     static String example() {
         try {
-            return Files.readString(Path.of("specs/sharepoint.dc"));
+            return Files.readString(Path.of("specs/sharepoint.dc")).replace(
+                    "client certificate \"sharepoint-certificate\"", "client key \"sharepoint-key\"");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -63,8 +68,11 @@ class SharePointRunTest {
 
     @BeforeEach
     void layOut() {
-        entra = new EntraIssuer(TENANT).client(CLIENT_ID, CLIENT_SECRET);
-        tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(2).downloadUrls();
+        // the app has a secret, for Graph, and a key for SharePoint's REST API, which takes nothing else
+        entra = new EntraIssuer(TENANT).client(CLIENT_ID, CLIENT_SECRET).clientKey(CLIENT_ID, restKey.publicKey())
+                .tokenEndpointAudience().sharePoint(FILES);
+        tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(2).downloadUrls().graphTokens(entra::graphToken)
+                .restTokens(entra::sharePointToken);
         tenant.site("hr", "/sites/hr").subsite("hr", "hr-archive", "/sites/hr/archive")
                 .personalSite("adele", "/personal/adele_contoso_com");
         tenant.drive("hr", "hr-docs", "Documents").drive("hr", "hr-policies", "Policies")
@@ -82,7 +90,8 @@ class SharePointRunTest {
                 .scripted(EntraIssuer.HOST)
                 .configure("spec.entra.clientId", CLIENT_ID)
                 .bindIssuers("sharepoint-client-secret", entra.issuer())
-                .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET))
+                .bindIssuers("sharepoint-key", entra.issuer())
+                .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET, "sharepoint-key", restKey.pem()))
                 .parameter("tenant", TENANT);
         // one source answers the three hosts: the issuer's paths start with the tenant's id or /.well-known
         engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));

@@ -27,6 +27,11 @@ public final class Codes {
     public static final String LINKS_UNUSED = "sharepoint.links-unused";
 
     /**
+     * The line {@code site-permissions} reads role assignments, and names no login to ask SharePoint's REST API with.
+     */
+    public static final String SITE_PERMISSIONS_LOGIN = "sharepoint.site-permissions-login";
+
+    /**
      * Graph refused the changes of a drive since its delta link, and since a time, or of a list since its delta link:
      * the drive or the list is listed again from its start.
      */

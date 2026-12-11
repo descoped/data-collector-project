@@ -18,11 +18,11 @@
       }
     },
     "statement": {
-      "match": "^\\s*(permissions|sharepoint|site-pages|versions|drives|files|links|lists|sites)(?![A-Za-z0-9_-])",
+      "match": "^\\s*(site-permissions|permissions|sharepoint|site-pages|versions|drives|files|links|lists|sites)(?![A-Za-z0-9_-])",
       "captures": {
         "1": {"name": "keyword.control.dc.sharepoint"}
       }
     },
-    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(drop-anonymous-urls|keep-urls|libraries|personal|except|latest|files|none|all|MB|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.sharepoint"}
+    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(drop-anonymous-urls|keep-urls|libraries|personal|except|latest|files|items|lists|sites|auth|none|with|all|MB|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.sharepoint"}
   }
 }
