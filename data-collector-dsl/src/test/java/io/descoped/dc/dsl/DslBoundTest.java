@@ -50,7 +50,7 @@ class DslBoundTest {
     static final Pattern PACKAGE_NAME = Pattern.compile(
             "\\bio\\.descoped\\.dc\\.dsl\\.(" + alternatives() + ")\\.([A-Z]\\w*|\\*)");
     static final Pattern ROOT_NAME = Pattern.compile("\\bio\\.descoped\\.dc\\.dsl\\.([A-Z]\\w*)");
-    static final Pattern PERMITS = Pattern.compile("\\bpermits\\s+([^{]*)\\{");
+    static final Pattern PERMITS = Pattern.compile("\\bpermits\\s([^{]*)\\{");
 
     @Test
     void thatEveryFeatureBuildsOnlyOnFeaturesOfTheLanguage() {

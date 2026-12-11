@@ -60,7 +60,7 @@ final class CrawlGrammar implements Grammar {
         };
     }
 
-    // crawl name url { ... }
+    // a crawl: its name, its URL and its block
     private Crawl crawl() {
         return p.statement((sink, first) -> {
             Name name = null;

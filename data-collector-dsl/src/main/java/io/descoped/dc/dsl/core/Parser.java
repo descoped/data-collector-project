@@ -19,7 +19,6 @@ import io.descoped.dc.dsl.syntax.Header;
 import io.descoped.dc.dsl.syntax.InnerComment;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
-import io.descoped.dc.dsl.syntax.Line;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Parameter;
 import io.descoped.dc.dsl.syntax.Placeholder;

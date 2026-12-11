@@ -120,8 +120,13 @@ public final class ApiGrammar {
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
-            default -> NEXT.equals(word.word()) ? next() : STEP.equals(word.group()) ? step() : requestLine();
+            default -> NEXT.equals(word.word()) ? next() : stepOrRequestLine(word);
         };
+    }
+
+    // a step when the word belongs to the steps, else a line of a request
+    private Statement stepOrRequestLine(Word word) {
+        return STEP.equals(word.group()) ? step() : requestLine();
     }
 
     // ---- where a block ends besides its '}'
@@ -159,7 +164,7 @@ public final class ApiGrammar {
         });
     }
 
-    // limits { ... }, or limits for origin { ... }
+    // the limits of the source, or the limits for another origin, each with a block
     private Limits limits() {
         return p.statement((sink, first) -> {
             boolean forOrigin = false;

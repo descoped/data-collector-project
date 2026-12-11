@@ -343,7 +343,10 @@ class GrammarTest {
         assertEquals(420, assertInstanceOf(BusyStatus.class, lines.get(4)).status().value());
         assertEquals(451, assertInstanceOf(BlockedStatus.class, lines.get(5)).status().value());
         assertEquals(2, assertInstanceOf(BlockedBody.class, lines.get(6)).kilobytes().value());
+    }
 
+    @Test
+    void costLine() {
         List<?> budgets = assertInstanceOf(Limits.class, ((Source) specification(wrap("""
                 source "u" {
                  limits {

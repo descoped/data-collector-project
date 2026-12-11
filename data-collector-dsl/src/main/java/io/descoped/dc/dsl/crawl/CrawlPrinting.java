@@ -33,9 +33,7 @@ final class CrawlPrinting implements FeaturePrinting {
                 printer.block(crawl.trivia(), crawl.lines(), crawl.close());
             }
             case CrawlLine line -> {
-                if (!crawlLine(line, printer)) {
-                    return false;
-                }
+                return crawlLine(line, printer);
             }
             default -> {
                 return false;

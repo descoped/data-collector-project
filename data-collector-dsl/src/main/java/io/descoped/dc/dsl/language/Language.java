@@ -261,16 +261,12 @@ public final class Language {
         for (int i = 0; i < parts.size(); i++) {
             Part part = parts.get(i);
             switch (part) {
-                case Part.Keyword(var keyword) -> {
-                    if (!NAME.matcher(keyword).matches()) {
+                case Part.Keyword(var keyword) when !NAME.matcher(keyword).matches() ->
                         throw refused(feature, "writes its keywords as names, not " + keyword);
-                    }
-                }
-                case Part.Sign(var sign) -> {
-                    if (!SIGNS.contains(sign)) {
+                case Part.Sign(var sign) when !SIGNS.contains(sign) ->
                         throw refused(feature, "writes the signs =, ( and ), not " + sign + " in " + word.word());
-                    }
-                }
+                // a keyword that is a name, a sign that is one of the three
+                case Part.Keyword _, Part.Sign _ -> { }
                 case Part.Slot(var kind, _, var slot) -> {
                     if (!SLOT_KINDS.contains(kind)) {
                         throw refused(feature, "has slots of the kinds " + SLOT_KINDS + ", not " + kind + " in "

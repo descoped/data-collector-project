@@ -61,7 +61,7 @@ final class JourneyGrammar implements Grammar {
         };
     }
 
-    // journey name url { ... }, or journey name { ... }
+    // a journey: its name, its URL when it has one, and its block
     private Journey journey() {
         return p.statement((sink, first) -> {
             Name name = null;
