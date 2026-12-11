@@ -83,7 +83,7 @@ grows with the site, within the 64 KiB dc allows a part:
 
 | Part | Key | State |
 |---|---|---|
-| A site | `site:{siteId}` | the hash of its record, and the pass that listed its drives and lists |
+| A site | `site:{siteId}` | the hash of its record, and the pass that listed its drives and lists; for a site the pass did not find, whether Graph still gives it, asked once, before its first record, so a run that goes on writes `gone` or `unread` for it and its drives and lists alike |
 | A drive | `drive:{driveId}` | the hash of its record, its site, and the link of its delta |
 | A list | `list:{siteId}/{listId}` | the same |
 | A site's pages | `pages:{siteId}` | the pass that read them last |

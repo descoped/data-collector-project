@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -540,7 +541,7 @@ public final class GraphTenant {
      * @return this tenant
      */
     public synchronized GraphTenant removeDrive(String key) {
-        Drive drive = drives.remove(key);
+        Drive drive = Objects.requireNonNull(drives.remove(key), key);
         sites.get(drive.site).driveKeys.remove(key);
         return this;
     }

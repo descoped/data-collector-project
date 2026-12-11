@@ -50,8 +50,7 @@ class SharePointLargeSiteTest {
             """;
 
     private static String drive(int n) {
-        // a drive's key of 49 characters makes an id of 100, longer than Graph's 66, so that fewer drives pass the
-        // 64 KiB
+        // a long id, as Graph's are
         return ("big-d" + n + "-").concat("x".repeat(49)).substring(0, 49);
     }
 

@@ -41,7 +41,8 @@ public final class Held {
             } else if (key.startsWith(Parts.LIST)) {
                 // list:{siteId}/{listId}
                 String site = siteOf(state, key);
-                if (site != null) {
+                // a part whose key and site disagree is none of a site's
+                if (site != null && key.startsWith(Parts.LIST + site + "/")) {
                     held.lists.computeIfAbsent(site, _ -> new TreeSet<>())
                             .add(key.substring(Parts.LIST.length() + site.length() + 1));
                 }
