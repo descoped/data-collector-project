@@ -3,12 +3,13 @@ name: Documentation site
 # Builds the site (site/, a krantho static site: a landing page, the markdown files in docs/ as the documentation, and
 # each plug-in's reference in plugins/<module>/docs as its Extension languages page) and, once Pages is turned on for
 # this repository, publishes it to GitHub Pages when any of them changes on master.
-# Nothing of the Maven build runs here, and CI does not run for these paths.
+# Nothing of the Maven build runs here. CI does not run for the Markdown files, but does for a plug-in's JSON document
+# and TextMate grammar in its docs/, which its tests hold as golden files.
 #
 # Publishing waits for the repository variable PAGES_ENABLED to be 'true' (set it once Pages is set to publish from
 # GitHub Actions, on its custom domain). Until then a push to master builds the site and checks its links, and
-# publishes nothing. A pull request that changes docs/, a plug-in's docs, the site or this workflow builds the site and checks its links
-# too, so a broken link or a Renovate update is caught before it merges.
+# publishes nothing. A pull request that changes docs/, a plug-in's docs, the site or this workflow builds the site
+# and checks its links too, so a broken link or a Renovate update is caught before it merges.
 on:
   push:
     branches: [master]
