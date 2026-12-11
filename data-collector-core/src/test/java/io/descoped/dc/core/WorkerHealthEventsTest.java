@@ -121,7 +121,9 @@ class WorkerHealthEventsTest {
 
     // L4, L8: the document of 1002 is refused on each of its three attempts, and the run fails. The health has the
     // status, the end, the failure the run threw with its causes, and the threads when it failed; each failed attempt
-    // is counted, and each request step once, after its attempts, also the one whose attempts all failed
+    // is counted, and each request step once, after its attempts, also the one whose attempts all failed. A step is
+    // counted when its attempts end: the documents asked while 1002 was tried again (read-ahead 1) are counted when
+    // their answer came before the run failed, and not when the failure cancelled them, which is a matter of time
     @Test
     @Timeout(60)
     void thatTheHealthOfARunThatFailsShowsTheFailureAndTheFailedAttempts() throws Exception {
@@ -144,9 +146,11 @@ class WorkerHealthEventsTest {
             assertTrue(health.get(THREAD_DUMP).isObject(), "the threads when the run failed");
             assertEquals(3, health.at("/request-info/retry-on-failure-count").asInt(), "the refused document's attempts");
             assertEquals(3, engineCase.source().lines().stream().filter(EngineEdgePinsTest.DOC_1002::equals).count());
-            // every request the source got is one attempt; the refused document's three are one request step
-            assertEquals(engineCase.source().lines().size() - 2, health.at(REQUEST_COUNT).asInt(),
-                    () -> engineCase.source().lines() + " " + health);
+            // every request the source got is one attempt; the refused document's three are one request step. The
+            // first page and that step are counted, and every other request at most once
+            List<String> lines = engineCase.source().lines();
+            int requests = health.at(REQUEST_COUNT).asInt();
+            assertTrue(requests >= 2 && requests <= lines.size() - 2, () -> requests + " of " + lines);
             // the rebuilt resource takes its thread dump when it is told the end, later: the rest is the same
             ObjectNode live = timeless(engineCase.health(run));
             ObjectNode rebuilt = timeless(rebuilt(engineCase, run, recorder));
